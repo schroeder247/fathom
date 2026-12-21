@@ -516,8 +516,33 @@ public sealed class QueryPlanTests
         SnmpVariableSample found = Assert.Single(await DrainAsync(environment.GetAsync(s => s.Object.Name == "sysDescr")));
 
         Assert.Equal("production", found.Environment);
-        Assert.Equal("rack-3", found.Scope);                 // the nearer scope, not the outer one
+        Assert.Equal("dc-a/rack-3", found.Scope);            // the path, so rack-3 in dc-a is not rack-3 anywhere else (beta CFG-004)
+        Assert.True(found.InScope("dc-a"));
+        Assert.False(found.InScope("dc"));
         Assert.Equal("core-1", found.Target);
+    }
+
+    /// <summary>
+    /// Two racks of the same name under two sites stay apart: each sample's Scope is its path, a query for one path
+    /// asks only that rack, and <c>InScope</c> takes a site and everything under it. With only the leaf stamped,
+    /// <c>hq/rack-1</c> and <c>nyc/rack-1</c> both read <c>rack-1</c>, and a site-wide watch matched nothing (beta CFG-004).
+    /// </summary>
+    [Fact]
+    public async Task Racks_of_one_name_under_two_sites_are_told_apart_by_their_path()
+    {
+        var a = new Device("a", "sysName");
+        var b = new Device("b", "sysName");
+        await using var hq = new FathomContainer("hq", [new FathomContainer("rack-1", [new FathomContainer("a", [a], FathomTier.Target)], FathomTier.Scope)], FathomTier.Scope);
+        await using var nyc = new FathomContainer("nyc", [new FathomContainer("rack-1", [new FathomContainer("b", [b], FathomTier.Target)], FathomTier.Scope)], FathomTier.Scope);
+        await using var lab = new FathomContainer("lab", [hq, nyc], FathomTier.Environment);
+
+        SnmpVariableSample only = Assert.Single(await DrainAsync(lab.Query(s => s.Scope == "hq/rack-1" && s.Object.Name == "sysName")));
+        Assert.Equal(("hq/rack-1", "a"), (only.Scope, only.Target));
+        Assert.Equal(0, b.Reads);                                             // the other rack-1 was never asked
+
+        List<SnmpVariableSample> site = await DrainAsync(lab.GetAsync(["sysName"]));
+        Assert.Equal(["a"], site.Where(s => s.InScope("hq")).Select(s => s.Target));
+        Assert.Equal(["nyc/rack-1"], site.Where(s => s.Target == "b").Select(s => s.Scope));
     }
 
     /// <summary>And a query begun below the root stamps only the levels below where it began -- the root is not on its path.</summary>

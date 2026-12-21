@@ -175,8 +175,10 @@ internal sealed class SnmpAnsweredObjects
             => Inner.GetBulkAsync(objects, nonRepeaters, maxRepetitions, cancellationToken).Select(answered.Note);
     }
 
-    private sealed class Queryable(ISnmpQueryable inner, SnmpAnsweredObjects answered) : ISnmpQueryable
+    private sealed class Queryable(ISnmpQueryable inner, SnmpAnsweredObjects answered) : ISnmpQueryable, IFathomCircuit
     {
+        public FathomCircuit Circuit => (inner as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
+
         public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
             => inner.GetAsync(objects, cancellationToken).Select(answered.Note);
 

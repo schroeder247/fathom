@@ -84,9 +84,16 @@ public sealed partial class FathomContext
         ArgumentException.ThrowIfNullOrEmpty(target);
         // The running tree's own discovery answers, so a target a sweep, a service or an exploration found is settled too.
         IReadOnlyList<(string Path, FathomEnvironmentComposition.SnmpSettled Settled)> all = FathomEnvironmentComposition.Settled(Configuration, Mib, Environments.Discovered);
-        (string path, FathomEnvironmentComposition.SnmpSettled settled) = all.FirstOrDefault(one =>
-            string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(one.Settled.Shaped.Target.Name, target, StringComparison.OrdinalIgnoreCase));
+        (string path, FathomEnvironmentComposition.SnmpSettled settled) = all.FirstOrDefault(one => string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase));
+        if (settled is null)
+        {
+            // By name, a name one target has: one several share says none of them (beta CFG-005), so it is refused with their paths.
+            (string Path, FathomEnvironmentComposition.SnmpSettled Settled)[] named =
+                [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, target, StringComparison.OrdinalIgnoreCase))];
+            if (named.Length > 1)
+                throw new KeyNotFoundException($"'{target}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; ask for one by its path");
+            if (named.Length == 1) (path, settled) = named[0];
+        }
         if (settled is null)
             throw new KeyNotFoundException(all.Count == 0
                 ? $"no target named '{target}': the configuration declares none"
@@ -111,8 +118,11 @@ public sealed partial class FathomContext
         [
             new("Path", path, "the tree"),
             new("Address", settledTarget.EndPoint.ToString(), row),
-            new(nameof(Snmp.SnmpTarget.Version), settledTarget.Version.ToString(), Origin(nameof(Snmp.SnmpTarget.Version))),
-            new(nameof(Snmp.SnmpTarget.Community), settledTarget.User is null ? "***" : null, Origin(nameof(Snmp.SnmpTarget.Community))),
+            // A user makes a target v3 whatever Version says, so v3 by a user is said by whoever gave the user (beta CFG-009).
+            new(nameof(Snmp.SnmpTarget.Version), settledTarget.Version.ToString(),
+                settledTarget.User is not null && Origin(nameof(Snmp.SnmpTarget.Version)) == "default" ? Origin(nameof(Snmp.SnmpTarget.User)) : Origin(nameof(Snmp.SnmpTarget.Version))),
+            new(nameof(Snmp.SnmpTarget.Community), settledTarget.User is null ? "***" : null,
+                settledTarget.User is null ? Origin(nameof(Snmp.SnmpTarget.Community)) : $"not used: v3 as {settledTarget.User.UserName} ({Origin(nameof(Snmp.SnmpTarget.User))})"),
             new(nameof(Snmp.SnmpTarget.User), settledTarget.User?.UserName, Origin(nameof(Snmp.SnmpTarget.User))),
             new(nameof(Snmp.SnmpTarget.Timeout), Text(settledTarget.Timeout), Origin(nameof(Snmp.SnmpTarget.Timeout))),
             new(nameof(Snmp.SnmpTarget.Retries), Text(settledTarget.Retries), Origin(nameof(Snmp.SnmpTarget.Retries))),
@@ -142,14 +152,21 @@ public sealed partial class FathomContext
         foreach ((string tag, string value) in settledTarget.Tags.OrderBy(pair => pair.Key, StringComparer.Ordinal))
             settings.Add(new($"Tags:{tag}", value, enforced.GetValueOrDefault($"Tags:{tag}") ?? row));
         // What it polls: each object once, with the variable nearest it that named it -- declared on a level, its own
-        // row, or appended by a policy -- and that variable's cadence, or the tree's.
+        // row, or appended by a policy -- and the cadence it is pulled at: a policy's where one enforces it over the
+        // variable's (beta CFG-003: the variable's own was reported while the policy's ran), else the variable's, else the tree's.
         var polled = new Dictionary<string, (string Value, string Origin)>(StringComparer.OrdinalIgnoreCase);
-        foreach (FathomEnvironmentComposition.Declared declared in FathomEnvironmentComposition.Branches(settled.Inherited, settled.Row.Variables, settled.Section, settled.Here))
+        foreach (FathomEnvironmentComposition.Pulled pulled in settled.Pulls)
+        {
+            FathomEnvironmentComposition.Declared declared = pulled.Declared;
+            string cadence = pulled.Interval is { } interval ? $"every {Text(interval)}" : "at the tree's cadence";
+            if (pulled.IntervalBy is { } by)
+                cadence += declared.Variable.Interval is { } own && own != pulled.Interval ? $" ({by}; the variable says every {Text(own)})" : $" ({by})";
+            string origin = declared.Section is null
+                ? declared.Variable.Objects.Select(@object => enforced.GetValueOrDefault($"Variables:{@object}")).FirstOrDefault(said => said is not null) ?? "a policy"
+                : declared.Here.StartsWith(settled.Here, StringComparison.Ordinal) ? row : declared.Here;
             foreach (string @object in declared.Variable.Objects)
-                polled[@object] = (declared.Variable.Interval is { } own ? $"every {Text(own)}" : "at the tree's cadence", declared.Here.StartsWith(settled.Here, StringComparison.Ordinal) ? row : declared.Here);
-        foreach (SnmpVariableOptions appended in settled.Shaped.Variables)
-            foreach (string @object in appended.Objects)
-                polled[@object] = (appended.Interval is { } own ? $"every {Text(own)}" : "at the tree's cadence", enforced.GetValueOrDefault($"Variables:{@object}") ?? "a policy");
+                polled[@object] = (cadence, origin);
+        }
         foreach ((string @object, (string value, string origin)) in polled.OrderBy(pair => pair.Key, StringComparer.OrdinalIgnoreCase))
             settings.Add(new($"Variables:{@object}", value, origin));
         foreach (string policy in settled.Shaped.Applied)

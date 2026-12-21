@@ -341,7 +341,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 PduType.GetBulkRequest, [new Varbind(cursor, SnmpValue.Null)], 0, Target.MaxRepetitions, cancellationToken)
                 .ConfigureAwait(false);
 
-            if (reply.Count == 0) yield break;
+            if (reply.Count == 0) throw SnmpChannel.NoBindings(Target.ResolvedEndPoint, cursor);
 
             DateTimeOffset at = _time.GetUtcNow();
             foreach (Varbind varbind in reply)

@@ -70,7 +70,9 @@ public sealed class FathomQueryTerms
     public bool Admits(string node, FathomTier tier) => tier switch
     {
         FathomTier.Environment => _environments?.Contains(node) ?? true,
-        FathomTier.Scope => _scopes?.Contains(node) ?? true,
+        // A sample's Scope is a path, and a node is one segment of it: a node is admitted when some path asked for passes
+        // through it. Never tighter than that, so no node that could answer is left out.
+        FathomTier.Scope => _scopes?.Any(path => path.Split(FathomScopePath.Separator).Contains(node, StringComparer.Ordinal)) ?? true,
         FathomTier.Target => _targets?.Contains(node) ?? true,
         _ => true,   // a tier that stamps nothing constrains nothing
     };

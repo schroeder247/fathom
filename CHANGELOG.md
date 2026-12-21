@@ -492,6 +492,22 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **An unauthenticated v3 GETBULK is held to one MTU** (beta SEC-003). A noAuthNoPriv request's `msgMaxSize` is the
   requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
   65,448 at a forged source.
+
+- **A walk cut short says so.** A reply that carries no variable bindings (from a v1, v2c or v3 agent) no longer ends a
+  walk as if the subtree were done, or asks again for ever: the rows already read are yielded and the walk throws
+  `SnmpProtocolException`, naming the agent and the last object reached.
+
+- **A MIB-named target's breaker is counted.** A target whose objects are named through a MIB is counted as broken in
+  the status while its breaker is open, as one named by OID always was.
+
+- **What is in force says the cadence that runs.** `InForce`, `Get-FathomInForce` and the effective settings report the
+  interval a policy enforces, and name it (`IntervalBy`, "policy fast; the variable says every 00:00:15"), where they
+  reported the variable's own; a target a policy's user made v3 says so in its Version and Community origins.
+
+- **One name at two places is said, and a lookup by it refuses.** A target name declared at more than one place in an
+  environment is event 1039 (a warning naming the paths), and `Targets["rtr-1"]`, `TryGetValue` and
+  `GetEffectiveSettings("rtr-1")` refuse rather than answer with whichever came first; ask by path (`corp/nyc/rtr-1`).
+
 - **A module read across a scope leaves out a target that could not be read, and asks it once.** A scope's
   `SnapshotAsync<TSnapshot>` bound a dark target from nothing: it was in the answer as an empty module, which reads like
   a device with nothing to say. And each table was walked across the whole scope, so the scope waited on the dark target
@@ -966,6 +982,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A sample's `Scope` is its path.** `SnmpVariableSample.Scope` is the scope path from the environment down
+  (`dc-a/rack-3`), not the innermost scope's name alone, so racks of one name under two sites are told apart; a
+  predicate tests a whole path with `Scope == "hq/rack-1"` or a subtree with `InScope("hq")`.
+
 - **One way into the context, and the drive is gone.** `Set-FathomContext` takes a file (`-Path`) or a context piped in
   (`New-FathomContext | Set-FathomContext`); its `-Properties` hashtable, `-Json` text and per-section key parameters
   (`-Environments`, `-Watches`, `-Security`…) are removed, and so is `Import-FathomConfiguration` (use
@@ -1259,7 +1279,6 @@ and the last logging gap, each with tests written first; new protocol verbs chec
 - A Zabbix scope export is a template per watch.
 
 ## Still known
-
 
 - `"$oid"` joins an OID's arcs with spaces (PowerShell joins every list); use `$oid.Text`.
 - The compiled-in MIB corpus has no descriptions; imported modules do.

@@ -114,9 +114,12 @@ public static class MibChannelExtensions
         _ => new Asking(source, mib),
     };
 
-    private sealed class Asking(ISnmpQueryable inner, SnmpMib mib) : ISnmpQueryable
+    // A breaker beneath is still this source's: the poll over it counts a circuit it can see (beta PERF-002).
+    private sealed class Asking(ISnmpQueryable inner, SnmpMib mib) : ISnmpQueryable, IFathomCircuit
     {
         public SnmpMib Mib => mib;
+
+        public FathomCircuit Circuit => (inner as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
 
         public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
