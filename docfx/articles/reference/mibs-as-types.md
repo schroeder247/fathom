@@ -118,8 +118,9 @@ its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into 
 takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
-What the parser cannot read, the build says, against the file: **FA2001** (a warning) for a definition it
-skipped, such as a `TRAP-TYPE` with no `ENTERPRISE`, which is then missing from the types; **FA2002** (an error)
+What the parser cannot read, the build says, against the file and line: **FA2001** (a warning) for a definition it
+skipped, such as a `TRAP-TYPE` with no `ENTERPRISE` or an OID assignment not written `::= { parent n }`, which is
+then missing from the types; **FA2002** (an error)
 for a `.mib` file that holds no module at all. The runtime import reports the same text's problems in the same words.
 
 ## A module is a client
@@ -229,7 +230,8 @@ if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))               
 implements the interface. A device that has not been identified, and has not answered anything yet, implements
 nothing. The interface's
 `[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
-returns.
+returns. The interface is enough on its own: a vendor's group or compliance is judged by its own module's nodes, so
+the context's MIB does not have to be given the module first.
 
 A policy selects by the same names in text: `When: Implements("ifCompliance3")` picks the devices that claimed the
 compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group

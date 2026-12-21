@@ -34,6 +34,7 @@ public sealed class MibGeneratorDiagnosticsTests
         Diagnostic skipped = Assert.Single(said, d => d.Id == "FA2001");
         Assert.Equal(DiagnosticSeverity.Warning, skipped.Severity);
         Assert.Equal("mibs/ACME-TRAP-MIB.mib", skipped.Location.GetLineSpan().Path);
+        Assert.Equal(1, skipped.Location.GetLineSpan().StartLinePosition.Line);                 // the trap's own line, from 0: the IDE opens it there
         Assert.Contains("acmeLost", skipped.GetMessage(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal);
 
         Diagnostic unreadable = Assert.Single(said, d => d.Id == "FA2002");

@@ -111,6 +111,10 @@ the build, so a typo is a compile error:
 </ItemGroup>
 ```
 
+The generator is not in the NuGet packages yet: build-time typing needs the Fathom source checkout beside your project,
+and the path above is relative to it. From the packages, compile at run time instead (below); a `[MibModule]` class with
+no generator referenced stays empty, and the compiler then says the member you used does not exist.
+
 <!-- snippet: mibs-as-types-any-module -->
 ```csharp
 [MibModule("ACME-FAN-MIB")]

@@ -197,6 +197,7 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
         // error naming it, and the session keeps the context it had.
         var compiled = new List<string>();
         var refused = new List<MibCompileException>();
+        var said = new List<(string File, SmiDiagnostic Diagnostic)>();
         SnmpProgress.Run(this, Activity, 1, (progress, stopping) =>
         {
             for (int i = 0; i < files.Length; i++)
@@ -205,7 +206,9 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
                 int done = i;
                 try
                 {
-                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null, cancellationToken: stopping);
+                    var diagnostics = new List<SmiDiagnostic>();
+                    MibAssemblyManifest manifest = compiler.Compile(file, scope, new Stages(progress, done, files.Length), search: directory ? files : null, diagnostics: diagnostics, cancellationToken: stopping);
+                    said.AddRange(diagnostics.Select(diagnostic => (file, diagnostic)));
                     if (manifest.Modules.Count > 0) compiled.Add(System.IO.Path.Combine(MibAssemblyStore.Entry(scope, file), manifest.Assembly));
                 }
                 catch (MibCompileException failed) { refused.Add(failed); }
@@ -214,6 +217,11 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
             progress.Report(new ProgressRecord(1, Activity, "loading into the session") { PercentComplete = 99 });
             return compiled.Count;
         });
+
+        // What compiled but deserves a look (beta MIB-008): a warning each, at the file and line, written on the pipeline thread.
+        foreach ((string file, SmiDiagnostic diagnostic) in said)
+            WriteWarning($"{System.IO.Path.GetFileName(file)}{(diagnostic.Line is int line ? $" line {line}" : "")}: "
+                + (diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}"));
 
         foreach (MibCompileException failed in refused)
         {

@@ -516,7 +516,37 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
-
+- **A vendor column is the type its convention is** (beta MIB-002, MIB-003). A column typed by a convention that another
+  `.mib` file of the build defines (`FnIndex`, `ArubaAPStatus`), or that the module imports from SNMPv2-TC and no file
+  given defines (`RowStatus`, `StorageType`, `InetAddressType`), was a `string?` holding the number in the build, and
+  `RowStatus` was in the run-time compiler too; it is now the `int` or the enum, as the wire carries it. Compiled MIB
+  assemblies are compiled again (emitter version 6).
+- **`Implements<T>` and `TryAs<T>` work for a vendor module the context was never given** (beta MIB-004, MIB-005). A
+  vendor compliance in a device's `sysORTable` now claims its groups, a vendor group is learned from its objects'
+  answers, and a vendor compliance once every group it mandates has answered; each was always false unless the module
+  had been folded into the context's MIB by hand, and a vendor compliance was never learned at all. A generated module's
+  group and compliance nodes now carry their `Members`.
+- **A MIB with a definition the parser cannot read no longer imports as if it were whole** (beta SEC-012, MIB-009). An
+  OID assignment not written `::= { parent n }` (`::= goodMib 1 }`) used to define nothing, in silence, or take the next
+  object's OID; a brace never closed swallowed the object after it. Each is now a diagnostic at its line, naming the
+  object and quoting one line of the clause, and the objects after it still parse. `fathom mib import`, `Import-SnmpMib`
+  and the run-time compiler refuse such a file at its line (`MibCompileException`), as a compiler refuses a syntax error.
+  `SmiDiagnostic.Line` carries the line, and the build's FA2001 points at it.
+- **A cache of compiled MIBs costs every command less** (beta MIB-001). The CLI folded each cached module into the
+  corpus on its own, re-folding the whole corpus each time; it now composes every entry at once and folds once. With 38
+  modules cached, `fathom resolve sysName` went from 5.5 s to 3.3 s. Loading the compiled modules is still about 70 ms
+  each.
+- **A missing anchor is said once** (beta MIB-009). A module whose root is in a MIB that is not there said one warning
+  per descendant (201 for HP-SN-AGENT-MIB); it now says the anchor once, with how many definitions beneath it were left
+  out (event 2001 counts them).
+- **Modules of macros only compile to nothing** (beta MIB-012). SNMPv2-CONF, RFC-1212 and RFC-1215 failed `fathom mib
+  import` with "holds no MIB module", so a standard MIB folder exited `1`; they are a note now, as a module of textual
+  conventions only is. `SmiParsedModule.Macros` lists what a module defines.
+- **The CLI says what a MIB import found** (beta MIB-008). `fathom mib import` writes each warning of a file that compiled
+  (a string closed where the author forgot to, a module it imports that no file defines) on stderr at the file and line,
+  `--quiet` keeping them back; `Import-SnmpMib` writes them as warnings. `--mibs` on any command counts its import's
+  errors and warnings, and `--verbose` says each. `IMibAssemblyCompiler.Compile` and `MibAssemblyCompiler.Build` take a
+  `diagnostics` collection for them.
 - **An idle connection can no longer take down a TLS or TCP agent** (beta SEC-001). A connection now has ten seconds to
   finish its handshake and send its first message, or it is closed (event 1618); at most 1,024 connections are served at
   once, and past that the kernel's backlog waits; and an accept the operating system refuses (out of descriptors) is
