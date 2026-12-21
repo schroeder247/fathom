@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for the person who runs it.** An *Operate* group in the how-to guides: *Deploy Fathom* (as a hosted service,
+  under systemd, in a container), *Monitor Fathom* (every metric instrument, the health check, what to alert on),
+  *Harden a deployment*, *Alert on a condition*, a symptom table at the top of *Troubleshoot* and a capacity section in
+  *Scale an environment*. New reference pages *Network requirements* (every port and direction) and *Limits and known
+  issues*, and a concept page *Reliability: what a restart keeps*. Every whole `fathom.yaml` a page shows is now bound
+  by a test with the product's reader, whether or not it has C# beside it.
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
