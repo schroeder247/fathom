@@ -34,8 +34,26 @@
       href: tutorial/09-keep-history.md
     - name: 10. Channels by hand
       href: tutorial/10-channels-by-hand.md
+- name: "Tutorial: build with the parts"
+  items:
+    - name: The layers
+      href: parts/index.md
+    - name: 1. Values and targets
+      href: parts/01-values-and-targets.md
+    - name: 2. An engine and a channel
+      href: parts/02-engine-and-channel.md
+    - name: 3. Typed clients
+      href: parts/03-typed-clients.md
+    - name: 4. Decorators
+      href: parts/04-decorators.md
+    - name: 5. AddSnmp and keyed clients
+      href: parts/05-add-snmp.md
+    - name: 6. Lift into an environment
+      href: parts/06-lift-into-an-environment.md
 - name: Concepts
   items:
+    - name: One engine, cheap clients, one graph
+      href: concepts/layers.md
     - name: The model
       href: concepts/model.md
     - name: Where a fact is said
