@@ -28,6 +28,10 @@ internal sealed class AgentXConnection : IAsyncDisposable
     private readonly Stream _stream;
     private readonly PipeReader _reader;
     private readonly SemaphoreSlim _writing = new(1, 1);
+    // The pipe's one reader at a time: a read and its advance hold it, and disposal takes it before completing the
+    // reader, since a StreamPipeReader completed under a pending read returns that read's pooled segments under it.
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "a SemaphoreSlim holds no handle unless AvailableWaitHandle is read, which nothing does; a read loop that comes back after disposal still takes and lets go of its turn")]
+    private readonly SemaphoreSlim _reading = new(1, 1);
     private readonly CancellationTokenSource _lifetime = new();
     private readonly ConcurrentDictionary<uint, (AgentXHeader Request, TaskCompletionSource<AgentXResponse> Answer)> _waiting = new();
     private int _packets;
@@ -57,32 +61,46 @@ internal sealed class AgentXConnection : IAsyncDisposable
         var arrived = new List<AgentXPdu>();
         try
         {
-            while (await NextAsync(reading.Token).ConfigureAwait(false) is { } result)
+            while (await ReadOnceAsync(arrived, reading.Token).ConfigureAwait(false) is { } more)
             {
-                ReadOnlySequence<byte> buffer = result.Buffer;
-                bool advanced;
-                try
-                {
-                    while (TryFrame(ref buffer, out AgentXPdu? pdu)) arrived.Add(pdu);
-                }
-                finally
-                {
-                    advanced = Advance(buffer);
-                }
-                if (!advanced) yield break;
-
                 foreach (AgentXPdu pdu in arrived)
                 {
                     if (pdu is AgentXResponse response) Route(response);
                     else yield return pdu;
                 }
                 arrived.Clear();
-                if (result.IsCompleted || result.IsCanceled) yield break;
+                if (!more) yield break;
             }
         }
         finally
         {
             Abandon();
+        }
+    }
+
+    // One read, framed and advanced under the read turn, which is let go before anything is yielded: true while the
+    // stream goes on, false for its last frames, null once it has ended with nothing to hand on.
+    private async ValueTask<bool?> ReadOnceAsync(List<AgentXPdu> arrived, CancellationToken cancellationToken)
+    {
+        await _reading.WaitAsync(CancellationToken.None).ConfigureAwait(false);
+        try
+        {
+            if (await NextAsync(cancellationToken).ConfigureAwait(false) is not { } result) return null;
+            ReadOnlySequence<byte> buffer = result.Buffer;
+            bool advanced;
+            try
+            {
+                while (TryFrame(ref buffer, out AgentXPdu? pdu)) arrived.Add(pdu);
+            }
+            finally
+            {
+                advanced = Advance(buffer);
+            }
+            return advanced ? !(result.IsCompleted || result.IsCanceled) : null;
+        }
+        finally
+        {
+            _reading.Release();
         }
     }
 
@@ -233,7 +251,10 @@ internal sealed class AgentXConnection : IAsyncDisposable
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         await _lifetime.CancelAsync().ConfigureAwait(false);
         Abandon();
+        _reader.CancelPendingRead();
+        await _reading.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         await _reader.CompleteAsync().ConfigureAwait(false);
+        _reading.Release();
         await _stream.DisposeAsync().ConfigureAwait(false);
         _lifetime.Dispose();
         _writing.Dispose();
