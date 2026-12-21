@@ -437,18 +437,23 @@ public static class FathomPolicies
     /// <summary>The cadence the policies assigned to one branch enforce on it, and whether one denies it.</summary>
     /// <param name="inForce">The policies assigned to the branch, root first.</param>
     /// <param name="target">The device the branch is on, as the tree and its policies settled it.</param>
-    internal static (FathomPollOverrides? Cadence, bool Denied) ApplyToBranch(IReadOnlyList<FathomPolicy> inForce, SnmpTarget target)
+    internal static (FathomPollOverrides? Cadence, bool Denied, string? IntervalBy) ApplyToBranch(IReadOnlyList<FathomPolicy> inForce, SnmpTarget target)
     {
         FathomPollOverrides? cadence = null;
         bool denied = false;
+        string? intervalBy = null;
         foreach (FathomPolicy policy in inForce)
         {
             if (policy.Observed is not null || !policy.Selects(target)) continue;
             if (policy.Effect is FathomPolicyEffect.Deny) denied = true;
-            if (policy.Effect is FathomPolicyEffect.Modify && policy.Cadence is { } enforced) cadence = Over(cadence, enforced);
+            if (policy.Effect is FathomPolicyEffect.Modify && policy.Cadence is { } enforced)
+            {
+                cadence = Over(cadence, enforced);
+                if (enforced.Interval is not null) intervalBy = $"policy {policy.Name}";
+            }
         }
 
-        return (cadence, denied);
+        return (cadence, denied, intervalBy);
     }
 
     /// <summary>A later policy's cadence over an earlier one's: the later word where it has one.</summary>

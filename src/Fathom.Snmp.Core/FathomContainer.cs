@@ -414,7 +414,7 @@ internal readonly record struct FathomLeaf<TAsk>(IFathomNode Node, TAsk Ask, Imm
             switch (tier)
             {
                 case FathomTier.Environment: environment ??= node; break;
-                case FathomTier.Scope: scope ??= node; break;
+                case FathomTier.Scope: scope = scope is null ? node : $"{node}/{scope}"; break;   // the path, as StampedBy builds it
                 case FathomTier.Target: target ??= node; break;
                 default: break;
             }
@@ -423,7 +423,7 @@ internal readonly record struct FathomLeaf<TAsk>(IFathomNode Node, TAsk Ask, Imm
         return samples.Select(sample => sample with
         {
             Environment = sample.Environment ?? environment,
-            Scope = sample.Scope ?? scope,
+            Scope = sample.Scope is null ? scope : scope is null ? sample.Scope : $"{scope}/{sample.Scope}",
             Target = sample.Target ?? target,
         });
     }

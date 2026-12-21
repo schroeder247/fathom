@@ -168,8 +168,26 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     /// <param name="key">The tag's name.</param>
     public string? Tag(string key) => Tags.TryGetValue(key ?? throw new ArgumentNullException(nameof(key)), out string? value) ? value : null;
 
-    /// <summary>The scope it belongs to, stamped by the scope node.</summary>
+    /// <summary>
+    /// The scope it belongs to, as its path from the environment down: <c>hq/rack-1</c> for a target in <c>rack-1</c>
+    /// inside <c>hq</c>, as the configuration names it. Each scope node puts its name in front on the way past, so
+    /// <c>hq/rack-1</c> and <c>nyc/rack-1</c> stay apart; <see cref="InScope"/> asks for a scope and everything under it.
+    /// </summary>
     public string? Scope { get; init; }
+
+    /// <summary>
+    /// Whether it came from the scope at <paramref name="path"/> or any scope beneath it: <c>InScope("hq")</c> holds for
+    /// <c>hq</c> and <c>hq/rack-1</c>, never for <c>hq-2</c>. A site-wide watch written this way keeps matching as racks
+    /// are added under the site.
+    /// </summary>
+    /// <param name="path">A scope's path, <c>hq</c> or <c>hq/rack-1</c>.</param>
+    public bool InScope(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        path = path.TrimEnd('/');
+        return Scope is { } scope && scope.StartsWith(path, StringComparison.Ordinal)
+            && (scope.Length == path.Length || scope[path.Length] == '/');
+    }
 
     /// <summary>The environment it belongs to, stamped by the root — so several environments merged still say which.</summary>
     public string? Environment { get; init; }
@@ -222,7 +240,8 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public SnmpVariableSample StampedBy(string node, FathomTier tier) => tier switch
     {
         FathomTier.Target => this with { Target = Target ?? node },
-        FathomTier.Scope => this with { Scope = Scope ?? node },
+        // A scope puts itself in front of the path beneath it: the innermost stamps first, so hq then rack-1 is hq/rack-1.
+        FathomTier.Scope => this with { Scope = Scope is null ? node : $"{node}/{Scope}" },
         FathomTier.Environment => this with { Environment = Environment ?? node },
         _ => this,
     };
@@ -236,7 +255,11 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public SnmpVariableSample StampedBy(Snmp.SnmpTarget target)
     {
         ArgumentNullException.ThrowIfNull(target);
-        return Target is null || string.Equals(Target, target.Name, StringComparison.Ordinal) ? this with { Target = target.Name, Tags = target.Tags } : this;
+        // Where the target sits is the tree's to say, from here up: a scope or an environment the sample came in with -- a
+        // recording replayed through a twin -- is not kept, or the path the scopes above build would begin twice.
+        return Target is null || string.Equals(Target, target.Name, StringComparison.Ordinal)
+            ? this with { Target = target.Name, Tags = target.Tags, Scope = null, Environment = null }
+            : this;
     }
 
     /// <summary>

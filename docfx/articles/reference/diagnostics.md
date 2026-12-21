@@ -75,6 +75,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1036 | Error | `FathomLog.IdentifyPassFailed` | `an identify pass failed; the devices are as the last pass left them, and the next pass runs on the cadence` |
 | Fathom.Snmp.Core | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
 | Fathom.Snmp.Core | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
+| Fathom.Snmp.Core | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
@@ -306,6 +307,8 @@ SDK logs is on this list or one of the two after it, and
 <!-- failures: quietly degraded -->
 - **1038** a definition nothing names: a policy no level assigns, or a sink no watch feeds. It is in force nowhere and
   receives nothing; the composition says so each time the tree is composed, and goes on.
+- **1039** one target name declared at more than one place in an environment: a lookup by that name refuses and lists
+  the paths, so ask by path or give each its own name.
 - **1029** a neighbour-discovery seed names no target in its environment: it explores nothing, and the event lists the
   targets the environment holds.
 - **1032** a reader of the plane fell behind: it is losing its oldest samples, never a poll; **1033** says how many once

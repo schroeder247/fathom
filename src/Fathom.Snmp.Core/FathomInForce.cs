@@ -26,8 +26,14 @@ public sealed record FathomInForce(FathomInForceKind Kind, string Name, string A
     /// <summary>A variable's objects, as written; empty for a policy.</summary>
     public IReadOnlyList<string> Objects { get; init; } = [];
 
-    /// <summary>A variable's own cadence, when it says one; the tree's otherwise.</summary>
+    /// <summary>
+    /// The interval a variable is pulled at: a policy's when one enforces it (<see cref="IntervalBy"/> names it), else the
+    /// variable's own; <see langword="null"/> when it runs at the tree's cadence.
+    /// </summary>
     public TimeSpan? Interval { get; init; }
+
+    /// <summary>The policy that enforces <see cref="Interval"/> over the variable's own, <c>policy fast</c>; <see langword="null"/> when none does.</summary>
+    public string? IntervalBy { get; init; }
 
     /// <summary>A policy that applies only while its <c>Observed</c> condition holds, rather than always.</summary>
     public bool Armed { get; init; }
