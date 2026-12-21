@@ -41,10 +41,13 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
             }
         }
 
+        // The context, when the options carry one, is the certificate with the chain it is sent with (beta PROTO-003).
         public TlsCredentials? GetClientCredentials(CertificateRequest certificateRequest)
-            => owner.Options.ClientCertificates is { Count: > 0 } presented && presented[0] is X509Certificate2 certificate
-                ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, certificate)
-                : null;
+            => owner.Options.ClientCertificateContext is { } context
+                ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, context.TargetCertificate, context.IntermediateCertificates)
+                : owner.Options.ClientCertificates is { Count: > 0 } presented && presented[0] is X509Certificate2 certificate
+                    ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, certificate)
+                    : null;
     }
 
     private SslClientAuthenticationOptions Options => options;

@@ -145,6 +145,52 @@ public sealed class DtlsTransportTests
         Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates) >= 1));
     }
 
+    private static X509Certificate2 Authority(string subject, X509Certificate2? issuer = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        DateTimeOffset from = DateTimeOffset.UtcNow.AddDays(-1), to = DateTimeOffset.UtcNow.AddDays(issuer is null ? 30 : 20);   // inside the issuer's validity, which a later clock read would pass
+        using X509Certificate2 made = issuer is null
+            ? request.CreateSelfSigned(from, to)
+            : request.Create(issuer, from, to, RandomNumberGenerator.GetBytes(8)).CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    private static X509Certificate2 IssuedBy(X509Certificate2 issuer, string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        using X509Certificate2 made = request.Create(issuer, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(7), RandomNumberGenerator.GetBytes(8))
+            .CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>
+    /// A DTLS client sends the CA certificates it is given with its own (beta PROTO-003), so a rule naming its issuing CA
+    /// matches, the CA it sent being the anchor the rule pins; without the chain it is refused.
+    /// </summary>
+    [Fact]
+    public async Task A_client_sends_its_chain_and_a_rule_naming_its_issuing_ca_matches()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 root = Authority("CN=root-ca");
+        using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
+        using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
+        var map = new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, map);
+        await using var chained = new DtlsSnmpExchange(_ => SnmpTls.Client(ops, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server)), chain: [issuing, root]));
+        await using SnmpChannel channel = Channel(listener.EndPoint, chained);
+        await using DtlsSnmpExchange bare = Exchange(ops, server);
+        await using SnmpChannel alone = Channel(listener.EndPoint, bare);
+
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(alone));
+    }
+
     /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>
     [Fact]
     public async Task An_agent_that_is_not_the_pinned_one_is_refused()

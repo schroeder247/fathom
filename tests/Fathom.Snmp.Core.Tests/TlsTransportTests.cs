@@ -260,6 +260,83 @@ public sealed class TlsTransportTests
         Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
     }
 
+    /// <summary>A CA certificate, self-signed or issued by <paramref name="issuer"/>, with its key.</summary>
+    internal static X509Certificate2 Authority(string subject, X509Certificate2? issuer = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        DateTimeOffset from = DateTimeOffset.UtcNow.AddDays(-1), to = DateTimeOffset.UtcNow.AddDays(issuer is null ? 30 : 20);   // inside the issuer's validity, which a later clock read would pass
+        using X509Certificate2 made = issuer is null
+            ? request.CreateSelfSigned(from, to)
+            : request.Create(issuer, from, to, RandomNumberGenerator.GetBytes(8)).CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>An end-entity certificate <paramref name="issuer"/> signed, with its key.</summary>
+    internal static X509Certificate2 IssuedBy(X509Certificate2 issuer, string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        using X509Certificate2 made = request.Create(issuer, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(7), RandomNumberGenerator.GetBytes(8))
+            .CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    private static async Task<bool> ReadsAsync(SnmpTlsCertificateMap map, X509Certificate2 client, X509Certificate2Collection? chain = null)
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        await using var listener = new TlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, map);
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server)), chain: chain));
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+        try
+        {
+            return (await channel.ReadAsync([SysDescr.ToString()])).Get<string>(SysDescr.ToString()) == "a switch";
+        }
+        catch (SnmpUnreachableException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// A rule that names a private CA admits what it issued without the CA being trusted by the host (beta SEC-009): the CA
+    /// is the anchor its fingerprint pins, held in <see cref="SnmpTlsCertificateMap.Anchors"/> when the client does not send it.
+    /// What another CA issued is still refused.
+    /// </summary>
+    [Fact]
+    public async Task A_rule_naming_a_private_ca_admits_what_it_issued()
+    {
+        using X509Certificate2 lab = Authority("CN=lab-ca");
+        using X509Certificate2 other = Authority("CN=other-ca");
+        using X509Certificate2 ops = IssuedBy(lab, "CN=ops");
+        using X509Certificate2 stranger = IssuedBy(other, "CN=ops");
+        SnmpTlsCertificateMap Map() => new SnmpTlsCertificateMap { Anchors = { lab } }.Add(SnmpTlsCertificateMap.FingerprintOf(lab), SnmpTlsMapping.CommonName);
+
+        Assert.True(await ReadsAsync(Map(), ops));
+        Assert.False(await ReadsAsync(Map(), stranger));
+        Assert.False(await ReadsAsync(new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(lab), SnmpTlsMapping.CommonName), ops));
+    }
+
+    /// <summary>
+    /// A client sends the CA certificates it is given with its own (beta PROTO-003), so a rule naming its issuing CA matches
+    /// with nothing held by the agent; the CA it sent is the anchor the rule's fingerprint pins.
+    /// </summary>
+    [Fact]
+    public async Task A_client_sends_its_chain_and_a_rule_naming_its_issuing_ca_matches()
+    {
+        using X509Certificate2 root = Authority("CN=root-ca");
+        using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
+        using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
+        SnmpTlsCertificateMap Map() => new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
+
+        Assert.True(await ReadsAsync(Map(), ops, [issuing, root]));
+        Assert.False(await ReadsAsync(Map(), ops));
+    }
+
     private sealed class Faulting : ISnmpAgent
     {
         public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
