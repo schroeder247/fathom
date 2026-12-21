@@ -131,7 +131,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.AgentX | 1855 | Warning | `AgentXLog.SubagentNotifyRefused` | `Subagent '{Name}': the master refused a notification ({Error})` |
 | Fathom.Snmp.AgentX | 1856 | Warning | `AgentXLog.SubagentOpenRefused` | `Subagent '{Name}' was refused by the master at {Master} ({Error}) and will try again` |
 | Fathom.Snmp.Core | 2000 | Debug | `MibLog.ModulesImported` | `Imported {ModuleCount} MIB module(s): {NodeCount} object(s) resolved` |
-| Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}')` |
+| Fathom.Snmp.Core | 2001 | Warning | `MibLog.DefinitionUnresolved` | `MIB object '{Name}' from module {Module} could not be resolved to an OID (unresolved anchor '{Anchor}'; {Count} definition(s) beneath it skipped)` |
 | Fathom.Snmp.Core | 2002 | Information | `MibLog.DirectoryLoading` | `Loading MIB modules from directory {Directory}` |
 | Fathom.Snmp.Core | 2003 | Warning | `MibLog.ModuleParseFailed` | `MIB module {Module} could not be parsed and was skipped; every other module still resolves` |
 | Fathom.Snmp.Core | 2004 | Warning | `MibLog.ModuleFileUnreadable` | `MIB file {File} could not be read and was skipped` |

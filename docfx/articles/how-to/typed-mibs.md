@@ -83,6 +83,11 @@ the declaration: the generator reads it with `SmiParser`, the same parser the co
 </ItemGroup>
 ```
 
+The generator is not in the NuGet packages yet: this needs the Fathom source checkout, with the path relative to it. From
+the packages, compile the MIB at run time instead ([§5a](#5a-compile-vendor-mib-text-into-types-at-run-time)). A
+convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
+`StorageType`), type the column as the wire carries it, as the run-time compiler does.
+
 `Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:
 
 ```text
@@ -212,7 +217,8 @@ services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("/etc/fathom/mibs", 
 Without a container, `SmiImporter.Import` and `MibDirectoryLoader.LoadWithDiagnostics` return a
 `MibImportResult`: the resolved nodes, and `Diagnostics` with `ErrorCount`, `WarningCount` and `HasErrors`.
 Import does not throw by default, because a real vendor corpus produces a handful of warnings and still
-works; `ThrowOnProblems()` is the strict form for CI.
+works; `ThrowOnProblems()` is the strict form for CI. A problem the parser found in the text carries the `Line` it
+is on. A missing anchor is said once, with how many definitions beneath it were left out, rather than once for each.
 
 <!-- snippet: typed-mibs-import-diagnostics -->
 ```csharp

@@ -90,6 +90,12 @@ internal static class MibModuleEmitter
     {
         var known = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Entry entry in corpus) known[entry.Name] = entry.Oid;
+        // A convention the module imports and nothing given defines -- SNMPv2-TC's RowStatus, StorageType, INET-ADDRESS-MIB's
+        // InetAddressType -- is what the shipped corpus's own objects typed by it are (beta MIB-002), as the run-time
+        // importer reads it (SnmpMib.TypedBy): its syntax and its named numbers. Without it the column was a string.
+        var typedBy = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (Entry entry in corpus)
+            if (entry.Tc.Length > 0 && entry.Syntax.Length > 0 && !typedBy.ContainsKey(entry.Tc)) typedBy[entry.Tc] = entry;
         // The anchors every module may take for granted (RFC 1155 §5), in case the corpus is absent.
         foreach ((string name, string oid) in new[] { ("iso", "1"), ("org", "1.3"), ("dod", "1.3.6"), ("internet", "1.3.6.1"), ("mgmt", "1.3.6.1.2"), ("mib-2", "1.3.6.1.2.1"), ("transmission", "1.3.6.1.2.1.10"), ("experimental", "1.3.6.1.3"), ("private", "1.3.6.1.4"), ("enterprises", "1.3.6.1.4.1"), ("snmpV2", "1.3.6.1.6") })
             known.TryAdd(name, oid);
@@ -141,14 +147,29 @@ internal static class MibModuleEmitter
             // A convention is one descriptor; anything else the parser kept there is not one.
             string tc = raw.SyntaxTypeName is { } name && !IsBaseSyntax(name) && IsDescriptor(name) ? name : string.Empty;
             var numbers = SmiParser.NamedNumbers(syntax);
+            string enums = string.Empty;
             // Typed by a convention in scope: the object IS the convention's syntax (an INTEGER with its named numbers,
-            // an OCTET STRING), under the convention's name -- so every later step sees what the wire carries.
-            if (numbers.Count == 0 && tc.Length > 0 && conventions is not null && conventions.TryGetValue(tc, out string? convention))
+            // an OCTET STRING), under the convention's name -- so every later step sees what the wire carries. A convention
+            // defined over another (FnIndex ::= Integer32 in one file, used in the next) is followed to its base.
+            if (numbers.Count == 0 && tc.Length > 0)
             {
-                syntax = convention;
-                numbers = SmiParser.NamedNumbers(convention);
+                string head = tc;
+                for (int step = 0; step < 16 && conventions is not null && conventions.TryGetValue(head, out string? convention); step++)
+                {
+                    syntax = convention;
+                    if ((numbers = SmiParser.NamedNumbers(convention)).Count > 0) break;
+                    head = Head(convention);
+                    if (IsBaseSyntax(head)) break;
+                }
+
+                if (numbers.Count == 0 && Head(syntax) is { Length: > 0 } unresolved && !IsBaseSyntax(unresolved) && typedBy.TryGetValue(unresolved, out Entry shipped))
+                {
+                    syntax = shipped.Syntax;
+                    enums = shipped.Enums;
+                }
             }
-            string enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
+
+            if (enums.Length == 0) enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
             yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
                 raw.Members ?? raw.MandatoryGroups ?? string.Empty);
         }
@@ -162,6 +183,9 @@ internal static class MibModuleEmitter
             _ => "not-accessible",
         };
     }
+
+    // The type a clause names: its head token, before any constraint or enumeration.
+    private static string Head(string syntax) => syntax.TrimStart().Split([' ', '\t', '\r', '\n', '(', '{'], 2)[0];
 
     private static bool IsDescriptor(string name)
         => name.Length > 0 && char.IsLetter(name[0]) && name.All(c => c < 128 && (char.IsLetterOrDigit(c) || c == '-'));
@@ -644,6 +668,10 @@ internal static class MibModuleEmitter
         if (MibIndexCells.Index(e.Index) is { Count: > 0 } index)
             text.Append(CultureInfo.InvariantCulture, $", Index = [{string.Join(", ", index.Select(i => i.Implied ? $"new({Lit(i.Name)}, Implied: true)" : $"new({Lit(i.Name)})"))}]");
         if (e.Augments.Length > 0) text.Append(CultureInfo.InvariantCulture, $", Augments = {Lit(e.Augments)}");
+        // A group's objects, a compliance's mandatory groups (beta MIB-004/005): the module's own nodes then say what a device
+        // implements, without the context's MIB having been given the module.
+        if (e.IsConformance && e.Objects.Split(',').Select(name => name.Trim()).Where(name => name.Length > 0).ToArray() is { Length: > 0 } members)
+            text.Append(CultureInfo.InvariantCulture, $", Members = [{string.Join(", ", members.Select(Lit))}]");
         return text.Append(" }").ToString();
     }
 

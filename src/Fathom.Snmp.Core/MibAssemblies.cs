@@ -53,7 +53,7 @@ public sealed record MibAssemblyManifest(
     /// The emitter version an assembly compiled now is stamped with. Raised whenever the shape the emitter writes
     /// changes, so every cached assembly built by an older emitter is recompiled rather than loaded.
     /// </summary>
-    public const string CurrentGeneratorVersion = "5";
+    public const string CurrentGeneratorVersion = "6";
 }
 
 /// <summary>One MIB source file a compiled assembly was made from -- the file itself, or one it imports from -- and its SHA-256 then.</summary>
@@ -417,7 +417,8 @@ public interface IMibAssemblyCompiler
 {
     /// <summary>
     /// Compile one MIB source file into a scope's cache, sign it, and answer its manifest. A file of textual conventions
-    /// only compiles to nothing -- it has no objects to be types -- and answers a manifest naming no modules.
+    /// or macros only (SNMPv2-TC, SNMPv2-CONF) compiles to nothing -- it has no objects to be types -- and answers a
+    /// manifest naming no modules.
     /// </summary>
     /// <param name="source">The MIB file.</param>
     /// <param name="scope">The cache to write.</param>
@@ -426,9 +427,13 @@ public interface IMibAssemblyCompiler
     /// Where the modules it imports may be found, as MIB files: by default the files beside it, which is how vendors
     /// ship MIBs. Every file it takes a module from is hashed into the manifest, so a change there recompiles it too.
     /// </param>
+    /// <param name="diagnostics">
+    /// Where to say what compiled but deserves a look: a string closed where the author forgot to, a module it imports
+    /// that no file defines. A definition the text does not let the parser read is not one of these: it fails the compile.
+    /// </param>
     /// <param name="cancellationToken">Stops the compile.</param>
-    /// <exception cref="MibCompileException">The MIB does not compile, the modules it hangs under are nowhere to be found, or the scope cannot be written.</exception>
-    MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, CancellationToken cancellationToken = default);
+    /// <exception cref="MibCompileException">The MIB does not compile (a definition in it cannot be read), the modules it hangs under are nowhere to be found, or the scope cannot be written.</exception>
+    MibAssemblyManifest Compile(string source, MibAssemblyScope scope = MibAssemblyScope.CurrentUser, IProgress<MibCompileProgress>? progress = null, IEnumerable<string>? search = null, ICollection<SmiDiagnostic>? diagnostics = null, CancellationToken cancellationToken = default);
 }
 
 /// <summary>One stage of a MIB compile, for a progress bar.</summary>
