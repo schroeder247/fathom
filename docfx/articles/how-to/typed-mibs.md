@@ -83,6 +83,11 @@ the declaration: the generator reads it with `SmiParser`, the same parser the co
 </ItemGroup>
 ```
 
+The generator is not in the NuGet packages yet: this needs the Fathom source checkout, with the path relative to it. From
+the packages, compile the MIB at run time instead ([§5a](#5a-compile-vendor-mib-text-into-types-at-run-time)). A
+convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
+`StorageType`), type the column as the wire carries it, as the run-time compiler does.
+
 `Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:
 
 ```text
