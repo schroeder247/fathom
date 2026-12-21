@@ -73,6 +73,7 @@ builder.Services.AddFathomStore(db => db.UseSqlite("Data Source=history.db"));  
 builder.Services.AddFathomAnalysis();                                            // registers the spikes kind
 ```
 
+<!-- illustrative: a type you would write, shown for its shape -->
 ```csharp
 public sealed class ParquetSink(string name, FathomSinkOptions options, IHostEnvironment env) : IFathomSink, IFathomSinkKind
 {

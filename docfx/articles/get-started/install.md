@@ -53,6 +53,7 @@ removes it with a bundle.
 command line, installs the PowerShell module by default, and leaves out the SDK packages unless you tick them. A newer
 MSI upgrades an older one, and Settings > Apps removes it. Silently, with every feature:
 
+<!-- not run: installs software -->
 ```powershell
 msiexec /i fathom-snmp-<version>-win-x64.msi /qn ADDLOCAL=ALL
 ```
@@ -66,6 +67,7 @@ own module folder, and puts `fathom` on your PATH. `-AllUsers`, run elevated, in
 `-Prefix` under a folder of your own. Each install records what it placed, so `-Uninstall` removes exactly that,
 whatever switches it was installed with:
 
+<!-- not run: installs software -->
 ```powershell
 Expand-Archive -Path fathom-snmp-<version>-win-x64-bundle.zip -DestinationPath .
 ./fathom-snmp-<version>-win-x64/install.ps1 -WithSdk
@@ -147,6 +149,7 @@ The parts the installers are made from are in the release too, for an install by
   run `fathom` from;
 - the SDK packages, in the `nuget` folder.
 
+<!-- not run: installs software -->
 ```powershell
 # The PowerShell module (PowerShell 7.6+): unzip it into the first folder on your module path.
 $modules = ($env:PSModulePath -split [System.IO.Path]::PathSeparator)[0]
@@ -229,6 +232,7 @@ line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `F
 The build produces a binary module next to the assembly. Import it by path until it is on the PowerShell
 Gallery:
 
+<!-- not run: needs a build of the repository -->
 ```powershell
 Import-Module ./fathom/src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
 Get-Command -Module Fathom.Snmp
