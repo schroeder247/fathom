@@ -423,7 +423,7 @@ public static class SnmpServiceCollectionExtensions
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="services">The collection.</param>
     public static IServiceCollection AddSnmpClient<TClient>(this IServiceCollection services)
-        where TClient : class, ISnmpChannel, IMibClient<TClient>
+        where TClient : MibClient, IMibClient<TClient>
     {
         ArgumentNullException.ThrowIfNull(services);
         services.AddSnmp().AddClient<TClient>();
@@ -433,7 +433,7 @@ public static class SnmpServiceCollectionExtensions
     /// <summary>
     /// <b>A module's client for one device, declared here</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape: the
     /// device written to the top-level <c>Targets</c> (<see cref="AddSnmpTarget"/>), injected as
-    /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c> and minted by <c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>.
+    /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c>; over a channel of your own, <c>new AcmeFanMib.Client(factory.Create("bench"))</c>.
     /// A device the configuration already declares needs only <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
     /// </summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
@@ -447,7 +447,7 @@ public static class SnmpServiceCollectionExtensions
         string name,
         string address,
         Action<SnmpTargetOptions>? configure = null)
-        where TClient : class, ISnmpChannel, IMibClient<TClient>
+        where TClient : MibClient, IMibClient<TClient>
     {
         ISnmpTargetBuilder builder = services.AddSnmpTarget(name, address, configure);
         services.AddSnmpClient<TClient>();
