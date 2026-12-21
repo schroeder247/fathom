@@ -120,5 +120,6 @@ FathomEnvironments environments = host.Services.GetRequiredService<FathomEnviron
 ## Next steps
 
 - [Tutorial: build a monitored environment](../tutorial/index.md), ten steps from one device read by name to a service with history.
+- [Tutorial: build with the parts](../parts/index.md), six steps from an `SnmpEngine` and a channel up to the tree, for the C# developer who builds on the layers directly.
 - [Your MIBs](../tutorial/03-your-mibs.md): add your vendor's MIB to the configuration, read it by name, compile it into C# types.
 - [Cookbook](../cookbook.md): every recipe, with the output of a run.
