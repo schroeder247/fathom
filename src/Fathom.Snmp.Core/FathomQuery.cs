@@ -248,7 +248,13 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
         // work for nobody.
         stop.Token.ThrowIfCancellationRequested();
 
-        IAsyncEnumerable<SnmpVariableSample> answered = _root.QueryAsync(this, stop.Token);
+        // A node prunes; anything else that answers (a channel, a stand-in) is asked exactly what the query asks.
+        IAsyncEnumerable<SnmpVariableSample> answered = _root switch
+        {
+            IFathomNode node => node.QueryAsync(this, stop.Token),
+            _ when Walks is { } branch => _root.WalkAsync(branch, stop.Token),
+            _ => _root.GetAsync(Objects, stop.Token),
+        };
 
         // Filtered once, here, and never on the way down: a node below the scope has not been stamped with
         // its scope yet, so `Scope == "hq"` is not yet true of a sample that will satisfy it.

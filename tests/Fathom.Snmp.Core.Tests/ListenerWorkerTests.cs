@@ -66,7 +66,7 @@ public sealed class ListenerWorkerTests
     [Fact]
     public void The_queue_the_workers_share_does_not_promise_a_single_reader()
     {
-        string source = File.ReadAllText(Path.Combine(Repository.Root, "src", "Fathom.Snmp.Core", "SnmpSocketSet.cs"));
+        string source = File.ReadAllText(Path.Combine(Repository.Root, "src", "Fathom.Snmp.Core", "Parts", "SnmpSocketSet.cs"));
 
         Assert.DoesNotContain("SingleReader = true", source, StringComparison.Ordinal);
     }

@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Runtime.CompilerServices;
 using Fathom.Snmp;
 
 namespace Fathom;
@@ -293,5 +294,38 @@ public static class FathomScopeTypedReads
         }
 
         return answers;
+    }
+
+    /// <summary>
+    /// Observe a table: every tick, its rows, each bound to <typeparamref name="TRow"/> and stamped with where
+    /// it came from. A row is yielded when its walk has passed it — at the next tick for a live stream, at once
+    /// when the stream ends.
+    /// </summary>
+    /// <typeparam name="TRow">The row type.</typeparam>
+    /// <param name="source">What to observe — a target, a scope, the root.</param>
+    /// <param name="table">The table.</param>
+    /// <param name="every">How often.</param>
+    /// <param name="cancellationToken">Stops the observation.</param>
+    public static IAsyncEnumerable<SnmpRowSample<TRow>> Observe<TRow>(this IFathomPollable source, MibTable<TRow> table, TimeSpan every, CancellationToken cancellationToken = default)
+        where TRow : IMibRow<TRow>
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(table);
+        return ObservedRowsAsync(source, table, every, cancellationToken);
+    }
+
+    // The enumeration owns the monitor it starts: when the consumer stops (break, cancellation, the end), the
+    // monitor is disposed and its polls stop with it. Returning `Observe(plan).RowsAsync(...)` directly dropped
+    // the monitor, so the polls behind a finished enumeration ran until the process ended.
+    private static async IAsyncEnumerable<SnmpRowSample<TRow>> ObservedRowsAsync<TRow>(
+        IFathomPollable source, MibTable<TRow> table, TimeSpan every, [EnumeratorCancellation] CancellationToken cancellationToken)
+        where TRow : IMibRow<TRow>
+    {
+        FathomMonitor monitor = source.Observe(new FathomPollPlan([table], every));
+        await using (((IAsyncDisposable)monitor).ConfigureAwait(false))      // the monitor is a stream too, so name the half
+        {
+            await foreach (SnmpRowSample<TRow> row in monitor.RowsAsync(table, cancellationToken).ConfigureAwait(false))
+                yield return row;
+        }
     }
 }

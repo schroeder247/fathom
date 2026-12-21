@@ -35,7 +35,7 @@
          compiled by the build are the same C#. -->
     <Compile Include="../Fathom.Snmp.Mib.Generator/MibModuleEmitter.cs" Link="Shared/MibModuleEmitter.cs" />
     <!-- The corpus row's cells, read as the run time reads them, so an emitted node is the node MibIndex would build. -->
-    <Compile Include="../Fathom.Snmp.Core/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
+    <Compile Include="../Fathom.Snmp.Core/Parts/MibIndexCells.cs" Link="Shared/MibIndexCells.cs" />
     <EmbeddedResource Include="../Fathom.Snmp.Core/Resources/mib-index.tsv" Link="Resources/mib-index.tsv" />
   </ItemGroup>
   <ItemGroup>

@@ -20,8 +20,8 @@ public interface IMibConformance;
 
 /// <summary>
 /// <b>Which group or compliance a generated conformance interface is</b>, and which module client implements it: what
-/// <see cref="MibConformances.Implements{T}(IFathomTargetNode)"/> asks a device about, and what
-/// <see cref="MibConformances.TryAs{T}(IFathomTargetNode, out T)"/> mints.
+/// <c>node.Implements&lt;T&gt;()</c> asks a device about, and what
+/// <c>node.TryAs&lt;T&gt;(out T)</c> mints.
 /// </summary>
 /// <param name="name">The group's or compliance's descriptor: <c>ifGeneralInformationGroup</c>.</param>
 /// <param name="oid">Its registration, dotted.</param>
@@ -84,49 +84,13 @@ public static class MibConformances
         return target.Identity is { } identity && identity.Conformance.Contains(Of<T>().Name);
     }
 
-    /// <summary>
-    /// Whether the device implements <typeparamref name="T"/>: what it claimed when it was identified, as
-    /// <see cref="Implements{T}(SnmpTarget)"/> reads it, or what it has answered since. A group a node's reads have had
-    /// an object of answered is one the device implements, and a compliance is implemented once every group it mandates
-    /// is, so a device whose <c>sysORTable</c> is empty is learned from the reads the tree already makes.
-    /// </summary>
-    /// <typeparam name="T">A generated conformance interface: <c>IfMib.IIfGeneralInformationGroup</c>.</typeparam>
-    /// <param name="node">The target node.</param>
-    public static bool Implements<T>(this IFathomTargetNode node) where T : class, IMibConformance
-    {
-        ArgumentNullException.ThrowIfNull(node);
-        if (node.Target.Implements<T>()) return true;
-        while (node is FathomDecoratedTargetNode decorated) node = decorated.Undecorated;
-        return node is FathomTargetNode { Answered: { } answered } && Answers(answered, Of<T>(), SnmpMib.Default);
-    }
-
     // A group is answered for once any object it collects has been; a compliance once every object group it mandates
     // is. A notification group is sent, never read, so reads cannot answer for it and it does not hold a compliance back.
-    private static bool Answers(SnmpAnsweredObjects answered, MibConformanceAttribute stated, SnmpMib mib)
+    internal static bool Answers(SnmpAnsweredObjects answered, MibConformanceAttribute stated, SnmpMib mib)
     {
         if (mib.Find(stated.Oid) is not { Kind: MibNodeKind.ModuleCompliance }) return stated.Members.Any(answered.Contains);
         MibNode[] groups = [.. stated.Members.Select(mib.Find).OfType<MibNode>().Where(group => group.Kind is MibNodeKind.ObjectGroup)];
         return groups.Length > 0 && groups.All(group => group.Members.Any(answered.Contains));
-    }
-
-    /// <summary>
-    /// The module's client for this target as <typeparamref name="T"/>, over the node's own channel, when the device
-    /// implements it; otherwise <see langword="false"/>, and nothing is minted. The client borrows the channel, so
-    /// disposing it leaves the node's wire open, as <see cref="MibClients.GetClient{TClient}(IFathomTargetNode)"/> does.
-    /// </summary>
-    /// <typeparam name="T">A generated conformance interface.</typeparam>
-    /// <param name="node">The target node.</param>
-    /// <param name="conformance">The client, as the interface.</param>
-    [UnconditionalSuppressMessage("Trimming", "IL2072",
-        Justification = "MibConformanceAttribute.Client keeps the client's public constructors, which is all this calls")]
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the lent channel becomes the client's inner channel, which the client disposes; disposing a lent channel closes nothing")]
-    public static bool TryAs<T>(this IFathomTargetNode node, [NotNullWhen(true)] out T? conformance) where T : class, IMibConformance
-    {
-        conformance = null;
-        if (!node.Implements<T>()) return false;
-        conformance = (T)Activator.CreateInstance(Of<T>().Client, MibClients.Lend(node))!;
-        return true;
     }
 }
 

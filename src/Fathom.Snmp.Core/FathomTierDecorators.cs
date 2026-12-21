@@ -171,8 +171,10 @@ internal sealed class SnmpDecoratedVariableScope(ISnmpVariableScope inner, Func<
 
 /// <summary>A decorated environment: the decorated root, still the root.</summary>
 internal sealed class FathomDecoratedEnvironment(IFathomEnvironment inner, Func<IFathomNode, IFathomNode> decorate)
-    : FathomDecoratedScope(inner, decorate), IFathomEnvironment
+    : FathomDecoratedScope(inner, decorate), IFathomEnvironment, IMibNaming
 {
+    SnmpMib? IMibNaming.NamingMib => Mib;
+
     /// <inheritdoc/>
     public SnmpMib Mib => inner.Mib;
 

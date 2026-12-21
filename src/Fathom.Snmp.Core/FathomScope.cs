@@ -264,7 +264,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode
         // Known by its MIB, a target reads names by it whatever its source -- a twin or a stand-in answers sysName as a
         // device does. The source itself stays what the node closes and whose breaker it reports.
         // And what it answers is noted as it passes, so what the device implements is learned from the reads the node
-        // already makes (MibConformances.Implements<T>), also when its sysORTable says nothing.
+        // already makes (MibClients.Implements<T>), also when its sysORTable says nothing.
         _reads = mib is null ? channel : Answered.Over(channel.Knowing(mib));
         Wire = channel as ISnmpChannel;
         _clock = clock ?? TimeProvider.System;

@@ -6,60 +6,6 @@ using Fathom.Snmp;
 namespace Fathom;
 
 /// <summary>
-/// <b>Anything that can be asked for values.</b> A channel, a variable branch, a target, a scope and the
-/// whole environment answer this identically, so a caller never learns a second vocabulary descending the tree
-/// and a decorator written for one level composes at any other.
-/// </summary>
-/// <remarks>
-/// The return type is a stream at every level, including the bottom. That is deliberate: a read of forty
-/// objects across six targets is samples arriving, not a list that must complete before the first one is
-/// usable. Materialising is a choice the caller makes, never a fork in the type system.
-/// </remarks>
-public interface ISnmpQueryable
-{
-    /// <summary>Read the named objects from everything beneath this node.</summary>
-    /// <param name="objects">What to read.</param>
-    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    IAsyncEnumerable<SnmpVariableSample> GetAsync(
-        IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default);
-
-    /// <summary>Walk a subtree of everything beneath this node.</summary>
-    /// <param name="root">The subtree to walk.</param>
-    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    IAsyncEnumerable<SnmpVariableSample> WalkAsync(
-        SnmpObjectReference root, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// <b>Answer a query that has already been read.</b> The same read as <see cref="GetAsync"/>, except that
-    /// the node is handed the query itself and may decline: a scope the query excludes yields nothing and
-    /// sends nothing, so the predicate reaches the wire as a decision rather than arriving after it.
-    /// </summary>
-    /// <remarks>
-    /// <para>
-    /// Defaulted, so nothing had to change to gain it. A node that overrides it prunes; a node that does not —
-    /// a channel, a decorator, a stand-in in a test — simply answers what the query asks for, which is
-    /// correct and merely unpruned. That is the whole reason this is a default member and not a new
-    /// interface: pruning is an optimisation, and an optimisation may never be a thing an implementer must
-    /// remember to be correct.
-    /// </para>
-    /// <para>
-    /// It does <b>not</b> filter. A node below a scope has not been stamped with its scope yet, so a
-    /// predicate naming one is not yet true of a sample that will satisfy it; the query applies itself once,
-    /// at the top, where provenance is complete.
-    /// </para>
-    /// </remarks>
-    /// <param name="query">The query, already read for the terms it can push.</param>
-    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    IAsyncEnumerable<SnmpVariableSample> QueryAsync(FathomQuery query, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(query);
-        return query.Walks is { } branch
-            ? WalkAsync(branch, cancellationToken)
-            : GetAsync(query.Objects, cancellationToken);
-    }
-}
-
-/// <summary>
 /// <b>Anything that can be told to observe.</b> The plan travels <i>down</i>, each node applying its own
 /// overrides on the way past; the monitor comes back <i>up</i>, merged. One interface, both directions.
 /// </summary>
@@ -105,6 +51,35 @@ public interface IFathomNode : ISnmpQueryable, IFathomPollable, IAsyncDisposable
     /// carrying the configuration's reload token. A node built in code has an empty one.
     /// </summary>
     Microsoft.Extensions.Configuration.IConfiguration Configuration { get; }
+
+    /// <summary>
+    /// <b>Answer a query that has already been read.</b> The same read as <see cref="ISnmpQueryable.GetAsync"/>, except that
+    /// the node is handed the query itself and may decline: a scope the query excludes yields nothing and
+    /// sends nothing, so the predicate reaches the wire as a decision rather than arriving after it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Defaulted, so nothing had to change to gain it. A node that overrides it prunes; a node that does not —
+    /// a channel, a decorator, a stand-in in a test — simply answers what the query asks for, which is
+    /// correct and merely unpruned. That is the whole reason this is a default member and not a new
+    /// interface: pruning is an optimisation, and an optimisation may never be a thing an implementer must
+    /// remember to be correct.
+    /// </para>
+    /// <para>
+    /// It does <b>not</b> filter. A node below a scope has not been stamped with its scope yet, so a
+    /// predicate naming one is not yet true of a sample that will satisfy it; the query applies itself once,
+    /// at the top, where provenance is complete.
+    /// </para>
+    /// </remarks>
+    /// <param name="query">The query, already read for the terms it can push.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    IAsyncEnumerable<SnmpVariableSample> QueryAsync(FathomQuery query, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        return query.Walks is { } branch
+            ? WalkAsync(branch, cancellationToken)
+            : GetAsync(query.Objects, cancellationToken);
+    }
 }
 
 /// <summary>
@@ -213,18 +188,4 @@ public interface IFathomEnvironment : IFathomScope
     /// <param name="name">Its name.</param>
     /// <param name="site">What was found.</param>
     bool TryGetValue(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IFathomScope? site);
-}
-
-/// <summary>
-/// <b>Anything a stream of samples can be pushed into.</b> The mirror of <see cref="IFathomPollable"/>: a
-/// pollable yields a stream, a sink takes one. A store keeps what it is given; a twin keeps the latest of
-/// each object and answers as a device would. Feeding a sink a whole stream is
-/// <see cref="FathomSinks.WriteAsync(IFathomSampleSink, IAsyncEnumerable{SnmpVariableSample}, CancellationToken)"/>.
-/// </summary>
-public interface IFathomSampleSink
-{
-    /// <summary>Take one sample.</summary>
-    /// <param name="sample">The sample.</param>
-    /// <param name="cancellationToken">Stops the write.</param>
-    ValueTask WriteAsync(SnmpVariableSample sample, CancellationToken cancellationToken = default);
 }
