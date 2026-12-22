@@ -36,6 +36,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
     private readonly SnmpTsmAnswerer _answerer;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
+    private readonly SnmpSessionTelemetry _telemetry;
     private readonly TimeSpan _idle;
     private readonly DtlsVerifier _verifier = new(DtlsCertificates.Crypto);
     private readonly ConcurrentDictionary<IPEndPoint, Peer> _peers = new();
@@ -57,9 +58,10 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
     /// given. A session here is a handshake as well: each takes a thread and the server's signature, before the
     /// client has shown who it is.
     /// </param>
+    /// <param name="metrics">Where each request is measured; the package's own meter when <see langword="null"/>.</param>
     public DtlsSnmpListener(
         ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients,
-        ILogger? logger = null, TimeSpan? idle = null, TimeProvider? clock = null, SnmpServerLimits? limits = null)
+        ILogger? logger = null, TimeSpan? idle = null, TimeProvider? clock = null, SnmpServerLimits? limits = null, FathomMetrics? metrics = null)
     {
         _limits = (limits ?? SnmpServerLimits.Default).Validated();
         ArgumentNullException.ThrowIfNull(agent);
@@ -67,9 +69,11 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         _certificate = certificate ?? throw new ArgumentNullException(nameof(certificate));
         _clients = clients ?? throw new ArgumentNullException(nameof(clients));
         _logger = logger ?? NullLogger.Instance;
-        _answerer = new SnmpTsmAnswerer(agent, "DTLS", _logger);
+        var telemetry = new SnmpServerTelemetry(metrics, "udp", clock);
+        _answerer = new SnmpTsmAnswerer(agent, "DTLS", _logger, telemetry);
         _idle = idle ?? TimeSpan.FromMinutes(5);
         _clock = clock ?? TimeProvider.System;
+        _telemetry = new SnmpSessionTelemetry(metrics, "DTLS", client: false, _clock);
         _socket = new Socket(bind.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         try
         {
@@ -81,7 +85,9 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
             throw;
         }
 
-        EndPoint = (IPEndPoint)_socket.LocalEndPoint!;
+        telemetry.EndPoint = EndPoint = (IPEndPoint)_socket.LocalEndPoint!;
+        // It listens for longer than whatever is starting it, so it leaves that caller's span.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         _receiving = Task.Run(() => ReceiveAsync(_stop.Token));
     }
 
@@ -192,6 +198,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
     private void Session(IPEndPoint from, Peer peer, DtlsRequest request, CancellationToken token)
     {
         var server = new SnmpDtlsServer(DtlsCertificates.Crypto, _certificate, _clients, Statistics);
+        using SnmpSessionTelemetry.Setup setup = _telemetry.Begin(from);
         DtlsTransport dtls;
         try
         {
@@ -199,10 +206,12 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         }
         catch (Exception refused) when (refused is IOException or CryptographicException or ArgumentException)
         {
+            setup.Failed(refused);
             Log.Refused(_logger, from, refused.Message);
             return;
         }
 
+        using SnmpSessionTelemetry.Open open = setup.Opened();
         string name = server.SecurityName!;
         Log.Accepted(_logger, from, name);
         Statistics.Count(SnmpTlstmStatistics.SessionAccepts);

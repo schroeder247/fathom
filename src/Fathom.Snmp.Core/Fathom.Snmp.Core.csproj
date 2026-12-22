@@ -76,5 +76,6 @@
     <!-- The compiler's span and duration are made the way every package's are (FathomTelemetry), and it reads the corpus
          row's cells with the core's own reader. -->
     <InternalsVisibleTo Include="Fathom.Snmp.Mib.Runtime" />
+    <InternalsVisibleTo Include="Fathom.Snmp.AgentX" />
   </ItemGroup>
 </Project>

@@ -29,6 +29,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     private readonly Func<IPEndPoint, SslClientAuthenticationOptions> _options;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
+    private readonly SnmpSessionTelemetry _telemetry;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
     private readonly CancellationTokenSource _stop = new();
 
@@ -36,11 +37,13 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     /// <param name="options">The client options for an agent: its client certificate, and how the agent's certificate is judged.</param>
     /// <param name="logger">Where a session that fails is said.</param>
     /// <param name="clock">The clock a request's timeout runs on.</param>
-    public DtlsSnmpExchange(Func<IPEndPoint, SslClientAuthenticationOptions> options, ILogger<DtlsSnmpExchange>? logger = null, TimeProvider? clock = null)
+    /// <param name="metrics">Where the sessions are measured; the package's own meter when <see langword="null"/>.</param>
+    public DtlsSnmpExchange(Func<IPEndPoint, SslClientAuthenticationOptions> options, ILogger<DtlsSnmpExchange>? logger = null, TimeProvider? clock = null, FathomMetrics? metrics = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = logger ?? (ILogger)NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
+        _telemetry = new SnmpSessionTelemetry(metrics, "DTLS", client: true, _clock);
     }
 
     /// <summary>This exchange's snmpTlstmSession counters (RFC 6353 §10): the sessions it opened, closed and failed to open, and the agents it did not trust.</summary>
@@ -128,7 +131,12 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
             }
 
             session.Opening ??= opening;
-            if (!session.Closed) return session;
+            if (!session.Closed)
+            {
+                session.Counted.Used();
+                return session;
+            }
+
             _sessions.TryRemove(new KeyValuePair<IPEndPoint, Lazy<Task<Session>>>(target, opening));   // closed before anyone asked
         }
     }
@@ -137,6 +145,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     // per agent, and its socket is the session's from the moment it succeeds.
     private Session Open(IPEndPoint target)
     {
+        using SnmpSessionTelemetry.Setup setup = _telemetry.Begin(target);
         Statistics.Count(SnmpTlstmStatistics.SessionOpens);
         var socket = new Socket(target.AddressFamily, SocketType.Dgram, ProtocolType.Udp);
         try
@@ -144,14 +153,15 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
             socket.Connect(target);
             var transport = new DtlsSocketTransport(socket);
             DtlsTransport dtls = new DtlsClientProtocol().Connect(new SnmpDtlsClient(DtlsCertificates.Crypto, _options(target), Statistics, target), transport);
-            var session = new Session(socket, transport, dtls);
+            var session = new Session(socket, transport, dtls, setup.Opened());
             socket = null!;                                                    // the session owns it now
             Log.SessionOpened(_logger, target);
             session.Reading = Task.Factory.StartNew(() => Read(target, session), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             return session;
         }
-        catch
+        catch (Exception failure)
         {
+            setup.Failed(failure);
             Statistics.Count(SnmpTlstmStatistics.SessionOpenErrors);
             throw;
         }
@@ -222,13 +232,15 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
         _stop.Dispose();
     }
 
-    private sealed class Session(Socket socket, DtlsSocketTransport transport, DtlsTransport dtls) : IDisposable
+    private sealed class Session(Socket socket, DtlsSocketTransport transport, DtlsTransport dtls, SnmpSessionTelemetry.Open counted) : IDisposable
     {
         private readonly Lock _sending = new();
 
         public DtlsSocketTransport Transport { get; } = transport;
 
         public DtlsTransport Dtls { get; } = dtls;
+
+        public SnmpSessionTelemetry.Open Counted { get; } = counted;
 
         public ConcurrentDictionary<int, TaskCompletionSource<ReadOnlyMemory<byte>>> Waiting { get; } = new();
 
@@ -248,6 +260,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
 
         public void Dispose()
         {
+            Counted.Dispose();
             try
             {
                 lock (_sending) Dtls.Close();                                  // close_notify, best effort

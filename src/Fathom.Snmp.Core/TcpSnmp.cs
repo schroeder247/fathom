@@ -26,8 +26,9 @@ public sealed class TcpSnmpExchange : ISnmpExchange, ISnmpTransport
     /// <summary>An exchange that opens a TCP connection per agent.</summary>
     /// <param name="logger">Where a connection that fails is said.</param>
     /// <param name="clock">The clock a request's timeout runs on.</param>
-    public TcpSnmpExchange(ILogger<TcpSnmpExchange>? logger = null, TimeProvider? clock = null)
-        => _sessions = new SnmpStreamExchange("TCP", (_, network, _) => Task.FromResult<(Stream, string)>((network, "RFC 3430")), logger, clock);
+    /// <param name="metrics">Where the sessions are measured; the package's own meter when <see langword="null"/>.</param>
+    public TcpSnmpExchange(ILogger<TcpSnmpExchange>? logger = null, TimeProvider? clock = null, FathomMetrics? metrics = null)
+        => _sessions = new SnmpStreamExchange("TCP", (_, network, _) => Task.FromResult<(Stream, string)>((network, "RFC 3430")), logger, clock, metrics: metrics);
 
     /// <inheritdoc/>
     public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
@@ -66,14 +67,16 @@ public sealed class TcpSnmpListener : ISnmpListener
     /// within ten seconds of connecting is closed.</param>
     /// <param name="limits">How many connections it holds, how many from one address, and how long each may say nothing;
     /// <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
+    /// <param name="metrics">Where each request is measured; the package's own meter when <see langword="null"/>.</param>
     public TcpSnmpListener(
         ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null,
-        SnmpServerLimits? limits = null)
+        SnmpServerLimits? limits = null, FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         ILogger log = logger ?? NullLogger.Instance;
-        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, timeProvider);
+        var telemetry = new SnmpServerTelemetry(metrics, "tcp", timeProvider);
+        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, telemetry, timeProvider);
         _connections = new SnmpStreamListener(
             bind,
             "TCP",
@@ -94,8 +97,9 @@ public sealed class TcpSnmpListener : ISnmpListener
             },
             log,
             clock: timeProvider,
-            limits: limits);
-        EndPoint = _connections.EndPoint;
+            limits: limits,
+            metrics: metrics);
+        telemetry.EndPoint = EndPoint = _connections.EndPoint;
     }
 
     /// <inheritdoc/>
