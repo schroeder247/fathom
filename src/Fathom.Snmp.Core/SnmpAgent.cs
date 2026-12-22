@@ -395,6 +395,17 @@ public sealed partial class SnmpAgent : ISnmpAgent
         if (WritableFor(context) is not { } writable)
             return request with { Status = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
 
+        // A SET of the requester's own usmUserTable keys (RFC 3414 §5) is the engine's to apply, and this
+        // responder's to allow: "access to this column can be public" is the operator's choice of write view,
+        // which is asked here like any other instance's. The engine used to apply it before any layer was asked.
+        if (context.UsmKeyChange is { } changeKeys && request.Varbinds.Any(static write => write.Oid.StartsWith(UsmKeyChange.UserEntry)))
+        {
+            for (int i = 0; i < request.Varbinds.Count; i++)
+                if (!writable(request.Varbinds[i].Oid))
+                    return request with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };
+            return changeKeys(request);
+        }
+
         // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
         // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends
         // here, as tooBig -- found after the commit, the write would stand and the manager never hear of it.

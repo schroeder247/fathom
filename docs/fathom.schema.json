@@ -55,7 +55,9 @@
         "AuthorizationPolicy": { "type": "string" },
         "Path": { "type": "string" },
         "Plane": { "type": "boolean" },
-        "Writable": { "type": "boolean" }
+        "Writable": { "type": "boolean" },
+        "WritableSections": { "type": "array", "items": { "type": "string" } },
+        "WritePolicy": { "type": "string" }
       }
     },
     "FathomBreakerOptions": {

@@ -44,5 +44,8 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fathom.Snmp.Environment" />
+    <!-- The HTTP routes say a configuration write through this assembly's own events (1040, 1041), as the
+         layers beneath say theirs: one catalogue, one category. -->
+    <InternalsVisibleTo Include="Fathom.Snmp.AspNetCore" />
   </ItemGroup>
 </Project>

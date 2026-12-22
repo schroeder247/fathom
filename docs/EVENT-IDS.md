@@ -49,6 +49,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1042 | Debug | `FathomLog.ReadFailedAgain` | `{Node}: {Verb} {What} failed too ({Failures} in a row): {Reason}` |
 | Fathom.Snmp.Hosting | 1043 | Information | `FathomLog.ReadRecovered` | `{Node}: {Verb} {What} answered again, after {Failures} failed read(s)` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
+| Fathom.Snmp.Hosting | 1046 | Information | `FathomLog.ConfigurationWritten` | `Configuration key '{Key}' was written over HTTP by '{User}'` |
+| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 | Fathom.Snmp.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |

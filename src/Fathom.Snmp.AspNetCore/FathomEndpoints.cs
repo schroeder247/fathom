@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Fathom;
@@ -53,14 +54,35 @@ public static class FathomEndpoints
 
         // ── the control plane: the configuration ────────────────────────────────────────────────────────
         group.MapGet("/configuration", (IOptionsMonitor<FathomConfiguration> options) => Results.Json(FathomConfiguration.ToRedactedDictionary(options.CurrentValue), Json));
-        group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
+        RouteHandlerBuilder write = group.MapPut("/configuration/{**key}", (string key, JsonElement value, HttpContext http, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services, ILoggerFactory loggers) =>
         {
-            if (options.CurrentValue.Api?.Writable != true) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            if (options.CurrentValue.Api is not { Writable: true } writable) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            // Who wrote what, never the value: a write changes what the host runs, and one policy used to reach every
+            // section of the graph with no record (design review CFG-S03).
+            ILogger logger = loggers.CreateLogger("Fathom.Configuration");
+            string path = key.Replace('/', ':');
+            string user = http.User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "anonymous";
+            string section = path.Split(':', 2)[0];
+            IEnumerable<string> sections = writable.WritableSections.Count > 0 ? writable.WritableSections : FathomApiOptions.DefaultWritableSections;
+            if (!sections.Contains(section, StringComparer.OrdinalIgnoreCase))
+            {
+                string reason = $"'{section}' is not a section this API writes; it writes {string.Join(", ", sections)} (Api:WritableSections)";
+                FathomLog.ConfigurationWriteRefused(logger, path, user, reason);
+                return Results.Problem(reason, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
-            try { context.Set(key.Replace('/', ':'), Plain(value)); }
-            catch (InvalidOperationException refused) { return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest); }
+            try { context.Set(path, Plain(value)); }
+            catch (InvalidOperationException refused)
+            {
+                FathomLog.ConfigurationWriteRefused(logger, path, user, refused.Message);
+                return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            FathomLog.ConfigurationWritten(logger, path, user);
             return Results.NoContent();
         });
+        if (!api.AllowAnonymous && api.WritePolicy is { Length: > 0 } writePolicy) write.RequireAuthorization(writePolicy);
 
         // ── the control plane: the tree ────────────────────────────────────────────────────────────
         group.MapGet("/environments", (FathomEnvironments root) => Results.Json(root.Scopes.OfType<FathomEnvironment>().Select(e => new EnvironmentView(e.Name, e.Targets.Count, [.. e.Scopes.Select(s => s.Name)])), Json));
