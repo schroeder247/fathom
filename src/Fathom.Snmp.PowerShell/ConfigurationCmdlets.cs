@@ -327,20 +327,36 @@ internal static class FathomConfigurationFiles
     // A file holding credentials is its owner's alone on a system with modes (0600), however the umask is set and
     // whether or not the file was there before; one without credentials is written as any other file. On Windows a
     // file takes its folder's permissions, which in a user's profile are the user's.
-    // Created with that mode, and an existing file narrowed before the credentials go in, so they never sit in a file
-    // anyone else may read, even for the moment between writing and narrowing.
+    // Created with that mode, so credentials never sit in a file anyone else may read.
+    // Written whole beside the file and then renamed over it: a full disk or a kill leaves the old file as it was, and
+    // whoever follows the file never reads half of one (beta PSX-029).
     private static void WriteText(string path, string text, bool secret)
     {
-        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
-        if (secret && !OperatingSystem.IsWindows())
+        // Through a link to the file it names: renaming over the link would leave a file in its place.
+        string whole = File.Exists(path) && File.ResolveLinkTarget(path, returnFinalTarget: true) is { } linked ? linked.FullName : System.IO.Path.GetFullPath(path);
+        string staging = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(whole)!, $".{System.IO.Path.GetFileName(whole)}.{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
         {
-            const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            options.UnixCreateMode = OwnerOnly;
-            if (File.Exists(path)) File.SetUnixFileMode(path, OwnerOnly);
+            if (secret) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            else if (File.Exists(whole)) options.UnixCreateMode = File.GetUnixFileMode(whole);
         }
 
-        using var writer = new StreamWriter(path, new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: false), options);
-        writer.Write(text);
+        try
+        {
+            using (var stream = new FileStream(staging, options))
+            {
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(staging, whole, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(staging);
+            throw;
+        }
     }
 
     // A line-based format holds a value of one line; a value of more is refused naming its key.

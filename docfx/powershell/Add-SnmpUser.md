@@ -123,7 +123,7 @@ Accept wildcard characters: False
 ```
 
 ### -AuthPassword
-The authentication passphrase.
+The authentication passphrase. Refused without -Auth, which says what uses it.
 
 ```yaml
 Type: SecureString
@@ -168,7 +168,7 @@ Accept wildcard characters: False
 ```
 
 ### -PrivPassword
-The privacy passphrase.
+The privacy passphrase. Refused without -Priv, which says what uses it.
 
 ```yaml
 Type: SecureString

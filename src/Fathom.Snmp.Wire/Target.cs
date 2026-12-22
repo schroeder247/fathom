@@ -482,6 +482,11 @@ public sealed record UsmUser
             throw new ArgumentException(
                 $"USM user '{UserName}': Priv is {Priv} but neither PrivPassword nor PrivKey is set — a localized key has nothing to derive from", parameterName);
 
+        // A passphrase nothing will use is a level nobody asked for: whoever wrote it meant to be authenticated, or
+        // encrypted, and would be sent in clear without a word.
+        RequireProtocol(Auth == AuthProtocol.None, AuthPassword, nameof(AuthPassword), AuthKey, nameof(AuthKey), nameof(Auth), "authenticated", "HmacSha256");
+        RequireProtocol(Priv == PrivProtocol.None, PrivPassword, nameof(PrivPassword), PrivKey, nameof(PrivKey), nameof(Priv), "encrypted", "Aes128");
+
         // RFC 3414 §11.2: a passphrase is at least eight octets. Net-SNMP refuses a shorter one locally; sent,
         // it fails at the agent as a wrong digest, or as silence -- never as what it is. The length, never the text.
         RequirePassphrase(AuthPassword, nameof(AuthPassword), parameterName);
@@ -493,6 +498,14 @@ public sealed record UsmUser
         if (Auth != AuthProtocol.None) RequireKey(AuthKey, nameof(AuthKey), parameterName);
 
         _ = EngineIdOctets();
+
+        void RequireProtocol(bool none, ProtectedSecret password, string passwordName, ProtectedSecret key, string keyName, string protocol, string what, string example)
+        {
+            if (none && (!password.IsEmpty || !key.IsEmpty))
+                throw new ArgumentException(
+                    $"USM user '{UserName}': {(password.IsEmpty ? keyName : passwordName)} is set but {protocol} is None, so nothing would be {what}; "
+                    + $"say {protocol} ({example}), or leave the {(password.IsEmpty ? "key" : "passphrase")} out", parameterName);
+        }
     }
 
     /// <summary>The fewest octets RFC 3414 §11.2 allows a passphrase.</summary>

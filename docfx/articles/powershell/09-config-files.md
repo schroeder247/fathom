@@ -174,6 +174,10 @@ taken. A file deleted, unreadable or left without a `Fathom:` root is treated th
 an order to drop every target — so its targets keep polling until a configuration is saved there again; to empty the
 context, make a new one with `New-FathomContext | Set-FathomContext`.
 
+`Save-FathomContext` looks at the file again before it writes. What somebody else changed there since is kept beside what
+you wrote; a key you both changed, or a file that no longer validates, is refused with the key it would lose, and `-Force`
+writes over it.
+
 ## Write the configuration you have
 
 A context built at the prompt goes back out as a file with

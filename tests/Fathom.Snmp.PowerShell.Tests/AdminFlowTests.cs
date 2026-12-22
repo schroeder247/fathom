@@ -301,4 +301,158 @@ public sealed class AdminFlowTests : IAsyncLifetime
         Assert.Equal((2.5, 0.25), (words.Rate, words.Breaker!.FailureRatio));
         Assert.Equal((TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(30)), (words.Timeout, words.Breaker.BreakDuration));
     }
+
+    // ── beta round 2: a session's configuration is never lost, half taken, or leaked ─────────────────────
+
+    private const string TwoTargets = "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1 }\n        core-2: { Address: 10.0.0.2 }\n";
+
+    private (string File, string Folder) Followed(string text)
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        string file = Path.Combine(folder, "fathom.yaml");
+        File.WriteAllText(file, text);
+        Assert.Empty(Invoke($"$ctx = New-FathomContext -Path '{file}'").Errors);
+        return (file, folder);
+    }
+
+    private void Ended(string folder)
+    {
+        Invoke("$ctx.Dispose()");
+        Directory.Delete(folder, recursive: true);
+    }
+
+    private ErrorRecord Refused(string script) => Assert.Single(Invoke(script).Errors);
+
+    /// <summary>Another's target, saved to the file meanwhile, is in the file beside this session's (beta PSX-002).</summary>
+    [Fact]
+    public void Save_keeps_what_somebody_else_added_to_the_file()
+    {
+        (string file, string folder) = Followed(TwoTargets);
+        try
+        {
+            Invoke("Add-SnmpTarget core-3 10.0.0.3 -Environment lab -Context $ctx");
+            File.WriteAllText(file, TwoTargets + "        hand: { Address: 10.0.0.9 }\n");
+
+            Assert.Empty(Invoke("Save-FathomContext -Context $ctx").Errors);
+
+            string saved = File.ReadAllText(file);
+            Assert.All(["core-1", "core-2", "core-3", "hand"], name => Assert.Contains(name, saved, StringComparison.Ordinal));
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>What a save would undo -- a file that no longer validates, a list both sides wrote -- is refused, and -Force writes it (beta PSX-002).</summary>
+    [Theory]
+    [InlineData("Set-FathomEnvironment lab -Retries 2 -Context $ctx", TwoTargets + "        hand: { Address: 10.0.0.9, Timeout: banana }\n", "banana")]
+    [InlineData("Set-FathomEnvironment lab -Retries 2 -Context $ctx", "Fathom: [ {\n", "cannot be read")]
+    [InlineData("Set-SnmpTarget core-1 -Retries 2 -Context $ctx", "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1, Retries: 5 }\n", "Environments:lab:Targets:core-1:Retries")]
+    [InlineData("Add-SnmpUser a -Context $ctx", TwoTargets + "  Security:\n    Users:\n      - { Name: b }\n", "Security:Users:0:Name")]
+    public void Save_refuses_to_undo_what_somebody_else_saved(string here, string there, string named)
+    {
+        (string file, string folder) = Followed(TwoTargets);
+        try
+        {
+            Invoke(here);
+            File.WriteAllText(file, there);
+
+            ErrorRecord refused = Refused("Save-FathomContext -Context $ctx");
+
+            Assert.StartsWith("ConfigurationChanged", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.Contains(named, refused.Exception.Message, StringComparison.Ordinal);
+            Assert.Equal(there, File.ReadAllText(file));
+
+            Assert.Empty(Invoke("Save-FathomContext -Force -Context $ctx").Errors);
+            Assert.NotEqual(there, File.ReadAllText(file));
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>A configuration kept elsewhere and linked to is written where it is, and the link stays a link.</summary>
+    [Fact]
+    public void Save_writes_through_a_link()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "a link needs elevation there");
+        (string file, string folder) = Followed(TwoTargets);
+        try
+        {
+            string link = Path.Combine(folder, "linked.yaml");
+            File.CreateSymbolicLink(link, file);
+
+            Assert.Empty(Invoke($"Set-FathomEnvironment lab -Retries 2 -Context $ctx; Save-FathomContext -Path '{link}' -Context $ctx").Errors);
+
+            Assert.Equal(file, File.ResolveLinkTarget(link, returnFinalTarget: true)?.FullName);
+            Assert.Contains("Retries: 2", File.ReadAllText(file), StringComparison.Ordinal);
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>A save that cannot be written leaves the file as it was, and nothing beside it (beta PSX-029).</summary>
+    [Fact]
+    public void A_save_that_fails_leaves_the_old_file_whole()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
+        try
+        {
+            string taken = Directory.CreateDirectory(Path.Combine(folder, "fathom.yaml")).FullName;     // the rename cannot replace it
+
+            ErrorRecord refused = Refused($"New-FathomContext | Set-FathomContext; Save-FathomContext -Path '{taken}'");
+
+            Assert.StartsWith("ConfigurationNotWritten", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.Equal([taken], Directory.GetFileSystemEntries(folder));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    /// <summary>A word the tree could not follow is refused, and the session goes on as it was (beta PSX-019).</summary>
+    [Theory]
+    [InlineData("Add-SnmpTarget q4 10.0.0.4 -Environment lab -User nobody", "nobody")]
+    [InlineData("Set-SnmpTarget core-1 -User ''", "''")]
+    [InlineData("Set-FathomEnvironment lab -Variables noSuchObject", "noSuchObject")]
+    [InlineData("Add-SnmpUser op; Set-SnmpTarget core-1 -User op; Remove-SnmpUser op -Confirm:$false", "op")]
+    public void A_change_the_tree_could_not_follow_is_refused(string change, string named)
+    {
+        (_, string folder) = Followed(TwoTargets);
+        try
+        {
+            ErrorRecord refused = Refused($"$PSDefaultParameterValues['*:Context'] = $ctx; {change}");
+
+            Assert.StartsWith("ConfigurationRefused", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.Contains(named, refused.Exception.Message, StringComparison.Ordinal);
+            Assert.Equal("10.0.0.7:161", Invoke("Set-SnmpTarget core-1 -Address 10.0.0.7 -Context $ctx | Out-Null; $ctx.Environments.Targets['core-1'].Target.EndPoint.ToString()").Output.Single().ToString());
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>What a noun cmdlet hands on, and the context, serialise without a credential at any depth (beta PSX-010).</summary>
+    [Theory]
+    [InlineData("Get-SnmpTarget c1")]
+    [InlineData("Get-SnmpUser op")]
+    [InlineData("Get-FathomContext")]
+    public void An_exported_item_carries_no_credential(string item)
+    {
+        string text = string.Concat(Invoke($$"""
+            New-FathomContext | Set-FathomContext
+            Add-FathomEnvironment lab -Community ZZCOMMZZ | Out-Null
+            Add-SnmpUser op -Auth HmacSha256 -AuthPassword (ConvertTo-SecureString 'ZZAUTHZZ1' -AsPlainText -Force) | Out-Null
+            Add-SnmpTarget c1 127.0.0.1:1161 -Environment lab | Out-Null
+            $item = {{item}}
+            [System.Management.Automation.PSSerializer]::Serialize($item, 4)
+            $item | ConvertTo-Json -Depth 5 -WarningAction SilentlyContinue
+            """).Output);
+
+        Assert.Contains("lab", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("ZZ", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>A passphrase with no protocol to use it is refused, naming the word to add (beta PSA-006).</summary>
+    [Theory]
+    [InlineData("-AuthPassword $secret", "Auth is None")]
+    [InlineData("-Auth HmacSha256 -AuthPassword $secret -PrivPassword $secret", "Priv is None")]
+    public void A_passphrase_without_its_protocol_is_refused(string words, string said)
+    {
+        ErrorRecord refused = Refused($"New-FathomContext | Set-FathomContext; $secret = ConvertTo-SecureString 'long-enough' -AsPlainText -Force; Add-SnmpUser op {words}");
+
+        Assert.Contains(said, refused.Exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("long-enough", refused.Exception.Message, StringComparison.Ordinal);
+    }
 }

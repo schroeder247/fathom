@@ -667,6 +667,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`Save-FathomContext` never loses somebody else's change** (beta PSX-002). It reads the file again first and keeps what
+  changed there beside what the session wrote; when both changed the same key, or the file as it stands does not validate,
+  it refuses and names what would be lost. `-Force` writes over it. `FathomContext.GetConflicts()` is the same question in C#.
+- **A configuration file is replaced whole or not at all** (beta PSX-029): a full disk used to leave it cut in the middle.
+- **A change the tree could not follow is refused, not half taken** (beta PSX-019). A target naming a USM user nobody declares, or a
+  variable naming an unknown object, was accepted; the tree then ignored every later change, and Save wrote a file nothing could
+  open. `Set`, `Reload`, the noun cmdlets and a followed file's change are refused now, naming the word.
+- **No export of a session's items carries a credential** (beta PSX-010): `Export-Clixml` and a deep `ConvertTo-Json` of a
+  target, a user or the context wrote communities and SNMPv3 passphrases in clear text.
+
 - **Two devices of one name are two devices** (beta BRK-001, BRK-002, BRK-003, PSX-017). With a `core-1` in two
   environments, a snapshot, a topology, a served twin, a health check and a PowerShell row could answer with the other
   one's values, or lose one of the two. Samples are now told apart by the device that answered, not by its name, and a
@@ -1410,6 +1420,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A passphrase or key without its protocol is refused** (beta PSA-006). A USM user with `AuthPassword` and no `Auth`, or
+  `PrivPassword` and no `Priv`, was taken and spoken to unauthenticated or in clear; `Add-SnmpUser`, a file and
+  `UsmUser.Validate` now say which word is missing.
+- **`FathomConfigurationSource.Tree` is no longer public**: it held the credentials as written, where any serializer found
+  them. Read the configuration through `FathomContext.Options` or `GetSection`.
 
 - **A name that fits more than one device is refused.** `scope["core-1"]`, a typed read or write across a scope,
   `GetClients<T>()`, `SnapshotAsync` of a module, a CLI word and a PowerShell `-Target` used to pick one of the devices that
