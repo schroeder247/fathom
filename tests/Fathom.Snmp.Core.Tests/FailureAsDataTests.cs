@@ -20,12 +20,13 @@ public sealed class FailureAsDataTests
     private static readonly SnmpObjectReference SysName = Oid.Parse("1.3.6.1.2.1.1.5.0");
     private static readonly SnmpObjectReference SysUpTime = Oid.Parse("1.3.6.1.2.1.1.3.0");
 
-    private sealed class Wire(bool failing = false) : ISnmpQueryable
+    private sealed class Wire(bool failing = false, Func<Exception>? mistake = null) : ISnmpQueryable
     {
         public async IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
         {
             await Task.Yield();
             if (failing) throw new SnmpUnreachableException("silent");
+            if (mistake is not null) throw mistake();
             foreach (SnmpObjectReference o in objects) yield return new SnmpVariableSample(o, SnmpValue.Integer(1), DateTimeOffset.UnixEpoch);
         }
 
@@ -34,6 +35,43 @@ public sealed class FailureAsDataTests
 
     private static FathomTargetNode Target(string name, bool failing, TimeProvider clock, int port)
         => new(new SnmpTarget { Name = name, EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, port) }, new Wire(failing), clock: clock);
+
+    /// <summary>
+    /// <b>Only what a device or the network can cause is an answer</b> (design review API-04). A disposed object, a bad
+    /// argument or a null is a mistake in the program: said as samples, a typed read across the scope would leave the
+    /// device out and the mistake would look like a device that did not answer. It is thrown to the reader.
+    /// </summary>
+    [Fact]
+    public async Task A_mistake_in_the_program_beneath_a_scope_is_thrown_and_not_said_as_samples()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddDays(1));
+        await using FathomTargetNode up = Target("up-1", failing: false, clock, 161);
+        await using var broken = new FathomTargetNode(
+            new SnmpTarget { Name = "broken-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 163) },
+            new Wire(mistake: () => new ObjectDisposedException("a decorator's own resource")), clock: clock);
+        var rack = new FathomScope("rack", [broken, up]);
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await rack.GetAsync([SysName], TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>The one question a reader of a stream across devices asks of each sample: is there a value to compute with.</summary>
+    [Fact]
+    public async Task A_sample_says_whether_it_is_a_failure_and_gives_its_value_only_when_it_has_one()
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddDays(1));
+        await using FathomTargetNode up = Target("up-1", failing: false, clock, 161), down = Target("down-1", failing: true, clock, 162);
+        var rack = new FathomScope("rack", [down, up]);
+
+        List<SnmpVariableSample> read = await rack.GetAsync([SysName], TestContext.Current.CancellationToken).ToListAsync(TestContext.Current.CancellationToken);
+
+        SnmpVariableSample failed = Assert.Single(read, sample => sample.IsFailure);
+        Assert.False(failed.TryGetValue(out _));
+        SnmpVariableSample answered = Assert.Single(read, sample => !sample.IsFailure);
+        Assert.True(answered.TryGetValue(out SnmpValue value));
+        Assert.Equal(1, value.ToInt32());
+        Assert.False(new SnmpVariableSample(SysName, SnmpValue.Exception(SmiType.NoSuchInstance), DateTimeOffset.UnixEpoch).TryGetValue(out _));   // SNMP's own "not there" is no value either
+    }
 
     [Fact]
     public async Task A_read_across_targets_answers_for_every_target_and_says_which_could_not_be_read()

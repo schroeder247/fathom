@@ -26,6 +26,20 @@ public abstract class SnmpException : Exception
     protected SnmpException(string? message, Exception? innerException) : base(message, innerException)
     {
     }
+
+    /// <summary>
+    /// The name of the device the failed exchange was with, as its target says it (or its address when it has no
+    /// name); <see langword="null"/> for a failure that is not about one device. Set where the channel meets the
+    /// wire, so <c>catch (SnmpException failed)</c> can say which device without knowing which kind of failure it is.
+    /// </summary>
+    public string? Target { get; internal set; }
+
+    /// <summary>
+    /// Whether asking again later may well succeed with nothing changed: a device that did not answer, a limit that
+    /// was full. <see langword="false"/> for what stays wrong until someone changes something: credentials, an
+    /// object the device does not have, an error-status the agent returned.
+    /// </summary>
+    public virtual bool IsTransient => false;
 }
 
 /// <summary>
@@ -105,6 +119,9 @@ public sealed class SnmpUnreachableException : SnmpException
     /// <summary>Why the target could not be reached; <see cref="SnmpUnreachableReason.NoAnswer"/> when the exception was built with no other word.</summary>
     public SnmpUnreachableReason Reason { get; }
 
+    /// <inheritdoc/>
+    public override bool IsTransient => true;
+
     /// <summary>The target that could not be reached; <see langword="null"/> only for an exception built without one.</summary>
     public System.Net.IPEndPoint? EndPoint { get; }
 
@@ -156,6 +173,9 @@ public sealed class SnmpRequestIdInUseException : SnmpException
 
     /// <summary>The id that is taken.</summary>
     public int RequestId { get; }
+
+    /// <inheritdoc/>
+    public override bool IsTransient => true;
 
     /// <summary>The target a request under that id is already waiting on, when known.</summary>
     public System.Net.IPEndPoint? EndPoint { get; }
@@ -215,6 +235,9 @@ public sealed class SnmpOverloadedException : SnmpException
 
     /// <summary>How long the limiter suggested waiting, when it said — the lease's <c>RetryAfter</c> metadata.</summary>
     public TimeSpan? RetryAfter { get; }
+
+    /// <inheritdoc/>
+    public override bool IsTransient => true;
 
     /// <summary>The <see cref="Limit"/> value for the process-wide in-flight bound (<c>transport: limits: inFlight:</c>).</summary>
     public const string InFlightLimit = "inFlight";
@@ -491,6 +514,31 @@ public sealed class SnmpErrorException : SnmpException
         ErrorIndex = errorIndex;
     }
 
+    /// <summary>Create an SNMP error from an agent's error-status and index, naming the object the index points at.</summary>
+    /// <param name="errorStatus">The error-status.</param>
+    /// <param name="errorIndex">The 1-based index of the offending varbind in the request that was sent, or 0.</param>
+    /// <param name="request">The varbinds of the request the agent refused: the one PDU the index counts in.</param>
+    public SnmpErrorException(SnmpErrorStatus errorStatus, int errorIndex, IReadOnlyList<Varbind> request)
+        : this(errorStatus, errorIndex, At(errorIndex, request))
+    {
+    }
+
+    private SnmpErrorException(SnmpErrorStatus errorStatus, int errorIndex, Oid? @object)
+        : base(@object is { } named
+            ? $"agent returned error-status {(int)errorStatus} ({errorStatus.RfcName}) at index {errorIndex} ({named})"
+            : $"agent returned error-status {(int)errorStatus} ({errorStatus.RfcName}) at index {errorIndex}")
+    {
+        ErrorStatus = errorStatus;
+        ErrorIndex = errorIndex;
+        Object = @object;
+    }
+
+    private static Oid? At(int errorIndex, IReadOnlyList<Varbind> request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return errorIndex >= 1 && errorIndex <= request.Count ? request[errorIndex - 1].Oid : null;
+    }
+
     /// <summary>Initializes the exception.</summary>
     public SnmpErrorException()
     {
@@ -510,5 +558,12 @@ public sealed class SnmpErrorException : SnmpException
     public SnmpErrorStatus ErrorStatus { get; }
     /// <summary>The 1-based index of the offending varbind, or 0.</summary>
     public int ErrorIndex { get; }
+
+    /// <summary>
+    /// The object the agent's index points at, resolved against the request that was actually sent (a wide read is
+    /// split into several PDUs, so the index alone counts in a request the caller never saw); <see langword="null"/>
+    /// when the agent named none.
+    /// </summary>
+    public Oid? Object { get; }
 
 }
