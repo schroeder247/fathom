@@ -182,6 +182,9 @@ public static class FathomEnvironmentComposition
                 // every other section uses, so it is folded where the MIB service is built.
                 FathomConfigurationSection.Mibs => ComposedWithTheMib,
 
+                // Opened by the one reader of secrets, when a target, a user or a policy refers to one.
+                FathomConfigurationSection.Secrets => AlreadyFolded,
+
                 // Folded into the user table the context holds, before any target that names one is built.
                 FathomConfigurationSection.Security => AlreadyFolded,
 

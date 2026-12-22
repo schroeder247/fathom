@@ -34,6 +34,22 @@ internal static class FathomConfigurationKeys
         }
     }
 
+    /// <summary>
+    /// Refuse a reference to a secret at a key that is not one, in any section, a claimed one's included: nothing reads
+    /// it there, so its text would be used as the name, the path or the setting it stands for — and were it read, the
+    /// secret would show wherever that key does.
+    /// </summary>
+    /// <param name="section">The configuration's section, whole.</param>
+    /// <exception cref="InvalidOperationException">A reference stands where no secret does.</exception>
+    public static void Refuse(IConfiguration section)
+    {
+        string[] misplaced = [.. section.AsEnumerable(makePathsRelative: section is IConfigurationSection)
+            .Where(said => FathomSecretReference.Is(said.Value) && !FathomConfiguration.IsSecretKey(said.Key)
+                && !said.Key.StartsWith("Secrets:", StringComparison.OrdinalIgnoreCase))                     // a store's own settings: refused with their reason
+            .Select(said => $"{FathomConfiguration.Section}:{said.Key} is not a secret, so it cannot refer to one ({said.Value}); a reference stands where a community, a v3 passphrase or a key does")];
+        if (misplaced.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, misplaced));
+    }
+
     /// <summary>Every key under <paramref name="section"/> the configuration has no word for, each said by its path.</summary>
     /// <param name="section">The configuration's section.</param>
     public static List<string> Unknown(IConfiguration section)

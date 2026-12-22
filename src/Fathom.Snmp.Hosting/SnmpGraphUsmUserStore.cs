@@ -45,5 +45,5 @@ public sealed class SnmpGraphUsmUserStore : IUsmUserStore
 
     /// <inheritdoc/>
     public IReadOnlyDictionary<string, UsmUser> GetUsers()
-        => _users.GetValue(_options.CurrentValue, graph => FathomSettlement.Users(graph.Security, _secrets));
+        => _users.GetValue(_options.CurrentValue, graph => FathomSettlement.Users(graph.Security, _secrets.For(graph)));
 }

@@ -98,6 +98,23 @@ public static class FathomConfigurationExtensions
     public static FathomConfiguration WithApi(this FathomConfiguration configuration, Action<FathomApiOptions> configure)
         => Set(configuration, o => configure(o.Api ??= new FathomApiOptions()));
 
+    /// <summary>A secret store, by name: where the secrets this configuration refers to (<c>secret://name/…</c>) are kept.</summary>
+    /// <param name="configuration">The configuration.</param>
+    /// <param name="name">The store's name.</param>
+    /// <param name="configure">Its words: <c>WithKind</c>, <c>WithSetting</c>, <c>WithAllowed</c>.</param>
+    public static FathomConfiguration SecretStore(this FathomConfiguration configuration, string name, Action<FathomSecretStoreOptions> configure)
+        => Set(configuration, o => o.Secrets.Add(name, configure));
+
+    /// <summary>Which registered kind the store is — writes <c>Kind</c>.</summary>
+    public static FathomSecretStoreOptions WithKind(this FathomSecretStoreOptions store, string kind) => Set(store, o => o.Kind = kind);
+
+    /// <summary>One of the kind's own words — writes <c>Settings</c>.</summary>
+    public static FathomSecretStoreOptions WithSetting(this FathomSecretStoreOptions store, string key, string value) => Set(store, o => o.Settings[key] = value);
+
+    /// <summary>The only secrets the configuration may read from the store, as paths with wildcards — writes <c>Allow</c>.</summary>
+    public static FathomSecretStoreOptions WithAllowed(this FathomSecretStoreOptions store, params IEnumerable<string> patterns)
+        => Set(store, o => { foreach (string pattern in patterns) o.Allow.Add(pattern); });
+
     /// <summary>A sink, by name: where the data goes, and which of it.</summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="name">The sink's name.</param>

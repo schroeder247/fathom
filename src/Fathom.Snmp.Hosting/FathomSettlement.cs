@@ -55,6 +55,7 @@ internal static class FathomSettlement
             FathomSecretReader secrets,
             Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
         {
+            secrets = secrets.For(options);
             IReadOnlyDictionary<string, UsmUser> users = FathomSettlement.Users(options.Security, secrets, identities);
             return new Composing(
                 mib,
@@ -416,7 +417,9 @@ internal static class FathomSettlement
     // digest, computed once a composition, so every target's key carries sixty-four characters of it rather than
     // the sections themselves -- the Security section's passphrases included.
     internal static string Version(FathomConfiguration options)
-        => Digest(JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
+        // The stores among them: a reference's text stays the same when its store moves to another vault.
+        => Digest(JsonSerializer.Serialize(options.Secrets, FathomConfigurationJson.Default.IDictionaryStringFathomSecretStoreOptions)
+           + JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
            + JsonSerializer.Serialize(options.Policies, FathomConfigurationJson.Default.IDictionaryStringFathomPolicyOptions)
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)
@@ -576,7 +579,7 @@ internal static class FathomSettlement
 
             // Sealed on the way in: the string exists for the length of this expression and never lands in a
             // field, a log, or a record's ToString.
-            // A token is opened here or refused, so ciphertext never goes on the wire as though it were the community (C5).
+            // A token is opened and a reference read here, or refused, so neither's text ever goes on the wire as though it were the community (C5).
             Community = secrets.Read(reach.Community, $"target '{options.NameOr(key)}': its Community") ?? "public",
             Timeout = reach.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = reach.Retries ?? 2,

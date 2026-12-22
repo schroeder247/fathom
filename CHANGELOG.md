@@ -32,6 +32,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
+  `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
+  over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
+  what a configuration may read, and every view and export shows the reference, never the value. `PUT /configuration`
+  writes no store and no new reference.
 
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
