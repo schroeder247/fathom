@@ -145,7 +145,6 @@ holds that.
 | `Fathom.Snmp.AspNetCore` | `MapFathom`: the configuration, the tree and the plane over HTTP |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): a master for snmpd's subagents, and a subagent of another master |
 | `Fathom.Snmp.Dtls` | SNMP over DTLS (RFC 6353 §5), on BouncyCastle, kept out of the core |
-| `Fathom.Snmp.Ldap` | the environment read out of an LDAP directory |
 | `Fathom.Snmp.Cli` | the `fathom` command |
 | `Fathom.Snmp.PowerShell` | the module: `Set-FathomContext`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate`, ... |
 

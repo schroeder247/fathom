@@ -15,7 +15,7 @@ namespace Fathom.Core.Tests;
 /// <c>design/PHILOSOPHY-APPLIED.md:1142</c> records this gap as <b>four fields</b> and "a type change only",
 /// naming <c>UsmEngine._refreshGate</c>, <c>KeyringUsmUserStore._gate</c>, <c>FathomSecrets.Gate</c> and
 /// <c>UsmUserStores._gate</c>. There are <b>thirteen</b>, holding thirty <c>lock</c> statements, across
-/// <c>Fathom.Snmp.Core</c> (nine), <c>Fathom.Snmp.Wire</c> (three) and <c>Fathom.Snmp.Ldap</c> (one). The four it names are
+/// <c>Fathom.Snmp.Core</c> (nine), <c>Fathom.Snmp.Wire</c> (three) and a package since removed (one). The four it names are
 /// Wire's three plus <c>UsmEngine</c> — the table was written from one corner of the SDK.
 /// </para>
 /// <para>

@@ -44,7 +44,7 @@ handler.
 ## One graph
 
 `FathomConfiguration` is the one description of what exists: devices, environments, MIBs, agents, receivers, watches,
-policies, sinks. A YAML or JSON file, `appsettings.json`, LDAP or code all bind to it, and every face reads it the same
+policies, sinks. A YAML or JSON file, `appsettings.json` or code all bind to it, and every face reads it the same
 way. `AddSnmp()` composes the engine, the factory and a keyed channel and client for each declared device from it.
 `AddFathom()` adds the tree from the same graph, and a keyed client then reads over the tree's own channel.
 
