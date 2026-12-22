@@ -116,7 +116,7 @@ how many targets beneath a plane or a context are being left alone right now.
 
 ## 4. Watch the wire
 
-Event 1305 says each retransmit; `fathom.exchange.retransmits` counts them by target on the meter; Polly's
+Event 1305 says each retransmit; `snmp.client.retransmits` counts them on the meter; Polly's
 own `resilience.polly.*` instruments sit beside them for the breaker and the deadline. The breaker's turns are said
 naming the target: 1311 at Warning when it opens, 1312 and 1313 at Information when it probes and closes. A node that
 keeps failing says so once at Warning (1006 for a tick, 1002 for a read), then at Debug, and once more when it answers

@@ -4,8 +4,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Benchmarks
 
-BenchmarkDotNet measurements of the hot paths: BER encode and parse, the SNMPv3 envelope at authPriv, and a whole
-column walked with GETBULK from a device served on loopback. Nothing here ships.
+BenchmarkDotNet measurements of the hot paths: BER encode and parse, the SNMPv3 envelope at authPriv, a whole
+column walked with GETBULK from a device served on loopback, and what an operation's telemetry adds to it. Nothing here
+ships.
 
 ```sh
 cd benchmarks/Fathom.Snmp.Benchmarks
@@ -35,6 +36,9 @@ read the means as a baseline to compare against, not as absolute numbers.
 | | Decode, 50 varbinds | 11.6 µs | 11,616 B |
 | Walk over loopback | 1,000 rows | 6.25 ms | 900 KB |
 | | 10,000 rows | 62.8 ms | 8,936 KB |
+| One GET, answered from memory (2026-12-22) | Nobody listening | 12.8 µs | 2.81 KB |
+| | A metrics exporter | 14.4 µs | 3.07 KB |
+| | A metrics exporter, every span recorded | 16.8 µs | 4.28 KB |
 
 What it says:
 
@@ -46,3 +50,5 @@ What it says:
 - **A walked row costs about 6.3 µs and 915 B end to end**, with both the manager and the in-process agent counted.
   That is about 25 times the codec's share, so the cost is in the channel, the sample and the agent's traversal, not
   the wire.
+- **Telemetry is paid for by who listens**: about 0.3 KB for an operation's duration and 1.2 KB more for its span. With
+  nobody listening the operation is the channel's own stream, handed back unwrapped.

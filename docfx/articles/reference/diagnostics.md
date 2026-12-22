@@ -358,24 +358,29 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 | --- | --- | --- |
 | `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
 | `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
-| `Fathom.Snmp.Core` | `snmp.exchange` (one datagram's exchange), `fathom.mib.import` | `fathom.exchange.retransmits`, `fathom.exchange.pending`, `fathom.reads`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
+| `Fathom.Snmp.Core` | `SNMP get`, `SNMP get_next`, `SNMP get_bulk`, `SNMP set`, `SNMP walk`, `SNMP discover`, `fathom.mib.import` | `snmp.client.operation.duration`, `snmp.client.retransmits`, `snmp.client.active_requests`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
 | `Fathom.Snmp.Mib.Runtime` | `fathom.mib.compile` (tagged `fathom.mib.source`, the file's name) | `fathom.mib.compile.duration` |
 
-- **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick; a failed one carries
-  `error.type`, so the ticks that failed are that histogram's count where the tag is present. There is no separate counter.
+- **An operation is one client span**, whatever it took: a GET split to fit, or a walk of a hundred pages, is one, with the
+  requests it sent counted in `snmp.requests` and an `snmp.retransmit` event for each sent again. `SNMP discover`, learning
+  a v3 agent's engine, is a span of its own beneath the first operation that needed it. A walk's duration is the time spent
+  waiting on the device, not the time your loop took between rows.
+- **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick and
+  `snmp.client.operation.duration` every operation; a failed one carries `error.type`, so the failures are that histogram's
+  count where the tag is present. There is no separate counter.
 - **`error.type` is a short word where there is one**: `timeout`, `circuit_open`, `send_failed`, `overloaded`,
   `auth_failed`, or the agent's error-status (`noAccess`). Anything else is the exception's full type name. A failed span
   carries the same tag, and the exception's message as its status.
 - **Metrics leave the device out.** A series per device is more than a large estate's exporter keeps: OpenTelemetry's .NET
   SDK folds a metric's series past 2,000 into one by default. Set [`Telemetry: { PerDevice: true }`](config-file.md#telemetry)
-  to tag `fathom.poll.duration` with `fathom.node`. The poll's span, its log event and `FathomContext.Status` name the
-  device either way. `fathom.exchange.retransmits` and `fathom.reads` are tagged with `fathom.target`.
-- **Every poll tick is a trace of its own**, with each exchange it cost beneath it. It never joins the trace of the request
+  to tag `fathom.poll.duration` with `fathom.node`, and `snmp.client.operation.duration` and `snmp.client.retransmits` with
+  `server.address` and `server.port`. The spans, the log events and `FathomContext.Status` name the device either way.
+- **Every poll tick is a trace of its own**, with each operation it asked for beneath it. It never joins the trace of the request
   or the reload that started the poll.
 
 Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), so a view or
-an alert written in code names them. Fathom's tags carry its namespace on metrics and spans alike; `error.type`,
-`server.address` and `server.port` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
+an alert written in code names them. What SNMP defines is named `snmp.*`, what Fathom adds `fathom.*`, on metrics and spans
+alike; `error.type`, `server.address`, `server.port` and `network.transport` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
 folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 `fathom` sends all of it when `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector:

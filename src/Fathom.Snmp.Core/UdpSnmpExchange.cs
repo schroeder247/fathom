@@ -3,7 +3,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
@@ -90,8 +89,10 @@ public sealed record SnmpExchangeOptions
 /// silently splitting one conversation. Nothing here asks for it.
 /// </para>
 /// </remarks>
-public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
+public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpTransport
 {
+    string ISnmpTransport.Transport => "udp";
+
     /// <summary>
     /// One request in flight: the address its reply must come from, and where a datagram from there goes — to
     /// the waiter that takes the first (<paramref name="reply"/>), or onto the queue of a waiter that judges
@@ -243,10 +244,6 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
         ArgumentNullException.ThrowIfNull(target);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        // One client span per datagram sent, so a trace of a poll tick shows each attempt beneath it.
-        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanExchange, ActivityKind.Client);
-        activity?.SetTag(FathomTelemetryNames.TagServerAddress, target.Address.ToString()).SetTag(FathomTelemetryNames.TagServerPort, target.Port).SetTag(FathomTelemetryNames.TagRequestId, requestId);
-
         // The permit comes BEFORE the correlation slot, so a cancellation between them cannot orphan an
         // entry in the table. RateLimitLease releases on every path, including the throw below.
         using RateLimitLease lease = await AcquireAsync(target, cancellationToken).ConfigureAwait(false);
@@ -271,7 +268,6 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
             // RFC 3413's one failure signal. Translated because "not answering" is what every caller filters
             // on, and a raw TimeoutException from WaitAsync says nothing about which target went quiet.
             _logger.NoAnswer(target, timeout.TotalSeconds, requestId);
-            activity?.SetStatus(ActivityStatusCode.Error, "no answer");
             throw new SnmpUnreachableException(
                 SnmpUnreachableReason.NoAnswer, target, $"'{target}' did not answer within {timeout.TotalSeconds:0.##}s");
         }

@@ -1,31 +1,39 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using Fathom.Snmp;
 
 namespace Fathom;
 
 /// <summary>
-/// <b>What the core measures.</b> One <see cref="Meter"/>, <c>Fathom.Snmp.Core</c>, from the host's
-/// <see cref="IMeterFactory"/> — so a test's collector and an application's exporter each see only their own
-/// container's numbers — with instruments named the OpenTelemetry way: the exchange's retransmits by target, the
-/// agents' usmStats, and the substrate's pending exchanges read at collection. Polly's <c>resilience.polly.*</c>
-/// instruments sit beside these for the breaker and the deadline; the tree's own are the environment's meter,
-/// <c>Fathom.Snmp.Environment</c>.
+/// <b>What the core measures.</b> One <see cref="Meter"/>, <c>Fathom.Snmp.Core</c>: how long each operation on a target
+/// takes, failures among them, its retransmits, the requests waiting now, and the agents' usmStats. From the host's
+/// <see cref="IMeterFactory"/> when there is one, so a test's collector and an application's exporter each see only their
+/// own container's numbers; on the package's own meter otherwise, so a bare <c>new SnmpEngine()</c> reports too. Polly's
+/// <c>resilience.polly.*</c> instruments sit beside these for the breaker and the deadline; the tree's own are the
+/// environment's meter, <c>Fathom.Snmp.Environment</c>.
 /// </summary>
 public sealed class FathomMetrics
 {
     /// <summary>The meter's name.</summary>
     public const string MeterName = "Fathom.Snmp.Core";
 
+    private readonly Histogram<double> _operations;
     private readonly Counter<long> _retransmits;
-    private readonly Counter<long> _reads;
-    private readonly Meter _meter;
-    private int _pending;
+    private int _active;
 
     // What a part no container made measures on. A MIB import is a static verb, called from a shell as often as from a
     // host, so its one instrument is here and nowhere else.
     private static readonly Meter Shared = new(FathomTelemetry.MeterOf<FathomMetrics>());
+
+    /// <summary>What a channel or an engine given no metrics measures on, made when the first of them is: a host's own process never makes it.</summary>
+    internal static FathomMetrics Unhosted => Bare.Metrics;
+
+    private static class Bare
+    {
+        public static readonly FathomMetrics Metrics = new();
+    }
 
     /// <summary>How long a MIB import took.</summary>
     internal static Histogram<double> MibImportDuration { get; } = Shared.CreateHistogram(
@@ -36,16 +44,16 @@ public sealed class FathomMetrics
     // both the identity and the tag.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, UsmEngine> _engines = new(StringComparer.Ordinal);
 
-    /// <summary>The instruments, on a meter from the host's factory.</summary>
-    /// <param name="meters">The host's factory.</param>
+    /// <summary>The instruments, on a meter from the host's factory or on the package's own.</summary>
+    /// <param name="meters">The host's factory; the package's own meter when <see langword="null"/>.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "a meter from IMeterFactory is the factory's to dispose, with the container -- the documented contract of the factory")]
-    public FathomMetrics(IMeterFactory meters)
+    public FathomMetrics(IMeterFactory? meters = null)
     {
-        ArgumentNullException.ThrowIfNull(meters);
-        Meter meter = _meter = meters.Create(FathomTelemetry.MeterOf<FathomMetrics>());
-        _reads = meter.CreateCounter<long>(FathomTelemetryNames.Reads, unit: "{pdu}", description: "PDUs sent to a target, by target and operation.");
-        _retransmits = meter.CreateCounter<long>(FathomTelemetryNames.ExchangeRetransmits, unit: "{datagram}", description: "Datagrams re-sent because a target did not answer, by target.");
+        Meter meter = meters?.Create(FathomTelemetry.MeterOf<FathomMetrics>()) ?? Shared;
+        _operations = meter.CreateHistogram(FathomTelemetryNames.ClientOperationDuration, unit: "s", description: "How long an SNMP operation on a target took, its retransmits included.", advice: FathomTelemetry.Seconds);
+        _retransmits = meter.CreateCounter<long>(FathomTelemetryNames.ClientRetransmits, unit: "{request}", description: "Requests sent again because a target did not answer.");
+        meter.CreateObservableUpDownCounter(FathomTelemetryNames.ClientActiveRequests, () => Volatile.Read(ref _active), unit: "{request}", description: "Requests waiting for their answer, or for a permit to be sent.");
         // The host's own count of UDP datagrams it could not deliver -- a receive buffer that overflowed, a
         // port nobody listened on -- read at collection from the platform's statistics: the number that says
         // whether the kernel is dropping what the sockets were sized for.
@@ -104,22 +112,59 @@ public sealed class FathomMetrics
         }
     }
 
-    /// <summary>A PDU was sent.</summary>
-    /// <param name="target">To which target.</param>
-    /// <param name="operation">Which operation.</param>
-    public void Read(string target, string operation)
-        => _reads.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagTarget, target), new KeyValuePair<string, object?>(FathomTelemetryNames.TagOperation, operation));
+    /// <summary>
+    /// Whether the client's instruments name the agent (<see cref="FathomTelemetryNames.TagServerAddress"/> and its port):
+    /// the configuration's <c>Telemetry:PerDevice</c>, followed live by the container that made this. Off by default.
+    /// </summary>
+    public bool PerDevice { get; set; }
 
-    /// <summary>The exchanges outstanding on the substrate, read when an exporter collects. Once per meter.</summary>
-    /// <param name="count">How many exchanges are in flight.</param>
-    public void Pending(Func<int> count)
+    /// <summary>Whether anything collects an operation's duration.</summary>
+    internal bool Measuring => _operations.Enabled;
+
+    /// <summary>An operation ended, answered or failed.</summary>
+    internal void Operated(string span, SnmpTarget target, string? transport, TimeSpan took, Exception? failure = null)
     {
-        ArgumentNullException.ThrowIfNull(count);
-        if (Interlocked.Exchange(ref _pending, 1) == 0)
-            _meter.CreateObservableGauge(FathomTelemetryNames.ExchangePending, count, unit: "{exchange}", description: "Exchanges outstanding on the substrate right now.");
+        if (!_operations.Enabled) return;
+        var tags = new TagList
+        {
+            { FathomTelemetryNames.TagOperation, span["SNMP ".Length..] },
+            { FathomTelemetryNames.TagVersion, VersionOf(target.Version) },
+        };
+        if (transport is not null) tags.Add(FathomTelemetryNames.TagNetworkTransport, transport);
+        Named(ref tags, target);
+        if (failure is not null) tags.Add(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure));
+        _operations.Record(took.TotalSeconds, tags);
     }
 
-    /// <summary>A datagram was re-sent.</summary>
+    /// <summary>A request was sent again.</summary>
     /// <param name="target">Which target did not answer.</param>
-    public void Retransmitted(string target) => _retransmits.Add(1, new KeyValuePair<string, object?>(FathomTelemetryNames.TagTarget, target));
+    internal void Retransmitted(SnmpTarget target)
+    {
+        var tags = new TagList();
+        Named(ref tags, target);
+        _retransmits.Add(1, tags);
+    }
+
+    /// <summary>A request is out, until disposed.</summary>
+    internal ActiveRequest Requesting()
+    {
+        Interlocked.Increment(ref _active);
+        return new ActiveRequest(this);
+    }
+
+    private void Named(ref TagList tags, SnmpTarget target)
+    {
+        if (!PerDevice) return;
+        tags.Add(FathomTelemetryNames.TagServerAddress, target.ResolvedEndPoint.Address.ToString());
+        tags.Add(FathomTelemetryNames.TagServerPort, target.ResolvedEndPoint.Port);
+    }
+
+    /// <summary>A version as its RFCs write it.</summary>
+    internal static string VersionOf(SnmpVersion version) => version switch { SnmpVersion.V1 => "1", SnmpVersion.V2c => "2c", _ => "3" };
+
+    /// <summary>One request waiting, no longer when disposed.</summary>
+    internal readonly struct ActiveRequest(FathomMetrics metrics) : IDisposable
+    {
+        public void Dispose() => Interlocked.Decrement(ref metrics._active);
+    }
 }

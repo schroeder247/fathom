@@ -38,7 +38,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private readonly IRequestIdSource _ids;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
-    private readonly FathomMetrics? _metrics;
+    private readonly SnmpClientTelemetry _telemetry;
     private Task? _discovering;
 
     /// <summary>Create a channel.</summary>
@@ -48,16 +48,16 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     /// <param name="ids">Where request ids come from; random by default.</param>
     /// <param name="logger">Where the wire is logged — PDUs out and in, varbinds at Trace; silent when <see langword="null"/>.</param>
     /// <param name="clock">The clock samples are stamped by; the system clock by default.</param>
-    /// <param name="metrics">Where each PDU is counted; nothing when the host has no meter.</param>
+    /// <param name="metrics">Where each operation is measured; the package's own meter when <see langword="null"/>.</param>
     public SnmpChannel(SnmpTarget target, ISnmpExchange exchange, ISnmpCodec codec, IRequestIdSource? ids = null, ILogger? logger = null, TimeProvider? clock = null, FathomMetrics? metrics = null)
     {
-        _metrics = metrics;
         _logger = logger ?? NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
         Target = target ?? throw new ArgumentNullException(nameof(target));
         _exchange = exchange ?? throw new ArgumentNullException(nameof(exchange));
         _codec = codec ?? throw new ArgumentNullException(nameof(codec));
         _ids = ids ?? RandomRequestIds.Shared;
+        _telemetry = new SnmpClientTelemetry(target, exchange, metrics, _clock);
     }
 
     /// <inheritdoc/>
@@ -68,14 +68,17 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        // As many PDUs as it takes to fit, read as one GET; a tooBig is asked again for less, and remembered.
-        return SnmpRequestBudget.GetAsync(
+        return _telemetry.Operation(FathomTelemetryNames.SpanGet, FittedAsync(objects, cancellationToken));
+    }
+
+    // As many PDUs as it takes to fit, read as one GET; a tooBig is asked again for less, and remembered.
+    private IAsyncEnumerable<SnmpVariableSample> FittedAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken)
+        => SnmpRequestBudget.GetAsync(
             Asking(objects),
             _ => ValueTask.FromResult(SnmpRequestBudget.Unfragmented - Envelope()),
             (part, ct) => OnceAsync(PduType.GetRequest, part, ct),
             refused => _logger.OperationSplit(PduType.GetRequest, Target.ResolvedEndPoint, refused, 0),
             cancellationToken);
-    }
 
     /// <summary>
     /// What a v1/v2c GET costs before its first binding: version, community, PDU header — encoded rather than
@@ -102,7 +105,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         ArgumentNullException.ThrowIfNull(values);
         // One PDU, always: RFC 3416 §4.2.5 makes a SET one transaction, and two PDUs would be two.
-        return OnceAsync(PduType.SetRequest, Writing(values), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanSet, OnceAsync(PduType.SetRequest, Writing(values), cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -110,7 +113,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        return OnceAsync(PduType.GetNextRequest, Asking(objects), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetNext, OnceAsync(PduType.GetNextRequest, Asking(objects), cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -119,9 +122,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         RequireBulk(objects, nonRepeaters, maxRepetitions);
         if (Target.Version == SnmpVersion.V1) throw NoBulkAtV1(Target);
-        return OnceAsync(
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetBulk, OnceAsync(
             PduType.GetBulkRequest, Asking(objects), cancellationToken,
-            maxRepetitions: maxRepetitions, nonRepeaters: nonRepeaters);
+            maxRepetitions: maxRepetitions, nonRepeaters: nonRepeaters));
     }
 
     /// <summary>
@@ -222,7 +225,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         Named(root);
         var beyond = new StrongBox<bool>();
-        return OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, GetAsync, Target, cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanWalk, OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, FittedAsync, Target, cancellationToken));
     }
 
     /// <summary>
@@ -436,9 +439,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     buffer);
 
                 _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
-                _metrics?.Read(Target.Name, type.ToString());
                 try
                 {
+                    using FathomMetrics.ActiveRequest _ = _telemetry.Request();
                     reply = await _exchange
                         .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
                         .ConfigureAwait(false);

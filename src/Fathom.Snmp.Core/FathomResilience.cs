@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
@@ -26,8 +27,10 @@ namespace Fathom;
 /// is not answering", which is what every caller in this SDK filters on (<see cref="SnmpUnreachableException"/>),
 /// each naming the target and saying which it was (<see cref="SnmpUnreachableException.Reason"/>).
 /// </remarks>
-public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipeline pipeline, CircuitBreakerStateProvider? circuit = null) : ISnmpExchange, ISnmpVettedExchange, IFathomCircuit
+public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipeline pipeline, CircuitBreakerStateProvider? circuit = null) : ISnmpExchange, ISnmpVettedExchange, IFathomCircuit, ISnmpTransport
 {
+    string? ISnmpTransport.Transport => (inner as ISnmpTransport)?.Transport;
+
     /// <inheritdoc/>
     public FathomCircuit Circuit => circuit is null ? FathomCircuit.None : circuit.CircuitState switch
     {
@@ -269,7 +272,9 @@ public static class FathomResilience
                 OnRetry = arguments =>
                 {
                     ExchangeLog.Retransmitting(logger, target.ResolvedEndPoint, arguments.AttemptNumber + 1, target.Retries);
-                    metrics?.Retransmitted(target.Name);
+                    metrics?.Retransmitted(target);
+                    // On the operation whose request it is: the callback runs where that operation is waiting.
+                    SnmpClientTelemetry.Current?.AddEvent(new ActivityEvent(FathomTelemetryNames.EventRetransmit, tags: new ActivityTagsCollection { [FathomTelemetryNames.TagAttempt] = arguments.AttemptNumber + 1 }));
                     return default;
                 },
             });

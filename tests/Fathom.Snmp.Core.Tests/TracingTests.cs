@@ -11,12 +11,12 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>What the SDK traces</b>, listened to the framework's way: an <see cref="ActivityListener"/> on its
-/// sources, a trace per tick with a span per datagram beneath it, and a span for each thing the tree does.
+/// sources, a trace per tick with a span per operation beneath it, and a span for each thing the tree does.
 /// </summary>
 public sealed class TracingTests
 {
     [Fact]
-    public async Task A_poll_tick_is_a_span_and_each_exchange_beneath_it_is_a_child_span()
+    public async Task A_poll_tick_is_a_span_and_the_get_it_makes_is_a_child_span()
     {
         List<Activity> stopped = [];
         using var listener = new ActivityListener
@@ -44,43 +44,19 @@ public sealed class TracingTests
         }
 
         // Other tests poll too, and the listener hears every source in the process: this test's spans are the
-        // ones tagged with its node, and the datagrams beneath that tick.
-        Activity poll, datagram;
+        // ones tagged with its node, and the reads beneath that tick.
+        Activity poll, get;
         lock (stopped)
         {
             poll = Assert.Single(stopped, a => a.OperationName == FathomTelemetryNames.SpanPoll && Equals(a.GetTagItem("fathom.node"), "traced-1"));
-            datagram = Assert.Single(stopped, a => a.OperationName == "snmp.exchange" && a.ParentSpanId == poll.SpanId);
+            get = Assert.Single(stopped, a => a.OperationName == FathomTelemetryNames.SpanGet && a.ParentSpanId == poll.SpanId);
         }
 
         Assert.Equal("traced-1", poll.GetTagItem("fathom.node"));
-        Assert.Equal(poll.SpanId, datagram.ParentSpanId);                                 // the datagram is the tick's
-        Assert.Equal(ActivityKind.Client, datagram.Kind);
-        Assert.Equal(device.EndPoint.Port, datagram.GetTagItem("server.port"));
-        Assert.NotNull(datagram.GetTagItem("snmp.request_id"));
-    }
-
-    [Fact]
-    public async Task A_target_that_does_not_answer_ends_its_span_in_error()
-    {
-        List<Activity> stopped = [];
-        using var listener = new ActivityListener
-        {
-            ShouldListenTo = source => source.Name.StartsWith("Fathom.Snmp.", StringComparison.Ordinal),
-            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
-            ActivityStopped = activity => { lock (stopped) stopped.Add(activity); },
-        };
-        ActivitySource.AddActivityListener(listener);
-
-        // A request id no other test uses: the listener hears every span in the process, and tests run in
-        // parallel, so a fixed small id once matched another test's exchange as well as this one's.
-        int id = System.Security.Cryptography.RandomNumberGenerator.GetInt32(1_000_000, int.MaxValue);
-        await using var exchange = new UdpSnmpExchange();
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () =>
-            await exchange.ExchangeAsync(new byte[] { 0x30, 0x00 }, id, new IPEndPoint(IPAddress.Loopback, 1), TimeSpan.FromMilliseconds(50)));
-
-        Activity datagram;
-        lock (stopped) datagram = Assert.Single(stopped, a => a.OperationName == "snmp.exchange" && Equals(a.GetTagItem("snmp.request_id"), id));
-        Assert.Equal(ActivityStatusCode.Error, datagram.Status);
+        Assert.Equal(poll.SpanId, get.ParentSpanId);                                      // the read is the tick's
+        Assert.Equal(ActivityKind.Client, get.Kind);
+        Assert.Equal(device.EndPoint.Port, get.GetTagItem("server.port"));
+        Assert.Equal(1, get.GetTagItem(FathomTelemetryNames.TagRequests));
     }
 
     private static ActivityListener Listening(List<Activity> stopped)

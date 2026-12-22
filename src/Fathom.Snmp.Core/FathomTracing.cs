@@ -5,8 +5,8 @@ using System.Diagnostics;
 namespace Fathom;
 
 /// <summary>
-/// <b>What the core traces.</b> One <see cref="ActivitySource"/>, <c>Fathom.Snmp.Core</c>: a client span per exchange
-/// (<c>snmp.exchange</c>, tagged with the target and the request id), beneath the poll that asked for it when one did, and
+/// <b>What the core traces.</b> One <see cref="ActivitySource"/>, <c>Fathom.Snmp.Core</c>: a client span per operation
+/// (<c>SNMP get</c>, <c>SNMP walk</c>…, tagged with the target), beneath the poll that asked for it when one did, and
 /// a span per MIB import. Nothing is recorded until a listener asks — an exporter's <c>AddSource("Fathom.Snmp.*")</c>,
 /// a test's <see cref="ActivityListener"/> — which is the contract of the source: silence is free.
 /// </summary>
