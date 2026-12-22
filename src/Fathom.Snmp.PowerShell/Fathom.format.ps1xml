@@ -11,12 +11,16 @@ definition across four lines and a table of them is unreadable. That is why a pa
 say `| Format-Table Object, Value` — the formatter is doing work the module should have done once, here.
 -->
 <Configuration>
-  <!-- A notification is also the list of its varbinds; the formatter shows a list's items unless told to show the
-       object itself, and a notification is one row. -->
+  <!-- A notification is also the list of its varbinds, and a generic table row the dictionary of its cells; the formatter
+       shows a list's items unless told to show the object itself, and each of these is one row. -->
   <DefaultSettings>
     <EnumerableExpansions>
       <EnumerableExpansion>
         <EntrySelectedBy><TypeName>Fathom.SnmpNotification</TypeName></EntrySelectedBy>
+        <Expand>CoreOnly</Expand>
+      </EnumerableExpansion>
+      <EnumerableExpansion>
+        <EntrySelectedBy><TypeName>Fathom.SnmpTableRow</TypeName></EntrySelectedBy>
         <Expand>CoreOnly</Expand>
       </EnumerableExpansion>
     </EnumerableExpansions>

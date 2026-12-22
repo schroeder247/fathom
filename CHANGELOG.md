@@ -688,7 +688,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A received trap's community is withheld in every view**, as a target's is. `Format-List *`, `ConvertTo-Json` and `Export-Clixml`
   showed it in clear.
 - **What a device or a trap says cannot drive the terminal.** Control characters are escaped in the PowerShell views, `Text` and
-  `Payload`, and in the CLI's text and table output. `Value`, JSON and CSV carry the text as it was sent.
+  `Payload`, and in the CLI's text and table output. `Value`, JSON and CSV carry the text as it was sent. The cells of
+  `Get-SnmpTable` and the two sides of `Compare-SnmpValue` print the same way: `-eq` and JSON have the text as it was sent, while
+  `-match`, `Export-Csv` and the screen have the escapes. Line breaks in a cell stay.
+- **A row of a table no module compiled prints as a row.** `Get-SnmpTable core-1 eventTable` printed a list of `Key` and `Value` pairs.
 - **`Test-SnmpTarget` survives an odd device**: a `sysUpTime` that is no time leaves `UpTime` empty, with the reason in `Error`,
   where it ended the whole pipeline.
 - **`ConvertTo-Json` of a sample carries its number**, in `Value.Number`, where it wrote `{}`.

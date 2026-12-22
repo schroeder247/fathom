@@ -122,7 +122,7 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
             written.Properties.Add(new PSNoteProperty("Difference", row.To is { } to ? SnmpRowView.Plain(to, definition, mib) : null));
             written.Properties.Add(new PSNoteProperty("SideIndicator", row.Side));
             written.Properties.Add(new PSNoteProperty("Oid", row.Oid));
-            WriteObject(written);
+            WriteObject(SnmpShownText.Safe(written));
         }
     }
 

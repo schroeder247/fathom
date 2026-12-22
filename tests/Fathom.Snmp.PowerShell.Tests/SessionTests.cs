@@ -30,6 +30,8 @@ public sealed class SessionTests : IAsyncLifetime
             new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.OctetString("yesterday"u8.ToArray())),
             new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(Hostile))),
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(500)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.16.9.1.1.1.1"), SnmpValue.Integer(1)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.16.9.1.1.2.1"), Said(Hostile)),
         ], SnmpMib.Default).Serve();
         InitialSessionState state = InitialSessionState.CreateDefault();
         state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));
@@ -45,6 +47,21 @@ public sealed class SessionTests : IAsyncLifetime
         await _odd.DisposeAsync();
         Directory.Delete(_folder, recursive: true);
     }
+
+    private static SnmpValue Said(string text) => SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(text));
+
+    // A device whose name, interface and LLDP neighbour all say this.
+    private static ISnmpListener Device(string text) => SnmpVariableSet.From(
+    [
+        new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), Said(text)),
+        new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.1.1"), SnmpValue.Integer(1)),
+        new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), Said(text)),
+        new Varbind(Oid.Parse("1.0.8802.1.1.2.1.4.1.1.4.0.1.1"), SnmpValue.Integer(7)),
+        new Varbind(Oid.Parse("1.0.8802.1.1.2.1.4.1.1.5.0.1.1"), Said("chassis")),
+        new Varbind(Oid.Parse("1.0.8802.1.1.2.1.4.1.1.6.0.1.1"), SnmpValue.Integer(7)),
+        new Varbind(Oid.Parse("1.0.8802.1.1.2.1.4.1.1.7.0.1.1"), Said("port")),
+        new Varbind(Oid.Parse("1.0.8802.1.1.2.1.4.1.1.9.0.1.1"), Said(text)),
+    ], SnmpMib.Default).Serve();
 
     private string Odd => $"127.0.0.1:{_odd.EndPoint.Port}";
 
@@ -171,6 +188,56 @@ public sealed class SessionTests : IAsyncLifetime
 
         Assert.Equal(Hostile, Run($"(Get-SnmpValue {Odd} sysName.0).Value").Single().BaseObject);
         Assert.Equal(Escaped, Run($"(Get-SnmpValue {Odd} sysName.0).Text").Single().BaseObject);
+    }
+
+    /// <summary>
+    /// The other views of what a device wrote (beta PSX-016): the rows of a table no module compiled (RMON-MIB's
+    /// <c>eventTable</c>) and a comparison have a DisplayString as it came.
+    /// </summary>
+    [Theory]
+    [InlineData("Get-SnmpTable {0} eventTable")]
+    [InlineData("Get-SnmpTable {0} eventTable | Format-List *")]
+    [InlineData("Get-SnmpTable {0} eventTable | Format-Table -Property eventIndex, eventDescription")]
+    [InlineData("Get-SnmpTable {0} eventTable | Select-Object -Property eventDescription")]
+    [InlineData("Compare-SnmpValue -ReferenceObject @() -DifferenceObject (Get-SnmpValue {0} sysName.0)")]
+    [InlineData("Compare-SnmpValue -ReferenceObject @() -DifferenceObject (Get-SnmpValue {0} sysName.0) | Format-List *")]
+    public void A_row_and_a_comparison_print_control_characters_as_escapes(string command)
+    {
+        string shown = string.Concat(Run($"{string.Format(System.Globalization.CultureInfo.InvariantCulture, command, Odd)} | Out-String -Width 400"));
+
+        Assert.Contains(@"a\x1B]0;pwn\x07\x1B[2Jb", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("\u001b]", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain('\u0007', shown);
+        Assert.DoesNotContain('\u009b', shown);
+    }
+
+    /// <summary>
+    /// A compiled record's text is hex when it holds a control character, all but a carriage return: alone, it sends
+    /// the cursor back to write over what the line said.
+    /// </summary>
+    [Theory]
+    [InlineData("Get-SnmpTable {0} ifTable | Format-List IfDescr")]
+    [InlineData("Get-SnmpNeighbor {0}")]
+    [InlineData("Test-SnmpTarget {0} | Format-List SysName")]
+    public async Task A_record_prints_a_lone_carriage_return_as_an_escape(string command)
+    {
+        await using ISnmpListener device = Device("good\rbad");
+
+        string shown = string.Concat(Run($"{string.Format(System.Globalization.CultureInfo.InvariantCulture, command, $"127.0.0.1:{device.EndPoint.Port}")} | Out-String -Width 400"));
+
+        Assert.Contains(@"good\rbad", shown, StringComparison.Ordinal);
+        Assert.DoesNotContain("good\rbad", shown, StringComparison.Ordinal);
+    }
+
+    /// <summary>Escaped where it is printed, never in the value: a comparison, a cast and JSON have the text as it was sent.</summary>
+    [Fact]
+    public void A_cell_is_still_what_the_device_sent()
+    {
+        _runspace.SessionStateProxy.SetVariable("text", Hostile);
+
+        Collection<PSObject> told = Run($"$row = Get-SnmpTable {Odd} eventTable; $row.eventDescription -ceq $text; [string]$row.eventDescription -ceq $text; @(Get-SnmpTable {Odd} eventTable | Where-Object eventDescription -CEQ $text).Count; (Get-SnmpTable {Odd} eventTable | Select-Object -Property eventDescription | ConvertTo-Json | ConvertFrom-Json).eventDescription -ceq $text");
+
+        Assert.Equal([true, true, 1, true], told.Select(item => item.BaseObject));
     }
 
     /// <summary>1 is SNMPv1, as snmpget's -v has it, and not the enumeration's number for v2c (beta BRK-004's other door).</summary>
