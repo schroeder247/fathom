@@ -156,7 +156,7 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
     {
         if (presented is null) return false;
         using X509Certificate2 certificate = X509CertificateLoader.LoadCertificate(presented.GetRawCertData());
-        if (tls.ServerHash is { } pinned) return Hashes(certificate, pinned);
+        if (tls.ServerHash is { } pinned) return SnmpTlsFingerprint.Current(certificate) && Hashes(certificate, pinned);
         // The entry names the identity itself, so the platform's check against the name the target was reached by is not the test.
         if ((errors & ~SslPolicyErrors.RemoteCertificateNameMismatch) != SslPolicyErrors.None) return false;
         if (string.IsNullOrEmpty(tls.ServerIdentity)) return errors is SslPolicyErrors.None;

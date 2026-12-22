@@ -18,11 +18,12 @@ public sealed class DtlsTransportTests
 {
     private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
 
-    private static X509Certificate2 Ecdsa(string subject)
+    private static X509Certificate2 Ecdsa(string subject, bool expired = false)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256)
-            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256).CreateSelfSigned(
+            expired ? DateTimeOffset.UtcNow.AddDays(-30) : DateTimeOffset.UtcNow.AddMinutes(-5),
+            expired ? DateTimeOffset.UtcNow.AddDays(-1) : DateTimeOffset.UtcNow.AddHours(1));
         return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
     }
 
@@ -125,6 +126,23 @@ public sealed class DtlsTransportTests
 
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1620)));
+    }
+
+    /// <summary>
+    /// A client pinned by fingerprint whose certificate has expired is refused in the handshake and counted (beta SEC-004),
+    /// where it was admitted as the name its pin gives.
+    /// </summary>
+    [Fact]
+    public async Task An_expired_pinned_client_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 expired = Ecdsa("CN=ops", expired: true);
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(expired));
+        await using DtlsSnmpExchange exchange = Exchange(expired, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
+        Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates) >= 1));
     }
 
     /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>

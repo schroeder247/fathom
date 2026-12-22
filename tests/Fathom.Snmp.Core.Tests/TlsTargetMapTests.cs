@@ -21,11 +21,12 @@ public sealed class TlsTargetMapTests
     private static readonly Oid AddrEntry = Oid.Parse("1.3.6.1.2.1.198.2.2.1.9.1");
     private static readonly SnmpRequestContext Writer = new() { SecurityModel = 2, SecurityName = "private" };
 
-    private static X509Certificate2 Certificate(string subject)
+    private static X509Certificate2 Certificate(string subject, int expiredDaysAgo = 0)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256)
-            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256).CreateSelfSigned(
+            expiredDaysAgo == 0 ? DateTimeOffset.UtcNow.AddMinutes(-5) : DateTimeOffset.UtcNow.AddDays(-30 - expiredDaysAgo),
+            expiredDaysAgo == 0 ? DateTimeOffset.UtcNow.AddHours(1) : DateTimeOffset.UtcNow.AddDays(-expiredDaysAgo));
         return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
     }
 
@@ -72,6 +73,17 @@ public sealed class TlsTargetMapTests
             .Add("agent", new SnmpTlsTarget(ServerFingerprint: SnmpTlsCertificateMap.FingerprintOf(server))))).Read);
         // An identity is held to a chain that validates, which a self-signed agent's does not.
         Assert.False((await ReadAsync(server, client, _ => new SnmpTlsTargetMap([client]).Add("agent", new SnmpTlsTarget(ServerIdentity: "*")))).Read);
+    }
+
+    /// <summary>A target pinned by the fingerprint of a certificate that has expired is not spoken to (beta SEC-004).</summary>
+    [Fact]
+    public async Task An_expired_pinned_target_is_refused()
+    {
+        using X509Certificate2 server = Certificate("CN=agent", expiredDaysAgo: 1);
+        using X509Certificate2 client = Certificate("CN=manager");
+
+        Assert.False((await ReadAsync(server, client, _ => new SnmpTlsTargetMap([client])
+            .Add("agent", new SnmpTlsTarget(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsCertificateMap.FingerprintOf(server))))).Read);
     }
 
     /// <summary>An entry that names a client certificate the map does not hold says so where the session is opened.</summary>

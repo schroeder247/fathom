@@ -22,6 +22,9 @@ public sealed class TlsTransportTests
     private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
 
     private static X509Certificate2 Certificate(string subject, Action<SubjectAlternativeNameBuilder>? san = null)
+        => Certificate(subject, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1), san);
+
+    private static X509Certificate2 Certificate(string subject, DateTimeOffset notBefore, DateTimeOffset notAfter, Action<SubjectAlternativeNameBuilder>? san = null)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
@@ -32,7 +35,7 @@ public sealed class TlsTransportTests
             request.CertificateExtensions.Add(names.Build());
         }
 
-        using X509Certificate2 made = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        using X509Certificate2 made = request.CreateSelfSigned(notBefore, notAfter);
         // Through PKCS#12, so the private key is one every platform's TLS stack will use.
         return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
     }
@@ -109,6 +112,25 @@ public sealed class TlsTransportTests
         Assert.Equal("Router-7", new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.CommonName).NameOf(device));
         Assert.Equal("ops", new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.Specified, "ops").NameOf(device));
         Assert.Null(new SnmpTlsCertificateMap().Add(new string('0', 64), SnmpTlsMapping.Specified, "ops").NameOf(device));
+    }
+
+    /// <summary>
+    /// A pin replaces the trust anchor, not the certificate's dates (beta SEC-004): an expired or not-yet-valid certificate
+    /// is named by no rule, and <see cref="SnmpTls.Expect(string)"/> does not trust it either.
+    /// </summary>
+    [Fact]
+    public void A_certificate_outside_its_validity_is_named_by_no_pin()
+    {
+        using X509Certificate2 expired = Certificate("CN=ops", DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow.AddDays(-1));
+        using X509Certificate2 early = Certificate("CN=ops", DateTimeOffset.UtcNow.AddDays(1), DateTimeOffset.UtcNow.AddDays(30));
+
+        foreach (X509Certificate2 dated in new[] { expired, early })
+        {
+            string fingerprint = SnmpTlsCertificateMap.FingerprintOf(dated);
+            Assert.Null(new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.Specified, "ops").NameOf(dated));
+            Assert.Null(new SnmpTlsCertificateMap().Add(fingerprint, SnmpTlsMapping.CommonName).NameOf(dated));
+            Assert.False(SnmpTls.Expect(fingerprint)(this, dated, null, System.Net.Security.SslPolicyErrors.None));
+        }
     }
 
     /// <summary>The map is served as RFC 6353's snmpTlstmCertToTSNTable: a row per rule, in order, read-only and active.</summary>
@@ -196,6 +218,42 @@ public sealed class TlsTransportTests
             new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
         var log = new FakeLogger<TlsSnmpExchange>();
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(pinned))), log);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
+    }
+
+    /// <summary>
+    /// A client pinned by fingerprint whose certificate has expired is refused in the handshake and counted as an invalid
+    /// client certificate (beta SEC-004), where it was admitted as the name its pin gives.
+    /// </summary>
+    [Fact]
+    public async Task An_expired_pinned_client_is_refused()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        using X509Certificate2 expired = Certificate("CN=ops", DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow.AddDays(-1));
+        await using var listener = new TlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(expired), SnmpTlsMapping.Specified, "ops"));
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(expired, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates) >= 1));
+    }
+
+    /// <summary>An agent pinned by fingerprint whose certificate has expired is not spoken to (beta SEC-004).</summary>
+    [Fact]
+    public async Task An_expired_pinned_agent_is_refused()
+    {
+        using X509Certificate2 server = Certificate("CN=agent", DateTimeOffset.UtcNow.AddDays(-30), DateTimeOffset.UtcNow.AddDays(-1));
+        using X509Certificate2 client = Certificate("CN=manager");
+        await using var listener = new TlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
+        var log = new FakeLogger<TlsSnmpExchange>();
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))), log);
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
