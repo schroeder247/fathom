@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Security.Cryptography;
 using Xunit;
 
 namespace Fathom.Cli.Tests;
@@ -166,26 +165,16 @@ public sealed class MibCommandTests
         Assert.DoesNotContain("ACME-HELD-MIB", after, StringComparison.Ordinal);
     }
 
-    [Fact]
-    public async Task A_key_and_a_build_make_an_assembly_that_verifies_under_the_printed_public_key()
+    /// <summary>There is no assembly to ship: an instance runs only what it compiled, so the verbs that built and signed one for elsewhere are gone.</summary>
+    [Theory]
+    [InlineData("key")]
+    [InlineData("build")]
+    public async Task There_is_no_verb_that_builds_a_mib_assembly_for_another_machine(string verb)
     {
-        string folder = Folder(("ACME-SHIP-MIB.mib", Module("ACME-SHIP-MIB")));
-        string key = Path.Combine(folder, "signing.pem");
-        string dist = Path.Combine(folder, "dist");
+        (int exit, _, string error) = await Cli.RunAsync("mib", verb, "--out", "anywhere");
 
-        (int made, string publicPem, _) = await Cli.RunAsync("mib", "key", "--out", key);
-        (int again, _, string againError) = await Cli.RunAsync("mib", "key", "--out", key);
-        (int built, string builtOut, _) = await Cli.RunAsync("mib", "build", Path.Combine(folder, "ACME-SHIP-MIB.mib"), "--out", dist, "--key", key);
-
-        Assert.Equal(0, made);
-        Assert.StartsWith("-----BEGIN PUBLIC KEY-----", publicPem, StringComparison.Ordinal);
-        Assert.Equal(2, again);                                                                    // a signing key is never overwritten
-        Assert.Contains("never overwritten", againError, StringComparison.Ordinal);
-        Assert.Equal(0, built);
-        Assert.StartsWith("ACME-SHIP-MIB\t", builtOut, StringComparison.Ordinal);
-
-        IReadOnlyList<ECDsa> trusted = MibAssemblyStore.TrustedKeys([publicPem]);
-        Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(dist, [], trusted, out _, out _, out _));
+        Assert.NotEqual(0, exit);
+        Assert.Contains(verb, error, StringComparison.Ordinal);
     }
 
     /// <summary>A vendor's set: its TC module has no objects, compiles to nothing and is said so, and the module importing it compiles with its enum.</summary>

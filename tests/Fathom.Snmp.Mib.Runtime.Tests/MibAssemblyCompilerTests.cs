@@ -247,12 +247,12 @@ public sealed class MibAssemblyCompilerTests
         var provider = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
         using var loggers = new Microsoft.Extensions.Logging.LoggerFactory([provider]);
         var mibs = new SnmpMibOptions();
-        mibs.Assemblies.Add(dll);
+        mibs.Modules.Add(tampered);
         mibs.Modules.Add(broken);
 
         using MibTypes types = MibTypes.Compose(mibs, new MibAssemblyCompiler(), loggers.CreateLogger("Fathom.Mib"));
 
-        Assert.False(types.ContainsKey("ACME-MIB"));
+        Assert.True(types.ContainsKey("ACME-MIB"));                                         // refused, said, and compiled again from its text
         Assert.Contains(provider.Collector.GetSnapshot(), record => record.Id.Id == 2012);
         Assert.Contains(provider.Collector.GetSnapshot(), record => record.Id.Id == 2014);
     }
@@ -267,21 +267,20 @@ public sealed class MibAssemblyCompilerTests
         File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), stranger.SignData(File.ReadAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile)), HashAlgorithmName.SHA256));
 
         MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
-        using FathomContext named = Context(mibs => mibs.Assemblies.Add(entry), compiler: false);
+        using FathomContext named = Context(mibs => mibs.Modules.Add(source), compiler: false);
 
         Assert.Equal(MibAssemblyState.Refused, state);
         Assert.Contains("signature", reason, StringComparison.Ordinal);
-        Assert.False(Types(named).ContainsKey("ACME-MIB"));                                 // named in the configuration, still refused
+        Assert.False(Types(named).ContainsKey("ACME-MIB"));                                 // its text named in the configuration, still refused
     }
 
     [Fact]
-    public void An_assembly_the_configuration_names_loads_without_a_compiler()
+    public void A_compiled_module_loads_without_a_compiler_from_the_text_the_configuration_names()
     {
         string source = Write();
-        MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
-        string dll = Path.Combine(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), manifest.Assembly);
+        new MibAssemblyCompiler().Compile(source);
 
-        using FathomContext context = Context(mibs => mibs.Assemblies.Add(dll), compiler: false);
+        using FathomContext context = Context(mibs => mibs.Modules.Add(source), compiler: false);
 
         Assert.True(Types(context).TryGetGroup(Oid.Parse("1.3.6.1.4.1.9999.1"), out MibObject? system));
         Assert.Equal("acmeSystem", system.Name);
@@ -559,6 +558,26 @@ public sealed class MibAssemblyCompilerTests
         MibCompileException refused = Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(escape, "ESCAPE-MIB"));
 
         Assert.Contains("System.Threading.Tasks.Task`1", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A type named in a string is not a type reference, so a list of forbidden types alone is walked around by
+    /// reflection: <c>Type.GetType("System.Diagnostics.Process, …").GetMethod("Start")</c> named nothing the audit
+    /// looked at (design review CFG-S08). The members that turn a name into a call are refused, and so is the rest
+    /// of <c>System.Reflection</c>; <c>typeof</c> and attributes, which the emitter writes, are not.
+    /// </summary>
+    [Fact]
+    public void The_audit_refuses_reflection_by_name_and_admits_typeof()
+    {
+        byte[] lookup = Emitted("public static class ByName { public static object Go() => System.Type.GetType(\"System.Diagnostics.Process, System.Diagnostics.Process\")!; }");
+        byte[] invoke = Emitted("public static class ByMethod { public static object Go(System.Type type) => type.GetMethod(\"Start\")!.Invoke(null, null)!; }");
+        byte[] plain = Emitted("[assembly: System.Reflection.AssemblyMetadata(\"a\", \"b\")] public static class Plain { public static bool Go() => typeof(int).IsValueType; }");
+
+        Assert.Contains("System.Type.GetType", Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(lookup, "NAME-MIB")).Message, StringComparison.Ordinal);
+        Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(invoke, "INVOKE-MIB"));
+        MibAssemblyAudit.Check(plain, "PLAIN-MIB");
+        Assert.Null(MibAssemblyRules.Refusal(plain));
+        Assert.Contains("not a managed assembly", MibAssemblyRules.Refusal([1, 2, 3])!, StringComparison.Ordinal);
     }
 
     private static byte[] Emitted(string code)

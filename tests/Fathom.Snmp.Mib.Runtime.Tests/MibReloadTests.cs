@@ -88,15 +88,14 @@ public sealed class MibReloadTests
             services => services.AddSnmpMibCompiler().AddFakeLogging());
         MibTypesSource types = context.Services.GetRequiredService<MibTypesSource>();
         MibTypes working = types.Current;
-        string unreadable = Directory.CreateTempSubdirectory("fathom-mib-unreadable-").FullName;
-        string manifest = Path.Combine(unreadable, MibAssemblyStore.ManifestFile);
-        File.WriteAllText(manifest, "{}");
+        string manifest = Path.Combine(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.ManifestFile);
         Microsoft.Extensions.Logging.Testing.FakeLogCollector log = context.Services.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>();
 
-        // Held open exclusively, so reading it fails as a manifest on a share another process holds would.
+        // Held open exclusively, so reading it fails as a manifest on a share another process holds would; a word
+        // only the types read then changes, and the set is composed again.
         using (new FileStream(manifest, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            context.Set("Mibs:Assemblies:0", unreadable);
+            context.Set("Mibs:Compile", "false");
             Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(record => record.Id.Id == 2017)), string.Join(" | ", log.GetSnapshot().Select(r => $"{r.Id.Id} {r.Message}")));
         }
 

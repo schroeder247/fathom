@@ -18,6 +18,7 @@
         "Policies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomPolicyOptions" } },
         "Receivers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpReceiverOptions" } },
         "Resilience": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomResilienceOptions" } },
+        "Secrets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSecretStoreOptions" } },
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
         "Targets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpTargetOptions" } },
@@ -215,6 +216,16 @@
         "Version": { "enum": ["V1", "V2c", "V3"] }
       }
     },
+    "FathomSecretStoreOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Allow": { "type": "array", "items": { "type": "string" } },
+        "Kind": { "type": "string", "x-required": true },
+        "Refresh": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
+        "Settings": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
     "FathomSinkOptions": {
       "type": "object",
       "additionalProperties": false,
@@ -315,14 +326,12 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "Assemblies": { "type": "array", "items": { "type": "string" } },
         "Compile": { "type": "boolean" },
         "Directories": { "type": "array", "items": { "type": "string" } },
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },
         "NetSnmpDirectories": { "type": "boolean" },
-        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
-        "TrustedKeys": { "type": "array", "items": { "type": "string" } }
+        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     },
     "SnmpReceiverOptions": {

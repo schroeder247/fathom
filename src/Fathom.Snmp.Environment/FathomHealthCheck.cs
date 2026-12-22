@@ -10,7 +10,8 @@ namespace Fathom;
 /// <summary>
 /// <b>The SDK's one health check</b>, registered by <c>AddFathom</c> under the name <c>fathom</c>: the configuration
 /// binds and the tree is composed (unhealthy otherwise); the data plane, when the configuration watches, has polled
-/// every target at least once (degraded until it has). The host's publisher runs it on its period, the
+/// every target at least once (degraded until it has); every secret store answered when it was last read (degraded
+/// while one did not, what it gave before being in use). The host's publisher runs it on its period, the
 /// host's endpoint answers it — nothing here schedules or serves anything.
 /// </summary>
 public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> options, FathomEnvironments root, IServiceProvider plane) : IHealthCheck
@@ -37,6 +38,12 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
             ["targets"] = root.Targets.Count,
         };
 
+        // A secret that can no longer be read is in use as it was last read: everything works until the device's changes.
+        (string Name, string Reason)[] stale = [.. plane.GetService<FathomSecretStores>()?.Stale ?? []];
+        foreach ((string store, string reason) in stale) data[$"secrets:{store}"] = reason;
+        string? secrets = stale.Length == 0 ? null : $"secrets could not be read again from {string.Join(", ", stale.Select(one => one.Name))}; those read before are in use";
+
+        if (!FathomHostedConfiguration.Pulls(configuration) && secrets is not null) return Task.FromResult(HealthCheckResult.Degraded(secrets, data: data));
         if (!FathomHostedConfiguration.Pulls(configuration))
             return Task.FromResult(HealthCheckResult.Healthy("composed; nothing polled", data));
 
@@ -50,9 +57,10 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
         data["ticks"] = status.Ticks;
         data["failures"] = status.Failures;
         if (status.LastFailure is { } failure) data["lastFailure"] = failure;
-        return Task.FromResult(answered >= root.Targets.Count
-            ? HealthCheckResult.Healthy("every target has answered", data)
-            : HealthCheckResult.Degraded($"{answered} of {root.Targets.Count} target(s) have answered", data: data));
+        string polled = answered >= root.Targets.Count ? "every target has answered" : $"{answered} of {root.Targets.Count} target(s) have answered";
+        return Task.FromResult(answered >= root.Targets.Count && secrets is null
+            ? HealthCheckResult.Healthy(polled, data)
+            : HealthCheckResult.Degraded(secrets is null ? polled : $"{polled}; {secrets}", data: data));
     }
 }
 

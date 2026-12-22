@@ -36,6 +36,20 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
 
         var problems = new List<string>();
 
+        // The stores, then every secret: each store asked once for all the configuration refers to in it, and each word
+        // that cannot be read reported here with every other fault, because that is what it is. Carried on, a token's
+        // or a reference's text would go on the wire as though it were the community, and the device's rejection
+        // would read as an authentication failure (C5).
+        FathomSecretReader reader = secrets.For(options);
+        foreach ((string store, FathomSecretStoreOptions declared) in options.Secrets) Store($"Fathom:Secrets:{store}", declared, reader, problems);
+        (string Key, string Word)[] words = [.. FathomSecretWords.In(options)];
+        reader.Gather(words.Select(static said => said.Word));
+        foreach ((string key, string word) in words)
+        {
+            try { _ = reader.Read(word, key); }
+            catch (InvalidOperationException unread) { problems.Add(unread.Message); }
+        }
+
         if (options.Exchange is { } exchange) Exchange("Fathom:Exchange", exchange, problems);
         Pipelines(options, problems);
         foreach ((string named, FathomPolicyOptions policy) in options.Policies)
@@ -63,11 +77,6 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             for (int i = 0; i < mibs.Modules.Count; i++)
                 if (!File.Exists(mibs.Modules[i]))
                     problems.Add($"Fathom:Mibs:Modules:{i}: '{mibs.Modules[i]}' is not a file ('{Path.GetFullPath(mibs.Modules[i])}' does not exist)");
-            for (int i = 0; i < mibs.TrustedKeys.Count; i++)
-            {
-                try { foreach (System.Security.Cryptography.ECDsa key in MibAssemblyStore.TrustedKeys([mibs.TrustedKeys[i]])) key.Dispose(); }
-                catch (FormatException bad) { problems.Add($"Fathom:Mibs:TrustedKeys:{i}: {bad.Message}"); }
-            }
         }
 
         // How many cables out an exploration follows: the annotation says 1 to 16, and the graph is where it is read
@@ -77,10 +86,6 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
 
         foreach ((string agentName, SnmpAgentOptions agent) in options.Agents)
         {
-            Secret($"Fathom:Agents:{agentName}:Community", agent.Community, problems);
-            Secret($"Fathom:Agents:{agentName}:WriteCommunity", agent.WriteCommunity, problems);
-            foreach ((string network, string community) in agent.Communities) Secret($"Fathom:Agents:{agentName}:Communities:{network}", community, problems);
-            foreach ((string network, string community) in agent.WriteCommunities) Secret($"Fathom:Agents:{agentName}:WriteCommunities:{network}", community, problems);
             foreach (string network in agent.Communities.Keys)
                 if (!System.Net.IPNetwork.TryParse(network, out _)) problems.Add($"Fathom:Agents:{agentName}:Communities: '{network}' is not a network in CIDR notation");
             foreach (string network in agent.WriteCommunities.Keys)
@@ -95,9 +100,10 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         // Compiled here rather than trusted: a condition that does not parse, a user nothing declares and an
         // effect with no payload are all configuration faults, and a fault is worth exactly as much as the place it
         // names. Compiling is the only way to know, and it is what composition would do a moment later.
+        FathomSecretReader unopened = FathomSecretReader.Unopened.For(options);
         if (options.Policies.Count > 0)
-            // The users only have to exist here; what is wrong with one is said below, where it is.
-            try { _ = FathomPolicies.Compile(options, FathomSettlement.Users(options.Security, FathomSecretReader.Unopened), secrets); }
+            // The users only have to exist here, and the secrets were read above; what is wrong with either is said where it is.
+            try { _ = FathomPolicies.Compile(options, FathomSettlement.Users(options.Security, unopened), unopened); }
             catch (Exception failure) when (failure is InvalidOperationException or ArgumentException)
             {
                 problems.Add(failure.Message);
@@ -108,8 +114,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             {
                 // The rule is UsmUser's own (RFC 3414 §3.1: no priv without auth, no auth without a passphrase);
                 // this only says where in the configuration the user that breaks it is.
-                try { _ = FathomSettlement.User(security.Users[i], $"Fathom:Security:Users:{i}", secrets); }
-                catch (InvalidOperationException unread) { problems.Add(unread.Message); }
+                try { _ = FathomSettlement.User(security.Users[i], $"Fathom:Security:Users:{i}", reader); }
+                catch (InvalidOperationException) { }                                        // a secret of it cannot be read: said above
                 catch (ArgumentException failure) { problems.Add($"Fathom:Security:Users:{i}: {failure.Message}"); }
             }
 
@@ -143,11 +149,17 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             : ValidateOptionsResult.Fail(problems);
     }
 
-    // A word marked [Secret], read as whatever is built from it will read it.
-    private void Secret(string path, string? word, List<string> problems)
+    // A store says where it is, never how to sign in, so a setting that is a reference is a credential in the file by
+    // another road. What the kind makes of its settings is said when it is opened, by the first secret read from it.
+    private static void Store(string here, FathomSecretStoreOptions store, FathomSecretReader reader, List<string> problems)
     {
-        try { _ = secrets.Read(word, path); }
-        catch (InvalidOperationException unread) { problems.Add(unread.Message); }
+        Leaf(here, new FathomSecretStoreOptionsValidator().Validate(null, store), problems);
+        if (reader.Fault(store) is { } fault) problems.Add($"{here}:Kind: {fault}");
+        foreach ((string setting, string value) in store.Settings)
+            if (FathomSecretReference.Is(value))
+                problems.Add($"{here}:Settings:{setting}: a store's settings cannot refer to a secret; it signs in with the machine's identity or its environment");
+        if (store.Refresh is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Refresh: {cadence} is not a cadence; it must be positive");
+        if (store.Allow.Any(string.IsNullOrWhiteSpace)) problems.Add($"{here}:Allow: an empty pattern allows nothing; remove it");
     }
 
     private static void Exchange(string path, SnmpExchangeOptions exchange, List<string> problems)
@@ -218,10 +230,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     }
 
     /// <summary>One level of the tree — an environment or a scope — its own words, its rows, and the levels beneath.</summary>
-    private void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
+    private static void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
     {
-        Secret($"{here}:Community", level.Community, problems);
-        Secret($"{here}:Discover:Community", level.Discover?.Community, problems);
         if (level.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
         if (level.MaxRepetitions is { } page and < 1) problems.Add($"{here}:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
         if (level.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
@@ -345,7 +355,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
     }
 
-    private void Target(string path, string key, SnmpTargetOptions target, FathomConfiguration configuration, List<string> problems)
+    private static void Target(string path, string key, SnmpTargetOptions target, FathomConfiguration configuration, List<string> problems)
     {
         // The key is the target's name and the path names it, so the place an operator goes to is the place said.
         string here = path;
@@ -361,11 +371,6 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         {
             problems.Add($"{here}: '{address}' is not an address ({failure.Message})");
         }
-
-        // A token nothing composed can open is reported here, with every other fault of the configuration, because
-        // that is what it is: carried on, the ciphertext would go on the wire as though it were the community, and the
-        // device's rejection would read as an authentication failure (C5).
-        Secret($"{here}:Community", target.Community, problems);
 
         // Port, Retries, InFlight and the breaker's ranges are the channel's annotations, generated.
         if (target.Channel is { } channel) Leaf($"{here}:Channel", new SnmpChannelOptionsValidator().Validate(null, channel), problems);

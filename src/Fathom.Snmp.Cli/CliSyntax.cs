@@ -122,6 +122,11 @@ internal sealed class CliSyntax
         HelpName = "file",
     };
 
+    public Option<bool> Resolve { get; } = new("--resolve")
+    {
+        Description = "Also read every secret the configuration refers to (secret://store/path), from the stores it names: files and environment here.",
+    };
+
     public Option<string?> ShowTarget { get; } = new("--target")
     {
         Description = "One target's settled words, each with the level of the tree or the policy that settled it: a name or a path (lab/dc-a/core-1).",
@@ -267,12 +272,6 @@ internal sealed class CliSyntax
         HelpName = "current-user|all-users",
     };
 
-    public Option<string> KeyOut { get; } = new("--out") { Description = "Where to write the private key (PEM). It is never overwritten.", Required = true };
-
-    public Option<string> BuildOut { get; } = new("--out") { Description = "The folder to write the assembly, its manifest and signature to.", Required = true };
-
-    public Option<string> SigningKey { get; } = new("--key") { Description = "The private key to sign with, as fathom mib key wrote it (PEM).", Required = true };
-
     public Argument<string[]> HelpTopic { get; } = new("command") { Description = "The command to explain.", Arity = ArgumentArity.ZeroOrMore };
 
     public Argument<string> Shell { get; } = new("shell") { Description = "The shell the script is for: bash, zsh, fish or pwsh." };
@@ -376,8 +375,9 @@ internal sealed class CliSyntax
             "fathom config show --target core-1 --config fathom.yaml",
             "fathom config show --output json --config fathom.yaml");
         Command validate = Define("validate", "Whether a configuration composes: exit 0, or 2 with what is wrong and where.", verbs.ConfigValidateAsync,
-            [], [Config, Mibs],
-            "fathom config validate --config fathom.yaml");
+            [], [Resolve, Config, Mibs],
+            "fathom config validate --config fathom.yaml",
+            "fathom config validate --config fathom.yaml --resolve");
         Command config = new("config", "Read a Fathom configuration back: what is in force and where it came from, and whether it composes.") { show, validate };
 
         Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a configuration that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,
@@ -396,13 +396,7 @@ internal sealed class CliSyntax
             [MibModule], [MibScopeOnly, Yes, WhatIf],
             "fathom mib remove ACME-MIB",
             "fathom mib remove ACME-MIB --scope all-users --yes");
-        Command key = Define("key", "Make a signing key for MIB assemblies built to ship: the private key to a file, the public key (for Mibs:TrustedKeys) printed.", verbs.MibKeyAsync,
-            [], [KeyOut],
-            "fathom mib key --out ci-signing.pem");
-        Command build = Define("build", "Build a MIB into a folder to ship, signed with your key; a machine that trusts the key loads it without the MIB text.", verbs.MibBuildAsync,
-            [MibFile], [BuildOut, SigningKey],
-            "fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem");
-        Command mib = new("mib", "Compile MIB text into the types every later run uses, look after the caches, and build MIB assemblies to ship.") { import, list, verify, remove, key, build };
+        Command mib = new("mib", "Compile MIB text into the types every later run uses, and look after the caches.") { import, list, verify, remove };
         Examples[mib] = ["fathom mib import ./vendor-mibs", "fathom mib list", "fathom mib verify"];
         MibScope.AcceptOnlyFromAmong("current-user", "all-users");
         MibScopeOnly.AcceptOnlyFromAmong("current-user", "all-users");

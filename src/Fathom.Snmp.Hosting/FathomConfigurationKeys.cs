@@ -34,6 +34,28 @@ internal static class FathomConfigurationKeys
         }
     }
 
+    /// <summary>
+    /// Refuse a reference to a secret at a key that is not one, in any section, a claimed one's included: nothing reads
+    /// it there, so its text would be used as the name, the path or the setting it stands for — and were it read, the
+    /// secret would show wherever that key does.
+    /// </summary>
+    /// <param name="section">The configuration's section, whole.</param>
+    /// <exception cref="InvalidOperationException">A reference stands where no secret does.</exception>
+    public static void Refuse(IConfiguration section)
+    {
+        string[] misplaced = [.. section.AsEnumerable(makePathsRelative: section is IConfigurationSection)
+            .Where(said => FathomSecretReference.Is(said.Value) && !FathomConfiguration.IsSecretKey(said.Key)
+                && !IsSetting(said.Key))
+            .Select(said => $"{FathomConfiguration.Section}:{said.Key} is not a secret, so it cannot refer to one ({said.Value}); a reference stands where a community, a v3 passphrase or a key does")];
+        if (misplaced.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, misplaced));
+    }
+
+    // A kind's own words: a sink's may be secrets, as its kind says, and a store's may not and are refused with their reason.
+    private static bool IsSetting(string key)
+        => key.Split(ConfigurationPath.KeyDelimiter) is [var section, _, var settings, _, ..]
+            && settings.Equals("Settings", StringComparison.OrdinalIgnoreCase)
+            && (section.Equals("Sinks", StringComparison.OrdinalIgnoreCase) || section.Equals("Secrets", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Every key under <paramref name="section"/> the configuration has no word for, each said by its path.</summary>
     /// <param name="section">The configuration's section.</param>
     public static List<string> Unknown(IConfiguration section)

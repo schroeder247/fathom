@@ -593,7 +593,7 @@ licences' texts are under [Licence texts](#licence-texts), and a notice file a c
 | System.Security.Cryptography.Pkcs | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | System.Security.Cryptography.Xml | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | System.Threading.RateLimiting | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
-| YamlDotNet | 18.1.1 | MIT | Copyright (c) Antoine Aubry and contributors | [aaubry/YamlDotNet@2ed3325a](https://github.com/aaubry/YamlDotNet/tree/2ed3325a9869c5b7109b7dda0cb17fe4294abbaa) | ✓ | ✓ |
+| YamlDotNet | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors | [aaubry/YamlDotNet@96e95091](https://github.com/aaubry/YamlDotNet/tree/96e95091cd4f554fe0e6b5adfdd78032aed87272) | ✓ | ✓ |
 
 ## Licence texts
 
