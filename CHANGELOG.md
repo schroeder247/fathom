@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The value types serialize whole.** System.Text.Json writes an `Oid` as its dotted text (also as a dictionary
+  key), an `SnmpValue` as `{"type":"Counter32","value":42}` (octets as `"0x…"`), and a `Varbind` as both, and reads
+  each back as the same value; an `Oid` also converts from text through `TypeDescriptor`. An OID used to come out as an
+  array of numbers and a value as its type alone.
+
 - **`SnmpValue.TryGetInt64`, `TryGetUInt64`, `TryGetOid`, `TryGetBytes`**: the conversions that answer `false`
   rather than throw. And **exact unsigned comparisons**: `value > someUInt64` and `value == someUInt32` compare a
   Counter64 as the number it is, and a comparison with a whole `double` is exact too.

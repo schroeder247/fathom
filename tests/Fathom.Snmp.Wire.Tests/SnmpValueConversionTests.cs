@@ -180,3 +180,58 @@ public sealed class SnmpValueUnsignedComparisonTests
         Assert.True(SnmpValue.Integer(3) < 3.5);
     }
 }
+
+/// <summary>
+/// <b>The value types go through a serializer whole</b> (design review BCL-04): an OID is its dotted text, a value its
+/// type and payload, and what System.Text.Json writes it reads back as the same value.
+/// </summary>
+public sealed class SnmpJsonTests
+{
+    public static TheoryData<SnmpValue, string> Values => new()
+    {
+        { SnmpValue.Integer(-7), """{"type":"INTEGER","value":-7}""" },
+        { SnmpValue.Counter32(42), """{"type":"Counter32","value":42}""" },
+        { SnmpValue.Counter64(ulong.MaxValue), """{"type":"Counter64","value":18446744073709551615}""" },
+        { SnmpValue.TimeTicks(100), """{"type":"TimeTicks","value":100}""" },
+        { SnmpValue.OctetString("abc"), """{"type":"OctetString","value":"0x616263"}""" },
+        { SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1")), """{"type":"OID","value":"1.3.6.1"}""" },
+        { SnmpValue.IpAddress(IPAddress.Parse("192.0.2.1")), """{"type":"IpAddress","value":"192.0.2.1"}""" },
+        { SnmpValue.Null, """{"type":"Null"}""" },
+        { SnmpValue.Exception(SmiType.NoSuchInstance), """{"type":"noSuchInstance"}""" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Values))]
+    public void A_value_is_written_with_its_type_and_payload_and_read_back_the_same(SnmpValue value, string json)
+    {
+        Assert.Equal(json, System.Text.Json.JsonSerializer.Serialize(value));
+        Assert.Equal(value, System.Text.Json.JsonSerializer.Deserialize<SnmpValue>(json));
+    }
+
+    [Fact]
+    public void An_oid_is_its_dotted_text_as_a_value_and_as_a_key_and_a_varbind_carries_both()
+    {
+        Oid sysUpTime = Oid.Parse("1.3.6.1.2.1.1.3.0");
+        var varbind = new Varbind(sysUpTime, SnmpValue.TimeTicks(100));
+        var byOid = new Dictionary<Oid, SnmpValue> { [sysUpTime] = SnmpValue.TimeTicks(100) };
+
+        Assert.Equal("\"1.3.6.1.2.1.1.3.0\"", System.Text.Json.JsonSerializer.Serialize(sysUpTime));
+        Assert.Equal(sysUpTime, System.Text.Json.JsonSerializer.Deserialize<Oid>("\"1.3.6.1.2.1.1.3.0\""));
+        Assert.Equal("""{"Oid":"1.3.6.1.2.1.1.3.0","Value":{"type":"TimeTicks","value":100}}""", System.Text.Json.JsonSerializer.Serialize(varbind));
+        Assert.Equal(varbind, System.Text.Json.JsonSerializer.Deserialize<Varbind>(System.Text.Json.JsonSerializer.Serialize(varbind)));
+        Assert.Equal("""{"1.3.6.1.2.1.1.3.0":{"type":"TimeTicks","value":100}}""", System.Text.Json.JsonSerializer.Serialize(byOid));
+        Assert.Equal(byOid, System.Text.Json.JsonSerializer.Deserialize<Dictionary<Oid, SnmpValue>>(System.Text.Json.JsonSerializer.Serialize(byOid)));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<SnmpValue>("""{"type":"Counter32","value":"many"}"""));
+        Assert.Throws<System.Text.Json.JsonException>(() => System.Text.Json.JsonSerializer.Deserialize<Oid>("[1,3,6]"));
+    }
+
+    [Fact]
+    public void An_oid_converts_from_text_by_its_type_as_configuration_binding_does()
+    {
+        System.ComponentModel.TypeConverter converter = System.ComponentModel.TypeDescriptor.GetConverter(typeof(Oid));
+
+        Assert.True(converter.CanConvertFrom(typeof(string)));
+        Assert.Equal(Oid.Parse("1.3.6.1"), converter.ConvertFromInvariantString("1.3.6.1"));
+        Assert.Equal("1.3.6.1", converter.ConvertToInvariantString(Oid.Parse("1.3.6.1")));
+    }
+}

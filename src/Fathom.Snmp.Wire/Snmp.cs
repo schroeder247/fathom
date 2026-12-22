@@ -30,6 +30,8 @@ public enum SnmpVersion : byte
 /// </summary>
 [CollectionBuilder(typeof(Oid), nameof(Create))]
 [DebuggerDisplay("{ToString(),nq}")]
+[System.Text.Json.Serialization.JsonConverter(typeof(OidJsonConverter))]
+[System.ComponentModel.TypeConverter(typeof(OidTypeConverter))]
 public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOperators<Oid, Oid, bool>, IReadOnlyList<uint>, IParsable<Oid>, ISpanParsable<Oid>, ISpanFormattable, IUtf8SpanParsable<Oid>, IUtf8SpanFormattable
 {
     private readonly uint[]? _arcs;
@@ -302,6 +304,7 @@ public static class SmiTypeExtensions
 /// common numeric/exception values are allocation-free.
 /// </summary>
 [DebuggerDisplay("{Type}: {ToString(),nq}")]
+[System.Text.Json.Serialization.JsonConverter(typeof(SnmpValueJsonConverter))]
 public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
     IComparisonOperators<SnmpValue, int, bool>, IComparisonOperators<SnmpValue, long, bool>, IComparisonOperators<SnmpValue, double, bool>,
     IComparisonOperators<SnmpValue, uint, bool>, IComparisonOperators<SnmpValue, ulong, bool>
@@ -1079,6 +1082,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
     /// a response budget actually spends, so an agent honouring <c>maxMsgSize</c> sums this rather than
     /// approximating it.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public int EncodedLength => Fathom.Asn.BerLength.Tlv(Oid.EncodedLength + Value.EncodedLength);
 
     /// <summary>The canonical, round-trippable text form: <c>&lt;oid&gt; = &lt;Type&gt;: &lt;value&gt;</c>.</summary>
@@ -1148,7 +1152,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         return true;
     }
 
-    private static string Encode(SnmpValue v) => v.Type switch
+    internal static string Encode(SnmpValue v) => v.Type switch
     {
         SmiType.Integer => $"INTEGER: {v.AsInt64()}",
         SmiType.Counter32 => $"Counter32: {v.AsUInt64()}",
@@ -1166,7 +1170,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         _ => $"{v.Type}:",
     };
 
-    private static bool TryDecode(string token, string payload, out SnmpValue value)
+    internal static bool TryDecode(string token, string payload, out SnmpValue value)
     {
         value = SnmpValue.Null;
         try
