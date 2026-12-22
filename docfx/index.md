@@ -40,7 +40,7 @@ Coming from `snmpget` and `snmpwalk`? See [Coming from Net-SNMP](articles/how-to
 
 - **Read with the MIB's own types**. Every MIB compiles to C# types, so `SnmpV2Mib.SysName` is a `string` and `IfMib.IfTable` is rows with properties, not OIDs and bytes. [Read a device](articles/tutorial/01-read-a-device.md)
 - **Describe the network once**. Devices, sites and credentials in one configuration, in code or in a `fathom.yaml`. [The environment](articles/tutorial/02-the-environment.md)
-- **Use the same verbs at every level**. What reads one device reads a site or the whole environment.
+- **Use the same verbs at every level**. What reads one device reads a site or the whole environment. [One set of verbs, at every level](articles/concepts/every-level.md)
 - **Watch it**. Poll what you name and get every device as one stream you can filter, alert on and store. [Watch the environment](articles/tutorial/05-watch.md)
 - **Receive and send traps**. Traps and informs, v1 to v3. [Traps and informs](articles/how-to/traps-and-informs.md)
 - **Serve an agent**. Answer SNMP from your own program, or stand in for a device in a test. [Serve an agent](articles/how-to/serve-an-agent.md)
@@ -103,7 +103,8 @@ core-1: Fathom lab core router
 ```
 
 **4. Ask every device the same thing.** The same `GetAsync` works one level up: on a scope or on the whole
-environment it returns the answer of each device, by name:
+environment it returns the answer of each device, by name
+([One set of verbs, at every level](articles/concepts/every-level.md)):
 
 <!-- snippet: index-read-every-device -->
 ```csharp
