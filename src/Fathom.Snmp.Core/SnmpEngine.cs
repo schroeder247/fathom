@@ -121,13 +121,22 @@ public sealed class SnmpEngine : IAsyncDisposable
     private ISnmpExchange Resilient(SnmpTarget target, FathomTargetResilience words, ISnmpExchange beneath, IReadOnlyList<FathomResilienceOptions> named, ILogger? logger)
     {
         if (!FathomResilience.Wanted(target, words)) return beneath;
-        return _pipelines.GetOrAdd(new SnmpPipelineKey(beneath, target, words, named), key => new Lazy<ResilientSnmpExchange>(() =>
+        var key = new SnmpPipelineKey(beneath, target, words, named);
+        if (_pipelines.TryGetValue(key, out Lazy<ResilientSnmpExchange>? kept)) return kept.Value;
+
+        ResilientSnmpExchange made = _pipelines.GetOrAdd(key, _ => new Lazy<ResilientSnmpExchange>(() =>
         {
             CircuitBreakerStateProvider? circuit = words.Breaker is null ? null : new CircuitBreakerStateProvider();
             ResiliencePipelineBuilder builder = FathomResilience.Named(_builder(), target);
             if (_time is not null) builder.TimeProvider = _time;
             return new ResilientSnmpExchange(beneath, FathomResilience.For(builder, target, words, logger, _metrics, circuit, _limits, named), circuit);
         })).Value;
+
+        // A device has one pipeline in force: the ones its earlier words built are let go, so a host that reloads for
+        // years holds one per device and not one per change. A channel still open on an old one keeps it until it closes.
+        foreach (SnmpPipelineKey other in _pipelines.Keys)
+            if (other.SameDevice(key) && !other.Equals(key)) _pipelines.TryRemove(other, out _);
+        return made;
     }
 
     /// <inheritdoc/>
@@ -136,11 +145,12 @@ public sealed class SnmpEngine : IAsyncDisposable
     {
         if (_ownsPeers) Peers.Dispose();
         if (_ownsExchange) await Exchange.DisposeAsync().ConfigureAwait(false);
+        _pipelines.Clear();
     }
 
     // What a pipeline is built from: the sockets beneath it, the retransmit count and the resilience words, and nothing else of the
     // target's, so a target that learns its identity or gains a tag keeps its breaker. The named pipelines compare by
-    // reference: a reload binds new ones, which is a new pipeline.
+    // reference: the factory above hands on the same ones for as long as their words are the same.
     private readonly struct SnmpPipelineKey(ISnmpExchange exchange, SnmpTarget target, FathomTargetResilience words, IReadOnlyList<FathomResilienceOptions> named) : IEquatable<SnmpPipelineKey>
     {
         private readonly ISnmpExchange _exchange = exchange;
@@ -148,6 +158,10 @@ public sealed class SnmpEngine : IAsyncDisposable
         private readonly IPEndPoint _endPoint = target.ResolvedEndPoint;
         private readonly (int, FathomTargetResilience) _words = (target.Retries, words);
         private readonly IReadOnlyList<FathomResilienceOptions> _named = named;
+
+        /// <summary>Whether <paramref name="other"/> is a pipeline to the same device over the same sockets, whatever its words.</summary>
+        public bool SameDevice(SnmpPipelineKey other)
+            => ReferenceEquals(_exchange, other._exchange) && string.Equals(_name, other._name, StringComparison.Ordinal) && _endPoint.Equals(other._endPoint);
 
         public bool Equals(SnmpPipelineKey other)
             => ReferenceEquals(_exchange, other._exchange)

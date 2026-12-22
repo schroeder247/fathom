@@ -133,9 +133,6 @@ public static class FathomServiceCollectionExtensions
 
         // What the tree measures, on the host's meter factory (registered by AddSnmp).
         services.TryAddSingleton<FathomEnvironmentMetrics>();
-        // What makes the configuration, heard by the tree; the monitor and every other reader make theirs through it.
-        services.TryAddSingleton<FathomOptionsFactory>();
-        services.TryAddSingleton<IOptionsFactory<FathomConfiguration>>(provider => provider.GetRequiredService<FathomOptionsFactory>());
 
         services.TryAddSingleton(provider =>
         {
@@ -170,8 +167,6 @@ public static class FathomServiceCollectionExtensions
             root.Following(discovery.OnChange(() => root.Reconcile(options.CurrentValue)));
             // -- and the corpus: a module written into a watched directory re-composes the tree over the new names.
             root.Following(ChangeToken.OnChange(corpus.GetReloadToken, () => root.Reconcile(options.CurrentValue)));
-            // A change the options refuse never reaches the tree, and the options say nothing of it: said here (beta DEV-003).
-            root.Following(provider.GetRequiredService<FathomOptionsFactory>().SayRefusals(loggers));
             provider.GetService<FathomEnvironmentMetrics>()?.Targets(() => root.Targets.Count);
             return root;
         });

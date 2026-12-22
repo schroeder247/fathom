@@ -145,7 +145,8 @@ The `Add*` verbs write the same configuration the file does, so code and configu
 | `AddSnmpNotificationReceiver(name, configure)` | a `Receivers:` entry |
 | `AddSnmpMib(configure)`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` | the corpus every channel names with |
 
-Order matters only for decorators: they wrap in registration order, so the last registered is outermost.
+Order matters only for decorators: the first registered is outermost, so registration reads top-down along a
+request's path, and the defaults for every channel sit outside the ones a single target adds.
 
 ## Removing is composition too
 

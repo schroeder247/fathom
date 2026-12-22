@@ -37,8 +37,13 @@ internal sealed class SnmpHostedConfiguration(
         await discovery.RefreshAsync(cancellationToken).ConfigureAwait(false);
 
         foreach (string name in configuration.Agents.Keys) agents.Create(name);
-        if (agents is SnmpAgentHostFactory following) _following = options.OnChange(following.Follow);
         foreach (string name in configuration.Receivers.Keys) receivers.Create(name);
+        // Both follow the configuration in force from here on: a change opens, reopens and closes what it describes.
+        _following = options.OnChange(next =>
+        {
+            (agents as IFathomFollowing)?.Follow(next);
+            (receivers as IFathomFollowing)?.Follow(next);
+        });
     }
 
     /// <inheritdoc/>

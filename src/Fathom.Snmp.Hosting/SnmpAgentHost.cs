@@ -10,6 +10,18 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
+/// <b>What follows the configuration in force</b>: the SDK's own factories of the things a configuration declares and
+/// a host runs (agents, receivers). The host tells each when the configuration changes; a factory a host registered
+/// in place of ours is its own to keep current.
+/// </summary>
+internal interface IFathomFollowing
+{
+    /// <summary>Make what is running what <paramref name="next"/> declares: open the new, reopen the changed, close the gone.</summary>
+    /// <param name="next">The configuration now in force.</param>
+    void Follow(FathomConfiguration next);
+}
+
+/// <summary>
 /// Binds the agents a deployment declared, by name.
 /// </summary>
 /// <remarks>
@@ -29,7 +41,7 @@ internal sealed class SnmpAgentHostFactory(
     IOptionsMonitor<FathomConfiguration> options,
     ISnmpCodec codec,
     FathomSecretReader secrets,
-    ILoggerFactory? loggers = null) : ISnmpAgentHostFactory
+    ILoggerFactory? loggers = null) : ISnmpAgentHostFactory, IFathomFollowing
 {
     private readonly ConcurrentDictionary<string, ISnmpListener> _bound = new(StringComparer.OrdinalIgnoreCase);
     // What each bound agent was bound from, as its words read: a change to them is a new agent, bound afresh.
@@ -63,7 +75,7 @@ internal sealed class SnmpAgentHostFactory(
     /// rest still serve, as a receiver's or a target's failure leaves the others running.
     /// </summary>
     /// <param name="next">The configuration now in force.</param>
-    internal void Follow(FathomConfiguration next)
+    public void Follow(FathomConfiguration next)
     {
         foreach ((string name, ISnmpListener listener) in _bound)
         {
@@ -98,7 +110,7 @@ internal sealed class SnmpAgentHostFactory(
         return said.ToString();
     }
 
-    private static void Flatten(object? value, string at, System.Text.StringBuilder said)
+    internal static void Flatten(object? value, string at, System.Text.StringBuilder said)
     {
         switch (value)
         {
