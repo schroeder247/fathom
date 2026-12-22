@@ -120,7 +120,7 @@ await foreach (SnmpNotification notification in traps)
 
 A v1 trap arrives on the same stream, translated as RFC 3584 §3.1 says: its generic and specific trap
 numbers become a `TrapOid`, and its agent address and uptime come with it. The community it arrived with is
-`Community`, a secret that every view shows as `***`; the `snmpTrapCommunity.0` varbind RFC 3584 appends is
+`Community`, a secret that every view shows as `***` and `Community.Reveal()` reads; the `snmpTrapCommunity.0` varbind RFC 3584 appends is
 in the payload too, but it carries `***` rather than the community, so printing or exporting the varbinds
 never shows the credential.
 

@@ -76,7 +76,7 @@ public sealed class V3NotificationReceiverTests
         Assert.Equal(PduType.TrapV2, trap.Kind);
         Assert.Equal(LinkDown, trap.TrapOid);
         Assert.Equal(7, Assert.Single(trap).Value.As<int>());
-        Assert.Null(trap.Community);
+        Assert.True(trap.Community.IsEmpty);
     }
 
     /// <summary>

@@ -110,7 +110,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 
     /// <summary>The protocol version, for an address given here; v2c when not given. <c>V3</c> needs <see cref="User"/>.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
-    [BlankIsUnset(null)]
+    [SnmpVersionTransformation]
     public SnmpVersion? Version { get; set; }
 
     /// <summary>

@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`SnmpVersion.ParseName`** reads a version as snmpget's `-v` takes it (`1`, `2c`, `3`), and **`SnmpText.Escape`** makes a device's
+  text safe to print. **`FathomContext.ReleaseListeners()`** closes a context's agents and receivers for the one taking its place.
+
 - **`FathomContext.GetConfigurationToSave(out elsewhere)`**: the configuration to write into the file a context follows,
   and the keys left out because another source supplies them, each with that source.
 
@@ -678,6 +681,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A PowerShell session that listens on a fixed port can be changed.** `Import-SnmpMib` and `Set-FathomContext -Path` failed with
+  "Address already in use", the holder being the session itself. The ports are handed over, and taken back when the new
+  configuration cannot start. A port another program holds is named in the message, in C# and the CLI too.
+- **A received trap's community is withheld in every view**, as a target's is. `Format-List *`, `ConvertTo-Json` and `Export-Clixml`
+  showed it in clear.
+- **What a device or a trap says cannot drive the terminal.** Control characters are escaped in the PowerShell views, `Text` and
+  `Payload`, and in the CLI's text and table output. `Value`, JSON and CSV carry the text as it was sent.
+- **`Test-SnmpTarget` survives an odd device**: a `sysUpTime` that is no time leaves `UpTime` empty, with the reason in `Error`,
+  where it ended the whole pipeline.
+- **`ConvertTo-Json` of a sample carries its number**, in `Value.Number`, where it wrote `{}`.
+- **Sessions that change one shared context at once lose nothing**: `Add-SnmpTarget -Context $shared` in parallel runspaces dropped targets.
+- **`-Version 1` is SNMPv1** in PowerShell. It was v2c.
 
 - **What you hold follows a reload.** A target, a scope, an environment or a typed client taken before the configuration
   changed went on reading, and writing, the device at its old address. It now asks the one the configuration has, and fails by
@@ -1461,6 +1477,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`SnmpNotification.Community` is a `ProtectedSecret`**, not a string: `notification.Community.Reveal()` reads it, and `IsEmpty` is
+  what `null` was. `SnmpValue.Number` is a `decimal?`, not an `Int128?`.
 - **A typed read of a scope throws `SnmpOverloadedException`** when this process had no room to ask one of its devices, where
   that device was left out of the answer.
 - **A setting said in the wrong shape stops the start.** A value where a section or a list belongs (`Discover: 10.0.0.0/30`,

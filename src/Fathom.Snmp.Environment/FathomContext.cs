@@ -495,6 +495,40 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     public Task StopAsync(CancellationToken cancellationToken = default)
         => !_borrowed && Interlocked.Exchange(ref _started, 0) == 1 ? _host.StopAsync(cancellationToken) : Task.CompletedTask;
 
+    /// <summary>
+    /// Close the agents and the receivers this context runs, for the context that is about to take its place: one that listens
+    /// on the same ports cannot start while this one holds them. Disposing the result opens them again, for when the other could not
+    /// start after all; a context that is itself disposed needs nothing more. A borrowed context (<see cref="Over"/>) keeps its host's.
+    /// </summary>
+    public IDisposable ReleaseListeners()
+    {
+        if (_borrowed) return new Released(static () => { });
+        object? before;
+        lock (_writable.Commit)
+        {
+            before = _writable.Snapshot();
+            foreach (string section in (string[])[nameof(FathomConfiguration.Agents), nameof(FathomConfiguration.Receivers)])
+                _writable.Write(section, _base is null ? null : FathomConfigurationProvider.Removed);
+            _writable.Announce();
+        }
+
+        return new Released(() =>
+        {
+            lock (_writable.Commit)
+            {
+                _writable.Restore(before);
+                _writable.Announce();
+            }
+        });
+    }
+
+    private sealed class Released(Action again) : IDisposable
+    {
+        private Action? _again = again;
+
+        public void Dispose() => Interlocked.Exchange(ref _again, null)?.Invoke();
+    }
+
     // ── the configuration, as the framework reads and builds one ────────────────────────────────────────
 
     /// <summary>A key of the configuration, by its path: <c>context["Watch:Interval"]</c>. Setting it is <see cref="Set(string, object?)"/>.</summary>

@@ -281,7 +281,7 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
         // The target supplies wire facts the notification didn't set explicitly — never overwrite an explicit choice.
         SnmpVersion version = notification.Version ?? Target.Version;
         SnmpNotifications.RequireSendable(version, notification.Kind);   // the target's version just stamped on
-        SnmpMessage stamped = notification.ToMessage(version, notification.Community ?? Target.Community.Reveal(), id);
+        SnmpMessage stamped = notification.ToMessage(version, (notification.Community.IsEmpty ? Target.Community : notification.Community).Reveal(), id);
         // RFC 3584 §3.2 (2): a trap leaving at version 1 from where it originates names this entity's address.
         if (version == SnmpVersion.V1) stamped = stamped with { Pdu = TrapV1Translation.Originating(stamped.Pdu, SourceAddress(Target.ResolvedEndPoint)) };
         using var buffer = new PooledBufferWriter();
@@ -471,7 +471,7 @@ public sealed class SnmpNotificationSenderCollection : IReadOnlyList<ISnmpNotifi
 /// <see cref="TrapOid"/> and <see cref="Uptime"/> are the RFC 3416 preamble, kept as properties rather than
 /// varbinds; the payload is what it reads as (<see cref="IReadOnlyList{Varbind}"/>) so <c>notification[0]</c>
 /// and LINQ work directly — bind it to a MIB for typed access. <see cref="Source"/> is null until it has been
-/// received; <see cref="Version"/> and <see cref="Community"/> are null until the sending target stamps them
+/// received; <see cref="Version"/> is null and <see cref="Community"/> empty until the sending target stamps them
 /// (an explicit <see cref="SnmpNotificationBuilder.WithVersion"/>/<see cref="SnmpNotificationBuilder.WithCommunity"/>
 /// sets them ahead of time).
 /// </summary>
@@ -485,9 +485,12 @@ public sealed record SnmpNotification(
     IPEndPoint? Source, SnmpVersion? Version, PduType Kind, Oid TrapOid, TimeSpan Uptime,
     IReadOnlyList<Varbind> Varbinds) : IReadOnlyList<Varbind>
 {
-    /// <summary>The v1/v2c community it arrived with, or was explicitly built with; null = the sending target's (and always null at v3).</summary>
+    /// <summary>
+    /// The v1/v2c community it arrived with, or was explicitly built with, sealed as a target's is: <see cref="ProtectedSecret.Reveal"/>
+    /// reads it. Empty = the sending target's (and always empty at v3).
+    /// </summary>
     [Secret]
-    public string? Community { get; init; }
+    public ProtectedSecret Community { get; init; }
 
     /// <summary>
     /// <b>The receive span's context</b>, captured when the datagram was decoded — <c>default</c> when nothing
@@ -536,7 +539,7 @@ public sealed record SnmpNotification(
             .Append(", TrapOid = ").Append(TrapOid)
             .Append(", Uptime = ").Append(Uptime)
             .Append(", Varbinds = ").Append(Varbinds.Count)
-            .Append(", Community = ").Append(Community is null ? "null" : "***")
+            .Append(", Community = ").Append(Community.IsEmpty ? "null" : "***")
             .Append(", ReceivedAt = ").Append(ReceivedAt);
         return true;
     }
@@ -550,7 +553,7 @@ public sealed record SnmpNotification(
         => other is not null
            && Equals(Source, other.Source)
            && Version == other.Version
-           && Community == other.Community
+           && Community.Equals(other.Community)
            && ReceivedAt == other.ReceivedAt
            && Kind == other.Kind
            && TrapOid.Equals(other.TrapOid)
@@ -597,7 +600,7 @@ public sealed record SnmpNotification(
         for (; at < all.Count; at++) payload.Add(all[at]);
         return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
         {
-            Community = message.Version == SnmpVersion.V3 ? null : message.Community,   // v3 carries no community
+            Community = message.Version == SnmpVersion.V3 ? ProtectedSecret.None : message.Community,   // v3 carries no community
             ReceivedAt = (timeProvider ?? TimeProvider.System).GetUtcNow(),
             // Captured here, at the one place a notification is decoded, because this is the last moment the
             // receive span is ambient — a bounded channel per reader stands between here and every consumer.

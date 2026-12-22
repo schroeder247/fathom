@@ -405,7 +405,13 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         _answer = answer;
         _logger = logger;
         _listener = new TcpListener(bind);
-        _listener.Start();
+        try { _listener.Start(); }
+        catch (SocketException failure)
+        {
+            _listener.Dispose();
+            throw SnmpSockets.CannotListen(failure, bind);
+        }
+
         EndPoint = (IPEndPoint)_listener.LocalEndpoint;
         // It accepts for longer than whatever is starting it, so it leaves that caller's span.
         using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
