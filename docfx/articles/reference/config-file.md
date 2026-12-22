@@ -332,6 +332,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
 | `azure-key-vault` | Azure Key Vault, with `AddFathomAzureKeyVault()` | `Uri`, required; `ClientId`, a user-assigned managed identity; `TenantId` | the secret `core-routers--auth` |
 | `hashicorp-vault` | HashiCorp Vault's KV version 2 engine, with `AddFathomHashiCorpVault()` | `Address`, else `VAULT_ADDR`; `Mount`, `secret` when it is not said; `Namespace`; `Role` or `RoleId`; `AuthMount` | the field `auth` of the secret `core-routers` |
+| `aws-secrets-manager` | AWS Secrets Manager, with `AddFathomAwsSecretsManager()` | `Region`, else the SDK's own; `Prefix`, what every secret's name starts with | the key `auth` of the secret `core-routers` |
 | `powershell` | whatever `Get-Secret` reads, in the PowerShell module only | `Vault`; the default vault when unset | the secret named `core-routers/auth` |
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
@@ -347,6 +348,11 @@ refers to and no others.
 of one part, `secret://ops/lab`, is the field `value` of the secret `lab`. `Role` signs in to Kubernetes auth with the pod's
 service account, `RoleId` to AppRole with the secret id in `VAULT_SECRET_ID`, and neither uses the token in `VAULT_TOKEN`
 or the one `vault login` left. `AuthMount` says where that sign-in is mounted when it is not at its own name.
+
+`aws-secrets-manager` signs in as the AWS SDK does everywhere, from the environment, a profile or the role it runs with,
+and needs `secretsmanager:GetSecretValue` on the secrets. The last part of a reference is a key of the secret's key/value
+pairs; a reference of one part, `secret://ops/lab`, is the whole of a secret stored as plain text. With `Prefix: snmp/`
+those two are the secrets `snmp/core-routers` and `snmp/lab`.
 
 With `Refresh`, a secret that changed in its store reaches the targets, users, agents and sinks that use it, and nothing
 else is made again. A store that stops answering takes nothing away: the secrets read before stay in use, event 1052

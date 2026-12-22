@@ -42,6 +42,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **`Fathom.Snmp.Secrets.Aws`.** `AddFathomAwsSecretsManager()` registers the `aws-secrets-manager` secret store kind,
+  signed in as the AWS SDK is. The last part of a reference is a key of the secret's key/value pairs.
 - **`Fathom.Snmp.Secrets.HashiCorpVault`.** `AddFathomHashiCorpVault()` registers the `hashicorp-vault` secret store kind
   over the KV version 2 engine, signed in with a token, AppRole or Kubernetes. The last part of a reference is the field.
 - **`Fathom.Snmp.Secrets.AzureKeyVault`.** `AddFathomAzureKeyVault()` registers the `azure-key-vault` secret store kind:
