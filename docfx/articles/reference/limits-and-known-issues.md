@@ -50,4 +50,5 @@ declined, with the reasons.
 ## Next steps
 
 - [RFC conformance](rfc-conformance.md).
+- [Compatibility and support](compatibility-and-support.md).
 - [Harden a deployment](../how-to/harden-a-deployment.md).
