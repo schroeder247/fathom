@@ -46,6 +46,12 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1039, Level = LogLevel.Warning, Message = "{Declaration}")]
     public static partial void Doubled(ILogger logger, string declaration);
 
+    [LoggerMessage(EventId = 1040, Level = LogLevel.Information, Message = "Configuration key '{Key}' was written over HTTP by '{User}'")]
+    public static partial void ConfigurationWritten(ILogger logger, string key, string user);
+
+    [LoggerMessage(EventId = 1041, Level = LogLevel.Warning, Message = "A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}")]
+    public static partial void ConfigurationWriteRefused(ILogger logger, string key, string user, string reason);
+
     [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
     public static partial void Reconciled(ILogger logger, string node, int targets, int added, int removed, int kept);
 

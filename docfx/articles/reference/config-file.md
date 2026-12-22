@@ -1099,6 +1099,8 @@ plane and the data plane at `Path`.
 | --- | --- | --- |
 | `Path` | string | where the routes are; `/snmp` by default |
 | `Writable` | bool | whether `PUT /configuration/{key}` writes the configuration; off by default |
+| `WritableSections` | list | the sections a write may reach, by the key's first word; `Environments` and `Watches` when none is named. A key anywhere else is `403` (event 1041) |
+| `WritePolicy` | string | the authorization policy `PUT /configuration/{key}` requires as well as `AuthorizationPolicy`; none when unset |
 | `Plane` | bool | whether `GET /plane` streams the data plane and `GET /plane/status` reports it; on by default |
 | `AuthorizationPolicy` | string | the ASP.NET Core authorization policy every route requires; the host's default policy when unset |
 | `AllowAnonymous` | bool | serve every route to anyone, without authorization (a loopback lab); off by default |

@@ -75,6 +75,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
 | Fathom.Snmp.Hosting | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
 | Fathom.Snmp.Hosting | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
+| Fathom.Snmp.Hosting | 1040 | Information | `FathomLog.ConfigurationWritten` | `Configuration key '{Key}' was written over HTTP by '{User}'` |
+| Fathom.Snmp.Hosting | 1041 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
@@ -300,6 +302,9 @@ SDK logs is on this list or one of the two after it, and
   receives nothing; the composition says so each time the tree is composed, and goes on.
 - **1039** one target name declared at more than one place in an environment: a lookup by that name refuses and lists
   the paths, so ask by path or give each its own name.
+- **1041** a write of a configuration key over HTTP was refused: the key's section is not one `Api:WritableSections`
+  names, or the configuration it would make is invalid. The event names the user and the key, never the value; the
+  configuration stands as it was.
 - **1029** a neighbour-discovery seed names no target in its environment: it explores nothing, and the event lists the
   targets the environment holds.
 - **1032** a reader of the plane fell behind: it is losing its oldest samples, never a poll; **1033** says how many once

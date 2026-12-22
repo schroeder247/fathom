@@ -58,6 +58,35 @@ public static class FathomPredicates
         PrioritizePropertyOrFieldOverTheType = true,
     };
 
+    /// <summary>The most characters a predicate or projection written as text may be.</summary>
+    public const int MaxTextLength = 2048;
+
+    /// <summary>The deepest a predicate or projection written as text may nest its brackets.</summary>
+    public const int MaxTextDepth = 32;
+
+    /// <summary>
+    /// Refuses text too long or too deeply nested to hand a parser. The text comes from a query string, a file or
+    /// a directory, and the parser descends once per bracket: unbounded, the author of the text chooses how deep
+    /// the process's stack goes, and a stack that overflows cannot be caught.
+    /// </summary>
+    /// <param name="text">The predicate or projection.</param>
+    /// <param name="parameterName">The parameter the caller took it as.</param>
+    /// <exception cref="ArgumentException">Longer than <see cref="MaxTextLength"/> or nested deeper than <see cref="MaxTextDepth"/>.</exception>
+    internal static void Bounded(string text, string parameterName)
+    {
+        if (text.Length > MaxTextLength)
+            throw new ArgumentException($"The text is {text.Length} characters, where a predicate may be {MaxTextLength}", parameterName);
+        int depth = 0, deepest = 0;
+        foreach (char c in text)
+        {
+            if (c is '(' or '[') deepest = Math.Max(deepest, ++depth);
+            else if (c is ')' or ']') depth--;
+        }
+
+        if (deepest > MaxTextDepth)
+            throw new ArgumentException($"The text nests its brackets {deepest} deep, where a predicate may nest {MaxTextDepth}", parameterName);
+    }
+
     /// <summary>A projection written as text — <c>new(Target, Value)</c>, <c>Object.Name</c> — over a sample.</summary>
     /// <param name="selector">The projection.</param>
     [RequiresDynamicCode("Dynamic LINQ compiles the expression tree it parses.")]
@@ -65,6 +94,7 @@ public static class FathomPredicates
     public static Func<SnmpVariableSample, object?> Project(string selector)
     {
         ArgumentNullException.ThrowIfNull(selector);
+        Bounded(selector, nameof(selector));
         try
         {
             LambdaExpression lambda = DynamicExpressionParser.ParseLambda<SnmpVariableSample, object>(Config, createParameterCtor: false, selector);
@@ -88,6 +118,7 @@ public static class FathomPredicates
     public static Expression<Func<SnmpVariableSample, bool>> Parse(string predicate)
     {
         ArgumentNullException.ThrowIfNull(predicate);
+        Bounded(predicate, nameof(predicate));
         try
         {
             return (Expression<Func<SnmpVariableSample, bool>>)DynamicExpressionParser.ParseLambda<SnmpVariableSample, bool>(
