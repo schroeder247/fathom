@@ -20,8 +20,16 @@ public static class MibChannelExtensions
     {
         ArgumentNullException.ThrowIfNull(channel);
         ArgumentNullException.ThrowIfNull(mib);
-        return channel is MibChannel already && ReferenceEquals(already.Mib, mib) ? channel : new MibChannel(channel, mib);
+        return channel is MibChannel { Follows: false } already && ReferenceEquals(already.Mib, mib) ? channel : new MibChannel(channel, () => mib) { Follows = false };
     }
+
+    /// <summary>
+    /// This channel, deserializing with whatever <paramref name="current"/> answers when it is asked: once per operation,
+    /// so a corpus replaced while the channel lives is the one its next read names with.
+    /// </summary>
+    /// <param name="channel">The channel to wrap.</param>
+    /// <param name="current">The MIB as it is now.</param>
+    internal static ISnmpChannel Following(this ISnmpChannel channel, Func<SnmpMib> current) => new MibChannel(channel, current) { Follows = true };
 
     /// <summary>
     /// <b>This channel, naming with <paramref name="module"/> too</b> — what a module client does with the channel it is
@@ -39,11 +47,14 @@ public static class MibChannelExtensions
     internal static ISnmpChannel Knowing(this ISnmpChannel channel, MibModuleReference module)
     {
         SnmpMib? nearest = Nearest(channel);
-        SnmpMib known = nearest ?? SnmpMib.Default;
-        SnmpMib folded = Folds.GetValue(known, static _ => new ConditionalWeakTable<MibModuleReference, SnmpMib>())
-            .GetValue(module, compiled => Knows(known, compiled) ? known : known.With(compiled));
-        return nearest is not null && ReferenceEquals(folded, nearest) ? channel : channel.WithMib(folded);
+        return nearest is not null && ReferenceEquals(Folded(nearest, module), nearest)
+            ? channel
+            : channel.Following(() => Folded(Nearest(channel) ?? SnmpMib.Default, module));
     }
+
+    private static SnmpMib Folded(SnmpMib known, MibModuleReference module)
+        => Folds.GetValue(known, static _ => new ConditionalWeakTable<MibModuleReference, SnmpMib>())
+            .GetValue(module, compiled => Knows(known, compiled) ? known : known.With(compiled));
 
     private static readonly ConditionalWeakTable<SnmpMib, ConditionalWeakTable<MibModuleReference, SnmpMib>> Folds = new();
 
@@ -181,9 +192,12 @@ public static class MibChannelExtensions
         return nearest;
     }
 
-    private sealed class MibChannel(ISnmpChannel inner, SnmpMib mib) : SnmpChannelDecorator(inner)
+    private sealed class MibChannel(ISnmpChannel inner, Func<SnmpMib> current) : SnmpChannelDecorator(inner)
     {
-        public SnmpMib Mib => mib;
+        public SnmpMib Mib => current();
+
+        // Whether the MIB may be another one next time; a channel given one MIB keeps it.
+        public required bool Follows { get; init; }
 
         // A name means every instance it names (AskAsync); polls ask through here too, so a configured watch of ifTable
         // or sysUpTime means the same as a read of it.
@@ -191,12 +205,16 @@ public static class MibChannelExtensions
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.AskAsync(mib, objects, cancellationToken));
+            SnmpMib mib = current();
+            return Named(mib, Inner.AskAsync(mib, objects, cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
-            => NamedAsync(Inner.WalkAsync(mib.Resolve(root), cancellationToken));
+        {
+            SnmpMib mib = current();
+            return Named(mib, Inner.WalkAsync(mib.Resolve(root), cancellationToken));
+        }
 
         // A SET names what it writes as a read does: a scalar's own OID is its one instance, .0, which is what an agent
         // can write. Anything else is written exactly as given -- a column has no meaning without the row it writes.
@@ -204,26 +222,29 @@ public static class MibChannelExtensions
             IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(values);
+            SnmpMib mib = current();
             Varbind[] written = [.. values.Select(value => value with { Oid = mib.Instance(new SnmpObjectReference(value.Oid)).Oid })];
-            return NamedAsync(Inner.SetAsync(written, cancellationToken));
+            return Named(mib, Inner.SetAsync(written, cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> GetNextAsync(
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.GetNextAsync(mib.Resolve(objects), cancellationToken));
+            SnmpMib mib = current();
+            return Named(mib, Inner.GetNextAsync(mib.Resolve(objects), cancellationToken));
         }
 
         public override IAsyncEnumerable<SnmpVariableSample> GetBulkAsync(
             IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(objects);
-            return NamedAsync(Inner.GetBulkAsync(mib.Resolve(objects), nonRepeaters, maxRepetitions, cancellationToken));
+            SnmpMib mib = current();
+            return Named(mib, Inner.GetBulkAsync(mib.Resolve(objects), nonRepeaters, maxRepetitions, cancellationToken));
         }
 
-        // Each answer read through this MIB: the BCL's Select, the inner read already carrying the caller's token.
-        private IAsyncEnumerable<SnmpVariableSample> NamedAsync(IAsyncEnumerable<SnmpVariableSample> samples)
+        // Each answer read through the MIB the request was made with: the BCL's Select, the inner read already carrying the caller's token.
+        private static IAsyncEnumerable<SnmpVariableSample> Named(SnmpMib mib, IAsyncEnumerable<SnmpVariableSample> samples)
             => samples.Select(sample => sample.Deserialized(mib));
     }
 }

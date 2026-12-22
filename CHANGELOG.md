@@ -638,6 +638,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A write to a context is read back at once, even while a followed file is being taken.** `Add-FathomWatch`, or `context.Set(...)`, made
+  while a save to the file was still being heard on another thread could return before the configuration showed it.
+- **An injected channel or client names with the MIBs loaded now.** The channel factory kept the MIB it was built with, so a module
+  added to a followed `Mibs:Directories` folder was known to the container and unknown to every channel and client already injected,
+  and to every one made after it.
 - **A device's breaker survives a change that is not about it.** A target that names a `Resilience` pipeline got a
   new pipeline, and so a closed breaker and a fresh rate limiter, on every reload of anything in the configuration, and
   the old one was kept for the life of the process. A pipeline is now rebuilt only when the words of the target or of a

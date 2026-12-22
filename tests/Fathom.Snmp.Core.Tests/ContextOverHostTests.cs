@@ -241,4 +241,42 @@ public sealed class ContextOverHostTests
         Assert.Equal(1, made - before);
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// What a write says is what the next line reads, though a followed file is being taken on another thread at that
+    /// moment: the framework registers for the next change only when the last one has been heard out, so a write announced
+    /// in between reached nobody until then.
+    /// </summary>
+    [Fact]
+    public async Task A_write_during_a_reload_is_read_back_at_once()
+    {
+        IConfigurationRoot file = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Environments:lab:Targets:core-1:Address"] = "10.0.0.1",
+        }).Build();
+        using var binding = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        bool hold = false;
+        using FathomContext context = FathomContext.From(file, services => services.PostConfigure<FathomConfiguration>(_ =>
+        {
+            if (!Volatile.Read(ref hold)) return;
+            Volatile.Write(ref hold, false);
+            binding.Set();
+            release.Wait(TimeSpan.FromSeconds(20));
+        }));
+        _ = context.Options;
+
+        file["Environments:lab:Targets:core-1:Address"] = "10.0.0.2";
+        Volatile.Write(ref hold, true);
+        Task reload = Task.Run(file.Reload, TestContext.Current.CancellationToken);
+        Assert.True(binding.Wait(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken));
+        Task write = Task.Run(() => context.Set("Watches:uptime:Where", "Object.Name == \"sysUpTimeInstance\""), TestContext.Current.CancellationToken);
+        Assert.NotSame(write, await Task.WhenAny(write, Task.Delay(500, TestContext.Current.CancellationToken)));      // it waits its turn
+        release.Set();
+
+        await write;
+        Assert.True(context.Options.Watches.ContainsKey("uptime"));
+        await reload;
+        Assert.Equal("10.0.0.2", context["Environments:lab:Targets:core-1:Address"]);
+    }
 }
