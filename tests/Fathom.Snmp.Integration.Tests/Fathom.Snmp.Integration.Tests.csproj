@@ -16,7 +16,6 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
-    <ProjectReference Include="../../src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
   </ItemGroup>
   <ItemGroup>

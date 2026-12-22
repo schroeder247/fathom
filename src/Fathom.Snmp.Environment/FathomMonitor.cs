@@ -205,6 +205,8 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     private async IAsyncEnumerable<SnmpVariableSample> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (IsEmpty) yield break;
+        // A monitor already disposed has nothing left to end a reader, so one attaching now would wait forever (beta DEV-002).
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
         // A tree that comes down to one finite source -- a replay, a store's history, a recording -- is read at the
         // reader's pace, its stamps applied as a merge applies them. The buffer below is the LIVE readers': a slow
@@ -384,6 +386,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         private readonly System.Threading.Lock _gate = new();
         private readonly Dictionary<string, (object Identity, FathomMonitor Monitor)> _children = new(StringComparer.Ordinal);
         private readonly List<LiveReader> _readers = [];
+        private bool _ended;                                      // disposed: its own leaf is released, for every reader to come too
 
         public int ReaderCount { get { lock (_gate) return _readers.Count; } }
 
@@ -423,7 +426,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
             lock (_gate)
             {
                 var reader = new LiveReader(this, writer, stamp, new Completion(parent.Done), pumps);
-                reader.Inner.Arm(_children.Count + 1);            // + the leaf this merge itself holds until it is disposed
+                reader.Inner.Arm(_children.Count + (_ended ? 0 : 1)); // + the leaf this merge itself holds until it is disposed
                 foreach ((string key, (_, FathomMonitor monitor)) in _children) reader.Attach(key, monitor, counted: true);
                 _readers.Add(reader);
                 return reader;
@@ -439,6 +442,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
                 children = [.. _children.Values.Select(entry => entry.Monitor)];
                 _children.Clear();
                 readers = [.. _readers];
+                _ended = true;
             }
 
             foreach (FathomMonitor child in children) await child.DisposeAsync().ConfigureAwait(false);

@@ -109,7 +109,6 @@ graph BT
   Store[Fathom.Snmp.Store<br/>EF Core samples]
   Templates[Fathom.Snmp.Templates<br/>Zabbix, Prometheus]
   Analysis[Fathom.Snmp.Analysis<br/>ML.NET anomalies]
-  Ldap[Fathom.Snmp.Ldap]
   AspNet[Fathom.Snmp.AspNetCore<br/>MapFathom]
   MibRt[Fathom.Snmp.Mib.Runtime<br/>Roslyn MIB compiler]
   PS[Fathom.Snmp.PowerShell]
@@ -119,7 +118,6 @@ graph BT
   Store --> Core
   Templates --> Core
   Analysis --> Core
-  Ldap --> Core
   AspNet --> Core
   MibRt --> Core
   PS --> Core
@@ -983,7 +981,7 @@ the `ping` program for every request (on macOS it uses an unprivileged ICMP sock
   persistence: keys roll every 90 days, and a revoked key makes `Unprotect` throw. So keys are never deleted, a stored
   secret is re-protected under the current key when the ring rolls, and the ring is backed up with the database (§15).
 - **What is stored is the derived key, never a passphrase**: RFC 3414 §2.6's Ku, as PHILOSOPHY-APPLIED §5.9af already
-  has the directory hold, so a leak yields something that talks SNMP and not words a person reused elsewhere. A remote
+  asks of a credential store, so a leak yields something that talks SNMP and not words a person reused elsewhere. A remote
   site's collector is given its own site's secrets alone.
 - **Rotation is a workflow** per device, with state and a way back: SNMP's own `KeyChange` objects (RFC 3414) where the
   agent supports them, otherwise add, verify, switch, remove. The target id is stable (§9), so a rotation never splits
@@ -1039,7 +1037,7 @@ the `ping` program for every request (on macOS it uses an unprivileged ICMP sock
    decision, a shared trap listener cannot tell two tenants' overlapping addresses apart (a listener per address
    space), and the TSL's third-party clause becomes a legal question.
 8. **How a tier adds its section to the one configuration.** Core binds `Fathom` strictly and owns every section, so
-   `Fathom:Silo` is refused today, and Store, Ldap and the server have nowhere to put a setting. *Direction (the
+   `Fathom:Silo` is refused today, and Store and the server have nowhere to put a setting. *Direction (the
    maintainer, 2026-11-30): the way .NET configures a library it hosts* — the options pattern: a tier claims its section
    where it registers itself (`AddFathomStore()` claims `Store`; `AddFathomServer()` claims `Silo`, `History`,
    `Console`) and binds it with the framework's own `BindConfiguration` and `ValidateOnStart`, strictly within it; the

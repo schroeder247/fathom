@@ -141,7 +141,7 @@ what each alpha ships.
 | **CLI** (`Fathom.Snmp.Cli`) | `fathom get`, `walk`, `table`, `set`, `probe`, `describe`, `watch` and more, each mirroring a cmdlet |
 | **Configuration** (`Fathom.Snmp.Configuration`) | `AddYamlFile`: `fathom.yaml` as a .NET configuration source |
 | **MIBs as types** (`Fathom.Snmp.Mib.Generator`, `Fathom.Mibs`) | MIB modules compiled into C# types; the standard modules ship typed |
-| **Add-ons** | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `AspNetCore` (HTTP endpoints), `AgentX`, `Dtls`, `Ldap` (the environment from a directory), `Analysis` (ML.NET) |
+| **Add-ons** | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `AspNetCore` (HTTP endpoints), `AgentX`, `Dtls`, `Analysis` (ML.NET) |
 
 ## Learn more
 

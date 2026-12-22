@@ -481,7 +481,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   every YAML face through the product's own reader and strict binder and holds it to its C# region — the
   configuration it built, or the one the container it composed holds — so neither face can drift alone. The
   cookbook's recipes are paired too, and `samples/Cookbook/README.md` now shows the same fences as the cookbook
-  page, checked by the same two tests. The pairs found and fixed: a directory's tags written as a list, a watch
+  page, checked by the same two tests. The pairs found and fixed: a watch
   assigned but never declared, a user named but not defined, and a truncated signing key.
 
 - **A user is a verb in the shell, and its secrets are never text.** `Add-SnmpUser` writes `Security:Users` as the
@@ -572,8 +572,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Certificates are held to the name, not only the issuer.** The DTLS client judged the agent's chain and never its
   name, so without a pin any certificate the host trusted was accepted for any agent; it is now held to the host name
   or address the target was reached by, as the TLS transport's is (an address target now presents its address, where
-  it presented an empty name). LDAP's `CaCertificateFile` checked only that the server's certificate chained to the
-  named CA; it must now also be the server's.
+  it presented an empty name).
 - **A certificate-to-securityName rule reads the field it names.** `SanRfc822Name` and `SanAny` took the subject's
   `emailAddress` when the subjectAltName had no rfc822Name, and `CommonName` fell back to the organizational unit, the
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
@@ -588,6 +587,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+- **Disposing a context ends every stream it handed out** (beta DEV-001, DEV-002). A reader of a monitor from
+  `Environments.Observe(plan)` now finishes when the context that owns it is disposed, instead of waiting forever; reading
+  a monitor already disposed throws `ObjectDisposedException` at once instead of hanging.
+- **`builder.Services.AddFathom()` says a refused reload** (beta DEV-003). A host composed through the service collection
+  (the worker template's door) now logs 1027 when a changed configuration does not bind or validate, once per reason,
+  and 1028 when a later change is taken again, as `IHostApplicationBuilder.AddFathom()` already did.
+
 - **A vendor column is the type its convention is** (beta MIB-002, MIB-003). A column typed by a convention that another
   `.mib` file of the build defines (`FnIndex`, `ArubaAPStatus`), or that the module imports from SNMPv2-TC and no file
   given defines (`RowStatus`, `StorageType`, `InetAddressType`), was a `string?` holding the number in the build, and
@@ -994,8 +1000,6 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Request ids are drawn from `RandomNumberGenerator`**, not `Random.Shared`: RFC 3413 wants them hard to guess.
 - **AES and DES keys are set from spans** (`SetKey`), leaving no unzeroed copy for the collector.
 - **`V3Codec` no longer walks a message twice to find its MAC**; the second walker's length could go negative.
-- **LDAP names decode `\XX` escapes as UTF-8**, so `op\C3\A9rateur` is `opérateur`, not `opÃ©rateur`; the directory
-  refresh no longer overlaps a read still running.
 - **A variable set enumerates in tree order** and a row in the agent's column order; both came back in hash order.
   `SnmpVariableSet.Subtree` is a binary-searched range.
 - **A duplicate scope name is refused** by `FathomScopeCollection` instead of hidden behind the first.
@@ -1158,6 +1162,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **LDAP support is removed.** The `Fathom.Snmp.Ldap` package is gone, with `AddFathomDirectory`,
+  `AddSnmpDirectoryUsers`, `AddDirectoryVacm`, its schema files and events 1700 to 1704. Describe the environment in
+  YAML, JSON or code; v3 users still come from the configuration, credential files, systemd credentials or the keyring.
 - **An agent that serves v3 and names no community answers no community.** A hosted agent with USM users and an engine
   identity, and no `Community`, `Communities` or write community, answered every v1 and v2c community: what a user was
   declared to protect could be read by asking in v2c. It now answers no v1 or v2c request and says so once (event
@@ -1229,8 +1236,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   messages name the device (`…:Targets:core-1:Community`, not `…:Targets:0 (core-1)`), and environment variables and
   key-per-file secrets follow (`Fathom__…__Targets__core-1__Community`). Rows list in key order; a row keyed by its
   address alone still joins a named target at the same conversation. `.Target(name, …)` said twice at one level is one
-  target configured again; `Add-SnmpTarget` with a name the level holds replaces that row; a directory with two devices
-  of one name at one level keeps the first and logs warning 1704. No migration: rewrite `- Name: x` rows as `x:` keys.
+  target configured again; `Add-SnmpTarget` with a name the level holds replaces that row. No migration: rewrite `- Name: x` rows as `x:` keys.
 
 - **One level type.** `FathomEnvironmentOptions`, `FathomScopeOptions` and `SnmpTargetOptions` derive from
   `FathomLevelOptions` (interface `IFathomLevelWords`): the reach words, `Interval`, `Stagger`, `Logging`,
@@ -1250,8 +1256,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   - A variable is a cadence, not a fence: a read of an object no variable names is still asked.
   - PowerShell: `-Variables` on Add-FathomEnvironment, Add-FathomScope and Add-SnmpTarget (and `-Policies` on
     Add-FathomEnvironment); Add-FathomWatch takes `-Where`, `-Sinks` and `-Rules`; `Add-FathomPolicy -Add @{ Variables }`.
-  - Zabbix export cuts a template per variable; import writes variables and puts a template's triggers on a watch. A
-    directory's `fathomWatch` value names a definition entry, or else the object to pull.
+  - Zabbix export cuts a template per variable; import writes variables and puts a template's triggers on a watch.
 
 - **`SnmpTlsCertificateMap` is an `IReadOnlyList<SnmpTlsCertificateRule>`, no longer a `List`.** Rules are added with
   `Add` as before; `Insert`, `Remove` and the rest of `List`'s mutation surface are gone, so a served map cannot be
@@ -1332,7 +1337,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   and Ubuntu ship a `fathom` (a chess tablebase probe, at a version `apt` would prefer to Fathom's), Homebrew's `fathom`
   cask and winget's `Fathom.Fathom` are Fathom Video, and the AUR's `fathom-git` is Fathom Lite. So:
   - the projects, assemblies and NuGet packages are `Fathom.Snmp.*`: `Fathom.Core` → `Fathom.Snmp.Core`, and likewise
-    `Wire`, `Asn`, `Configuration`, `Templates`, `Store`, `Analysis`, `Ldap`, `AspNetCore`, `Mib.Runtime`; the .NET
+    `Wire`, `Asn`, `Configuration`, `Templates`, `Store`, `Analysis`, `AspNetCore`, `Mib.Runtime`; the .NET
     tool `Fathom.Cli` → `Fathom.Snmp.Cli`. Change a `PackageReference`'s `Include`; the namespace stays `Fathom`, so
     no code changes;
   - the PowerShell module is `Fathom.Snmp`: `Import-Module -Name Fathom.Snmp`; the cmdlets keep their names;
