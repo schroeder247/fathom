@@ -283,6 +283,20 @@ internal static class ConfigFile
         return configuration;
     }
 
+    [ConfigurationExample("config-file-secrets")]
+    public static FathomConfiguration Secrets()
+    {
+        #region config-file-secrets
+        FathomConfiguration configuration = new FathomConfiguration()
+            .SecretStore("ops", ops => ops
+                .WithKind("files")
+                .WithSetting("Path", "/run/secrets"))
+            .AddUser("ops", AuthProtocol.HmacSha256, "secret://ops/core-routers/auth")   // the file /run/secrets/core-routers__auth
+            .Environment("lab", lab => lab.WithCommunity("secret://ops/lab"));
+        #endregion
+        return configuration;
+    }
+
     [ConfigurationExample("config-file-sinks")]
     public static FathomConfiguration Sinks()
     {

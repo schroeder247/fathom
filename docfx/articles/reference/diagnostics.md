@@ -84,6 +84,9 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
+| Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
+| Fathom.Snmp.Hosting | 1053 | Information | `FathomLog.SecretsReadAgain` | `the secret store '{Store}' ({Kind}) gives every secret again` |
+| Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -261,6 +264,7 @@ SDK logs is on this list or one of the two after it, and
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
 - **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
 - **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
+- **1052** a secret store could not give every secret again: those it gave before stay in use and the health check is Degraded, and **1053** says when it gives them all. Said once a reason.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.
@@ -358,24 +362,29 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 | --- | --- | --- |
 | `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
 | `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
-| `Fathom.Snmp.Core` | `snmp.exchange` (one datagram's exchange), `fathom.mib.import` | `fathom.exchange.retransmits`, `fathom.exchange.pending`, `fathom.reads`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
+| `Fathom.Snmp.Core` | `SNMP get`, `SNMP get_next`, `SNMP get_bulk`, `SNMP set`, `SNMP walk`, `SNMP discover`, `fathom.mib.import` | `snmp.client.operation.duration`, `snmp.client.retransmits`, `snmp.client.active_requests`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
 | `Fathom.Snmp.Mib.Runtime` | `fathom.mib.compile` (tagged `fathom.mib.source`, the file's name) | `fathom.mib.compile.duration` |
 
-- **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick; a failed one carries
-  `error.type`, so the ticks that failed are that histogram's count where the tag is present. There is no separate counter.
+- **An operation is one client span**, whatever it took: a GET split to fit, or a walk of a hundred pages, is one, with the
+  requests it sent counted in `snmp.requests` and an `snmp.retransmit` event for each sent again. `SNMP discover`, learning
+  a v3 agent's engine, is a span of its own beneath the first operation that needed it. A walk's duration is the time spent
+  waiting on the device, not the time your loop took between rows.
+- **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick and
+  `snmp.client.operation.duration` every operation; a failed one carries `error.type`, so the failures are that histogram's
+  count where the tag is present. There is no separate counter.
 - **`error.type` is a short word where there is one**: `timeout`, `circuit_open`, `send_failed`, `overloaded`,
   `auth_failed`, or the agent's error-status (`noAccess`). Anything else is the exception's full type name. A failed span
   carries the same tag, and the exception's message as its status.
 - **Metrics leave the device out.** A series per device is more than a large estate's exporter keeps: OpenTelemetry's .NET
   SDK folds a metric's series past 2,000 into one by default. Set [`Telemetry: { PerDevice: true }`](config-file.md#telemetry)
-  to tag `fathom.poll.duration` with `fathom.node`. The poll's span, its log event and `FathomContext.Status` name the
-  device either way. `fathom.exchange.retransmits` and `fathom.reads` are tagged with `fathom.target`.
-- **Every poll tick is a trace of its own**, with each exchange it cost beneath it. It never joins the trace of the request
+  to tag `fathom.poll.duration` with `fathom.node`, and `snmp.client.operation.duration` and `snmp.client.retransmits` with
+  `server.address` and `server.port`. The spans, the log events and `FathomContext.Status` name the device either way.
+- **Every poll tick is a trace of its own**, with each operation it asked for beneath it. It never joins the trace of the request
   or the reload that started the poll.
 
 Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), so a view or
-an alert written in code names them. Fathom's tags carry its namespace on metrics and spans alike; `error.type`,
-`server.address` and `server.port` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
+an alert written in code names them. What SNMP defines is named `snmp.*`, what Fathom adds `fathom.*`, on metrics and spans
+alike; `error.type`, `server.address`, `server.port` and `network.transport` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
 folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 `fathom` sends all of it when `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector:

@@ -21,6 +21,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
+  changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
+  that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check
+  Degraded. A sink's `Settings` may refer to a secret.
+
+- **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
+  `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
+  over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
+  what a configuration may read, and every view and export shows the reference, never the value. `PUT /configuration`
+  writes no store and no new reference.
 
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
@@ -299,6 +309,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`fathom` sends its telemetry to a collector.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, every command exports its spans,
   metrics and log over OTLP, secrets erased; unset, nothing is recorded. `samples/Service` does the same, and now enables
   redaction. Compiling a MIB is a span, `fathom.mib.compile`, with `fathom.mib.compile.duration` beside it.
+- **Every client operation is one span and one duration, at v3 as at v2c.** `SNMP get`, `SNMP get_next`, `SNMP get_bulk`,
+  `SNMP set`, `SNMP walk` and `SNMP discover`, with `snmp.client.operation.duration` (by operation, version and transport,
+  and `error.type` when it failed), `snmp.client.retransmits` and `snmp.client.active_requests`. v3 requests were not
+  counted at all, and a channel or a `new SnmpEngine()` outside a host reported nothing.
+  - They replace the `snmp.exchange` span and `fathom.reads`, `fathom.exchange.retransmits` and `fathom.exchange.pending`.
+    A walk is one span counting its requests in `snmp.requests`; a request sent again is an `snmp.retransmit` event on it.
+  - `Telemetry: { PerDevice: true }` names the device on these too, as `server.address` and `server.port`. The retransmit
+    counter no longer names its target otherwise.
+  - `SnmpEngine` takes an `ILogger`, for its own sockets and any channel given none. A v3 request's log events carry its
+    request-id, which was always 0.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
@@ -542,7 +562,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
   documentation site no longer link; `docs/` holds only user and contributor pages.
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
-- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
+- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.2, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
 - **A listener names the target that reaches it**: `listener.Target`, and `listener.Target with { Community = "private" }` for anything else, rather than a target rebuilt from its endpoint. **A scope's snapshot narrows as one set does**: `SnmpVariableSetCollection.Subtree`. **`FathomPollPlan` compares as a record promises**: two plans over the same objects are equal, where the list was compared by reference.
 - **The Tour and the Cookbook name every OID by its typed object** (`SnmpV2Mib.SysName.Instance`, `IfMib.IfInOctets.Instance(i)`), not by a dotted string.

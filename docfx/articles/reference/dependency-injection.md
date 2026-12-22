@@ -64,6 +64,7 @@ service.
 | `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` | `Fathom.Snmp.Hosting` | MIB sources beside the ones the `Mibs:` section names |
 | `AddSnmpMibCompiler()` | `Fathom.Snmp.Mib.Runtime` | compiling MIB text into types at run time |
 | `AddFathomSink<T>(create)` | `Fathom.Snmp.Hosting` | a sink kind of your own, named by `Kind:` in the `Sinks:` section |
+| `AddFathomSecretStore(kind, add)` | `Fathom.Snmp.Hosting` | a secret store kind of your own over any configuration provider, named by `Kind:` in the `Secrets:` section |
 | `AddFathomSection<T>(bind)` | `Fathom.Snmp.Hosting` | a section of your own under `Fathom:`, bound to your options and left out of the core's strict binding |
 | `AddFathomSecretProtection(passphrase)` | `Fathom.Snmp.Hosting` | reading the protected secrets an export wrote; without it a protected secret is refused at start, never sent as it is |
 | `AddFathomStore(database)` | `Fathom.Snmp.Store` | the `store` sink over an EF Core database |

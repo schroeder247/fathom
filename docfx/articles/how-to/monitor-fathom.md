@@ -41,10 +41,10 @@ retyping it.
 
 | Instrument | Kind | Unit | Tags | What it tells you |
 | --- | --- | --- | --- | --- |
-| `fathom.reads` | counter | `{pdu}` | `fathom.target`, `fathom.operation` | PDUs sent: the load you put on each device |
+| `snmp.client.operation.duration` | histogram | `s` | `snmp.operation`, `snmp.version`, `network.transport`; `error.type` when it failed; `server.address`, `server.port` when asked | how long a GET, a SET or a whole walk took, retransmits included. Its count is the operations asked for, and its count with `error.type` the ones that failed |
+| `snmp.client.retransmits` | counter | `{request}` | `server.address`, `server.port` when asked | requests sent again because a device did not answer in time |
+| `snmp.client.active_requests` | up-down counter | `{request}` | | requests waiting now, for an answer or for their turn under `InFlight` and `Rate` |
 | `fathom.poll.duration` | histogram | `s` | `error.type` when it failed; `fathom.node` when asked | how long a tick's read took; compare it with the interval. Its count is the ticks taken, and its count with `error.type` the ticks that failed |
-| `fathom.exchange.retransmits` | counter | `{datagram}` | `fathom.target` | datagrams re-sent because a device did not answer in time |
-| `fathom.exchange.pending` | gauge | `{exchange}` | | exchanges outstanding now; its ceiling is `Exchange:InFlight` |
 | `fathom.host.udp.undelivered` | gauge | `{datagram}` | | the kernel's count of UDP datagrams it could not deliver, since boot |
 | `fathom.plane.readers` | up-down counter | `{reader}` | | readers attached to the data plane now |
 | `fathom.plane.dropped` | counter | `{sample}` | | samples a slow reader lost, oldest first |
@@ -59,16 +59,18 @@ retyping it.
 | `fathom.usm.stats` | counter | `{message}` | `fathom.agent`, `fathom.usm.counter` | the RFC 3414 usmStats counters of each agent this process serves |
 | `fathom.usm.engine_boots` | counter | `{boot}` | `fathom.agent` | `snmpEngineBoots` as each served agent last persisted it |
 
-Each poll tick is a trace of its own: a `fathom.poll` span tagged with the device (`fathom.node`), with an `snmp.exchange`
-client span per datagram beneath it, tagged with `server.address`, `server.port` and `snmp.request_id`.
+Each poll tick is a trace of its own: a `fathom.poll` span tagged with the device (`fathom.node`), with a client
+span beneath it for each operation it asked for: `SNMP get`, `SNMP walk`. That span names the device (`fathom.target`,
+`server.address`, `server.port`), counts the requests it took in `snmp.requests`, and has an `snmp.retransmit` event for
+each one sent again.
 [Diagnostics](../reference/diagnostics.md#metrics-and-traces-beside-the-log) lists the other spans and the words
 `error.type` takes.
 
 > [!NOTE]
-> `fathom.poll.duration` leaves the device out, because a series per device is more than a large estate's backend keeps.
-> [`Telemetry: { PerDevice: true }`](../reference/config-file.md#telemetry) puts it in as `fathom.node`. `fathom.reads` and
-> `fathom.exchange.retransmits` always carry a tag per target; drop or aggregate it in a view if your backend bills by
-> series.
+> Metrics leave the device out, because a series per device is more than a large estate's backend keeps.
+> [`Telemetry: { PerDevice: true }`](../reference/config-file.md#telemetry) puts it in: `fathom.node` on
+> `fathom.poll.duration`, `server.address` and `server.port` on the `snmp.client.*` ones. Without it, the spans and the log
+> say which device it was.
 
 ## 3. Publish health
 
@@ -77,10 +79,11 @@ client span per datagram beneath it, tagged with `server.address`, `server.port`
 | Status | Means |
 | --- | --- |
 | Unhealthy | the configuration does not bind or validate |
-| Healthy | the tree is composed and nothing is polled, or every target has answered at least once |
-| Degraded | polls are declared and some target has not answered yet; the description says how many have |
+| Healthy | the tree is composed, every secret store answered when last read, and nothing is polled or every target has answered at least once |
+| Degraded | polls are declared and some target has not answered yet (the description says how many have), or a secret store could not be read again and the secrets it gave before are in use |
 
-Its data carries `targets`, `answered`, `polls`, `answering`, `ticks`, `failures` and the last failure.
+Its data carries `targets`, `answered`, `polls`, `answering`, `ticks`, `failures` and the last failure, and `secrets:{store}`, the reason, for a store that
+could not be read again.
 
 Degraded is a statement about your devices, not about the process, so do not restart on it. In a web host, split the
 probes: liveness that runs no checks, and a status page that runs this one.
@@ -104,7 +107,7 @@ These events do not fail a call, so nothing surfaces them unless you look. Each 
 | --- | --- | --- |
 | event **1032**, `fathom.plane.dropped` rising | a reader of the plane is slower than the polls and is losing samples | make the reader faster, or give it a larger buffer: [Scale, buffer and back-pressure](scale-and-buffering.md) |
 | `fathom.host.udp.undelivered` rising | replies arrive faster than the sockets drain them | widen `Stagger` or `Exchange:ReceiveBuffer`: [Scale an environment](scale-an-environment.md) |
-| event **1305**, `fathom.exchange.retransmits` rising for one target | a device answers, late | raise its `Timeout`, or pull less from it per tick |
+| event **1305**, `snmp.client.retransmits` rising | a device answers, late | raise its `Timeout`, or pull less from it per tick |
 | event **1300** then a failed tick | a device did not answer at all | [Troubleshoot](troubleshoot.md) |
 | event **1505** | a receiver's buffer was full and a notification was dropped | enlarge the receiver's buffer or drain it faster |
 | event **1110** | a v3 device's clock went backwards: it restarted without keeping its boots counter, or a replay | check the device; a repeat from one source is worth a look |

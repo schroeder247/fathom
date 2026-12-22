@@ -392,8 +392,10 @@ internal static class SnmpTlsNames
 /// <see cref="SnmpTls.Expect(string)"/> pins an agent by fingerprint, as RFC 6353's <c>snmpTlstmAddrServerFingerprint</c>
 /// does). A session that fails is dropped with everything waiting on it, and the next request opens another.
 /// </remarks>
-public sealed class TlsSnmpExchange : ISnmpExchange
+public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
 {
+    string ISnmpTransport.Transport => "tcp";
+
     private readonly SnmpStreamExchange _sessions;
 
     // Each options instance's own trust decision, kept once: the counting wrapper goes on the instance the caller hands

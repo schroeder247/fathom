@@ -70,7 +70,10 @@ public static class SnmpServiceCollectionExtensions
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
         Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
-            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph)));
+        {
+            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph);
+            FathomConfigurationKeys.Refuse(section);
+        }));
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it.
         services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
@@ -133,12 +136,15 @@ public static class SnmpServiceCollectionExtensions
         // source, so consumers get IOptionsMonitor. Once -- a section bound explicitly already registered its
         // own token source, and a host registers IConfiguration before any of its services is added.
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IConfiguration))
-            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>)))
+            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
             Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph)));
+            {
+                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph);
+                FathomConfigurationKeys.Refuse(root.GetSection(FathomConfiguration.Section));
+            }));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
@@ -163,7 +169,16 @@ public static class SnmpServiceCollectionExtensions
         });
         // The meter, from the host's factory (registered here too, idempotently, for a container without a host).
         services.AddMetrics();
-        services.TryAddSingleton<FathomMetrics>();
+        services.TryAddSingleton(provider =>
+        {
+            var metrics = new FathomMetrics(provider.GetService<System.Diagnostics.Metrics.IMeterFactory>());
+            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            // Telemetry:PerDevice, now and after every change; a change that does not validate never arrives here.
+            void Take(FathomConfiguration next) => metrics.PerDevice = next.Telemetry?.PerDevice ?? false;
+            Take(options.CurrentValue);
+            options.OnChange(Take);
+            return metrics;
+        });
         // Discovered targets: the framework's resolver with its providers in order -- the Services: section of
         // configuration, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
         // follows what the configuration names.
@@ -216,7 +231,6 @@ public static class SnmpServiceCollectionExtensions
                 provider.GetRequiredService<ISnmpCodec>(),
                 provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)),
                 provider.GetService<TimeProvider>());
-            provider.GetService<FathomMetrics>()?.Pending(() => exchange.Pending);
             return exchange;
         });
         // The configuration's logging blocks become filter rules on the host's logging, live-reloaded with the options.
@@ -265,6 +279,8 @@ public static class SnmpServiceCollectionExtensions
 
         // What the configuration declares runs with the host: the agents bind and the receivers open when it starts.
         services.AddHostedService<SnmpHostedConfiguration>();
+        // Secrets are read again on their store's cadence, from the host's start.
+        services.AddHostedService<FathomSecretRefresh>();
 
         return new SnmpBuilder(services);
     }
@@ -312,7 +328,9 @@ public static class SnmpServiceCollectionExtensions
         // reader of the graph's secrets sits over whichever it is, and the validator reads through it, so a token
         // nothing can open is a fault of the configuration, reported with every other.
         services.TryAddSingleton<IFathomSecretProtector>(UncomposedSecretProtector.Instance);
-        services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>));
+        services.TryAddSingleton<FathomSecretStores>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<FathomConfiguration>, FathomSecretChanges>());
+        services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>, provider.GetRequiredService<FathomSecretStores>()));
         services.TryAddEnumerable(ServiceDescriptor
             .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>(
                 provider => new FathomEnvironmentGraphValidator(provider.GetRequiredService<FathomSecretReader>())));
