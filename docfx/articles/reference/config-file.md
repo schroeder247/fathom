@@ -117,6 +117,7 @@ as an empty context.
 | --- | --- | --- | --- |
 | `Exchange` | section | defaults | the socket set every channel shares, below |
 | `Logging` | section | none | levels for everything the context does, below |
+| `Telemetry` | section | none | whether metrics name each device, below |
 | `Security` | section | none | USM users, below |
 | `Mibs` | section | the embedded corpus | where MIB modules come from, below |
 | `Policies` | map | empty | named policies: a condition and an effect, in force where assigned |
@@ -251,6 +252,33 @@ FathomConfiguration configuration = new FathomConfiguration()
         .WithKind(FathomLogKind.Wire, LogLevel.Debug)
         .WithProvider("Console", LogLevel.Warning)
         .WithBuffer(LogLevel.Debug));
+```
+
+---
+
+## `Telemetry`
+
+What the context's metrics say beyond the defaults. Where they go is the host's: it adds the exporter and subscribes to
+the SDK's meters and sources ([Diagnostics](diagnostics.md#metrics-and-traces-beside-the-log)).
+
+| Key | Type | Default | Meaning |
+| --- | --- | --- | --- |
+| `PerDevice` | bool | `false` | tag `fathom.poll.duration` with the device that was polled: a series per device, for an estate your exporter can hold |
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-telemetry -->
+```yaml
+Fathom:
+  Telemetry: { PerDevice: true }
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-telemetry -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .WithTelemetry(telemetry => telemetry.PerDevice = true);
 ```
 
 ---

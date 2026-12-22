@@ -99,7 +99,7 @@ from a variable set, `SnmpTwin` is a served set that follows a stream, `VacmAgen
 
 The data is the stream. What the SDK knows about itself is state that composes like the tree:
 `FathomPollStatus` from a poll, folded by every monitor, answered by the plane and the context. The exporters
-get the BCL's shapes: the meter `Fathom.Snmp.Core`, the activity source `Fathom.Snmp.Core`, the health check `fathom`,
+get the BCL's shapes: a meter and an activity source per package, named after it (`Fathom.Snmp.*`), the health check `fathom`,
 the log categories `Fathom.{Kind}.{path}`.
 
 ## The layers

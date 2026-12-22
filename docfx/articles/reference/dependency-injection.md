@@ -28,7 +28,8 @@ All of these are singletons, built when the host starts and disposed by the cont
 | `ISnmpNotificationSenderFactory` | `AddSnmpNotificationSender` | sends traps and informs |
 | `SnmpMib` | `AddSnmp` | the MIB as it is now; resolved fresh each time, so it follows a reload |
 | `IOptionsMonitor<FathomConfiguration>` | `AddSnmp` | the configuration, followed as it reloads |
-| `FathomMetrics` | `AddSnmp` | the meter behind [Monitor Fathom](../how-to/monitor-fathom.md) |
+| `FathomMetrics` | `AddSnmp` | the wire's and the agents' instruments: [Monitor Fathom](../how-to/monitor-fathom.md) |
+| `FathomEnvironmentMetrics` | `AddFathom` | the instruments of the polls, the tree, the plane and the sinks |
 | `TimeProvider` | `AddSnmp` | the system clock, unless you registered another first |
 | `FathomEnvironments` | `AddFathom` | the root of the tree; also as `IFathomScope`, `IFathomNode` and `ISnmpQueryable` |
 | `FathomDataPlane` | `AddFathom` | everything the variables pull, as one stream; resolving it fails if nothing is polled |

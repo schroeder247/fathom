@@ -44,7 +44,7 @@ public static class FathomEnvironmentComposition
     /// <param name="loggers">Where the tree logs, each node under its own path; silent when <see langword="null"/>.</param>
     /// <param name="configuration">The configuration the graph was bound from, so every node holds its own live section; empty when there is none.</param>
     /// <param name="discovered">What a discovered scope's service resolves to right now; nothing when there is no discovery.</param>
-    /// <param name="metrics">Where the tree's polls measure themselves; nothing when the host has no meter.</param>
+    /// <param name="metrics">Where the tree's polls measure themselves; the package's own meter when <see langword="null"/>.</param>
     /// <param name="corpus">The corpus as it stands when the tree composes again; <paramref name="mib"/> for good when <see langword="null"/>.</param>
     /// <param name="resolve">How a named target gets its address — discovery's answer, as it stands; a name stays unresolved when <see langword="null"/>.</param>
     /// <param name="identities">
@@ -60,7 +60,7 @@ public static class FathomEnvironmentComposition
         ILoggerFactory? loggers = null,
         IConfiguration? configuration = null,
         Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null,
-        FathomMetrics? metrics = null,
+        FathomEnvironmentMetrics? metrics = null,
         Func<SnmpMib>? corpus = null,
         Func<SnmpTarget, SnmpTarget>? resolve = null,
         Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
@@ -70,6 +70,7 @@ public static class FathomEnvironmentComposition
         ArgumentNullException.ThrowIfNull(channels);
 
         configuration ??= new ConfigurationBuilder().Build();
+        metrics ??= new FathomEnvironmentMetrics();
         Func<string, IReadOnlyList<System.Net.EndPoint>> given = discovered ?? (static _ => []);
         // What the root learned by exploring -- the neighbours of a seed -- answers a Discover before the
         // resolver does; the root does not exist until the first assembly, so the lookup reaches it lazily.
@@ -80,6 +81,7 @@ public static class FathomEnvironmentComposition
         {
             Log = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)) ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
             LastOptions = options,
+            Metrics = metrics,
         };
         built = root;
         root.Discovered = Lookup;
@@ -107,7 +109,7 @@ public static class FathomEnvironmentComposition
         ILoggerFactory? loggers,
         IConfiguration configuration,
         Func<string, IReadOnlyList<System.Net.EndPoint>> discovered,
-        FathomMetrics? metrics,
+        FathomEnvironmentMetrics metrics,
         Func<SnmpTarget, SnmpTarget>? resolve,
         FathomEnvironments? previous,
         Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
@@ -129,6 +131,8 @@ public static class FathomEnvironmentComposition
         {
             Identify = previous is null ? static (_, _) => null : previous.Identity,
         };
+        // One word for the whole tree, read by every poll beneath it, the ones kept from the composition before included.
+        metrics.PerDevice = options.Telemetry?.PerDevice ?? false;
         var building = new Building(channels, clock, loggers, metrics)
         {
             // What the previous walk built, by what built it: a target whose key comes up again is the same node.
@@ -237,7 +241,7 @@ public static class FathomEnvironmentComposition
         Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> Channels,
         TimeProvider? Clock,
         ILoggerFactory? Loggers,
-        FathomMetrics? Metrics)
+        FathomEnvironmentMetrics Metrics)
     {
         public Dictionary<string, Stack<FathomTargetNode>>? Reusable { get; init; }
         public HashSet<FathomTargetNode> Reused { get; } = [];
