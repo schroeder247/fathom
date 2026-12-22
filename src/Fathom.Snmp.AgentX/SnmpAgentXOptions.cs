@@ -59,6 +59,24 @@ public sealed class SnmpAgentXMasterOptions
     public string SocketPermissions { get; set; } = "0660";
 
     /// <summary>
+    /// How many connections the master holds at once; 64 by default. The connection past it is closed as it arrives
+    /// (event 1819). AgentX authenticates no one, so whatever can reach the socket can connect.
+    /// </summary>
+    public int MaxConnections { get; set; } = 64;
+
+    /// <summary>
+    /// How long a connection has to open its first session; 10 seconds by default. A connection that has opened
+    /// none by then is closed (event 1819), so a peer that connects and says nothing does not hold a slot.
+    /// </summary>
+    public TimeSpan OpenTimeout { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>How many sessions one connection may hold open; 16 by default. The Open past it is answered <c>openFailed</c>.</summary>
+    public int MaxSessionsPerConnection { get; set; } = 16;
+
+    /// <summary>How many registrations one session may hold; 4,096 by default. The Register past it is answered <c>requestDenied</c>.</summary>
+    public int MaxRegistrationsPerSession { get; set; } = 4096;
+
+    /// <summary>
     /// Where the notifications subagents send go: target names (<c>Fathom:Targets</c>), each a manager a trap
     /// is sent to — net-snmp's <c>trap2sink</c>. Every notification is also on
     /// <see cref="SnmpAgentXMaster.ReadNotificationsAsync"/> for code to react to, whether or not any are named here.

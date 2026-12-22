@@ -333,6 +333,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         Oid subtree = root.Oid;
         Oid cursor = subtree;
+        int read = 0;                                           // against Target.MaxWalkRows, as the v2c walk counts
 
         while (true)
         {
@@ -357,6 +358,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 }
 
                 if (varbind.Oid.CompareTo(cursor) <= 0) throw SnmpChannel.NotIncreasing(Target.ResolvedEndPoint, cursor, varbind.Oid);
+                if (++read > Target.MaxWalkRows) throw SnmpChannel.OverBudget(Target.ResolvedEndPoint, subtree, Target.MaxWalkRows);
 
                 cursor = varbind.Oid;
                 yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };

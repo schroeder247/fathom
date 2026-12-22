@@ -487,6 +487,52 @@ public class AgentTests
         Assert.Equal(Oid.Parse("1.3.6.1.2.1.1.5.0"), Assert.Single(reply.Varbinds).Oid);
     }
 
+    /// <summary>
+    /// RFC 3416 §4.2.1 and §4.2.2: an answer that would not fit is <c>tooBig</c>, and nothing after the first
+    /// binding that overflowed can change that. So the agent stops there: the view is asked about no binding
+    /// past it, where it used to resolve every one for a reply that would carry none.
+    /// </summary>
+    [Theory]
+    [InlineData(PduType.GetRequest)]
+    [InlineData(PduType.GetNextRequest)]
+    public async Task A_read_stops_resolving_at_the_first_binding_that_does_not_fit(PduType verb)
+    {
+        var agent = new SnmpAgent(System());
+        int asked = 0;
+
+        Pdu reply = await AskAsync(
+            agent,
+            Request(verb, [.. Enumerable.Repeat("1.3.6.1.2.1.1.1.0", 200)]),
+            Anyone with { MaxResponseSize = 100, ReadView = _ => { asked++; return true; } });
+
+        Assert.Equal(SnmpErrorStatus.TooBig, reply.Status);
+        Assert.Empty(reply.Varbinds);
+        Assert.InRange(asked, 1, 20);
+    }
+
+    /// <summary>
+    /// A request is bounded by count as well as by octets: one naming more bindings than
+    /// <see cref="SnmpAgent.MaxVarbindsPerRequest"/> is answered <c>tooBig</c> and none of it is resolved.
+    /// </summary>
+    [Fact]
+    public async Task A_request_naming_more_bindings_than_the_agent_allows_is_tooBig_unresolved()
+    {
+        var agent = new SnmpAgent(System()) { MaxVarbindsPerRequest = 3 };
+        int asked = 0;
+        SnmpRequestContext counted = Anyone with { ReadView = _ => { asked++; return true; } };
+
+        Pdu within = await AskAsync(agent, Request(PduType.GetRequest, [.. Enumerable.Repeat("1.3.6.1.2.1.1.5.0", 3)]), counted);
+        Assert.Equal(3, within.Varbinds.Count);
+
+        asked = 0;
+        Pdu over = await AskAsync(agent, Request(PduType.GetNextRequest, [.. Enumerable.Repeat("1.3.6.1.2.1.1.5.0", 4)]), counted);
+
+        Assert.Equal(SnmpErrorStatus.TooBig, over.Status);
+        Assert.Empty(over.Varbinds);
+        Assert.Equal(0, asked);
+        Assert.Throws<ArgumentOutOfRangeException>(() => new SnmpAgent(System()) { MaxVarbindsPerRequest = 0 });
+    }
+
     /// <summary>A device captured from the wire can be served straight back — that is the whole point.</summary>
     [Fact]
     public async Task A_snapshot_can_be_served()

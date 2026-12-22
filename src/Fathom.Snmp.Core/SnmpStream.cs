@@ -19,12 +19,45 @@ internal static class SnmpStreamFraming
     /// <summary>The largest message accepted from a stream: far past any agent's msgMaxSize, short of a memory attack.</summary>
     public const int MaxMessage = 1 << 20;
 
+    /// <summary>What is held for a message before its octets arrive: a declared length buys this much and no more.</summary>
+    private const int FirstChunk = 8 * 1024;
+
     /// <summary>One whole message, or <see langword="null"/> when the stream ended cleanly between messages.</summary>
-    public static async ValueTask<byte[]?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+    public static ValueTask<byte[]?> ReadAsync(Stream stream, CancellationToken cancellationToken)
+        => ReadAsync(stream, MaxMessage, began: null, cancellationToken);
+
+    /// <summary>One whole message of at most <paramref name="maxMessage"/> octets, or <see langword="null"/> when the stream ended cleanly between messages.</summary>
+    public static ValueTask<byte[]?> ReadAsync(Stream stream, int maxMessage, CancellationToken cancellationToken)
+        => ReadAsync(stream, maxMessage, began: null, cancellationToken);
+
+    /// <summary>
+    /// One whole message as a listener reads it: <paramref name="idle"/> to begin, then <paramref name="whole"/> to
+    /// arrive complete, or <see langword="null"/> when the stream ended cleanly between messages.
+    /// </summary>
+    /// <exception cref="TimeoutException">The peer said nothing for <paramref name="idle"/>, or began a message and did not finish it within <paramref name="whole"/>.</exception>
+    public static async ValueTask<byte[]?> ReadAsync(Stream stream, TimeSpan idle, TimeSpan whole, int maxMessage, TimeProvider clock, CancellationToken cancellationToken)
+    {
+        using var deadline = new CancellationTokenSource(idle, clock);
+        using var reading = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, deadline.Token);
+        bool begun = false;
+        try
+        {
+            return await ReadAsync(stream, maxMessage, () => { begun = true; deadline.CancelAfter(whole); }, reading.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {
+            throw new TimeoutException(begun
+                ? $"a message was begun and not finished within {whole.TotalSeconds:0.##} s"
+                : $"idle for {idle.TotalSeconds:0.##} s");
+        }
+    }
+
+    private static async ValueTask<byte[]?> ReadAsync(Stream stream, int maxMessage, Action? began, CancellationToken cancellationToken)
     {
         byte[] head = new byte[6];
         if (await stream.ReadAtLeastAsync(head.AsMemory(0, 2), 2, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false) < 2)
             return null;
+        began?.Invoke();
         if (head[0] != Fathom.Asn.AsnIdentifiers.Sequence) throw new InvalidDataException($"a stream message begins with a SEQUENCE, not 0x{head[0]:x2}");
 
         int lengthOctets = head[1] < 0x80 ? 0 : head[1] & 0x7F;
@@ -32,12 +65,23 @@ internal static class SnmpStreamFraming
         await stream.ReadExactlyAsync(head.AsMemory(2, lengthOctets), cancellationToken).ConfigureAwait(false);
         long length = lengthOctets == 0 ? head[1] : 0;
         for (int i = 0; i < lengthOctets; i++) length = (length << 8) | head[2 + i];
-        if (length > MaxMessage) throw new InvalidDataException($"a stream message of {length} octets is past the {MaxMessage}-octet bound");
+        if (length > maxMessage) throw new InvalidDataException($"a stream message of {length} octets is past the {maxMessage}-octet bound");
 
+        // The length is the peer's claim, and five octets can claim the whole bound. The buffer grows with the octets
+        // that arrive, so a claim alone holds one small chunk (design review DOS-02).
         int header = 2 + lengthOctets;
-        byte[] message = new byte[header + (int)length];
+        int total = header + (int)length;
+        byte[] message = new byte[Math.Min(total, header + FirstChunk)];
         head.AsSpan(0, header).CopyTo(message);
-        await stream.ReadExactlyAsync(message.AsMemory(header), cancellationToken).ConfigureAwait(false);
+        int filled = header;
+        while (filled < total)
+        {
+            if (filled == message.Length) Array.Resize(ref message, (int)Math.Min(total, (long)message.Length * 2));
+            int read = await stream.ReadAsync(message.AsMemory(filled), cancellationToken).ConfigureAwait(false);
+            if (read == 0) throw new EndOfStreamException("the stream ended inside a message");
+            filled += read;
+        }
+
         return message;
     }
 }
@@ -57,6 +101,9 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
     private readonly CancellationTokenSource _stop = new();
+
+    /// <summary>How long a session has to connect and be secured (a TLS handshake) before the open is given up.</summary>
+    public static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(10);
 
     /// <param name="transport">The transport's name, as the log says it.</param>
     /// <param name="secure">What a connected stream becomes before messages cross it (a TLS handshake), and the protocol it settled on.</param>
@@ -138,6 +185,24 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         }
     }
 
+    // A session is opened once and waited on by every request to the agent, so an agent that accepts and then says
+    // nothing would hold them all, and every later one, on a connect or a handshake that never ends (design review
+    // TLS-05). It has OpenTimeout; past it the open fails as any other, and the next request tries again.
+    private async Task<(Stream Stream, string Protocol)> ConnectAsync(TcpClient client, IPEndPoint target)
+    {
+        using var deadline = new CancellationTokenSource(OpenTimeout, _clock);
+        using var opening = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token, deadline.Token);
+        try
+        {
+            await client.ConnectAsync(target, opening.Token).ConfigureAwait(false);
+            return await _secure(target, client.GetStream(), opening.Token).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested && !_stop.IsCancellationRequested)
+        {
+            throw new IOException($"'{target}' did not complete a {_transport} connection within {OpenTimeout.TotalSeconds:0} s");
+        }
+    }
+
     private async Task<Session> OpenAsync(IPEndPoint target)
     {
         TcpClient? client = null;
@@ -145,8 +210,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         try
         {
             client = new TcpClient(target.AddressFamily) { NoDelay = true };
-            await client.ConnectAsync(target, _stop.Token).ConfigureAwait(false);
-            (Stream stream, string protocol) = await _secure(target, client.GetStream(), _stop.Token).ConfigureAwait(false);
+            (Stream stream, string protocol) = await ConnectAsync(client, target).ConfigureAwait(false);
 #pragma warning disable CA2000 // the client is disposed in the finally until the session takes it, then the session's to dispose (Drop, DisposeAsync)
             var session = new Session(client, stream);
 #pragma warning restore CA2000
@@ -278,25 +342,11 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly Task _accepting;
     private readonly ConcurrentDictionary<Task, byte> _connections = new();
-    private readonly SemaphoreSlim _slots = new(MaxConnections, MaxConnections);
+    private readonly ConcurrentDictionary<IPAddress, int> _perAddress = new();
+    private readonly SnmpServerLimits _limits;
+    private readonly SemaphoreSlim _slots;
+    private readonly string _notAdmitted;
     private int _disposed;
-
-    /// <summary>
-    /// How long a connection has, from accept, to be admitted (a TLS handshake) and to send its first whole message.
-    /// A manager connects to ask, so one that says nothing for this long is not one; it holds a descriptor and a slot
-    /// that a manager could use, and is closed (1618).
-    /// </summary>
-    public static readonly TimeSpan AdmissionTimeout = TimeSpan.FromSeconds(10);
-
-    /// <summary>
-    /// The most connections served at once. Past it the listener stops accepting until one ends, and the operating
-    /// system's backlog holds or refuses the rest, so a flood of idle connections cannot take every descriptor the
-    /// process has.
-    /// </summary>
-    public const int MaxConnections = 1024;
-
-    /// <summary>Why a connection the deadline closed was closed, as 1618 says it.</summary>
-    private static readonly string NotAdmitted = $"not admitted, or no message, within {AdmissionTimeout.TotalSeconds:0} s";
 
     /// <summary>How long accepting pauses when the operating system refuses a connection (out of descriptors, say).</summary>
     private static readonly TimeSpan AcceptBackOff = TimeSpan.FromMilliseconds(100);
@@ -307,7 +357,8 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     /// <param name="answer">One message's answer, or null to send none.</param>
     /// <param name="logger">Where connections are said.</param>
     /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
-    /// <param name="clock">The clock <see cref="AdmissionTimeout"/> runs on.</param>
+    /// <param name="clock">The clock the limits' deadlines run on.</param>
+    /// <param name="limits">How many connections it holds and how long each may say nothing; <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
     public SnmpStreamListener(
         IPEndPoint bind,
         string transport,
@@ -315,8 +366,12 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> answer,
         ILogger logger,
         SnmpTlstmStatistics? statistics = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        SnmpServerLimits? limits = null)
     {
+        _limits = (limits ?? SnmpServerLimits.Default).Validated();
+        _slots = new SemaphoreSlim(_limits.MaxConnections, _limits.MaxConnections);
+        _notAdmitted = $"not admitted, or no message, within {_limits.AdmissionTimeout.TotalSeconds:0.##} s";
         _clock = clock ?? TimeProvider.System;
         _transport = transport;
         _statistics = statistics;
@@ -363,13 +418,42 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
                 continue;
             }
 
+            IPAddress address = ((IPEndPoint)client.Client.RemoteEndPoint!).Address;
+            if (!Shares(client, address))
+            {
+                _slots.Release();
+                continue;
+            }
+
             Task connection = Task.Run(() => ServeAsync(client, token), CancellationToken.None);
             _connections[connection] = 0;
             _ = connection.ContinueWith(done =>
             {
                 _connections.TryRemove(done, out _);
+                Forget(address);
                 _slots.Release();
             }, TaskScheduler.Default);
+        }
+    }
+
+    // One address's share of the slots: a host that holds its share is refused its next connection as it is accepted,
+    // so the rest of the slots stay everyone else's (design review DOS-01).
+    private bool Shares(TcpClient client, IPAddress address)
+    {
+        if (_perAddress.AddOrUpdate(address, 1, static (_, held) => held + 1) <= _limits.MaxConnectionsPerAddress) return true;
+        Log.Refused(_logger, _transport, (IPEndPoint)client.Client.RemoteEndPoint!, $"{_limits.MaxConnectionsPerAddress} connections from this address are already open");
+        client.Dispose();
+        Forget(address);
+        return false;
+    }
+
+    // One connection fewer from an address, and the address itself once it holds none.
+    private void Forget(IPAddress address)
+    {
+        while (_perAddress.TryGetValue(address, out int held))
+        {
+            if (held <= 1 ? _perAddress.TryRemove(new KeyValuePair<IPAddress, int>(address, held)) : _perAddress.TryUpdate(address, held - 1, held))
+                return;
         }
     }
 
@@ -379,7 +463,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         using (client)
         {
             // The admission deadline: the handshake and the first message, or the connection is closed.
-            using var admission = new CancellationTokenSource(AdmissionTimeout, _clock);
+            using var admission = new CancellationTokenSource(_limits.AdmissionTimeout, _clock);
             using var admitting = CancellationTokenSource.CreateLinkedTokenSource(token, admission.Token);
             Stream stream;
             string name;
@@ -389,7 +473,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             }
             catch (OperationCanceledException) when (admission.IsCancellationRequested && !token.IsCancellationRequested)
             {
-                Log.Closed(_logger, _transport, from, NotAdmitted);
+                Log.Closed(_logger, _transport, from, _notAdmitted);
                 return;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
@@ -405,21 +489,29 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
                 _statistics?.Count(SnmpTlstmStatistics.SessionAccepts);
                 try
                 {
-                    CancellationToken reading = admitting.Token;
-                    while (await SnmpStreamFraming.ReadAsync(stream, reading).ConfigureAwait(false) is { } message)
+                    // The first message is the admission deadline's; each one after it has the idle deadline to begin
+                    // and the message deadline to arrive whole. Once admitted, a connection held its slot for as long
+                    // as it cared to say nothing (design review DOS-01).
+                    byte[]? message = await SnmpStreamFraming.ReadAsync(stream, _limits.MaxMessageSize, admitting.Token).ConfigureAwait(false);
+                    while (message is not null)
                     {
-                        reading = token;
                         if (await _answer(message, from, name, token).ConfigureAwait(false) is { } answer)
                         {
                             await stream.WriteAsync(answer, token).ConfigureAwait(false);
                             await stream.FlushAsync(token).ConfigureAwait(false);
                         }
+
+                        message = await SnmpStreamFraming.ReadAsync(stream, _limits.IdleTimeout, _limits.MessageTimeout, _limits.MaxMessageSize, _clock, token).ConfigureAwait(false);
                     }
+                }
+                catch (TimeoutException silent)
+                {
+                    Log.Closed(_logger, _transport, from, silent.Message);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { }
                 catch (OperationCanceledException) when (admission.IsCancellationRequested)
                 {
-                    Log.Closed(_logger, _transport, from, NotAdmitted);
+                    Log.Closed(_logger, _transport, from, _notAdmitted);
                 }
                 catch (Exception ended) when (ended is IOException or InvalidDataException or SocketException)
                 {

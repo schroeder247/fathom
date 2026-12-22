@@ -183,6 +183,34 @@ public sealed class HostilePeerTests
     }
 
     /// <summary>
+    /// <b>A peer that always has one more object does not choose how much the manager reads.</b> The increasing
+    /// check ends a walk that loops; it does not end one that climbs for ever, and the object identifiers under
+    /// a subtree are without end. The walk stops at <see cref="SnmpTarget.MaxWalkRows"/>, as cut short, with the
+    /// rows read before it yielded.
+    /// </summary>
+    [Fact]
+    public async Task A_peer_that_always_has_one_more_object_is_walked_only_as_far_as_the_target_allows()
+    {
+        uint next = 0;
+        var peer = new Liar(
+            _ => new Pdu { Type = PduType.Response, Varbinds = [new Varbind(Oid.Parse($"1.3.6.1.2.1.1.{++next}"), SnmpValue.Integer(1))] },
+            patience: 100);
+        var channel = new SnmpChannel(Target() with { MaxWalkRows = 5 }, peer, Codec);
+        var read = new List<SnmpVariableSample>();
+
+        SnmpProtocolException cut = await Assert.ThrowsAsync<SnmpProtocolException>(async () =>
+        {
+            await foreach (SnmpVariableSample sample in channel.WalkAsync(new SnmpObjectReference("system", Oid.Parse("1.3.6.1.2.1.1")))) read.Add(sample);
+        });
+
+        Assert.Equal(5, read.Count);
+        Assert.Contains("cut short at 5 objects", cut.Message, StringComparison.Ordinal);
+        Assert.Contains("MaxWalkRows", cut.Message, StringComparison.Ordinal);
+        Assert.Equal(6, peer.Exchanges);
+        Assert.Throws<ArgumentOutOfRangeException>(() => Target() with { MaxWalkRows = 0 });
+    }
+
+    /// <summary>
     /// <b>And a peer that walks backwards ends it the same way.</b> Strictly decreasing OIDs would re-traverse
     /// ground the walk has already covered, so the rule is that the OID must <i>increase</i>, not merely differ.
     /// </summary>

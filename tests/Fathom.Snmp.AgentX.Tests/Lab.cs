@@ -17,10 +17,12 @@ internal sealed class Lab : IAsyncDisposable
     private readonly List<SnmpAgentXSubagent> _subagents = [];
     private readonly FakeLoggerProvider _log = new();
 
-    private Lab(TimeSpan timeout)
+    private Lab(TimeSpan timeout, Action<SnmpAgentXMasterOptions>? configure)
     {
         Loggers = LoggerFactory.Create(logging => logging.AddProvider(_log).SetMinimumLevel(LogLevel.Trace));
-        Master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { "tcp:127.0.0.1:0" }, Timeout = timeout }, loggerFactory: Loggers);
+        var options = new SnmpAgentXMasterOptions { Listen = { "tcp:127.0.0.1:0" }, Timeout = timeout };
+        configure?.Invoke(options);
+        Master = new SnmpAgentXMaster(options, loggerFactory: Loggers);
     }
 
     public SnmpAgentXMaster Master { get; }
@@ -32,9 +34,9 @@ internal sealed class Lab : IAsyncDisposable
     /// <summary>Where the master listens, in the AgentX address grammar.</summary>
     public string Address => $"tcp:127.0.0.1:{((IPEndPoint)Master.Endpoints[0]).Port}";
 
-    public static async Task<Lab> StartAsync(TimeSpan? timeout = null)
+    public static async Task<Lab> StartAsync(TimeSpan? timeout = null, Action<SnmpAgentXMasterOptions>? configure = null)
     {
-        var lab = new Lab(timeout ?? TimeSpan.FromSeconds(5));
+        var lab = new Lab(timeout ?? TimeSpan.FromSeconds(5), configure);
         await lab.Master.StartAsync(CancellationToken.None);
         return lab;
     }

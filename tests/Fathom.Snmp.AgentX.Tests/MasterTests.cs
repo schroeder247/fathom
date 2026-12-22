@@ -428,6 +428,73 @@ public sealed class MasterTests
         Assert.True(await Eventually.TrueAsync(() => lab.Log.GetSnapshot().Any(record => record.Id.Id == 1808)));
     }
 
+    // ── what one peer may take (AgentX authenticates no one, RFC 2741 §9) ───────────────────────────────────────────
+
+    [Fact]
+    public async Task The_connection_past_the_most_the_master_holds_is_closed_as_it_arrives()
+    {
+        await using Lab lab = await Lab.StartAsync(configure: options => options.MaxConnections = 1);
+        RawPeer held = await lab.PeerAsync();
+        using var past = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await past.ConnectAsync((System.Net.EndPoint)lab.Master.Endpoints[0]);
+
+        Assert.Equal(0, await past.ReceiveAsync(new byte[16]).WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Contains(lab.Log.GetSnapshot(), record => record.Id.Id == 1819 && record.Message.Contains("MaxConnections", StringComparison.Ordinal));
+        Assert.True((await held.RegisterAsync("1.3.6.1.4.1.99999")).Succeeded);            // the one it holds is served as before
+    }
+
+    [Fact]
+    public async Task A_connection_that_opens_no_session_is_closed_and_one_that_did_is_kept()
+    {
+        await using Lab lab = await Lab.StartAsync(configure: options => options.OpenTimeout = TimeSpan.FromMilliseconds(300));
+        RawPeer opened = await lab.PeerAsync();
+        using var silent = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        await silent.ConnectAsync((System.Net.EndPoint)lab.Master.Endpoints[0]);
+
+        Assert.Equal(0, await silent.ReceiveAsync(new byte[16]).WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.Contains(lab.Log.GetSnapshot(), record => record.Id.Id == 1819 && record.Message.Contains("opened no session", StringComparison.Ordinal));
+        Assert.True((await opened.RegisterAsync("1.3.6.1.4.1.99999")).Succeeded);
+        Assert.Single(lab.Master.Sessions);
+    }
+
+    [Fact]
+    public async Task One_connection_opens_only_so_many_sessions_and_a_session_registers_only_so_much()
+    {
+        await using Lab lab = await Lab.StartAsync(configure: options =>
+        {
+            options.MaxSessionsPerConnection = 2;
+            options.MaxRegistrationsPerSession = 1;
+        });
+        RawPeer peer = await lab.PeerAsync();
+        Assert.True((await peer.RegisterAsync("1.3.6.1.4.1.99999.1")).Succeeded);
+
+        AgentXResponse second = await peer.RegisterAsync("1.3.6.1.4.1.99999.2");
+        Assert.True((await peer.OpenAsync()).Succeeded);
+        AgentXResponse third = await peer.OpenAsync();
+
+        Assert.Equal((ushort)AgentXError.RequestDenied, second.Error);
+        Assert.Equal((ushort)AgentXError.OpenFailed, third.Error);
+        Assert.Equal(2, lab.Master.Sessions.Count);
+        Assert.Single(lab.Master.Registrations);
+        Assert.Contains(lab.Log.GetSnapshot(), record => record.Id.Id == 1819 && record.Message.Contains("openFailed", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task A_description_longer_than_a_DisplayString_is_parseError_and_opens_nothing()
+    {
+        await using Lab lab = await Lab.StartAsync();
+        RawPeer peer = await lab.PeerAsync(open: false);
+
+        AgentXResponse within = await peer.OpenAsync(description: new string('d', AgentXCodec.MaxDescription));
+        AgentXResponse over = await peer.OpenAsync(description: new string('d', AgentXCodec.MaxDescription + 1));
+
+        Assert.True(within.Succeeded);
+        Assert.Equal((ushort)AgentXError.ParseError, over.Error);
+        Assert.Single(lab.Master.Sessions);
+    }
+
     [Fact]
     public async Task A_master_listening_beyond_the_host_says_AgentX_authenticates_no_one()
     {
