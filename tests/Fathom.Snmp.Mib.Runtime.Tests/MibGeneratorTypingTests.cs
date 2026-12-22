@@ -106,15 +106,50 @@ public sealed class MibGeneratorTypingTests
 
     private static bool IsEnum(Type type) => (Nullable.GetUnderlyingType(type) ?? type).IsEnum;
 
-    private static string Generate(params (string Path, string Text)[] files)
+    /// <summary>A .mib file is its own declaration: with no attribute and no class, its modules are classes beside the standard ones.</summary>
+    [Fact]
+    public void A_mib_file_is_all_a_module_takes()
+    {
+        string generated = Generate("", ("mibs/ACME-TYPED-TC.mib", Conventions), ("mibs/ACME-TYPED-MIB.mib", Module));
+
+        Assert.Contains("namespace Fathom.Mibs", generated, StringComparison.Ordinal);
+        Assert.Contains("class AcmeTypedMib", generated, StringComparison.Ordinal);
+    }
+
+    /// <summary>A module a class declares is that class's, whatever its name, and is not made a second time.</summary>
+    [Fact]
+    public void A_class_that_declares_a_module_keeps_it()
+    {
+        string generated = Generate("namespace Mine; [Fathom.MibModule(\"ACME-TYPED-MIB\")] public static partial class Typed;", ("ACME-TYPED-MIB.mib", Module));
+
+        Assert.Contains("partial class Typed", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("class AcmeTypedMib", generated, StringComparison.Ordinal);
+    }
+
+    /// <summary>The standard modules a vendor's folder carries for its imports are Fathom.Mibs' already, and are not made twice.</summary>
+    [Fact]
+    public void A_standard_module_beside_the_vendors_is_not_compiled_twice()
+    {
+        string standard = Module.Replace("ACME-TYPED-MIB", "IF-MIB", StringComparison.Ordinal);
+
+        Assert.DoesNotContain("class IfMib", Generate("", ("IF-MIB.mib", standard)), StringComparison.Ordinal);
+        Assert.Contains("class IfMib", Generate("[assembly: Fathom.MibModules(Namespace = \"Mine\")]", ("IF-MIB.mib", standard)), StringComparison.Ordinal);
+    }
+
+    private static string Generate(params (string Path, string Text)[] files) => Generate("[assembly: Fathom.MibModules(Namespace = \"Vendor\")]", files);
+
+    private static string Generate(string source, params (string Path, string Text)[] files)
     {
         CSharpCompilation compilation = CSharpCompilation.Create("probe",
-            [CSharpSyntaxTree.ParseText("[assembly: Fathom.MibModules(Namespace = \"Vendor\")]", cancellationToken: TestContext.Current.CancellationToken)],
-            [MetadataReference.CreateFromFile(typeof(object).Assembly.Location), MetadataReference.CreateFromFile(typeof(MibModulesAttribute).Assembly.Location)]);
+            [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
+            // The facade too: Fathom's attributes derive from System.Runtime's Attribute, and unbound they carry no arguments.
+            [.. new[] { typeof(object).Assembly, System.Reflection.Assembly.Load("System.Runtime"), typeof(MibModulesAttribute).Assembly }
+                .Select(assembly => MetadataReference.CreateFromFile(assembly.Location))]);
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new MibSourceGenerator().AsSourceGenerator()],
             additionalTexts: [.. files.Select(file => (AdditionalText)new MibText(file.Path, file.Text))]);
         GeneratorDriverRunResult run = driver.RunGenerators(compilation, TestContext.Current.CancellationToken).GetRunResult();
+        Assert.Empty(run.Results.Select(result => result.Exception).OfType<Exception>());
         return string.Concat(run.GeneratedTrees.Select(tree => tree.ToString()));
     }
 

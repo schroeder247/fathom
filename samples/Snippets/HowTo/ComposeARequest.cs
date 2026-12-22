@@ -37,7 +37,7 @@ internal static class ComposeARequest
     public static async Task<SnmpVariableSet> ReadSeveralAsync(IFathomTargetNode core)
     {
         #region compose-a-request-read-several
-        SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
+        SnmpVariableSet read = await core.GetVariablesAsync(["sysName", "sysUpTime", "sysContact"]);
 
         Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpTime")}");
         #endregion
@@ -55,8 +55,8 @@ internal static class ComposeARequest
     public static async Task SnapshotAsync(IFathomTargetNode core)
     {
         #region compose-a-request-snapshot
-        SnmpVariableSet system = await core.SnapshotAsync("system");
-        SnmpVariableSet later = await core.SnapshotAsync("system");
+        SnmpVariableSet system = await core.GetSubtreeAsync("system");
+        SnmpVariableSet later = await core.GetSubtreeAsync("system");
 
         foreach (SnmpVariableDelta change in system.Diff(later).Changed)
             Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58
@@ -71,7 +71,7 @@ internal static class ComposeARequest
         await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
             Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");
 
-        SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");   // one set per target, by name
+        SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");   // one set per target, by name
         Console.WriteLine(systems["core-1"].Get<string>("sysDescr"));
         #endregion
     }

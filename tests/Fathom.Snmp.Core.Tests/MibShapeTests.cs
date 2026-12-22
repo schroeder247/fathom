@@ -49,7 +49,7 @@ public sealed class MibShapeTests
         ], SnmpMib.Default).Serve();
         using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("sw", agent.EndPoint.ToString())));
 
-        Port port = Assert.Single(await context.Environments.Targets["sw"].TableAsync(Port.Definition));
+        Port port = Assert.Single(await context.Environments.Targets["sw"].GetAsync(Port.Definition));
 
         Assert.Equal(7, port.IfIndex);                                                             // decoded from the arcs: §7.7
         Assert.Equal("uplink", port.Label);                                                        // [MibName] maps it to ifDescr

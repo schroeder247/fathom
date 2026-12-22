@@ -49,11 +49,11 @@ await foreach (var group in environment.Scopes["dc-a"].WalkAsync("ifTable").Grou
     Line($"{group.Key}: {group.Count()} cells");
 
 Section("A snapshot is a value set, indexed by name");
-SnmpVariableSet system = await core.SnapshotAsync("system");
+SnmpVariableSet system = await core.GetSubtreeAsync("system");
 Line($"core-1: sysDescr.0 = {system["sysDescr"]}; sysName.0 as string = {system.Get<string>("sysName")}");
 
 Section("A table is rows");
-SnmpTable table = await environment.Scopes["dc-a"]["core-2"].TableAsync("ifTable");
+SnmpTable table = await environment.Scopes["dc-a"]["core-2"].GetTableAsync("ifTable");
 Line($"core-2 ifTable: {table.Count} rows");
 
 // ── 3. Policies travel down. The plan asks for a ten-second cadence; the configuration's levels refine it ──

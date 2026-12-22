@@ -40,7 +40,7 @@ namespace Fathom;
 public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 {
     /// <summary>The namespace compiled module classes are declared in, as the built-in ones are: <c>Fathom.Mibs.AcmeMib</c>.</summary>
-    public const string Namespace = "Fathom.Mibs";
+    public const string Namespace = MibModuleEmitter.Namespace;
 
     // A compile is asked for from a build's command line as from a host, so its meter is the assembly's own: there is no
     // container to take a factory from.

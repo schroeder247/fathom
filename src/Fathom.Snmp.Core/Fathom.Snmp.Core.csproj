@@ -51,6 +51,10 @@
     <!-- The standard modules as types (StandardMibs.cs): the same generator a consumer uses on a vendor module,
          run here over the shipped corpus, so IF-MIB, LLDP-MIB and the rest are C# before anyone asks. -->
     <ProjectReference Include="../Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <!-- And in the package, with the targets that hand the compiler every .mib file of a consumer's project, so dropping one
+         in is all it takes. buildTransitive reaches a project that installs any package above this one. -->
+    <None Include="buildTransitive/Fathom.Snmp.Core.targets" Pack="true" PackagePath="buildTransitive;build" Visible="false" />
+    <None Include="../Fathom.Snmp.Mib.Generator/bin/$(Configuration)/netstandard2.0/Fathom.Snmp.Mib.Generator.dll" Pack="true" PackagePath="analyzers/dotnet/cs" Visible="false" />
   </ItemGroup>
   <ItemGroup>
     <!-- The standard RFC corpus, parsed offline into a flat index. Embedded so that `sysDescr` resolves with

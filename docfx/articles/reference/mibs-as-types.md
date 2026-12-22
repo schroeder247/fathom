@@ -16,11 +16,11 @@ types, generated from the corpus the SDK ships. Nothing to declare, nothing to l
 
 <!-- snippet: mibs-as-types-standard-modules -->
 ```csharp
-string name = await device.GetValueAsync(SnmpV2Mib.SysName);                                   // MibScalar<string>
-SnmpV2Mib.SystemGroup system = await device.GetValueAsync(SnmpV2Mib.System);                   // one GET, one record
-IReadOnlyDictionary<int, IfMib.IfEntry> ports = await device.TableAsync(IfMib.IfTable);        // rows, keyed by ifIndex
-IfMib.IfEntry port = await device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3));                     // one row, by its INDEX
-PhysicalAddress mac = await device.GetValueAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
+string name = await device.GetAsync(SnmpV2Mib.SysName);                                   // MibScalar<string>
+SnmpV2Mib.SystemGroup system = await device.GetAsync(SnmpV2Mib.System);                   // one GET, one record
+IReadOnlyDictionary<int, IfMib.IfEntry> ports = await device.GetAsync(IfMib.IfTable);        // rows, keyed by ifIndex
+IfMib.IfEntry port = await device.GetAsync(IfMib.IfEntry.Key(ifIndex: 3));                     // one row, by its INDEX
+PhysicalAddress mac = await device.GetAsync(IfMib.IfPhysAddress, IfMib.IfEntry.Key(3));   // one cell
 
 string? uplink = ports[3].IfDescr;                                                             // a row by its INDEX
 var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);            // LINQ over records
@@ -46,8 +46,8 @@ Console.WriteLine(IpMib.IpNetToPhysicalEntry.Key(3, IpMib.InetAddressType.Ipv4, 
 Console.WriteLine(BridgeMib.Dot1dTpFdbEntry.Key(PhysicalAddress.Parse("00-1A-2B-3C-4D-5E")));                    // prints: 0.26.43.60.77.94
 ```
 
-The key knows its table, so `RowAsync(key)` needs nothing else, and a column of another table will not take
-it: `GetValueAsync(IpMib.IpAddressIfIndex, IfMib.IfEntry.Key(3))` does not compile. Reading a row back
+The key knows its table, so `GetAsync(key)` needs nothing else, and a column of another table will not take
+it: `GetAsync(IpMib.IpAddressIfIndex, IfMib.IfEntry.Key(3))` does not compile. Reading a row back
 decodes the same arcs onto the record. `row.IpAddressAddr` is the `SnmpInetAddress` the INDEX carried: the octets
 RFC 4001 defines, which read as an `IPAddress` (an IPv6 zone becomes its `ScopeId`), a `Zone` or a DNS `Host`, so
 rows whose addresses differ only in zone are separate rows. An `IPAddress` converts to it implicitly, as the key
@@ -58,8 +58,8 @@ environment, a site, the root — the same verbs answer **one per target**, keye
 
 <!-- snippet: mibs-as-types-scope-reads -->
 ```csharp
-IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
-IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.TableAsync(IfMib.IfTable);
+IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
+IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.GetAsync(IfMib.IfTable);
 ```
 
 A scope is read once, every target at once, and the answers are grouped by the target each came from —
@@ -75,14 +75,14 @@ and from there it is plain C#, never a property that goes to the wire:
 
 <!-- snippet: mibs-as-types-snapshot -->
 ```csharp
-IfMib.Snapshot ifMib = await core1.SnapshotAsync<IfMib.Snapshot>();
+IfMib.Snapshot ifMib = await core1.GetAsync<IfMib.Snapshot>();
 
 string? name = ifMib.IfTable[3].IfDescr;                        // ifTable keyed by ifIndex, an int
 string? alias = ifMib.IfXTable[3].IfAlias;                      // ifXTable AUGMENTS ifEntry: the same key
-IpMib.Snapshot ipMib = await core1.SnapshotAsync<IpMib.Snapshot>();
+IpMib.Snapshot ipMib = await core1.GetAsync<IpMib.Snapshot>();
 var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
 
-IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
+IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
 ```
 
 Across a scope it is one object per target, by name; a target that could not be read is left out
@@ -92,7 +92,22 @@ The key's type is the INDEX clause, resolved against the whole corpus: a table i
 column (`ifRcvAddressTable` by `ifIndex`) and a row that AUGMENTS another take that column's type. A table whose
 INDEX has no value-equal type (an LLDP management address, raw octets) is a list instead.
 
-## Any module, one line
+## Your own module: the file is enough
+
+Put the `.mib` file in the project. The packages give every `.mib` file beneath it to the compiler, and each module in
+them is a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`, beside the standard modules and under the name a runtime
+import gives it, with its handles, its rows and their typed keys, its client and its `Snapshot`. The build reads the file
+with the same parser the runtime uses, and places its objects through the anchors the shipped corpus knows
+(`enterprises`, `mib-2`, `ciscoMgmt` …). The standard modules a vendor's folder carries for its imports are read and not
+made twice: `Fathom.Mibs` has them.
+
+Set `<EnableDefaultMibItems>false</EnableDefaultMibItems>` in a project whose `.mib` files are data, not code; the ones it
+wants typed are then its own `<AdditionalFiles Include="Mibs/*.mib" />` items.
+
+## A class of your own choosing
+
+To give a module's class another name or namespace, or to type a module the shipped corpus has and no file does, declare
+it. The build fills it, and makes no other class for that module:
 
 <!-- snippet: mibs-as-types-any-module -->
 ```csharp
@@ -100,22 +115,17 @@ INDEX has no value-equal type (an LLDP management address, raw octets) is a list
 public static partial class AcmeFanMib;
 ```
 
-with the `.mib` file given to the compiler as an `<AdditionalFiles Include="Mibs/*.mib" />` item. The build
-reads it with the same parser the runtime uses, places its objects through the anchors the shipped corpus
-knows (`enterprises`, `mib-2`, `ciscoMgmt` …), and fills the class. The module is the unit, because it is the
-unit SMI defines and the unit a device reports implementing (`sysORTable`).
+The module is the unit, because it is the unit SMI defines and the unit a device reports implementing (`sysORTable`).
 
-## A directory, one line
+## A namespace of your own choosing
 
 <!-- snippet: mibs-as-types-directory -->
 ```csharp
 [assembly: MibModules(Namespace = "Acme.Mibs")]
 ```
 
-with the directory given to the compiler (`<AdditionalFiles Include="mibs/**/*.mib" />`): every module in it
-becomes a class with no declaration of its own — `ACME-FAN-MIB` is `Acme.Mibs.AcmeFanMib`, with its handles,
-its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into the folder is all a new module
-takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
+puts every module the files hold there: `ACME-FAN-MIB` is `Acme.Mibs.AcmeFanMib`. `Include = "CISCO-*"` compiles some of
+them. A module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
 What the parser cannot read, the build says, against the file and line: **FA2001** (a warning) for a definition it
@@ -165,7 +175,7 @@ per target:
 ```csharp
 IFathomScope dallas = context.Environments["lab"]["dallas"];
 Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
-IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
+IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
 
 A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
@@ -197,7 +207,7 @@ await foreach (SnmpVariableSample sample in fans.WalkAsync("1.3.6.1.4.1.99999.9"
 
 A table's typed rows hold the columns its module declares; a walk of the table on the same client
 (`fans.WalkAsync(AcmeFanMib.AcmeFanTable)`) returns every cell the device answers, named as far as the MIB knows. An
-untyped read that takes a name — `fans.TableAsync("acmeFanTable")`, `fans.ReadAsync(["acmeFanChassis.0"])` — resolves it
+untyped read that takes a name — `fans.GetTableAsync("acmeFanTable")`, `fans.GetVariablesAsync(["acmeFanChassis.0"])` — resolves it
 with the MIB the client names with, its module included, as a read on a target resolves with the tree's.
 
 ## A module's groups are interfaces
@@ -312,9 +322,9 @@ user's — by module name, with tables and groups by OID. The cache, its keys an
 ## In the shell
 
 PowerShell hands back the same types. `Get-SnmpTable` emits a compiled table's records (`Fathom.Mibs.IfMib+IfEntry`)
-and, with `-AsDictionary`, the one keyed dictionary `TableAsync` answers; `Get-SnmpValue -Object system` is the
-`SnmpV2Mib+SystemGroup` record `GetValueAsync(SnmpV2Mib.System)` answers; `Get-SnmpModule` is
-`SnapshotAsync<TSnapshot>`, so `(Get-SnmpModule -Target core-1 -Module IF-MIB).IfTable[3].IfDescr` works. A
+and, with `-AsDictionary`, the one keyed dictionary `GetAsync` answers; `Get-SnmpValue -Object system` is the
+`SnmpV2Mib+SystemGroup` record `GetAsync(SnmpV2Mib.System)` answers; `Get-SnmpModule` is
+`GetAsync<TSnapshot>`, so `(Get-SnmpModule -Target core-1 -Module IF-MIB).IfTable[3].IfDescr` works. A
 surface without generics finds a name's compiled shape in the context's `MibTypes` (every module known as a
 type, by name; tables and groups by OID). The generic `SnmpRow` is the fallback only for a table no compiled
 type exists for, and `Invoke-SnmpWalk` stays the raw explorer. See [Get-SnmpTable](../../powershell/Get-SnmpTable.md)

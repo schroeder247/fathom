@@ -48,7 +48,7 @@ Around a channel, it counts the GETs that pass through it:
 <!-- snippet: handlers-and-decorators-counting-read -->
 ```csharp
 await using var counting = new Counting(factory.Create(target));
-await counting.ReadAsync(["sysName"]);
+await counting.GetVariablesAsync(["sysName"]);
 Console.WriteLine(counting.Reads);              // prints: 1
 ```
 

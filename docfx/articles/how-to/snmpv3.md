@@ -31,7 +31,7 @@ await using ISnmpChannel channel = factory.Create(new SnmpTarget
     User = user,
 });
 
-SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
+SnmpVariableSet read = await channel.GetVariablesAsync(["sysName"]);
 Console.WriteLine(read.Get<string>("sysName"));
 ```
 
@@ -197,7 +197,7 @@ await using var channel = new SnmpChannel(
     new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
     exchange,
     new TsmCodec());
-SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
 With many agents, say per target how each session is opened in an `SnmpTlsTargetMap`. It is RFC 6353's
@@ -297,7 +297,7 @@ await using var channel = new SnmpChannel(
     new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
     exchange,
     new TsmCodec());
-SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
 ```
 
 The listener answers a new client with a cookie before it spends a handshake on it (RFC 6347 §4.2.1), and closes a

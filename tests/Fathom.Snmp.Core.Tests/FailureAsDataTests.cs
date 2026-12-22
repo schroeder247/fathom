@@ -125,7 +125,7 @@ public sealed class FailureAsDataTests
         await using FathomTargetNode up = Target("up-1", failing: false, clock, 161), down = Target("down-1", failing: true, clock, 162);
         var rack = new FathomScope("rack", [up, down]);
 
-        SnmpVariableSetCollection sets = await rack.ReadAsync([SysName, SysUpTime], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSetCollection sets = await rack.GetVariablesAsync([SysName, SysUpTime], cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(2, sets["up-1"].Count);
         Assert.Null(sets["up-1"].Failure);
@@ -144,7 +144,7 @@ public sealed class FailureAsDataTests
         await using FathomTargetNode up = Target("up-1", failing: false, clock, 161), down = Target("down-1", failing: true, clock, 162);
         var rack = new FathomScope("rack", [up, down]);
 
-        IReadOnlyDictionary<string, string> names = await rack.GetValueAsync(SnmpV2Mib.SysName, TestContext.Current.CancellationToken);
+        IReadOnlyDictionary<string, string> names = await rack.GetAsync(SnmpV2Mib.SysName, TestContext.Current.CancellationToken);
 
         Assert.Equal(["up-1"], names.Keys);
     }
@@ -156,7 +156,7 @@ public sealed class FailureAsDataTests
         await using FathomTargetNode down = Target("down-1", failing: true, new FakeTimeProvider(), 162);
         ISnmpQueryable rack = new FathomScope("rack", [down]);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await rack.GetValueAsync(SnmpV2Mib.SysName.Instance, TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await rack.GetAsync(SnmpV2Mib.SysName.Instance, TestContext.Current.CancellationToken));
     }
 
     /// <summary>The log sink logs what devices said; a failure is said where it happened (1006 for a tick, 1002 for a read), never as "= NULL".</summary>

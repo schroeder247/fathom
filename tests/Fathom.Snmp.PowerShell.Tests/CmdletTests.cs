@@ -325,7 +325,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal(Address, Text(row, "Target"));
     }
 
-    /// <summary><c>-AsDictionary</c>: the one keyed collection C#'s TableAsync answers, indexed by the typed INDEX.</summary>
+    /// <summary><c>-AsDictionary</c>: the one keyed collection C#'s GetTableAsync answers, indexed by the typed INDEX.</summary>
     [Fact]
     public void Get_SnmpTable_AsDictionary_is_the_rows_by_their_typed_index()
     {
@@ -348,7 +348,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("established", Text(row, "tcpConnState"));
     }
 
-    /// <summary>A group of scalars reads as its compiled record, with the one GET C#'s GetValueAsync(SnmpV2Mib.System) sends.</summary>
+    /// <summary>A group of scalars reads as its compiled record, with the one GET C#'s GetAsync(SnmpV2Mib.System) sends.</summary>
     [Fact]
     public void Get_SnmpValue_of_a_group_returns_its_record()
     {
@@ -359,7 +359,7 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("a served switch", system.SysDescr);
     }
 
-    /// <summary>Get-SnmpModule is SnapshotAsync: the module as one object, its tables keyed by their typed INDEX.</summary>
+    /// <summary>Get-SnmpModule is GetSubtreeAsync: the module as one object, its tables keyed by their typed INDEX.</summary>
     [Fact]
     public void Get_SnmpModule_returns_the_compiled_snapshot()
     {
