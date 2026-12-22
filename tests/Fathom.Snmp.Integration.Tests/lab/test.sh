@@ -57,5 +57,5 @@ frameworks="$(dotnet msbuild "$project" -getProperty:TargetFrameworks)"
 for framework in ${frameworks//;/ }; do
     host="$(dotnet msbuild "$project" -p:TargetFramework="$framework" -getProperty:TargetPath)"
     echo "lab: the facts on $framework"
-    dotnet "$host" --minimum-expected-tests 26 "$@"
+    dotnet "$host" --minimum-expected-tests 27 "$@"
 done
