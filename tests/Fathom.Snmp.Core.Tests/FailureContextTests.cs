@@ -21,7 +21,10 @@ public sealed class FailureContextTests
         await using var engine = new SnmpEngine();
         await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget
         {
-            Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 9), Timeout = TimeSpan.FromMilliseconds(50), Retries = 0,
+            Name = "core-1",
+            EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 9),
+            Timeout = TimeSpan.FromMilliseconds(50),
+            Retries = 0,
         });
 
         SnmpException failed = await Assert.ThrowsAnyAsync<SnmpException>(async () => await channel.GetVariablesAsync([SysName]));
