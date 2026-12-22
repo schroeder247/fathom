@@ -898,8 +898,8 @@ neither is refused when it binds, naming both ways.
 | `Enterprise` | number | the IANA Private Enterprise Number an identity is minted under; the documentation's 99999 when unset |
 
 **Serving v3.** The agent's USM engine verifies against whatever `IUsmUserStore` the host registered — the
-configuration's own `Security:Users:`, a directory ([the estate from a directory](directory.md#identities)), a
-keyring — so the identities a manager uses and the identities an agent accepts are one set. A host that
+configuration's own `Security:Users:`, a folder of
+credential files, a keyring — so the identities a manager uses and the identities an agent accepts are one set. A host that
 registered no store serves v1 and v2c and answers nothing in v3.
 
 # [fathom.yaml](#tab/yaml)

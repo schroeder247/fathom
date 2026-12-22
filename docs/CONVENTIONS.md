@@ -318,7 +318,7 @@ being on the root.
 ## 2b. One configuration, every assembly — the server included (2026-11-30)
 
 **The rule.** Every Fathom assembly that is configured reads the one `Fathom` section of the host's `IConfiguration`:
-the SDK and its tiers (Store, Analysis, Ldap, AspNetCore), the CLI, the PowerShell module, and the server. So the same
+the SDK and its tiers (Store, Analysis, AspNetCore), the CLI, the PowerShell module, and the server. So the same
 keys work from every source `Microsoft.Extensions.Configuration` layers — a YAML or JSON file, INI, environment variables
 (`Fathom__Environments__lab__Timeout`), the command line, key-per-file secrets, a dictionary, code — and one
 `fathom.yaml` can configure a whole node, SDK and server, in one file.

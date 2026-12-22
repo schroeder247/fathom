@@ -21,7 +21,6 @@
     <!-- Every other assembly that declares a [LoggerMessage]: the event catalogue renders their events beside Core's
          and Wire's, into docs/EVENT-IDS.md and the diagnostics page (DesignConformanceTests.LoggingAssemblies). -->
     <ProjectReference Include="../../src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />
-    <ProjectReference Include="../../src/Fathom.Snmp.Ldap/Fathom.Snmp.Ldap.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Dtls/Fathom.Snmp.Dtls.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
   </ItemGroup>

@@ -335,7 +335,7 @@ public sealed partial class DesignConformanceTests
 
     /// <summary>
     /// One id is one event across everything that logs: the catalogue, the diagnostics page and an operator's filter
-    /// name an id without its assembly, so Wire's, Analysis's and Ldap's ids, which sit inside Core's ranges, are
+    /// name an id without its assembly, so Wire's and Analysis's ids, which sit inside Core's ranges, are
     /// held to the same rule as Core's own.
     /// </summary>
     [Fact]
@@ -375,7 +375,7 @@ public sealed partial class DesignConformanceTests
     /// </summary>
     /// <remarks>
     /// The page kept its copy by hand, and by 2026-11-30 it lacked 1030, 1031 and 2010–2017 while carrying
-    /// Fathom.Snmp.Ldap's 1700–1703, which the catalogue did not cover. Rendered and diffed rather than pulled in with a
+    /// the events of an assembly the catalogue did not cover. Rendered and diffed rather than pulled in with a
     /// DocFX <c>[!INCLUDE]</c>, for three reasons. It is how every derived page on the site is already kept
     /// (<c>SnippetTests</c>, <c>MirroredPageTests</c>; DOCS-PLAN §4 and §7), and no page includes another. An include
     /// renders only on the site, so on GitHub the page would show the directive where its table belongs. And the page
@@ -637,8 +637,8 @@ public sealed partial class DesignConformanceTests
     /// </summary>
     /// <remarks>
     /// Found in the source tree rather than listed, because a list is what let the diagnostics page drift: the catalogue
-    /// covered the two assemblies it named while Fathom.Snmp.Ldap and Fathom.Snmp.Analysis logged beside them, so the page carried
-    /// Fathom.Snmp.Ldap's events by hand and Fathom.Snmp.Analysis's not at all. A project that starts logging fails here, by name,
+    /// covered the two assemblies it named while others logged beside them, so the page carried
+    /// one's events by hand and Fathom.Snmp.Analysis's not at all. A project that starts logging fails here, by name,
     /// until this project references it, rather than going missing from the page.
     /// </remarks>
     internal static Assembly[] LoggingAssemblies()

@@ -1050,51 +1050,21 @@ itself: each `Add-Snmp*` verb writes one key of `SnmpContextOptions` and hands i
 by property name with the aliases APIs use, and `Set-SnmpContext -Properties` takes the built object — one
 shape, a fourth spelling. Verbs are Microsoft's: `New`/`Add`/`Set`/`Get`/`Find`/`Watch`/`Export`/`Import`.
 
-### 5.9ae The directory information tree is the environment tree (general I.1a, III.1, IV.5)
+### 5.9ae The LDAP package was built, then removed (settles 5.9af too)
 
-The maintainer, 2026-09-14: "design plans and environments scopes etc based on ldap resolved attributes over the
-hierarchy and groups, secret storage and identities etc stored in AD, starting with AD LDS." The temptation
-is a mapping layer — a description of how directory objects become Fathom objects — and it is unnecessary,
-because the two hierarchies are the same hierarchy: an OU tree already says a device is in dc-a which is in
-east which is acme, which is exactly what an environment, a scope and a target say. So the distinguished
-name IS the path (`LdapNames.PathUnder`), an OU's attributes ARE the words that cascade beneath it, and
-group membership IS the assignment the tree already understands. What is left over is a per-word attribute
-map, because directories spell things differently, and that is a dictionary rather than an engine.
+The maintainer, 2026-12-21: *"lets drop ldap"*, *"remove it everywhere"*. `Fathom.Snmp.Ldap` read the environment, the
+USM users and VACM out of a directory. Few keep their network inventory in one, and the package cost a dependency that
+is neither trimmable nor AOT-compilable, a schema and a lab of its own. Do not bring it back without the maintainer
+asking. What it established and still holds: another place a configuration comes from is an `IConfigurationSource`,
+never a new entry point (IV.5).
 
-The door is `IConfigurationSource`, not a new SDK entry point
-(IV.5): a directory is another place a configuration comes from, like a JSON file, so `AddYamlFile("fathom.yaml")
-.AddFathomDirectory(…)` layers the monitoring team's ask over the organisation's estate and the framework
-does the merge — and the CLI, PowerShell and the API all read the result without knowing a directory exists.
-The three layers stay honest under it: the directory *assigns* watches and policies, the configuration *declares*
-them, and an assignment naming something undeclared is refused at startup, which the tests exercise.
-Identities take the second door that already existed, `IUsmUserStore`, so a passphrase need never be written
-into a configuration at all. `System.DirectoryServices.Protocols` is the BCL's own LDAP client and the only
-cross-platform one Microsoft ships (II.2); the one hand-rolled type is `LdapEntry`, because
-`SearchResultEntry` has no public constructor and a test could otherwise never reach the rendering.
+### 5.9af Where a USM identity comes from (general III.1)
 
-### 5.9af What a directory can and cannot be asked (general I.1a, III.1)
-
-The maintainer, 2026-09-14: "for our agents we should be able to use ldap verification for authentication … I think
-we can use ldap creds for the connection to devices as well … then a check against ldap first then the
-verified creds are passed along." The request contains one thing that cannot be built and three that can,
-and telling them apart is the whole of the design. USM authenticates by proving possession of a key against
-*this* engine (RFC 3414 §3.2): no password crosses the wire, so there is nothing to hand a directory for
-checking, in either direction. A directory can therefore *supply* credentials and *authorise* their use; it
-can never verify them.
-
-What follows from that: (1) an agent's USM engine takes its identities from whatever `IUsmUserStore` the host
-registered, which the agent host was not doing — a defect in the first cut of `AddSnmpDirectoryUsers`, since
-the client path built credentials from the configuration alone; (2) VACM is the one SNMP question a directory
-genuinely owns, because "who may read what" is membership, so `fathom-vacm-*` groups become VACM groups,
-views and grants; (3) the bind is the gate — Fathom cannot ask whether a community is right, but the ACL on
-the attribute decides whether this identity may read it, and with an integrated bind that is the operator's
-own Kerberos identity, which is the strong form of "verified creds passed along"; (4) the directory should
-hold RFC 3414 §2.6's Ku rather than a passphrase, so a compromise yields something that talks SNMP and not
-words a person reused elsewhere (`UsmCrypto.Ku`, `ConvertTo-SnmpUsmKey`, `AuthKey`/`PrivKey`). Certificates
-belong to the bind (SASL EXTERNAL), not to SNMP: Fathom's transport is UDP with USM and RFC 5953 is not
-implemented, so a device certificate in a directory would have no consumer. Network-scoped agent communities
-were dropped as subsumed: VACM already decides what each community may see.
-
+USM authenticates by proving possession of a key against *this* engine (RFC 3414 §3.2): no password crosses the wire,
+so an outside identity store can *supply* credentials, never verify them. An agent's USM engine takes its identities
+from whatever `IUsmUserStore` the host registered. A store should hold RFC 3414 §2.6's Ku rather than a passphrase, so
+a leak yields something that talks SNMP and not words a person reused elsewhere (`UsmCrypto.Ku`,
+`ConvertTo-SnmpUsmKey`, `AuthKey`/`PrivKey`).
 
 ### 5.9ag One level of sites, and the path is the indexer (general III.4, VIII.1; settles the open question in 5.9q)
 
@@ -1113,10 +1083,8 @@ site by target; `Targets["core-1"]` reaches a target wherever it sits. `Environm
 `TryGetEnvironment` and `Environments.Environments` were deleted. Through `IFathomScope` every scope is still
 the set of its targets and that interface's indexer still finds one by name — the contract every scope keeps.
 
-The directory followed: an OU deeper than a site is folded onto the devices beneath it, nearest word last so
-the nearest still wins, and the OUs between site and device become the device's `ou` label (5.9ae's mapping,
-one level shallower). `PathTests`, `ConfigurationTests.A_scope_inside_a_scope_is_refused_where_the_configuration_says_it`
-and `DirectoryTests.An_ou_below_a_site_folds_its_words_onto_the_devices_beneath_it_and_the_nearest_wins` pin it.
+`PathTests` and
+`ConfigurationTests.A_scope_inside_a_scope_is_refused_where_the_configuration_says_it` pin it.
 ### 5.9ah A module is a client: the typed client factory's shape (general C0, II.1, III.1, VI.1)
 
 The maintainer, 2026-11-29, after §5.9u's addendum: *"it looks like we have gone through several iterations over
@@ -1233,11 +1201,10 @@ every sample. Twenty-one stress shapes found each of those reading as the opposi
 - **Subscribe.** `FathomWatchOptions { Where, Sinks, Rules }`; `FathomDataPlane.Watch(name)` is a watch's stream and
   `Subscribe(watches)` keeps them across a reload. A sink is fed by the watches that name it.
 - **Nothing everywhere.** A policy is in force where a level assigns it. A policy no level assigns and a sink no watch
-  feeds are said at start (event 1038, `FathomLog.Unused`), not refused: a central library a directory assigns from
+  feeds are said at start (event 1038, `FathomLog.Unused`), not refused: a central library of definitions the levels pick from
   is legitimate, and a refusal would make every library entry a deployment error.
-- **The shell and the directory follow.** `-Variables` on the level cmdlets; `Watch-SnmpValue -Watch` and
-  `fathom watch --watch` read a watch. A directory's `fathomWatch` value names a definition entry (its objects and
-  cadence become the level's variable, its condition and rules a watch) or else the object to pull.
+- **The shell follows.** `-Variables` on the level cmdlets; `Watch-SnmpValue -Watch` and
+  `fathom watch --watch` read a watch.
 - **Declined.** Folding variables into watches (one word for two jobs, the overlap this removes); `In:` lists on
   definitions (the maintainer kept bindings on the scope, 2026-12-18); refusing unused definitions (above).
 
@@ -1364,7 +1331,7 @@ Each entry was built, measured or reviewed in this repository, and removed.
 
 Verified on `main` after wave 5 (2026-11-29): 1,800-odd facts across fourteen test projects, every one of them run on
 Linux, Windows and macOS by CI and five times over each night by the Repeat workflow. The layout is unchanged from the
-September audit -- `Fathom.Asn` → `Fathom.Wire` → `Fathom.Core`, with `Store`, `Templates`, `Analysis`, `Ldap`,
+September audit -- `Fathom.Asn` → `Fathom.Wire` → `Fathom.Core`, with `Store`, `Templates`, `Analysis`,
 `AspNetCore`, `Mib.Runtime`, the shell surfaces and the two generators around it; the shape it builds is
 [`ARCHITECTURE.md`](../docs/ARCHITECTURE.md). The five audits of [`PHILOSOPHY.md`](../docs/PHILOSOPHY.md) were run against that code in
 parallel, each by a reader not anchored on the others; §7.3 is their register. The September section this replaces
@@ -1379,7 +1346,7 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | `IUtf8SpanFormattable` / `IUtf8SpanParsable<TSelf>` | on `ISmiValue<TSelf>` itself and every SMI value, `Oid`, `Oid<T>`, `Varbind` (and formatting on `SnmpValue`); the UTF-8 parse is the UTF-16 parser behind a transcode (`Utf8Text`), so the two accept the same text; the CLI's JSON writer formats straight into UTF-8 | **closed in wave 5** -- the maintainer chose to implement over the earlier "until something needs it" |
 | `TimeProvider` everywhere | every clock read in library code goes through one (`TimeProvider.System` where none is injected); `SnmpNotifications.ProcessUptime` is anchored once and counted on the monotonic clock | **closed in wave 5**, held by a conformance row |
 | `System.Threading.Lock` for every lock field | every `lock` takes a `Lock` beside what it guards; two locked the list they guarded (the environments' observations, the data plane's readers), which compiles to `Monitor` and reads like any other lock | **closed in the 2026-12 review**, held by a conformance row that reads every shipped assembly's IL |
-| `PeriodicTimer` for cadence; `RateLimiter` for admission | the identify cadence was the last `Task.Delay` loop; the LDAP refresh is a one-shot timer re-armed after each read, so reads never overlap | **closed in wave 5** |
+| `PeriodicTimer` for cadence; `RateLimiter` for admission | the identify cadence was the last `Task.Delay` loop | **closed in wave 5** |
 | `FrozenDictionary` for build-once tables; `ArrayPool` on the wire | as before -- and *not* where order is the concept: a variable set enumerates in tree order, a row in the agent's column order (`OrderedDictionary`) | conforms (two misuses fixed in wave 5) |
 | `SearchValues<T>` for every scan | the MIB parsers' head scans; `RenderOctets` (`Utf8.IsValid` + `SearchValues`, replacing a `try`/`catch` and a per-character loop) | **closed in wave 5** |
 | `PriorityQueue<T,P>` for next-due | none; every poll is its own `PeriodicTimer` | conforms -- there is no next-due (§5.9a) |
@@ -1395,7 +1362,7 @@ recorded a branch (`rebuild/composite-architecture` at `52507b8`, 311 facts) tha
 | no `List<T>` on the public surface | none, in any of the three layers | conforms, held by a conformance row |
 | no events, no `*Manager`/`*Helper` types | none | conforms |
 | interface-first rather than the Azure model factory | kept: Fathom authors its own contracts, and the decorator seam needs the interface (general III.7) | **kept, recorded** |
-| `TryAdd*` for defaults, `TryAddEnumerable` for hooks | every default is `TryAdd*` or registered once behind an explicit guard; the directory's user store replaces on purpose (`RemoveAll` + `Add`); `AddFathomStore` now `TryAdd`s the store, as EF's factory beside it does | **reviewed in wave 5** |
+| `TryAdd*` for defaults, `TryAddEnumerable` for hooks | every default is `TryAdd*` or registered once behind an explicit guard; `AddFathomStore` now `TryAdd`s the store, as EF's factory beside it does | **reviewed in wave 5** |
 | `BindConfiguration(path)` | the options graph is bound by one root, reloaded through registered change tokens | conforms |
 
 ### 7.2 Design-conformance tests Fathom owns (general Part IX.7)
@@ -1427,8 +1394,8 @@ first:
   resilience, as every v3 channel has); request ids came from `Random.Shared` although RFC 3413 wants them hard to guess
   (now `RandomNumberGenerator`); `UsmCrypto` left unzeroed copies of AES and DES keys (now `SetKey(span)`); `V3Codec`
   walked the envelope a second time to find the MAC, with a length that could go negative (the tail-first writer knows
-  the offset, and the decode's field is a slice `Overlaps` locates); LDAP read `\C3\A9` as two characters, not as the
-  UTF-8 of one; the LDAP refresh's periodic callbacks could overlap; the identify cadence was a `Task.Delay` loop.
+  the offset, and the decode's field is a slice `Overlaps` locates);
+  the identify cadence was a `Task.Delay` loop.
 - *Flow:* a replay through the plane lost every sample its reader had not caught up to (a single-source tree is now read
   at the reader's pace); the host stopped its sinks without awaiting them, so the store's last batch raced the
   container's disposal; one throwing rule ended every rule silently, its fault surfaced in the plane's disposal before
@@ -1476,8 +1443,7 @@ target's `Channel` `Timeout`/`Retries`; and there is no `AddFathom(FathomConfigu
 code reaches a container through a hand-written copy (cookbook recipe 25's `Copy`).
 
 *One configuration, every assembly (CONVENTIONS §2b, 2026-11-30)* -- where the code does not yet read the one section:
-`LdapDirectoryOptions` (the directory's server, base DN, bind) are
-code-only, recorded earlier as "the words of the source, not of the configuration"; the store's connection is code (an
+the store's connection is code (an
 EF Core provider is), though a host names it through `ConnectionStrings:`; the JSON schema the graph generates covers the
 core's sections, not a part's claimed one; and a face that loads no tier refuses a section only that tier claims.
 *Done:* the YAML reader, internal and linked into seven projects, is the `Fathom.Configuration` package, JSON-compliant;
@@ -1516,7 +1482,7 @@ command stays `fathom`, as ripgrep's is `rg`; the C# namespaces, type names and 
 | Flow | `FathomDiscovery.OnChange(Action)`; `FathomQuery.WithCancellation` hides the BCL operator | `IChangeToken`; drop or rename |
 | Native | the v1/v2c inform's own retransmit loop (the v3 one now rides the exchange's) | one loop, at the exchange, for both |
 | Native | `IFathomSecretProtector` is the data-protection shape without being it; `DirectoryUsmUserStore` polls the folder; `Oid.TryParse` accepts `1.3. +6` | `IDataProtector`; an `IChangeToken`; `NumberStyles.None` |
-| Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; LDAP's hand-rolled lookup; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; `ILookup`; a dictionary |
+| Collection | parallel spans in `SplitIndex`/`JoinIndex`; a batch's `Latest` loses its verbs; two per-target result shapes; watches and VACM views as lists; `Current` re-evaluated; `SendAsync`'s tuple list | `MibIndexPart`; the batch; one shape; dictionaries and sets; the collection; a dictionary |
 | Census | traps written and read as raw OIDs (9 of 9 sends, 6 of 6 receives) | resolve names on send, deserialize on receipt (§5.9d) |
 | Census | MIB import resolves against nothing by default; exporters are handed the MIB and configuration their argument already holds | default to `SnmpMib.Default`; read them from the argument |
 

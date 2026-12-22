@@ -12,7 +12,7 @@ namespace Fathom.PowerShell;
 /// scriptblock — <c>{ $_.Value -gt 90 -and $_.Target.Tags.role -eq 'core' }</c> — and in a file it is the text the SDK
 /// already compiles (<see cref="FathomPredicates"/>): <c>Value &gt; 90 &amp;&amp; Tag("role") == "core"</c>. This walks the
 /// scriptblock's own syntax tree (<see cref="System.Management.Automation.Language"/>, which the shell parsed already)
-/// and writes that text, the way the ActiveDirectory module turns <c>-Filter { … }</c> into LDAP: so what is stored can
+/// and writes that text: so what is stored can
 /// be printed back into the file and read by every other reader of the grammar, which a compiled delegate could not.
 /// </summary>
 /// <remarks>
@@ -271,8 +271,7 @@ internal static class FathomPredicateText
 
 /// <summary>
 /// <b>A predicate parameter takes a scriptblock or the grammar's text.</b> A scriptblock is written as the text the
-/// configuration stores (<see cref="FathomPredicateText"/>); text is the grammar already, for whoever writes it directly,
-/// as the ActiveDirectory module keeps <c>-LdapFilter</c> beside <c>-Filter</c>.
+/// configuration stores (<see cref="FathomPredicateText"/>); text is the grammar already, for whoever writes it directly.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class PredicateTransformationAttribute : ArgumentTransformationAttribute
