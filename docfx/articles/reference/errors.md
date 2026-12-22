@@ -22,8 +22,8 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 
 ## What is not an exception
 
-- **A poll tick that fails** is logged (event 1006), counted (`FathomPollStatus.Failures`, the meter's
-  `fathom.poll.failed`) and said to every reader of the stream as data: one `SnmpVariableSample` for each object
+- **A poll tick that fails** is logged (event 1006), counted (`FathomPollStatus.Failures`, the ticks of
+  `fathom.poll.duration` tagged `error.type`) and said to every reader of the stream as data: one `SnmpVariableSample` for each object
   asked, whose `Failure` is the exception and whose `Value` is NULL. The cadence continues and the objects are asked
   again next tick.
 - **A target that fails in a read across a scope** is that target's answer, not the end of the read: one sample for

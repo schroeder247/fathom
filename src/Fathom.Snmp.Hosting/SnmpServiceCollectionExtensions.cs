@@ -189,7 +189,8 @@ public static class SnmpServiceCollectionExtensions
         services.TryAddSingleton(provider => new FathomDiscovery(
             provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>,
             provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
-            provider.GetService<ILoggerFactory>()));
+            provider.GetService<ILoggerFactory>(),
+            provider.GetService<System.Diagnostics.Metrics.IMeterFactory>()));
         // The limits a target's words set, shared by every channel to it.
         services.TryAddSingleton<FathomRateLimits>();
         services.TryAddSingleton<ISnmpCodec, BerSnmpCodec>();

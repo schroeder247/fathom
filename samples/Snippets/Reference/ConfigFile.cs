@@ -40,6 +40,16 @@ internal static class ConfigFile
         return configuration;
     }
 
+    [ConfigurationExample("config-file-telemetry")]
+    public static FathomConfiguration Telemetry()
+    {
+        #region config-file-telemetry
+        FathomConfiguration configuration = new FathomConfiguration()
+            .WithTelemetry(telemetry => telemetry.PerDevice = true);
+        #endregion
+        return configuration;
+    }
+
     [ConfigurationExample("config-file-exchange")]
     public static FathomConfiguration Exchange()
     {

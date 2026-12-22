@@ -918,6 +918,13 @@ already are the in-process stream of instruments when one is wanted. `StatusTest
 `MetricsTests` pin it. The corpus joining the followed things (`SnmpMibSource`, `MibFollowTests`) closes the
 one gap §5.9l left open.
 
+Amended 2026-12-21, on the maintainer's word that telemetry is "part of every single building block", then "stick with
+industry standard": **one source and one meter per package, named after it, emitting where an operation begins and ends**;
+values, OIDs and builders stay silent. A duration includes its failures and says why in `error.type`, so there is no
+counter beside it. Work with no caller (a poll, a sink, an identification pass, a reload) is the root of its own trace
+(`FathomTelemetry.Detach`). A device is on spans, logs and the status always, and on a metric only when
+`Telemetry:PerDevice` asks. An amount that rises and falls is an observable up-down counter, not a gauge.
+
 ### 5.9n The socket is the address, and the rest of the BCL's networking used as it is meant to be (general C0, II.1)
 
 The maintainer, 2026-09-08: "build it all according to our design docs and philosophy" and "research how these

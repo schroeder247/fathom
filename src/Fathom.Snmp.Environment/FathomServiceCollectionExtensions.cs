@@ -131,6 +131,9 @@ public static class FathomServiceCollectionExtensions
         }
 
 
+        // What the tree measures, on the host's meter factory (registered by AddSnmp).
+        services.TryAddSingleton<FathomEnvironmentMetrics>();
+
         services.TryAddSingleton(provider =>
         {
             ILoggerFactory? loggers = provider.GetService<ILoggerFactory>();
@@ -151,7 +154,7 @@ public static class FathomServiceCollectionExtensions
                 loggers,
                 provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section),
                 discovery.Endpoints,
-                provider.GetService<FathomMetrics>(),
+                provider.GetService<FathomEnvironmentMetrics>(),
                 () => corpus.Current,
                 target => discovery.Resolve(target),
                 // Identities the configuration does not declare come from wherever the host said they do -- a
@@ -163,7 +166,7 @@ public static class FathomServiceCollectionExtensions
             root.Following(discovery.OnChange(() => root.Reconcile(options.CurrentValue)));
             // -- and the corpus: a module written into a watched directory re-composes the tree over the new names.
             root.Following(ChangeToken.OnChange(corpus.GetReloadToken, () => root.Reconcile(options.CurrentValue)));
-            provider.GetService<FathomMetrics>()?.Targets(() => root.Targets.Count);
+            provider.GetService<FathomEnvironmentMetrics>()?.Targets(() => root.Targets.Count);
             return root;
         });
 
@@ -183,8 +186,8 @@ public static class FathomServiceCollectionExtensions
             // Each target answers the declared plan with its own variables, and the root follows the tree, so a changed
             // variable recomposes its targets and the plane re-routes beneath every reader.
             FathomDataPlane plane = new(root.Observe(FathomPollPlan.Declared), provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
-            provider.GetService<FathomMetrics>()?.Readers(() => plane.Readers);
-            provider.GetService<FathomMetrics>()?.Dropped(() => plane.DroppedCount);
+            provider.GetService<FathomEnvironmentMetrics>()?.Readers(() => plane.Readers);
+            provider.GetService<FathomEnvironmentMetrics>()?.Dropped(() => plane.DroppedCount);
             // The configuration's watches are the plane's subscriptions, and their rules are applied once by the plane,
             // with every sample fully stamped.
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null));

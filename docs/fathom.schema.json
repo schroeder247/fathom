@@ -21,6 +21,7 @@
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
         "Targets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpTargetOptions" } },
+        "Telemetry": { "$ref": "#/$defs/FathomTelemetryOptions" },
         "Watches": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomWatchOptions" } }
       }
     }
@@ -219,6 +220,13 @@
         "Kind": { "type": "string", "x-required": true },
         "Settings": { "type": "object", "additionalProperties": { "type": "string" } },
         "Where": { "type": "string" }
+      }
+    },
+    "FathomTelemetryOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "PerDevice": { "type": "boolean" }
       }
     },
     "FathomWatchOptions": {
