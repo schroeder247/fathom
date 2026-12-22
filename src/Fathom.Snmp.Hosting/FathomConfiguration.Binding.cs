@@ -47,6 +47,7 @@ public sealed partial class FathomConfiguration
         // here rather than watching nothing. A section another part claimed is that part's to bind (CONVENTIONS §2b), so
         // the core binds the rest.
         FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed), options);
+        FathomConfigurationKeys.Refuse(section);
 
         // Checked here, not at the first poll. An unparseable endpoint or a variable with no Objects is a
         // typo, and a typo should stop a deployment starting -- with the path to it -- rather than make one
@@ -108,7 +109,7 @@ public sealed partial class FathomConfiguration
         }
     }
 
-    private static readonly JsonSerializerOptions RedactingOptions = Redacting(static _ => Redaction);
+    private static readonly JsonSerializerOptions RedactingOptions = Redacting(static value => Mask(value, null));
 
     // One contract per registered redactor, so a context renders its secrets as its host's redactor does.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Redactor, JsonSerializerOptions> RedactingBy = [];
@@ -132,12 +133,13 @@ public sealed partial class FathomConfiguration
     /// <summary>
     /// A secret as a redactor renders it — the registered one for <see cref="FathomTaxonomy.Secret"/> — or the
     /// marker when it renders nothing (the <see cref="ErasingRedactor"/> <c>AddFathom</c> registers erases), so a
-    /// withheld value never reads as an absent one.
+    /// withheld value never reads as an absent one. A reference to a store is where the secret is, not the secret, and
+    /// is shown: a configuration exported without its secrets then works again as it stands.
     /// </summary>
     /// <param name="value">The secret.</param>
     /// <param name="redactor">The redactor; the marker alone when <see langword="null"/>.</param>
     internal static string Mask(string value, Redactor? redactor)
-        => redactor?.Redact(value) is { Length: > 0 } rendered ? rendered : Redaction;
+        => FathomSecretReference.Is(value) ? value : redactor?.Redact(value) is { Length: > 0 } rendered ? rendered : Redaction;
 
     /// <summary>
     /// Whether a configuration key reads a secret: its own name is <c>[Secret]</c>-marked (<c>…:Community</c>,

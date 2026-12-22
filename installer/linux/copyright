@@ -3423,7 +3423,7 @@ Comment: System.Linq.Dynamic.Core 1.8.0, https://github.com/zzzprojects/System.L
 Files: */YamlDotNet.dll
 Copyright: Copyright (c) Antoine Aubry and contributors
 License: MIT
-Comment: YamlDotNet 18.1.1, https://github.com/aaubry/YamlDotNet/tree/2ed3325a9869c5b7109b7dda0cb17fe4294abbaa
+Comment: YamlDotNet 18.1.2, https://github.com/aaubry/YamlDotNet/tree/96e95091cd4f554fe0e6b5adfdd78032aed87272
 
 License: Apache-2.0
  On Debian systems, the complete text of this licence is in

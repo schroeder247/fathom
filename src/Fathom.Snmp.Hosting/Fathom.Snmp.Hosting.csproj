@@ -15,6 +15,9 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
     <!-- A configuration file the graph follows (FathomConfigurationSource), and MIB directories watched as files. -->
     <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" />
+    <!-- The secret stores the framework reads by itself: a directory of one file per secret, and the environment. -->
+    <PackageReference Include="Microsoft.Extensions.Configuration.KeyPerFile" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" />
     <PackageReference Include="Microsoft.Extensions.Options.DataAnnotations" />
@@ -44,8 +47,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fathom.Snmp.Environment" />
-    <!-- The HTTP routes say a configuration write through this assembly's own events (1040, 1041), as the
-         layers beneath say theirs: one catalogue, one category. -->
+    <!-- The HTTP routes say a configuration write through this assembly's own events (1046, 1047), as the
+         layers beneath say theirs, one catalogue and one category, and tell a reference to a secret from any other
+         word (FathomSecretReference). -->
     <InternalsVisibleTo Include="Fathom.Snmp.AspNetCore" />
   </ItemGroup>
 </Project>
