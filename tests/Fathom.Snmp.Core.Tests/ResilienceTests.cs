@@ -2,6 +2,8 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -159,6 +161,60 @@ public sealed class ResilienceTests
         wire.Attempts.Clear();
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, 4, Device, TimeSpan.FromSeconds(1)));   // the probe: still silent (3rd failure)
         Assert.Single(wire.Attempts);
+    }
+
+    /// <summary>
+    /// <b>1311, 1312, 1313.</b> The breaker's turns are said under Fathom's ids, naming the target (beta PERF-004): open at
+    /// Warning with the break, half-open and closed at Information.
+    /// </summary>
+    [Fact]
+    public async Task The_breakers_turns_are_said_naming_the_target()
+    {
+        var clock = new FakeTimeProvider();
+        var provider = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        using var loggers = new Microsoft.Extensions.Logging.LoggerFactory([provider]);
+        var wire = new Silent(failures: 2);
+        var breaker = new FathomBreaker(FailureRatio: 0.5, MinimumThroughput: 2, SamplingDuration: TimeSpan.FromSeconds(30), BreakDuration: TimeSpan.FromSeconds(10));
+        (SnmpTarget target, FathomTargetResilience words) = Target(retries: 0, breaker: breaker);
+        var circuit = new Polly.CircuitBreaker.CircuitBreakerStateProvider();
+        var exchange = new ResilientSnmpExchange(wire, FathomResilience.For(
+            new Polly.ResiliencePipelineBuilder { TimeProvider = clock }, target, words, loggers.CreateLogger("Fathom.Wire"), circuit: circuit), circuit);
+
+        for (int id = 1; id <= 2; id++)
+            await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await exchange.ExchangeAsync(new byte[] { 1 }, id, Device, TimeSpan.FromSeconds(1)));
+        clock.Advance(TimeSpan.FromSeconds(11));
+        _ = await exchange.ExchangeAsync(new byte[] { 1 }, 3, Device, TimeSpan.FromSeconds(1));   // the probe answers
+
+        var said = provider.Collector.GetSnapshot();
+        Microsoft.Extensions.Logging.Testing.FakeLogRecord opened = Assert.Single(said, r => r.Id.Id == 1311);
+        Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, opened.Level);
+        Assert.Contains("'core-1'", opened.Message, StringComparison.Ordinal);
+        Assert.Single(said, r => r.Id.Id == 1312);
+        Assert.Single(said, r => r.Id.Id == 1313 && r.Level == Microsoft.Extensions.Logging.LogLevel.Information);
+    }
+
+    /// <summary>
+    /// Polly's telemetry for a Fathom pipeline names the target and is Debug (beta DEV-005, PERF-003): a host composed with
+    /// <c>AddSnmp</c> writes no Polly line at Information or above for an exchange, answered or retransmitted.
+    /// </summary>
+    [Fact]
+    public async Task Pollys_lines_for_a_fathom_pipeline_name_the_target_and_are_debug()
+    {
+        var provider = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddProvider(provider).SetMinimumLevel(LogLevel.Trace));
+        services.AddSnmp(_ => { });
+        await using ServiceProvider built = services.BuildServiceProvider();
+        Polly.ResiliencePipelineBuilder builder = built.GetRequiredService<Polly.ResiliencePipelineBuilder>();
+        (SnmpTarget target, FathomTargetResilience words) = Target(retries: 1);
+        var exchange = new ResilientSnmpExchange(new Silent(failures: 1), FathomResilience.For(FathomResilience.Named(builder, target), target, words));
+
+        _ = await exchange.ExchangeAsync(new byte[] { 1 }, 1, Device, TimeSpan.FromSeconds(1));    // one retransmit, then answered
+
+        Microsoft.Extensions.Logging.Testing.FakeLogRecord[] polly = [.. provider.Collector.GetSnapshot().Where(r => r.Category?.StartsWith("Polly", StringComparison.Ordinal) == true)];
+        Assert.NotEmpty(polly);
+        Assert.All(polly, record => Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Debug, record.Level));
+        Assert.All(polly, record => Assert.Contains("fathom/core-1", record.Message, StringComparison.Ordinal));
     }
 
     [Fact]

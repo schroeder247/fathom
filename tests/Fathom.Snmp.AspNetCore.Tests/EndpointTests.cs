@@ -210,8 +210,8 @@ public sealed class EndpointTests
 
             Assert.Equal(HttpStatusCode.NoContent, written.StatusCode);
             Assert.Equal(["core-9"], app.Services.GetRequiredService<FathomEnvironments>().Targets.Select(node => node.Target.Name));
-            // Who wrote which key, and not what: event 1040.
-            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1040
+            // Who wrote which key, and not what: event 1046.
+            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1046
                 && record.Message.Contains("Environments:lab:Scopes:hq:Targets:0:Name", StringComparison.Ordinal) && !record.Message.Contains("core-9", StringComparison.Ordinal));
         }
     }
@@ -291,7 +291,7 @@ public sealed class EndpointTests
             // 204 where the host's configuration is writable, 409 where it was composed without one: the write was let through either way.
             Assert.Contains(written.StatusCode, (HttpStatusCode[])[HttpStatusCode.NoContent, HttpStatusCode.Conflict]);
 
-            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1041
+            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1047
                 && record.Message.Contains("Mibs:TrustedKeys:0", StringComparison.Ordinal) && record.Message.Contains("dana", StringComparison.Ordinal)
                 && !record.Message.Contains("key.pem", StringComparison.Ordinal));
         }

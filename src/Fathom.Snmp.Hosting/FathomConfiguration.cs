@@ -160,7 +160,7 @@ public sealed class FathomApiOptions
 
     /// <summary>
     /// The sections <c>PUT /configuration/{key}</c> may write, by the key's first word; <c>Environments</c> and
-    /// <c>Watches</c> when none is named. A key in any other section is refused (403, event 1041): the sections
+    /// <c>Watches</c> when none is named. A key in any other section is refused (403, event 1047): the sections
     /// that hold credentials, agents' write communities, sinks, the MIB assemblies a host loads and this API's own
     /// words are written only where the plan names them here.
     /// </summary>
