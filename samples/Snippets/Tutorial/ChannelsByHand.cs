@@ -3,7 +3,9 @@
 using System.Net;
 using Fathom;
 using Fathom.Snmp;
+#region tutorial-channels-by-hand-usings
 using Microsoft.Extensions.DependencyInjection;
+#endregion
 
 namespace Snippets.Tutorial;
 
@@ -24,22 +26,22 @@ internal static class ChannelsByHand
         return target;
     }
 
-    public static async Task ContainerAsync(SnmpTarget target)
+    public static async Task ContainerAsync(SnmpTarget target, Func<ISnmpChannel, Task> steps)
     {
         #region tutorial-channels-by-hand-container
         await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
         ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
-        await using ISnmpChannel channel = factory.Create(target);
-        Console.WriteLine((await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+        await using ISnmpChannel minted = factory.Create(target);
+        Console.WriteLine((await minted.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
         #endregion
+        await steps(minted);
     }
 
-    public static async Task ReadAsync(ISnmpChannelFactory factory, SnmpTarget target)
+    public static async Task ReadAsync(ISnmpChannel minted)
     {
         #region tutorial-channels-by-hand-names
-        await using ISnmpChannel channel = factory.Create(target);
-        SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "sysUpTime"]);
+        SnmpVariableSet system = await minted.GetVariablesAsync(["sysName", "sysUpTime"]);
         Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
         #endregion
     }

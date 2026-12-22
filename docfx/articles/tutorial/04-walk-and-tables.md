@@ -4,8 +4,14 @@ A walk is a stream of samples; a table is those samples shaped into rows by what
 
 ## Prerequisites
 
-[Step 2](02-the-environment.md): `core` (`core-1`, whose `ifTable` has two rows) and `environment`. The typed table
-needs `using Fathom.Mibs;`.
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
+configuration and context blocks, which make `context` and `environment`. This step reads `core-1`, whose `ifTable`
+has two rows:
+
+<!-- snippet: tutorial-walk-and-tables-start -->
+```csharp
+IFathomTargetNode core = environment.Targets["core-1"];
+```
 
 ## Walk
 
@@ -78,7 +84,8 @@ A column the device did not answer is `null`, never `0`, so a missing counter ca
 ## Your own row type
 
 For a table no module types, or a row shaped your way, write the record yourself: one that says which table it is
-and how a row becomes it is a typed table. `IMibRowBound<T>` is the whole contract.
+and how a row becomes it is a typed table. `IMibRowBound<T>` is the whole contract. The record goes at the end of
+`Program.cs`, after every statement:
 
 <!-- snippet: tutorial-walk-and-tables-row-type -->
 ```csharp
@@ -94,8 +101,8 @@ A node of the tree reads its table as those records:
 
 <!-- snippet: tutorial-walk-and-tables-rows -->
 ```csharp
-IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
-foreach (Interface port in interfaces) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
+IReadOnlyList<Interface> ports = await core.GetTableAsync<Interface>();
+foreach (Interface port in ports) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
 ```
 
 Output:
@@ -115,6 +122,13 @@ SnmpVariableSet before = await core.GetSubtreeAsync("system");
 SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].GetSubtreeAsync("system");
 SnmpVariableDiff diff = before.Diff(other);
 foreach (SnmpVariableDelta change in diff.Changed) Console.WriteLine(change);
+```
+
+Output:
+
+```text
+sysDescr.0: lab switch core-1 → lab switch core-2
+sysName.0: core-1 → core-2
 ```
 
 ## Next steps

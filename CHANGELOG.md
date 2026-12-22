@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs: the C# pages are programs you can follow.** The quickstart's device answers `sysUpTime`, so its watch prints
+  instead of waiting forever; the front page serves its device before it reads it; each tutorial step says what its
+  `Program.cs` starts with, shows every `using`, project and package it needs, and never declares a name twice; the watch
+  step starts its context, so its rule fires; and Install gives the two project-file items that turn a vendor's `.mib` into
+  C# when you reference a checkout. A test compiles each page as one program and runs the first two.
+
 - **`FathomSecrets.Register<T>()`**: name a model whose properties carry `[Secret]`, and its keys are redacted,
   encrypted and audited like the SDK's own. Naming the type is what keeps the marks in a trimmed or native AOT binary;
   `Register(Assembly)` stays for an untrimmed application and says so.
@@ -667,6 +673,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A host disposed without being stopped ends quietly.** A short program that started a host with `AddFathom()` and let it go
+  logged a failed BackgroundService at Critical on its way out.
 - **Nothing is not zero** (beta NEW-001, PSA-001, BRK-013, DEV-004). A typed row, group, snapshot or notification read `0`, `false` or an
   enum's first member for what the device never answered, and a served one put those zeros on the wire. It is `null` now, and
   nothing is served for it.

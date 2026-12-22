@@ -26,12 +26,32 @@ from the parts and climb is served by the second track, [Tutorial: build with th
 
 ## Setup
 
-Every step starts from the same three devices, served in-process by a `Program.cs` that opens with
-`using System.Net; using Fathom; using Fathom.Snmp;`:
+Make a project as the [C# quickstart](../get-started/quickstart.md#0-a-project) does: a console project beside your checkout
+that references `Fathom.Snmp.Environment`. A step that needs another project or package says so in its Prerequisites.
+
+**Each step is a `Program.cs` of its own**, built from four parts in this order:
+
+1. the `using` lines below, then any the step's Prerequisites add;
+2. the Setup block below, which serves the three devices the whole tutorial reads;
+3. the step's blocks, in the order the page shows them. Steps 4, 5, 7, 8 and 9 read step 2's environment, so they begin with
+   step 2's [configuration](02-the-environment.md#the-configuration) and context blocks;
+4. any `class` or `record` the page declares, last: C# wants types after the statements.
+
+The `using` lines:
+
+<!-- snippet: tutorial-index-usings -->
+```csharp
+using System.Net;
+using Fathom;
+using Fathom.Mibs;
+using Fathom.Snmp;
+```
+
+The Setup block:
 
 <!-- snippet: tutorial-index-setup -->
 ```csharp
-static ISnmpListener Serve(string name, int port, int interfaces)
+static ISnmpListener Serve(string name, int port, int interfaces, int status = 1)
 {
     var varbinds = new List<Varbind>
     {
@@ -46,7 +66,7 @@ static ISnmpListener Serve(string name, int port, int interfaces)
     {
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.1.{i}"), SnmpValue.Integer(i)));
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{i}"), SnmpValue.OctetString($"eth{i - 1}")));
-        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(1)));
+        varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.8.{i}"), SnmpValue.Integer(status)));      // ifOperStatus: 1 is up, 2 is down
         varbinds.Add(new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.10.{i}"), SnmpValue.Counter32((uint)(1000 * i + port))));
     }
     return SnmpVariableSet.From(varbinds, SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, port), community: "public");
@@ -54,13 +74,13 @@ static ISnmpListener Serve(string name, int port, int interfaces)
 
 await using ISnmpListener core1 = Serve("core-1", 17161, interfaces: 2);
 await using ISnmpListener core2 = Serve("core-2", 17162, interfaces: 3);
-await using ISnmpListener edge1 = Serve("edge-1", 17163, interfaces: 1);
+await using ISnmpListener edge1 = Serve("edge-1", 17163, interfaces: 1, status: 2);
 ```
 
 The variable names are the same on every page: `configuration` (a `FathomConfiguration`), `context`
 (a `FathomContext`), `environment` (an `FathomEnvironment`), `core` (an `IFathomTargetNode`), `channel`
 (an `ISnmpChannel`), `mib` (an `SnmpMib`), `monitor` (an `FathomMonitor`), `plane` (an `FathomDataPlane`),
-`sample` (an `SnmpVariableSample`).
+`sample` (an `SnmpVariableSample`). A page that builds a second one of anything gives it a name of its own.
 
 ## Next
 

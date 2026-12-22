@@ -1,8 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+#region tutorial-configure-from-a-file-usings
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+#endregion
 
 namespace Snippets.Tutorial;
 
@@ -39,24 +41,24 @@ internal static class ConfigureFromAFile
     public static FathomConfiguration Discovery()
     {
         #region tutorial-configure-from-a-file-discovery
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfiguration discovered = new FathomConfiguration()
             .Environment("lab", lab => lab
                 .Scope("switches", switches => switches
                     .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
         #endregion
-        return configuration;
+        return discovered;
     }
 
     public static async Task<int> BindItAsync()
     {
         #region tutorial-configure-from-a-file-bind-it
-        IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
+        IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
-        await using FathomContext context = FathomContext.From(configuration);   // a context over its Fathom section
+        await using FathomContext context = FathomContext.From(file);   // a context over its Fathom section
         // or, in a container:
-        await using ServiceProvider provider = new ServiceCollection().AddFathom(configuration).BuildServiceProvider();
+        await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
         FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
         #endregion
         return environment.Targets.Count;

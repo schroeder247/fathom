@@ -2,8 +2,10 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
 using Fathom.Snmp;
+#region tutorial-keep-history-usings
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+#endregion
 
 namespace Snippets.Tutorial;
 
@@ -16,6 +18,15 @@ internal static class KeepHistory
         public FathomStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<FathomStoreDbContext>().UseSqlite(connection).Options);
     }
     #endregion
+
+    public static async Task StartAsync(FathomContext context, FathomEnvironment environment, Func<SnmpMib, FathomDataPlane, Task> steps)
+    {
+        #region tutorial-keep-history-start
+        SnmpMib mib = context.Mib;
+        await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
+        #endregion
+        await steps(mib, plane);
+    }
 
     public static async Task<FathomSampleStore> StoreAsync()
     {

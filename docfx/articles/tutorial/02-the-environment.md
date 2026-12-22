@@ -5,7 +5,13 @@ node reads with the same verb, and the words a level says about cadence reach ev
 
 ## Prerequisites
 
-The [Setup](index.md#setup) block: `core-1`, `core-2` and `edge-1` served. [Step 1](01-read-a-device.md) read one of them; this step names all three.
+A new `Program.cs` with the [Setup](index.md#setup) lines: `core-1`, `core-2` and `edge-1` served. [Step 1](01-read-a-device.md) read one of them; this step names all three. The last section
+uses a container, which needs one more line at the top:
+
+<!-- snippet: tutorial-the-environment-usings -->
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+```
 
 ## The configuration
 
@@ -139,7 +145,7 @@ core-2: lab switch core-2
 
 ## The same tree from a container
 
-Inside a container (`using Microsoft.Extensions.DependencyInjection;`) the one door is `AddFathom(snmp => …)`, or
+Inside a container the one door is `AddFathom(snmp => …)`, or
 `AddFathom()` over the host's configuration — the same words, from a file:
 
 # [C#](#tab/csharp)
@@ -152,7 +158,7 @@ await using ServiceProvider provider = new ServiceCollection()
         .Variable("system")
         .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public")))))
     .BuildServiceProvider();
-FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
+FathomEnvironment contained = provider.GetRequiredService<FathomEnvironments>()["lab"];
 ```
 
 # [fathom.yaml](#tab/yaml)

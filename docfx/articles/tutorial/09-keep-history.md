@@ -5,13 +5,32 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `plane` or `monitor`; `mib` (`context.Mib`). A project reference to
-`src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj` and an EF Core provider (`Microsoft.EntityFrameworkCore.Sqlite` here), with
-`using Microsoft.Data.Sqlite;` and `using Microsoft.EntityFrameworkCore;`.
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
+configuration and context blocks, which make `context` and `environment`. The store is a project of its
+own, and it takes an EF Core provider, SQLite here:
+
+```bash
+dotnet add reference ../fathom/src/Fathom.Snmp.Store/Fathom.Snmp.Store.csproj
+dotnet add package Microsoft.EntityFrameworkCore.Sqlite
+```
+
+<!-- snippet: tutorial-keep-history-usings -->
+```csharp
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+```
+
+What it keeps is [step 5](05-watch.md#the-plane)'s plane, described by the context's MIB:
+
+<!-- snippet: tutorial-keep-history-start -->
+```csharp
+SnmpMib mib = context.Mib;
+await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
+```
 
 ## The store
 
-A factory of database contexts over one connection, then the store over it:
+A factory of database contexts over one connection; the class goes at the end of `Program.cs`, after every statement:
 
 <!-- snippet: tutorial-keep-history-factory -->
 ```csharp
@@ -20,6 +39,8 @@ sealed class Factory(SqliteConnection connection) : IDbContextFactory<FathomStor
     public FathomStoreDbContext CreateDbContext() => new(new DbContextOptionsBuilder<FathomStoreDbContext>().UseSqlite(connection).Options);
 }
 ```
+
+The store over it:
 
 <!-- snippet: tutorial-keep-history-store -->
 ```csharp

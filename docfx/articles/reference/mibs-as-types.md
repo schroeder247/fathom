@@ -95,8 +95,9 @@ INDEX has no value-equal type (an LLDP management address, raw octets) is a list
 
 ## Your own module: the file is enough
 
-Put the `.mib` file in the project. The packages give every `.mib` file beneath it to the compiler, and each module in
-them is a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`, beside the standard modules and under the name a runtime
+Put the `.mib` file in the project. The packages give every `.mib` file beneath it to the compiler. From a checkout, two items in your project file do it
+([Install: compile your MIBs](../get-started/install.md#compile-your-mibs)).
+Each module in them is a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`, beside the standard modules and under the name a runtime
 import gives it, with its handles, its rows and their typed keys, its client and its `Snapshot`. The build reads the file
 with the same parser the runtime uses, and places its objects through the anchors the shipped corpus knows
 (`enterprises`, `mib-2`, `ciscoMgmt` …). The standard modules a vendor's folder carries for its imports are read and not

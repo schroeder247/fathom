@@ -3,13 +3,25 @@
 using System.Net;
 using Fathom;
 using Fathom.Snmp;
+#region tutorial-serve-and-proxy-usings
 using Microsoft.Extensions.DependencyInjection;
+#endregion
 
 namespace Snippets.Tutorial;
 
 // docfx/articles/tutorial/07-serve-and-proxy.md: a snapshot served, the plane served as twins, history replayed, notifications.
 internal static class ServeAndProxy
 {
+    public static async Task StartAsync(FathomContext context, FathomEnvironment environment, Func<IFathomTargetNode, ISnmpChannelFactory, FathomDataPlane, Task> steps)
+    {
+        #region tutorial-serve-and-proxy-start
+        IFathomTargetNode core = environment.Targets["core-1"];
+        ISnmpChannelFactory factory = context.Channels;
+        await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
+        #endregion
+        await steps(core, factory, plane);
+    }
+
     public static async Task SnapshotAsync(IFathomTargetNode core, ISnmpChannelFactory factory)
     {
         #region tutorial-serve-and-proxy-snapshot
@@ -25,13 +37,13 @@ internal static class ServeAndProxy
     public static FathomConfiguration Agent()
     {
         #region tutorial-serve-and-proxy-agent
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfiguration agents = new FathomConfiguration()
             .Agent("sim", sim => sim
                 .WithBind("0.0.0.0:161")
                 .WithCommunity("public")
                 .WithNetworkCommunity("10.0.0.0/8", "ops"));   // the longest prefix wins; a listed network with another community earns silence
         #endregion
-        return configuration;
+        return agents;
     }
 
     public static async Task PlaneAsync(FathomDataPlane plane, ISnmpChannelFactory factory)

@@ -6,8 +6,13 @@ decorator, test against a fake, extend Fathom, or want one channel with nothing 
 
 ## Prerequisites
 
-The [Setup](index.md#setup) block: `core-1` served on `127.0.0.1:17161`. The page's code needs `using System.Net;`,
-`using Fathom;` and `using Fathom.Snmp;`.
+A new `Program.cs` with the [Setup](index.md#setup) lines: `core-1` served on `127.0.0.1:17161`. The container needs one more
+line at the top:
+
+<!-- snippet: tutorial-channels-by-hand-usings -->
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+```
 
 ## The smallest read
 
@@ -41,15 +46,15 @@ filters on.
 An application does not build exchanges: this is what `FathomContext` does for you, and `context.Channels` is the
 same factory. `AddSnmp()`, which `AddFathom()` includes, registers one `SnmpEngine` (the sockets, the engine ID, the
 v3 peers), the MIB corpus and the channel factory; the factory mints a channel from the engine, with the target's
-resilience applied. The container needs `using Microsoft.Extensions.DependencyInjection;`.
+resilience applied.
 
 <!-- snippet: tutorial-channels-by-hand-container -->
 ```csharp
 await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
-await using ISnmpChannel channel = factory.Create(target);
-Console.WriteLine((await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+await using ISnmpChannel minted = factory.Create(target);
+Console.WriteLine((await minted.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
 ```
 
 Output:
@@ -72,8 +77,7 @@ A channel the factory minted carries the container's corpus, so `GetVariablesAsy
 
 <!-- snippet: tutorial-channels-by-hand-names -->
 ```csharp
-await using ISnmpChannel channel = factory.Create(target);
-SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet system = await minted.GetVariablesAsync(["sysName", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
 ```
 

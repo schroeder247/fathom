@@ -52,13 +52,13 @@ internal sealed class FathomSecretRefresh(
         var changed = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         using IDisposable? following = options.OnChange(_ => changed.Writer.TryWrite(true));
         var due = new Dictionary<FathomSecretStores.Opened, DateTimeOffset>();
-        while (true)
+        while (!stoppingToken.IsCancellationRequested)
         {
             TimeSpan? wait = Pass(due);
             using CancellationTokenSource? elapsed = wait is { } time ? new CancellationTokenSource(time, clock) : null;
             using var waiting = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken, elapsed?.Token ?? CancellationToken.None);
             try { await changed.Reader.ReadAsync(waiting.Token).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested) { /* a store is due */ }
+            catch (OperationCanceledException) { /* a store is due, or the host is going: the loop asks. Thrown on, it is a critical log line when a host is disposed without being stopped */ }
         }
     }
 

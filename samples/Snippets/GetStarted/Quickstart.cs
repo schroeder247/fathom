@@ -1,11 +1,15 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#region quickstart-usings
 using System.Net;
 using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
+#endregion
+#region quickstart-host-usings
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+#endregion
 
 namespace Snippets.GetStarted;
 
@@ -17,6 +21,7 @@ internal static class Quickstart
         #region quickstart-device
         await using ISnmpListener device = SnmpVariableSet.From(
         [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
             new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0")),
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(18161)),

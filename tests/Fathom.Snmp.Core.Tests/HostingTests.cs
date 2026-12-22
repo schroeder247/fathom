@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Reflection;
 using Fathom.Tests;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -240,6 +241,26 @@ public sealed class HostingTests
         await provider.DisposeAsync();
 
         Assert.Throws<ObjectDisposedException>(() => provider.GetRequiredService<ISnmpChannelFactory>());
+    }
+
+    /// <summary>
+    /// A short program disposes its host without stopping it. The loops the graph runs end there quietly; one that let its
+    /// cancellation out had the host log a failed BackgroundService, at Critical, as the last thing the program said. Each
+    /// loop is run here directly: a host queues it, and one cancelled while still queued never ran at all.
+    /// </summary>
+    [Fact]
+    public async Task A_host_disposed_without_being_stopped_ends_its_loops_quietly()
+    {
+        await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
+        BackgroundService[] services = [.. provider.GetServices<IHostedService>().OfType<BackgroundService>()];
+        Assert.NotEmpty(services);
+        MethodInfo execute = typeof(BackgroundService).GetMethod("ExecuteAsync", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        using var disposed = new CancellationTokenSource();
+        Task[] loops = [.. services.Select(service => (Task)execute.Invoke(service, [disposed.Token])!)];
+
+        await disposed.CancelAsync();
+
+        await Task.WhenAll(loops);
     }
 
     private sealed class Silent : ISnmpExchange

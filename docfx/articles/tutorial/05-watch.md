@@ -6,8 +6,16 @@ schedule.
 
 ## Prerequisites
 
-[Step 2](02-the-environment.md): `environment`, with dc-a every 5 s, its ifTable branch every 2 s, dc-b
-inheriting 10 s.
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
+configuration and context blocks, which make `context` and `environment`: dc-a every 5 s, its
+ifTable branch every 2 s, dc-b inheriting 10 s. The last section writes to a log, which needs one package,
+`dotnet add package Microsoft.Extensions.Logging.Console`, and these lines at the top:
+
+<!-- snippet: tutorial-watch-usings -->
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+```
 
 ## Watch
 
@@ -42,6 +50,13 @@ await foreach (SnmpVariableSample sample in monitor
     .Where(sample => sample.Scope == "dc-a" && sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
     .Take(2))
     Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");
+```
+
+Output:
+
+```text
+core-1: ifInOctets.1 = 18161
+core-2: ifInOctets.1 = 18162
 ```
 
 `Current` is the latest sample of every object, true with or without a reader; `Status` is what the polls
@@ -97,14 +112,16 @@ In a configuration, the levels' `Variables` are this plane — what every target
 host and handed to every consumer that asks (`context.Plane`, or `FathomDataPlane` from the container). A watch is
 a named view of it that polls nothing: its `Where` narrows the samples, it feeds the sinks it names, and its
 `Rules` log a matching sample at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
-or in the file, beside step 2's environment:
+or in the file:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-watch-rules -->
 ```csharp
-FathomConfiguration configuration = /* step 2 */ new FathomConfiguration()
-    .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
+FathomConfiguration watched = new FathomConfiguration()
+    .Environment("lab", lab => lab.WithCommunity("public")
+        .Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500)))   // port 1: this rule is about one row
+        .Scope("dc-b", dc => dc.Target("edge-1", "127.0.0.1:17163")))
     .Watch("ports", w => w
         .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 is down"));
 ```
@@ -115,10 +132,16 @@ FathomConfiguration configuration = /* step 2 */ new FathomConfiguration()
 ```yaml
 Fathom:
   Environments:
-    lab:                                           # step 2's, with what it pulls
+    lab:
+      Community: public
       Variables:
         - Objects: [ ifOperStatus.1 ]              # port 1: this rule is about one row
           Interval: 00:00:00.5
+      Scopes:
+        dc-b:
+          Targets:
+            edge-1:
+              Address: 127.0.0.1:17163
   Watches:
     ports:
       Rules:
@@ -129,11 +152,22 @@ Fathom:
 
 ---
 
-Output, when a port is down:
+`StartAsync` starts what the configuration declares: the polls, and the rules over them. A context you only read from
+needs no start, so without this line the rule never runs. A host started with `AddFathom()` in it does this for you. A rule
+speaks through the log, so the context is given one that writes to the console:
+
+<!-- snippet: tutorial-watch-start -->
+```csharp
+await using FathomContext watching = FathomContext.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
+await watching.StartAsync();                 // the polls begin, and the rules with them
+await Task.Delay(TimeSpan.FromSeconds(1));   // a service runs until it is stopped; this program, for a second
+```
+
+Output: `edge-1`'s port 1 is down, and the rule says so each time a poll finds it. The log's `info` lines are left out here.
 
 ```text
 warn: Fathom.Rules[1010]
-      port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2026-11-29T18:05:39.2781990+00:00
+      port 1 is down: lab/dc-b/edge-1 ifOperStatus.1 = 2 at 2026-12-22T17:47:34.6334484+00:00
 ```
 
 ## Next steps

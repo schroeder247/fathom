@@ -330,6 +330,13 @@ Rules (a review checks them; `SnippetTests` checks only that a marked fence is i
 Test-only helpers (`Str(...)`, `Rig(...)`, `_rig.Target(...)`) must not appear inside a region; use the
 public API or hoist the helper call above the region into a named variable.
 
+**A page is one program.** A region compiles inside a method of its own, so it cannot see that its page declares a name
+twice, needs a `using` it never shows, or puts a type before a statement. `PageProgramTests` puts the blocks of the
+quickstart, the front page and each tutorial step together as the page tells its reader to (`using` lines first, the Setup,
+the page's blocks in order, types last) and compiles that; the quickstart and the front page are also run, and print the
+outputs they show. So a page's `using` lines are a region of their own, two blocks of one page never declare the same name,
+and what a step takes from an earlier one is said in its Prerequisites.
+
 **The exceptions.** Three of the site's 197 C# fences are not regions, each for a reason a region cannot meet:
 
 | Page | Fence | Why it is not a region |
