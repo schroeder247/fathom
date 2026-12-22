@@ -197,11 +197,12 @@ on the subagent.
 | Fathom.Snmp.AgentX | 1811 | Warning | `AgentXLog.NotifyRefused` | `A notification from AgentX session {Session} was refused: {Reason}` |
 | Fathom.Snmp.AgentX | 1812 | Debug | `AgentXLog.Notified` | `AgentX session {Session} sent notification {TrapOid}` |
 | Fathom.Snmp.AgentX | 1813 | Warning | `AgentXLog.ForwardFailed` | `A subagent's notification {TrapOid} could not be sent on to '{Target}'` |
-| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} stopped accepting connections` |
+| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} could not accept a connection; it backs off and goes on accepting` |
 | Fathom.Snmp.AgentX | 1815 | Warning | `AgentXLog.UndoFailed` | `A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote` |
 | Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
 | Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
+| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.Refused` | `The AgentX master refused {Remote}: {Reason}` |
 | Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
 | Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
 | Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |
@@ -288,13 +289,16 @@ SDK logs is on this list or one of the two after it, and
 - **1807**, **1816**, **1818** an AgentX PDU could not be parsed, came the wrong way round, or could not be handled: it
   is answered `parseError` or `processingError`, and the session goes on.
 - **1808** an AgentX connection sent a header that cannot be framed: the connection is closed, and its sessions with it.
+- **1819** the AgentX master refused a peer one of its bounds: a connection past `MaxConnections` or one that opened no
+  session within `OpenTimeout` is closed, and an Open past `MaxSessionsPerConnection` is answered `openFailed`.
 - **1809** a subagent did not answer in time: that part of the request is `genErr`.
 - **1810** a subagent missed three requests in a row: its session is closed, and its regions go back to whoever is
   authoritative beneath them.
 - **1811**, **1855** a notification without its `snmpTrapOID.0` preamble, refused by the master: the subagent's
   `SendAsync` returns `false`.
 - **1813** a notification the master could not send on to a target: the next one is still sent.
-- **1814** an AgentX listener stopped accepting: its sessions are served to their end, and no new one opens there.
+- **1814** an AgentX listener could not accept a connection (the host is out of descriptors, say): it backs off and
+  goes on accepting.
 - **1815** a SET committed in part could not be wholly undone: the request is answered `undoFailed`.
 - **1852**, **1856** a subagent cannot reach its master, or the master refused the session: it tries again, the wait
   doubling up to `MaxReconnectDelay`.
