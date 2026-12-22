@@ -162,9 +162,9 @@ public sealed class FathomApiOptions
     public bool Plane { get; set; } = true;
 
     /// <summary>
-    /// The ASP.NET Core authorization policy the routes that send SNMP or write the configuration require — a read
-    /// through a target, a table, <c>POST /identify</c>, <c>POST /explore</c>, <c>PUT /configuration</c>; the host's
-    /// default policy (an authenticated user) when unset.
+    /// The ASP.NET Core authorization policy every route requires — the reads of the configuration, the tree and
+    /// the plane as well as the routes that send SNMP or write; the host's default policy (an authenticated user)
+    /// when unset.
     /// </summary>
     public string? AuthorizationPolicy { get; set; }
 
@@ -632,7 +632,10 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
     [Required(AllowEmptyStrings = false, ErrorMessage = "an agent needs a Bind")]
     public string Bind { get; set; } = string.Empty;
 
-    /// <summary>Who may read it; anyone when this is not set.</summary>
+    /// <summary>
+    /// Who may read it. When this is not set, anyone may, unless the agent serves v3 (users and an engine identity):
+    /// then it answers no v1 or v2c request until a community is named here or in <see cref="Communities"/>.
+    /// </summary>
     [Secret]
     public string? Community { get; set; }
 
