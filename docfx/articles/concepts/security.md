@@ -143,8 +143,10 @@ At rest a secret is either **not in the file** — the configuration providers t
 the configuration, a key-per-file directory (systemd's `LoadCredential` mounts one at `$CREDENTIALS_DIRECTORY`) or
 an environment variable, under the same key the file would use — or an **`enc.v1.` token** produced by
 `FathomSecretProtector` (PBKDF2-SHA256 + AES-256-GCM; a wrong passphrase fails the GCM tag, never returns
-garbage). An `enc.v1.` token that reaches composition with no protector to read it fails **at composition**,
-naming the key — a token is never sent on the wire as if it were the community.
+garbage). `AddFathomSecretProtection` composes the passphrase, and then a token reads as the secret it holds
+wherever a secret may be written: a community at any level, in a policy or on an agent, and a v3 user's
+passphrases and keys. A token nothing composed can read is refused **at start**, naming the key, and never used as
+if it were the secret. The configuration keeps the token, so an export carries what the file says.
 
 Where an agent's users come from is a pluggable store, `IUsmUserStore`: inline (`UsmUsers.Inline`), a
 directory of credential files (`UsmUsers.FromDirectory`), systemd credentials (`UsmUsers.FromSystemdCredentials`),

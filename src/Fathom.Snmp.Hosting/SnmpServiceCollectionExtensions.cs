@@ -45,7 +45,7 @@ public static class SnmpServiceCollectionExtensions
     /// </para>
     /// </remarks>
     /// <param name="services">The container.</param>
-    /// <param name="passphrase">Resolves the passphrase the export used.</param>
+    /// <param name="passphrase">Resolves the passphrase the export used, asked once, when the first encrypted secret is met. It is asked while the configuration is being checked, so it must not itself need the options or a logger.</param>
     /// <returns>The container, for chaining.</returns>
     public static IServiceCollection AddFathomSecretProtection(this IServiceCollection services, Func<IServiceProvider, string> passphrase)
     {
@@ -223,13 +223,11 @@ public static class SnmpServiceCollectionExtensions
         // The users the configuration declares are the default store, so an agent serves the Security section's
         // users in v3 without a second registration. A host that keeps them elsewhere (a directory, a keyring)
         // registers its own store, which wins.
-        services.TryAddSingleton<IUsmUserStore, SnmpGraphUsmUserStore>();
+        services.TryAddSingleton<IUsmUserStore>(provider => new SnmpGraphUsmUserStore(
+            provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(), provider.GetRequiredService<FathomSecretReader>()));
         // What the taxonomy marks Secret is erased from a log the moment a host enables redaction; a host
         // that maps the classification itself, later, wins.
         services.AddRedaction(redaction => redaction.SetRedactor<ErasingRedactor>(FathomTaxonomy.Secret));
-        // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
-        // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it.
-        services.TryAddSingleton<IFathomSecretProtector>(_ => new UncomposedSecretProtector());
         // The process's SNMP engine (RFC 3411): the sockets, its one engine ID, the v3 engine cache and each target's
         // resilience pipeline, which every channel, sender and receiver shares. A durable identity the host registered is
         // the engine's; without one, the engine mints one for the process.
@@ -300,8 +298,15 @@ public static class SnmpServiceCollectionExtensions
         // The top-level targets join the default environment once every Configure has written the graph, so every reader
         // of environments -- the validator first -- finds them there.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfiguration>, FathomTargetsFolded>());
+        // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
+        // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it. The one
+        // reader of the graph's secrets sits over whichever it is, and the validator reads through it, so a token
+        // nothing can open is a fault of the configuration, reported with every other.
+        services.TryAddSingleton<IFathomSecretProtector>(UncomposedSecretProtector.Instance);
+        services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>));
         services.TryAddEnumerable(ServiceDescriptor
-            .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>());
+            .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>(
+                provider => new FathomEnvironmentGraphValidator(provider.GetRequiredService<FathomSecretReader>())));
         return services;
     }
 
@@ -496,8 +501,10 @@ public static class SnmpServiceCollectionExtensions
 /// </remarks>
 internal sealed class UncomposedSecretProtector : IFathomSecretProtector
 {
+    public static UncomposedSecretProtector Instance { get; } = new();
+
     private const string Compose =
-        "no secret protection is composed: call AddFathomSecretProtection(\"…\") with the same passphrase the export used";
+        "no secret protection is composed: call AddFathomSecretProtection(...) with the same passphrase the export used";
 
     /// <inheritdoc/>
     public byte[] Protect(ReadOnlySpan<byte> plaintext) => throw new InvalidOperationException(Compose);

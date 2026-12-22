@@ -36,7 +36,8 @@ public sealed partial class FathomConfiguration
     /// <summary>The graph a configuration section describes, the sections other parts of Fathom claim left to them.</summary>
     /// <param name="section">The configuration root.</param>
     /// <param name="claimed">The sections claimed with <c>AddFathomSection</c> in the process this binds for.</param>
-    internal static FathomConfiguration Bind(IConfiguration section, IEnumerable<string> claimed)
+    /// <param name="secrets">What opens an encrypted secret, where a container exists to say; without one, a token is left for whatever composes the graph to open or refuse.</param>
+    internal static FathomConfiguration Bind(IConfiguration section, IEnumerable<string> claimed, FathomSecretReader? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(section);
         ArgumentNullException.ThrowIfNull(claimed);
@@ -51,7 +52,7 @@ public sealed partial class FathomConfiguration
         // typo, and a typo should stop a deployment starting -- with the path to it -- rather than make one
         // device silently mute. In DI the same validator runs under ValidateOnStart.
         Microsoft.Extensions.Options.ValidateOptionsResult result =
-            new FathomEnvironmentGraphValidator().Validate(null, options);
+            new FathomEnvironmentGraphValidator(secrets ?? FathomSecretReader.Unopened).Validate(null, options);
 
         return result.Failed
             ? throw new InvalidOperationException(
@@ -333,23 +334,26 @@ public sealed partial class FathomConfiguration
 
     /// <summary>Every target the configuration declares, at whatever depth — without building the tree.</summary>
     /// <param name="section">The configuration root.</param>
-    public static IEnumerable<SnmpTarget> Declared(IConfiguration section)
-        => Declared(Bind(section));
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a target that holds one is refused.</param>
+    public static IEnumerable<SnmpTarget> Declared(IConfiguration section, IFathomSecretProtector? secrets = null)
+        => Declared(Bind(section), secrets);
 
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them.</summary>
     /// <param name="options">The graph.</param>
-    public static IEnumerable<SnmpTarget> Declared(FathomConfiguration options)
-        => Settled(options).Select(static settled => settled.Target);
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a target that holds one is refused.</param>
+    public static IEnumerable<SnmpTarget> Declared(FathomConfiguration options, IFathomSecretProtector? secrets = null)
+        => Settled(options, secrets).Select(static settled => settled.Target);
 
     /// <summary>
     /// Every target a graph declares, settled exactly as the tree settles them, beside the resilience words the tree
     /// settled for each (<c>Resilience</c>) — without building the tree.
     /// </summary>
     /// <param name="options">The graph.</param>
-    public static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Settled(FathomConfiguration options)
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a target that holds one is refused.</param>
+    public static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Settled(FathomConfiguration options, IFathomSecretProtector? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(options);
-        return FathomSettlement.Targets(options);
+        return FathomSettlement.Targets(options, FathomSecretReader.Over(secrets));
     }
 }
 

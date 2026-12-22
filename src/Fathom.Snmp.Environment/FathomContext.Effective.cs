@@ -83,7 +83,7 @@ public sealed partial class FathomContext
     {
         ArgumentException.ThrowIfNullOrEmpty(target);
         // The running tree's own discovery answers, so a target a sweep, a service or an exploration found is settled too.
-        IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all = FathomSettlement.Settled(Configuration, Mib, Environments.Discovered);
+        IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all = FathomSettlement.Settled(Configuration, Mib, Secrets, Environments.Discovered);
         (string path, FathomSettlement.SnmpSettled settled) = all.FirstOrDefault(one => string.Equals(one.Path, target, StringComparison.OrdinalIgnoreCase));
         if (settled is null)
         {

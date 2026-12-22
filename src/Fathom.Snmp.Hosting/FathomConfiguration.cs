@@ -578,8 +578,10 @@ public sealed class SnmpSecurityOptions
     public IList<SnmpUserOptions> Users { get; } = [];
 
     /// <summary>The users this section declares, by name, each localized once: the credentials themselves, as a target names them.</summary>
+    /// <param name="secrets">What opens an <c>enc.v1.</c> passphrase or key; without one, a user that holds one is refused.</param>
     /// <exception cref="ArgumentException">Two users share a name.</exception>
-    public IReadOnlyDictionary<string, UsmUser> ToUsers() => FathomSettlement.Users(this);
+    /// <exception cref="InvalidOperationException">A passphrase or key is encrypted, and nothing given can open it.</exception>
+    public IReadOnlyDictionary<string, UsmUser> ToUsers(IFathomSecretProtector? secrets = null) => FathomSettlement.Users(this, FathomSecretReader.Over(secrets));
 }
 
 /// <summary>One USM user: who to authenticate as, and with what.</summary>

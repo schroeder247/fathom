@@ -544,6 +544,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
+  registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
+  v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
+  authenticate. Communities (levels, targets, discovery, policies, agents) and USM passphrases and keys now all go
+  through one reader, which opens the token or refuses it at start naming the key; a reload or a write that brings in a
+  token nothing can open is refused and the last good configuration stays. `FathomConfiguration.Declared`,
+  `FathomConfiguration.Settled`, `SnmpSecurityOptions.ToUsers` and `FathomEnvironments.Build` take the protector where
+  there is no container.
+
 - **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
   identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
   `SnmpProtocolException` that says it was cut short, after yielding the rows it read.

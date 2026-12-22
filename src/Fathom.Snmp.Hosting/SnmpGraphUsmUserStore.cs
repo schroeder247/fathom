@@ -28,6 +28,7 @@ namespace Fathom;
 public sealed class SnmpGraphUsmUserStore : IUsmUserStore
 {
     private readonly IOptionsMonitor<FathomConfiguration> _options;
+    private readonly FathomSecretReader _secrets;
 
     // The BCL's "a value that belongs to an instance": one entry per graph the monitor has handed out, made
     // once however many readers ask at the same moment, and collected with its graph after a reload.
@@ -35,10 +36,14 @@ public sealed class SnmpGraphUsmUserStore : IUsmUserStore
 
     /// <summary>Read users from the graph.</summary>
     /// <param name="options">The graph to read.</param>
-    public SnmpGraphUsmUserStore(IOptionsMonitor<FathomConfiguration> options)
-        => _options = options ?? throw new ArgumentNullException(nameof(options));
+    /// <param name="secrets">What opens an <c>enc.v1.</c> passphrase or key; without one, such a user is refused.</param>
+    public SnmpGraphUsmUserStore(IOptionsMonitor<FathomConfiguration> options, IFathomSecretProtector? secrets = null)
+        : this(options, FathomSecretReader.Over(secrets)) { }
+
+    internal SnmpGraphUsmUserStore(IOptionsMonitor<FathomConfiguration> options, FathomSecretReader secrets)
+        => (_options, _secrets) = (options ?? throw new ArgumentNullException(nameof(options)), secrets);
 
     /// <inheritdoc/>
     public IReadOnlyDictionary<string, UsmUser> GetUsers()
-        => _users.GetValue(_options.CurrentValue, static graph => FathomSettlement.Users(graph.Security));
+        => _users.GetValue(_options.CurrentValue, graph => FathomSettlement.Users(graph.Security, _secrets));
 }
