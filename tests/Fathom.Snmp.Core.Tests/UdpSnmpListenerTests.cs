@@ -112,7 +112,7 @@ public sealed class UdpSnmpListenerTests
 
         Assert.Equal("core-1", agent.Values[SysName].As<string>());              // nothing was written
         Assert.Empty(saidFirst);                                                 // and neither forgery was answered
-        Assert.Equal(2, log.GetSnapshot().Count(r => r.Id.Id == 1600));          // each dropped, and said
+        Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1600);                 // both dropped; the first said, the second held for the window
     }
 
     /// <summary>
