@@ -22,6 +22,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`GetOrDefaultAsync` for strings and other reference types**: `string? name = await channel.GetOrDefaultAsync(SnmpV2Mib.SysName)`,
   on a channel, a client and a target; on a scope it answers by device, as `GetAsync` does.
 
+- **Docs: lifetime and thread safety.** A concept page that says, type by type, what is safe to share between
+  threads, who disposes it and what disposing it ends, from each type's own "Threads and ownership" remarks. The
+  dependency injection reference now says an injected channel, listener or receiver follows the configuration and is
+  not ended by disposing it.
 - **The value types serialize whole.** System.Text.Json writes an `Oid` as its dotted text (also as a dictionary
   key), an `SnmpValue` as `{"type":"Counter32","value":42}` (octets as `"0x…"`), and a `Varbind` as both, and reads
   each back as the same value; an `Oid` also converts from text through `TypeDescriptor`. An OID used to come out as an
