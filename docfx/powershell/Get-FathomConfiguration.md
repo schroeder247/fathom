@@ -154,7 +154,7 @@ Get-FathomConfiguration -AsHashtable | ConvertTo-Json -Depth 32
     "lab": {
       "Community": "***",
       "Timeout": "00:00:02",
-      "Retries": 1.0,
+      "Retries": 1,
       "Scopes": {
         "dc-a": {
           "Timeout": "00:00:05",

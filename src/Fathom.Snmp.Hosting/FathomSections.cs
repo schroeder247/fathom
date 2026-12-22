@@ -134,6 +134,8 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
             get => type == typeof(TimeSpan) || type == typeof(TimeSpan?) ? Duration(section)
                 : type == typeof(AuthProtocol) || type == typeof(AuthProtocol?) ? Named<AuthProtocol>(section, AuthProtocol.TryParseName)
                 : type == typeof(PrivProtocol) || type == typeof(PrivProtocol?) ? Named<PrivProtocol>(section, PrivProtocol.TryParseName)
+                : type == typeof(SnmpVersion) || type == typeof(SnmpVersion?) ? OneOf(section, typeof(SnmpVersion), Spoken(section.Value))
+                : type is not null && (Nullable.GetUnderlyingType(type) ?? type) is { IsEnum: true } names ? OneOf(section, names, section.Value)
                 : section.Value;
             set => section.Value = value;
         }
@@ -175,7 +177,24 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
         private delegate bool NameReader<T>(string? name, out T value);
 
         private static string? Named<T>(IConfigurationSection written, NameReader<T> read) where T : struct, Enum
-            => read(written.Value, out T named) ? named.ToString() : written.Value;
+            => read(written.Value, out T named) ? named.ToString() : OneOf(written, typeof(T), written.Value);
+
+        // A version as snmpget's -v takes one: 1, 2c, 3.
+        private static string? Spoken(string? version) => version?.Trim().ToUpperInvariant() switch
+        {
+            "1" => nameof(SnmpVersion.V1),
+            "2C" => nameof(SnmpVersion.V2c),
+            "3" => nameof(SnmpVersion.V3),
+            _ => version,
+        };
+
+        // One of a few names, by its name. The binder takes any number for an enum, and names joined by commas, whether or not
+        // it has such a value: `Version: 2` put a version that does not exist on the wire (beta BRK-004). A name that is
+        // none of them is left for the binder to refuse, which names the key.
+        private static string? OneOf(IConfigurationSection written, Type names, string? said)
+            => said is { Length: > 0 } && (said.Contains(',', StringComparison.Ordinal) || System.Numerics.BigInteger.TryParse(said, out _))
+                ? throw new InvalidOperationException($"{written.Path}: '{said}' is not one of {string.Join(", ", Enum.GetNames(names))}")
+                : said;
 
         // A duration as an operator writes one, in the text the binder reads. A number with no unit is refused here,
         // with its key: the binder would take `5` as five days, which is never what was written, and guessing seconds

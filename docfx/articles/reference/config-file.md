@@ -8,6 +8,8 @@ secrets and the command line come free. XML is not supported: its reader turns t
 list into a `Name` key, which the binder refuses. This page is the complete schema: every key, its type, its default,
 and what it means. The source is `FathomConfiguration` in `Fathom.Snmp.Hosting`; a key not on this page is a
 key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a startup failure that names itself).
+A key said in the wrong shape is refused the same way: `Discover: 10.0.0.0/30` where a section belongs, or
+`Rate: { PerSecond: 50 }` where one value does.
 
 ## A file to start from
 
@@ -904,7 +906,7 @@ above them, say which by its path, `acme/core-1`. A name that fits more than one
 | --- | --- | --- |
 | `Address` | string | `host`, `host:port`, `[::1]:161`; the key when unset; a name resolves through discovery before the tree composes and re-resolves on the record's period and when the host's addresses change |
 | `Name` | string | what to call it; the key when unset |
-| `Version` | `V1` · `V2c` · `V3` | `V2c` when unset |
+| `Version` | `V1` · `V2c` · `V3` | `V2c` when unset. `1`, `2c` and `3` are read as snmpget reads them; any other number is refused |
 | `Community` | string, `[Secret]` | for v1/v2c; `public` when unset |
 | `User` | string | a USM user's `Name` from `Security`, for v3 |
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Resilience` | wire words | the target's own, as an environment's or a scope's are; nearest wins |
@@ -1275,7 +1277,9 @@ Anything marked `[Secret]` (`FathomTaxonomy.Secret`) — communities, passphrase
 `AddFathom` registers the erasing redactor for that classification, so a host that enables redaction never
 logs one. Keep them out of the file: refer to a store ([`Secrets`](#secrets)), or lay them over it. A key-per-file directory (`AddKeyPerFile`, the way Docker, Kubernetes and
 systemd's `LoadCredential` mount secrets) or environment variables lay them over the configuration by the same
-keys: `Fathom__Security__Users__0__AuthPassword`.
+keys: `Fathom__Security__Users__0__AuthPassword`. `Save-FathomContext` leaves them there: it writes the file's own keys and
+the ones written in place, never what another source supplies. In C#, `context.GetConfigurationToSave(out var elsewhere)`
+gives the same configuration, and the keys left out with the source of each.
 
 ## Next
 

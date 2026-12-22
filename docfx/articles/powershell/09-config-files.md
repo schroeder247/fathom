@@ -176,7 +176,8 @@ context, make a new one with `New-FathomContext | Set-FathomContext`.
 
 `Save-FathomContext` looks at the file again before it writes. What somebody else changed there since is kept beside what
 you wrote; a key you both changed, or a file that no longer validates, is refused with the key it would lose, and `-Force`
-writes over it.
+writes over it. What an environment variable, the credentials directory or `fathom.Production.yaml` lays over the file is
+theirs, and is never copied into it.
 
 ## Write the configuration you have
 
