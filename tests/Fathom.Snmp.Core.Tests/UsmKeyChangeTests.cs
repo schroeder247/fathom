@@ -128,7 +128,7 @@ public sealed class UsmKeyChangeTests
 
         Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
         await using V3SnmpChannel still = Channel(agent, reader);
-        Assert.Equal("a switch", (await still.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", (await still.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>A write view that leaves the key columns out refuses the change <c>noAccess</c>; one that holds them allows it.</summary>
