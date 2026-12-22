@@ -330,6 +330,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | --- | --- | --- | --- |
 | `files` | a directory of one file per secret, as Docker, Kubernetes and systemd mount them | `Path`, required | the file `core-routers__auth` |
 | `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
+| `powershell` | whatever `Get-Secret` reads, in the PowerShell module only | `Vault`; the default vault when unset | the secret named `core-routers/auth` |
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
 store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
@@ -416,8 +417,6 @@ In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on dem
 | --- | --- | --- | --- |
 | `Directories` | list | empty | directories of modules, or globs beneath one (`vendors/cisco/**`, `**/*-MIB`, `/usr/share/snmp/mibs/*.txt`): the part before the first wildcard is the directory, the rest is matched beneath it. A relative path is the process's working directory's |
 | `Modules` | list | empty | individual module files |
-| `Assemblies` | list | empty | compiled MIB assemblies to load as types, by path: an assembly beside its signed manifest, or a cache entry's directory. Loaded only when the manifest verifies under this machine's or this user's signing key, or a `TrustedKeys` key; `Import-SnmpMib` writes the assembly it compiled here |
-| `TrustedKeys` | list | empty | public keys an `Assemblies` entry may be signed with besides the scopes' — PEM text or the path of a PEM or DER file — for assemblies built once and shipped (`fathom mib build`). Such an assembly needs no MIB text on the machine; a key that is not one is refused at start naming its key (`Fathom:Mibs:TrustedKeys:0`) |
 | `NetSnmpDirectories` | bool | `false` | also read net-snmp's MIB directories: `MIBDIRS` when set (a leading `+` adds to the defaults), else `~/.snmp/mibs`, `/usr/local/share/snmp/mibs`, `/usr/share/snmp/mibs` — those that exist |
 | `Compile` | bool | `true` | with a MIB compiler registered (the PowerShell module, the CLI, `AddSnmpMibCompiler()`), compile the text `Modules` and `Directories` name into the user's cache at start when an entry is missing or stale, so its modules are types as well as names; a host without a compiler loads what is already compiled and current |
 | `Follow` | bool | `true` | a module written, changed or removed re-imports the corpus and the tree composes over the new names |
@@ -431,7 +430,6 @@ Fathom:
   Mibs:
     Directories: [ /usr/share/snmp/mibs, vendors/**/*-MIB ]
     Modules: [ mibs/ACME-MIB.mib ]
-    Assemblies: [ ~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll ]
     Settle: 00:00:05
 ```
 
@@ -445,7 +443,6 @@ FathomConfiguration configuration = new FathomConfiguration()
         mibs.Directories.Add("/usr/share/snmp/mibs");
         mibs.Directories.Add("vendors/**/*-MIB");
         mibs.Modules.Add("mibs/ACME-MIB.mib");
-        mibs.Assemblies.Add("~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll");
         mibs.Settle = TimeSpan.FromSeconds(5);
     });
 ```

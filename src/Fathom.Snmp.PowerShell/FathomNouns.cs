@@ -11,7 +11,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>
 /// <b>The context, a noun at a time.</b> Every section of the configuration has its noun — <c>FathomEnvironment</c>,
-/// <c>FathomScope</c>, <c>SnmpTarget</c>, <c>SnmpUser</c>, <c>FathomWatch</c>, <c>FathomPolicy</c>, <c>FathomSink</c> — and
+/// <c>FathomScope</c>, <c>SnmpTarget</c>, <c>SnmpUser</c>, <c>FathomWatch</c>, <c>FathomPolicy</c>, <c>FathomSink</c>, <c>FathomSecretStore</c> — and
 /// the same verbs: <c>Get</c> lists what the context holds, <c>Add</c> puts a new one in, <c>Set</c> changes the words
 /// given and leaves the rest, <c>Remove</c> takes it out. Each writes the context in place, as one change for the whole
 /// pipeline (<see cref="FathomContext.Set(IDictionary)"/>): validated as the configuration would then stand, announced
@@ -128,6 +128,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
         "watch" => "FathomWatch",
         "policy" => "FathomPolicy",
         "sink" => "FathomSink",
+        "secret store" => "FathomSecretStore",
         "agent" => "SnmpAgent",
         _ => noun,
     };
@@ -832,7 +833,7 @@ public sealed class RemoveSnmpTargetCommand : FathomNounCmdlet
 /// <summary>
 /// The words an SNMPv3 user says. Every secret is a <c>SecureString</c> — or the user's name and authentication passphrase
 /// together as a <c>PSCredential</c> — so none is typed where the shell's history, a transcript or script-block logging
-/// would keep it. A user is said whole: Set replaces what the user said with what is given.
+/// would keep it; a reference to one (<c>secret://ops/core-routers/auth</c>) is not a secret, and is text. A user is said whole: Set replaces what the user said with what is given.
 /// </summary>
 public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
 {
@@ -857,10 +858,12 @@ public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
 
     /// <summary>The authentication passphrase.</summary>
     [Parameter(ParameterSetName = "Name")]
+    [SecretReferenceTransformation]
     public System.Security.SecureString? AuthPassword { get; set; }
 
     /// <summary>The authentication key as hex (<c>ConvertTo-SnmpUsmKey</c>), instead of the passphrase.</summary>
     [Parameter(ParameterSetName = "Name")]
+    [SecretReferenceTransformation]
     public System.Security.SecureString? AuthKey { get; set; }
 
     /// <summary>The privacy protocol; <c>None</c> (authNoPriv) when not given.</summary>
@@ -870,10 +873,12 @@ public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
 
     /// <summary>The privacy passphrase.</summary>
     [Parameter]
+    [SecretReferenceTransformation]
     public System.Security.SecureString? PrivPassword { get; set; }
 
     /// <summary>The privacy key as hex, instead of the passphrase.</summary>
     [Parameter]
+    [SecretReferenceTransformation]
     public System.Security.SecureString? PrivKey { get; set; }
 
     /// <summary>Whether this verb puts a new one in (Add) or changes one there (Set).</summary>
