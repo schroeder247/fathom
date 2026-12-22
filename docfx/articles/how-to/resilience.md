@@ -117,7 +117,12 @@ how many targets beneath a plane or a context are being left alone right now.
 ## 4. Watch the wire
 
 Event 1305 says each retransmit; `snmp.client.retransmits` counts them on the meter; Polly's
-own `resilience.polly.*` instruments sit beside them for the breaker and the deadline.
+own `resilience.polly.*` instruments sit beside them for the breaker and the deadline. The breaker's turns are said
+naming the target: 1311 at Warning when it opens, 1312 and 1313 at Information when it probes and closes. A node that
+keeps failing says so once at Warning (1006 for a tick, 1002 for a read), then at Debug, and once more when it answers
+again (1041, 1043), so a rack that goes dark costs a line per node rather than a line per node per tick. Polly's own
+log lines for Fathom's pipelines are Debug and name the target (`fathom/core-1/retransmit`), so a host needs no
+`Polly` log filter.
 
 ```text
 dbug: Fathom.Wire.lab.dc-a.core-1[1305] '10.0.0.1:161' did not answer; retransmitting (1 of 2)

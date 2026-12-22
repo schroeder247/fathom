@@ -9,6 +9,7 @@ using Polly;
 using Polly.CircuitBreaker;
 using Polly.RateLimiting;
 using Polly.Retry;
+using Polly.Telemetry;
 using Polly.Timeout;
 
 namespace Fathom;
@@ -131,6 +132,36 @@ public static class FathomResilience
         return builder.Build();
     }
 
+    /// <summary>The name every pipeline Fathom builds carries in Polly's telemetry; its instance is the target's name.</summary>
+    public const string PipelineName = "fathom";
+
+    /// <summary>
+    /// <paramref name="builder"/>, named for <paramref name="target"/>: Polly's telemetry then says
+    /// <c>fathom/core-1/retransmit</c> where it said <c>(null)/(null)/retransmit</c> (beta DEV-005).
+    /// </summary>
+    /// <param name="builder">The builder.</param>
+    /// <param name="target">Whose pipeline it builds.</param>
+    public static ResiliencePipelineBuilder Named(ResiliencePipelineBuilder builder, SnmpTarget target)
+    {
+        ArgumentNullException.ThrowIfNull(builder);
+        ArgumentNullException.ThrowIfNull(target);
+        builder.Name = PipelineName;
+        builder.InstanceName = target.Name;
+        return builder;
+    }
+
+    /// <summary>
+    /// How loud Polly's telemetry is about a Fathom pipeline (<c>TelemetryOptions.SeverityProvider</c>): every attempt and
+    /// every pipeline run, a retry and the breaker's turns are Debug, since Fathom says each failure under its own event
+    /// ids, naming the target (1006, 1002, 1311-1313). Another pipeline in the host keeps Polly's own severities.
+    /// </summary>
+    /// <param name="arguments">The event, and the pipeline it came from.</param>
+    public static ResilienceEventSeverity Severity(SeverityProviderArguments arguments)
+        => arguments.Source.PipelineName == PipelineName && arguments.Event.EventName is
+            "ExecutionAttempt" or "PipelineExecuting" or "PipelineExecuted" or "OnRetry" or "OnCircuitOpened" or "OnCircuitClosed" or "OnCircuitHalfOpened"
+            ? ResilienceEventSeverity.Debug
+            : arguments.Event.Severity;
+
     /// <summary>Whether a target's retransmits, or its resilience words, ask for anything the bare exchange does not do.</summary>
     /// <param name="target">The target.</param>
     /// <param name="resilience">Its resilience words.</param>
@@ -210,6 +241,22 @@ public static class FathomResilience
                 MinimumThroughput = breaker.MinimumThroughput,
                 SamplingDuration = breaker.SamplingDuration,
                 BreakDuration = breaker.BreakDuration,
+                // Said under Fathom's own ids, naming the target: Polly's own lines say neither (beta PERF-004).
+                OnOpened = arguments =>
+                {
+                    ExchangeLog.CircuitOpened(logger, target.Name, arguments.BreakDuration.TotalSeconds);
+                    return default;
+                },
+                OnHalfOpened = _ =>
+                {
+                    ExchangeLog.CircuitHalfOpened(logger, target.Name);
+                    return default;
+                },
+                OnClosed = _ =>
+                {
+                    ExchangeLog.CircuitClosed(logger, target.Name);
+                    return default;
+                },
             });
         }
 

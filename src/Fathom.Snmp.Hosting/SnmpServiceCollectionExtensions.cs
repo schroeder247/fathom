@@ -152,6 +152,15 @@ public static class SnmpServiceCollectionExtensions
         // clock from the container, is what the channel factory shapes per target.
         services.AddResiliencePipelineRegistry<string>();
         services.AddResilienceEnricher();
+        // Polly says every attempt at Information and every failed one at Error, naming no target; Fathom's pipelines
+        // are named for their target and their telemetry is Debug, Fathom saying failures under its own ids (beta DEV-005).
+        services.Configure<Polly.Telemetry.TelemetryOptions>(telemetry =>
+        {
+            Func<Polly.Telemetry.SeverityProviderArguments, Polly.Telemetry.ResilienceEventSeverity>? theirs = telemetry.SeverityProvider;
+            telemetry.SeverityProvider = arguments => arguments.Source.PipelineName == FathomResilience.PipelineName || theirs is null
+                ? FathomResilience.Severity(arguments)
+                : theirs(arguments);
+        });
         // The meter, from the host's factory (registered here too, idempotently, for a container without a host).
         services.AddMetrics();
         services.TryAddSingleton(provider =>

@@ -73,7 +73,7 @@ public sealed class TcpSnmpListener : ISnmpListener
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         ILogger log = logger ?? NullLogger.Instance;
-        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log);
+        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, timeProvider);
         _connections = new SnmpStreamListener(
             bind,
             "TCP",
