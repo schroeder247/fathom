@@ -1093,6 +1093,6 @@ public sealed class TestSnmpTargetCommand : SnmpReadCmdletBase
     private static async IAsyncEnumerable<object> ProbeAsync(
         SnmpTarget target, ISnmpChannelFactory channels, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        yield return await SnmpProbe.ProbeAsync(target, channels, cancellationToken: cancellationToken).ConfigureAwait(false);
+        yield return SnmpShownText.Safe(new PSObject(await SnmpProbe.ProbeAsync(target, channels, cancellationToken: cancellationToken).ConfigureAwait(false)));
     }
 }
