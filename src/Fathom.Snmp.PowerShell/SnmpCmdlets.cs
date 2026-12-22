@@ -191,7 +191,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     {
         PSObject { BaseObject: PSCustomObject } => null,
         PSObject wrapped => Several(wrapped.BaseObject),
-        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or System.Net.IPEndPoint => null,
+        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or System.Net.IPEndPoint or System.Net.IPAddress => null,
         System.Collections.IList many => many.Cast<object>(),
         _ => null,
     };
@@ -225,7 +225,10 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
-        string name when Session.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target, held: true),
+        string name when Held(name, null, null) is { } node => Override(node.Target, held: true),
+        // An address as the shell's own accelerator writes one ([ipaddress]'10.0.0.5'), or as Resolve-DnsName and Dns answer:
+        // the same device as its text. Read as a row it would be its Address property, the obsolete reversed integer.
+        System.Net.IPAddress address => Resolve(address.ToString()),
         // An endpoint as the SDK hands one out: where a receiver listens ($receiver.EndPoint), where a listener serves.
         System.Net.IPEndPoint endpoint => Override(new SnmpTarget
         {
@@ -257,15 +260,30 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 
         // A row naming a device the context holds is that device, whatever address it also carries: Get-SnmpTarget's
         // rows carry both, and the device is the configuration's, its words and all (beta DOCS-001).
-        if (Column("Name") is { } held && Session.Environments.TryGet(held, out IFathomTargetNode? known)) return Override(known.Target, held: true);
+        // One that also says its environment, as those rows do, is that environment's, whatever else has the name.
+        if (Column("Name") is { } held && Held(held, Column("Environment"), Column("Scope")) is { } known) return Override(known.Target, held: true);
         string address = AddressColumns.Select(Column).FirstOrDefault(value => value is not null)
             ?? throw new UnusableTargetException(
                 $"'{row}' names no device: give a name in the context, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
                 "NoTargetProperty", ErrorCategory.InvalidData, row);
         SnmpTarget target = Resolve(address);
-        return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && !Session.Environments.TryGet(address, out _)
+        return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && Held(address, null, null) is null
             ? target with { Name = name }
             : target;
+    }
+
+    // The device the context holds by that name. A name several have is that item's refusal, saying where each is: the
+    // first of them would be another device's values as if right, and a write on a device nobody named.
+    private IFathomTargetNode? Held(string name, string? environment, string? scope)
+    {
+        try { return SnmpPaths.Target(Session, name, environment, scope); }
+        catch (InvalidOperationException shared)
+        {
+            string[] places = [.. Session.Environments.Targets.OfType<FathomTargetNode>()
+                .Where(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase)).Select(node => node.Path.Replace('.', '/'))];
+            throw new UnusableTargetException(
+                $"the context has {places.Length} targets named '{name}': give the path of the one you mean, {string.Join(" or ", places)}", "AmbiguousTarget", ErrorCategory.InvalidArgument, name, shared);
+        }
     }
 
     // An address is checked where it is given, so a name the context does not hold and no host answers to is

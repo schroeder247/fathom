@@ -348,6 +348,7 @@ internal sealed class CliReach : IAsyncDisposable
         scope = null;
         if (name is "*" || path.Length == 0) scope = Context.Environments;
         else if (Context.Environments.TryGet(name, out IFathomTargetNode? target)) scope = target;
+        else if (Context.Environments.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) scope = Context.Environments.Targets[name];   // several: it says where each is
         else if (Context.Environments.TryGetValue(path[0], out FathomEnvironment? environment))
         {
             IFathomScope at = environment;
@@ -555,6 +556,19 @@ internal readonly record struct CliSource(ISnmpQueryable Source, ISnmpChannel? M
         IFathomScope scope => [.. scope.Targets.Select(node => node.Target)],
         _ => [],
     };
+
+    /// <summary>
+    /// What a record calls the target a sample came from: its name, or its path where two of the targets reached have that
+    /// name (<c>globex/core-1</c>), so one device's lines are never read as another's.
+    /// </summary>
+    public Func<SnmpVariableSample, string?> Naming()
+    {
+        HashSet<string> shared = Targets.CountBy(target => target.Name, StringComparer.OrdinalIgnoreCase)
+            .Where(name => name.Value > 1).Select(name => name.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return sample => sample.Target is { } target && shared.Contains(target)
+            ? string.Join('/', new[] { sample.Environment, sample.Scope, target }.OfType<string>())
+            : sample.Target;
+    }
 
     public ValueTask DisposeAsync() => Minted?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

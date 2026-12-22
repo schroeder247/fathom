@@ -100,8 +100,16 @@ public class FathomScope : FathomContainer, IFathomScope
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null)
         => new(name, children, FathomTier.Scope, overrides, mib, configuration);
 
-    /// <summary>Every target beneath this scope, however deep, in tree order — and by name: <c>Targets["core-1"]</c>.</summary>
-    public FathomTargetCollection Targets => new(_targets.Value, Name);
+    /// <summary>
+    /// Every target beneath this scope, however deep, in tree order — and by name: <c>Targets["core-1"]</c>. A target is a
+    /// scope of one, so its own is itself.
+    /// </summary>
+    /// <remarks>
+    /// What every scope verb reaches, so a target held as an <see cref="IFathomScope"/> answers them for its device: as a
+    /// scope of none it was written and reported that nothing was. Enumerating a target gives what is beneath it, nothing,
+    /// because a sequence that held itself would never end for whoever compares or prints one element by element.
+    /// </remarks>
+    public FathomTargetCollection Targets => new(this is FathomTargetNode itself ? [itself] : _targets.Value, Name);
 
     /// <summary>The scopes directly beneath this one, by name.</summary>
     public FathomScopeCollection Scopes => _scopes.Value;
@@ -114,24 +122,30 @@ public class FathomScope : FathomContainer, IFathomScope
     public IFathomTargetNode this[int index] => _targets.Value[index];
 
     /// <summary>
-    /// The target an operator calls <paramref name="name"/>. Throws when nothing does, with
-    /// <see cref="TryGet"/> as the soft path — the BCL's indexer contract.
+    /// The target an operator calls <paramref name="name"/>: this scope's own before one deeper, as <c>hq/core-1</c>
+    /// reads. Throws when nothing has the name, or when several deeper do, with <see cref="TryGet"/> as the soft path —
+    /// the BCL's indexer contract.
     /// </summary>
     /// <param name="name">The target's name.</param>
-    public IFathomTargetNode this[string name] =>
-        TryGet(name, out IFathomTargetNode? node)
-            ? node
-            : throw new KeyNotFoundException($"no target named '{name}' beneath '{Name}'");
+    /// <exception cref="KeyNotFoundException">No target has that name.</exception>
+    /// <exception cref="InvalidOperationException">Several targets beneath have that name; the message lists where.</exception>
+    public IFathomTargetNode this[string name] => TryGet(name, out IFathomTargetNode? node) ? node : Targets[name];   // the collection says why not
 
-    /// <summary>The target an operator calls <paramref name="name"/>, if there is one.</summary>
+    /// <summary>
+    /// The target an operator calls <paramref name="name"/>, if exactly one is: this scope's own before one deeper, and
+    /// none when several deeper share the name, since taking one of them would be reading, or writing, a device nobody chose.
+    /// </summary>
     /// <param name="name">The target's name.</param>
     /// <param name="node">What was found.</param>
     public bool TryGet(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IFathomTargetNode? node)
     {
-        node = _targets.Value.FirstOrDefault(
-            candidate => string.Equals(candidate.Target.Name, name, StringComparison.OrdinalIgnoreCase));
-
+        FathomTargetNode[] own = Named(Children.OfType<FathomTargetNode>(), name);
+        FathomTargetNode[] named = own.Length == 1 ? own : Named(_targets.Value, name);
+        node = named.Length == 1 ? named[0] : null;
         return node is not null;
+
+        static FathomTargetNode[] Named(IEnumerable<FathomTargetNode> targets, string name)
+            => [.. targets.Where(candidate => string.Equals(candidate.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
     }
 
     /// <summary>
@@ -733,12 +747,25 @@ public sealed class FathomTargetCollection : IReadOnlyList<IFathomTargetNode>
             {
                 1 => named[0],
                 0 => throw new KeyNotFoundException($"no target named '{name}' beneath '{_beneath}'"),
-                _ => throw new InvalidOperationException(
-                    $"{named.Length} targets beneath '{_beneath}' are named '{name}', at {string.Join(", ", named.Select(Where))}; "
-                    + "a name says one target, so reach each through its scope (scope[\"name\"]), or give each its own name"),
+                _ => throw Shared(named, "a name says one target, so reach each through its scope (scope[\"name\"]), or give each its own name"),
             };
         }
     }
+
+    /// <summary>
+    /// Refuse a question whose answer is one per name when two targets have one name: the one's answer would hide the
+    /// other's, or stand as the other's.
+    /// </summary>
+    /// <param name="consequence">What was not done, and what to do instead: the end of the message.</param>
+    /// <exception cref="InvalidOperationException">Several targets have one name; the message lists where.</exception>
+    internal void EnsureOnePerName(string consequence)
+    {
+        if (_targets.GroupBy(static node => node.Target.Name, StringComparer.OrdinalIgnoreCase).FirstOrDefault(static named => named.Skip(1).Any()) is { } shared)
+            throw Shared([.. shared], consequence);
+    }
+
+    private InvalidOperationException Shared(IFathomTargetNode[] named, string consequence)
+        => new($"{named.Length} targets beneath '{_beneath}' are named '{named[0].Target.Name}', at {string.Join(", ", named.Select(Where))}; {consequence}");
 
     /// <summary>The target called <paramref name="name"/>, if exactly one is: a name several targets share says none of them.</summary>
     /// <param name="name">The target's name.</param>
@@ -753,7 +780,12 @@ public sealed class FathomTargetCollection : IReadOnlyList<IFathomTargetNode>
     private IFathomTargetNode[] Named(string name)
         => [.. _targets.Where(candidate => string.Equals(candidate.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
 
-    private static string Where(IFathomTargetNode node) => (node as FathomTargetNode)?.Path.Replace('.', '/') ?? node.Target.Name;
+    private static string Where(IFathomTargetNode node) => node switch
+    {
+        FathomTargetNode target => target.Path.Replace('.', '/'),
+        FathomDecoratedTargetNode decorated => Where(decorated.Undecorated),
+        _ => node.Target.Name,
+    };
 
     /// <inheritdoc/>
     public IEnumerator<IFathomTargetNode> GetEnumerator() => ((IEnumerable<IFathomTargetNode>)_targets).GetEnumerator();

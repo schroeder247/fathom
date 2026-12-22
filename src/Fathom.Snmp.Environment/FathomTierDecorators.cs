@@ -54,7 +54,7 @@ internal class FathomDecoratedScope(IFathomScope inner, Func<IFathomNode, IFatho
     public Microsoft.Extensions.Configuration.IConfiguration Configuration => inner.Configuration;
 
     /// <inheritdoc/>
-    public FathomTargetCollection Targets => new(this, Name);
+    public FathomTargetCollection Targets => new(inner.Targets.Select(target => (IFathomTargetNode)new FathomDecoratedTargetNode(target, decorate, wire)), Name);
 
     /// <inheritdoc/>
     public FathomScopeCollection Scopes => new(inner.Scopes.Select(scope => new FathomDecoratedScope(scope, decorate, wire)));

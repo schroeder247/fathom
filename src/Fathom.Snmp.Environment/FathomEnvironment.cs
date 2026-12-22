@@ -114,9 +114,13 @@ public sealed partial class FathomEnvironments : FathomScope
 
     /// <summary>What a device said it is, when this root has asked it.</summary>
     /// <param name="environment">The environment's name.</param>
-    /// <param name="target">The target's name.</param>
+    /// <param name="target">The target's name; one that several of the environment's scopes have names none of them.</param>
     public SnmpDeviceIdentity? Identity(string environment, string target)
-        => _identities.TryGetValue($"{environment}|{target}", out SnmpDeviceIdentity? identity) ? identity : null;
+        => TryGetValue(environment, out FathomEnvironment? there) && there.Targets.TryGetValue(target, out IFathomTargetNode? node) && node is FathomTargetNode { Path: { } path } ? Identity(path) : null;
+
+    /// <summary>What the device at <paramref name="path"/> said it is: by its place, since two scopes of one environment may each have a device of one name.</summary>
+    /// <param name="path">Its path, <c>environment.scope.target</c>.</param>
+    internal SnmpDeviceIdentity? Identity(string path) => _identities.GetValueOrDefault(path);
 
     /// <summary>What a neighbour source last learned; <see langword="null"/> until it has.</summary>
     /// <param name="service">The service, as the configuration named it.</param>
@@ -153,35 +157,35 @@ public sealed partial class FathomEnvironments : FathomScope
         // every agent has, then a walk of sysORTable on the devices that named a sysObjectID -- each made once across the
         // tree. A device that does not answer is its failure among the answers (PHILOSOPHY-APPLIED §5.9ai), said and
         // composed as declared, where each device used to be read alone to get past it.
-        ILookup<string, SnmpVariableSample> said = await SnmpSnapshot.PerOriginAsync(GetAsync(SnmpIdentification.Asked, cancellationToken), cancellationToken).ConfigureAwait(false);
-        var named = new List<(FathomTargetNode Node, string Origin, Fathom.Mibs.SnmpV2Mib.SystemGroup System)>();
-        foreach ((FathomTargetNode node, string origin) in Origins())
+        ILookup<SnmpTarget?, SnmpVariableSample> said = await SnmpSnapshot.PerTargetAsync(GetAsync(SnmpIdentification.Asked, cancellationToken), cancellationToken).ConfigureAwait(false);
+        var named = new List<(FathomTargetNode Node, Fathom.Mibs.SnmpV2Mib.SystemGroup System)>();
+        foreach (FathomTargetNode node in TargetNodes)
         {
-            SnmpVariableSet answered = SnmpVariableSet.From(said[origin]);
-            if (answered.Failure is null && SnmpIdentification.System(answered) is { } system) named.Add((node, origin, system));
+            SnmpVariableSet answered = SnmpVariableSet.From(said[node.Target]);
+            if (answered.Failure is null && SnmpIdentification.System(answered) is { } system) named.Add((node, system));
             else FathomLog.IdentifyFailed(Log, answered.Failure ?? SnmpIdentification.Unidentified(), node.Path);
         }
 
         HashSet<SnmpTarget> asking = [.. named.Select(one => one.Node.Target)];
         IFathomScope listing = Where(asking.Contains);
-        ILookup<string, SnmpVariableSample> listed;
+        ILookup<SnmpTarget?, SnmpVariableSample> listed;
         await using (listing.ConfigureAwait(false))
-            listed = await SnmpSnapshot.PerOriginAsync(listing.WalkAsync(Fathom.Mibs.SnmpV2Mib.SysORTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            listed = await SnmpSnapshot.PerTargetAsync(listing.WalkAsync(Fathom.Mibs.SnmpV2Mib.SysORTable, cancellationToken), cancellationToken).ConfigureAwait(false);
 
         int identified = 0;
-        foreach ((FathomTargetNode node, string origin, Fathom.Mibs.SnmpV2Mib.SystemGroup system) in named)
+        foreach ((FathomTargetNode node, Fathom.Mibs.SnmpV2Mib.SystemGroup system) in named)
         {
             // sysORTable is optional (a v1 agent has none): a device that refuses it implements what it implements without
             // saying so, as one device's read takes it; any other failure leaves the device unidentified.
-            Exception? failure = SnmpSnapshot.FailureOf(listed[origin]);
+            Exception? failure = SnmpSnapshot.FailureOf(listed[node.Target]);
             if (failure is not (null or SnmpProtocolException))
             {
                 FathomLog.IdentifyFailed(Log, failure, node.Path);
                 continue;
             }
 
-            SnmpDeviceIdentity identity = SnmpIdentification.Identity(system, failure is null ? [.. SnmpTypedObjects.Keyed(Fathom.Mibs.SnmpV2Mib.SysORTable, listed[origin]).Values] : [], Mib);
-            _identities[$"{EnvironmentOf(node)}|{node.Target.Name}"] = identity;
+            SnmpDeviceIdentity identity = SnmpIdentification.Identity(system, failure is null ? [.. SnmpTypedObjects.Keyed(Fathom.Mibs.SnmpV2Mib.SysORTable, listed[node.Target]).Values] : [], Mib);
+            _identities[node.Path] = identity;
             identified++;
             string vendor = identity.Vendor is null ? "" : $" ({identity.Vendor})";
             string modules = string.Join(", ", identity.Modules);
@@ -191,13 +195,6 @@ public sealed partial class FathomEnvironments : FathomScope
         if (LastOptions is { } options) Reconcile(options);
         return identified;
     }
-
-    /// <summary>
-    /// Every target node, with where a read from the root says it answered from (<see cref="SnmpSnapshot.Origin"/>): the
-    /// environment it is in, which that environment stamps on its way up, and its name.
-    /// </summary>
-    private IEnumerable<(FathomTargetNode Node, string Origin)> Origins()
-        => Children.OfType<FathomEnvironment>().SelectMany(environment => environment.TargetNodes.Select(node => (node, SnmpSnapshot.Origin(environment.Name, node.Target.Name))));
 
     /// <summary>
     /// <b>Explore: identify every device, then follow the cables.</b> For every scope whose <c>Discover</c> names
@@ -264,7 +261,7 @@ public sealed partial class FathomEnvironments : FathomScope
                 IFathomScope holding = Where(target => held.Contains(target));
                 await using (holding.ConfigureAwait(false))
                 {
-                    foreach (IGrouping<string, SnmpVariableSample> said in await SnmpSnapshot.PerOriginAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+                    foreach (IGrouping<SnmpTarget?, SnmpVariableSample> said in await SnmpSnapshot.PerTargetAsync(holding.GetAsync(SnmpTopology.ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
                         if (SnmpTopology.Chassis(SnmpVariableSet.From(said)) is { } chassis) heldChassis.Add(ChassisKey(chassis.Id, chassis.Subtype));
                 }
 
@@ -274,7 +271,7 @@ public sealed partial class FathomEnvironments : FathomScope
                 // is the one it is reached from. A seed that does not answer is said, and the rest are still followed.
                 HashSet<SnmpTarget> seeded = [.. seeds.Select(node => node.Target)];
                 IFathomScope seeding = scope.Where(seeded.Contains);
-                IReadOnlyDictionary<string, SnmpTopology.Heard> hearing;
+                IReadOnlyDictionary<SnmpTarget, SnmpTopology.Heard> hearing;
                 await using (seeding.ConfigureAwait(false)) hearing = await SnmpTopology.HeardAsync(seeding, cancellationToken).ConfigureAwait(false);
                 // Where this source may discover into. Identify:Hops bounds how far out an exploration walks and
                 // never how wide, and a neighbour advertises whatever address it likes -- a provider's edge, a
@@ -292,7 +289,7 @@ public sealed partial class FathomEnvironments : FathomScope
                 var reached = new List<System.Net.EndPoint>();
                 foreach (FathomTargetNode node in seeds)
                 {
-                    if (!hearing.TryGetValue(SnmpSnapshot.Origin(scope.Name, node.Target.Name), out SnmpTopology.Heard heard)) continue;
+                    if (!hearing.TryGetValue(node.Target, out SnmpTopology.Heard heard)) continue;
                     if (heard.Failure is { } failure)
                     {
                         FathomLog.IdentifyFailed(Log, failure, node.Path);
