@@ -17,6 +17,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   *Scale an environment*. New reference pages *Network requirements* (every port and direction) and *Limits and known
   issues*, and a concept page *Reliability: what a restart keeps*. Every whole `fathom.yaml` a page shows is now bound
   by a test with the product's reader, whether or not it has C# beside it.
+
+- **`SnmpServerLimits`: a listener's bounds in one place.** `TcpSnmpListener` and `TlsSnmpListener` take one record that
+  says how many connections they hold (`MaxConnections`, 1024), how many from one address (`MaxConnectionsPerAddress`,
+  64), how long a connection has to be admitted (`AdmissionTimeout`, 10 s), may say nothing between messages
+  (`IdleTimeout`, 5 min) or may take to finish a message it began (`MessageTimeout`, 10 s), and how large a message may
+  be (`MaxMessageSize`, 1 MiB). The defaults apply when none is given.
+
+- **Bounds on the DTLS listener and the AgentX master.** `DtlsSnmpListener` takes the same `SnmpServerLimits` as the
+  stream listeners (sessions held, and held by one address). `Fathom:AgentX:Master` gains `MaxConnections` (64),
+  `OpenTimeout` (10 s), `MaxSessionsPerConnection` (16) and `MaxRegistrationsPerSession` (4,096); a refusal is event 1819.
+
+- **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
+  subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
+
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
@@ -529,6 +543,34 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
+  identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
+  `SnmpProtocolException` that says it was cut short, after yielding the rows it read.
+
+- **A DTLS hello with a valid cookie no longer always gets a thread.** The listener had no session cap, one handshake
+  thread per hello, and a session that ended on an unexpected exception kept its slot for ever. Sessions are capped,
+  overall and per address (1620), a session is always forgotten when it ends, and one bad datagram cannot end the
+  receive loop.
+
+- **The AgentX master is bounded.** Connections were never counted, a connection that never opened a session was held
+  for ever, one connection could open sessions without end, and a description of a megabyte was kept, served and logged.
+  A session or capability description over 255 octets (RFC 2741 §6.2.1) is now answered `parseError`.
+
+- **An agent stops working on a GET or GETNEXT once the answer is `tooBig`.** It used to resolve every remaining binding
+  through the requester's view for a reply that would carry none, and a request naming more bindings than
+  `MaxVarbindsPerRequest` is now answered `tooBig` unresolved.
+
+- **A stream listener can no longer be locked out by one host.** A TCP or TLS connection that had sent one message was
+  never timed out, and one address could take every connection slot: a thousand connections of two octets each and the
+  listener accepted no one else. A connection is now closed when it idles or leaves a message unfinished (1618), and
+  one address holds a share of the slots (1615 for the one past it). A declared message length no longer reserves its
+  memory before the octets arrive.
+- **A stream session that never opens is given up.** The TCP and TLS client had no connect or handshake deadline, and
+  every request to that agent waited on the one stalled open. It has ten seconds, then fails as unreachable, and the
+  next request opens anew.
+- **The AgentX master goes on accepting after a failed accept.** One refused connection (the host out of descriptors)
+  ended the accept loop for good; it now backs off and continues (1814).
 
 - **Certificates are held to the name, not only the issuer.** The DTLS client judged the agent's chain and never its
   name, so without a pin any certificate the host trusted was accepted for any agent; it is now held to the host name

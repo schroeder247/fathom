@@ -101,6 +101,28 @@ public sealed record SnmpTarget
 
     private readonly int _maxRepetitions = 25;
 
+    /// <summary>
+    /// How many objects one walk of this target may read; a million by default. A walk that reaches it stops
+    /// with an <c>SnmpProtocolException</c> saying it was cut short, after the rows already read.
+    /// </summary>
+    /// <remarks>
+    /// The agent decides when a walk ends, and a broken or hostile one never does: the object identifiers
+    /// under any subtree are, for this purpose, without end. A table read collects its walk before it returns,
+    /// so without a bound the peer chooses how much memory the manager spends.
+    /// </remarks>
+    /// <exception cref="ArgumentOutOfRangeException">Less than one: a walk of nothing reads nothing.</exception>
+    public int MaxWalkRows
+    {
+        get => _maxWalkRows;
+        init
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, 1);
+            _maxWalkRows = value;
+        }
+    }
+
+    private readonly int _maxWalkRows = 1_000_000;
+
     /// <summary>The USM user, required when <see cref="Version"/> is <see cref="SnmpVersion.V3"/>.</summary>
     public UsmUser? User { get; init; }
 
@@ -205,6 +227,7 @@ public sealed record SnmpTarget
            && Timeout == other.Timeout
            && Retries == other.Retries
            && MaxRepetitions == other.MaxRepetitions
+           && MaxWalkRows == other.MaxWalkRows
            && Equals(User, other.User)
            && Equals(Identity, other.Identity)
            && Tags.Count == other.Tags.Count && Tags.All(pair => other.Tags.TryGetValue(pair.Key, out string? value) && string.Equals(pair.Value, value, StringComparison.Ordinal));
@@ -213,7 +236,7 @@ public sealed record SnmpTarget
     public override int GetHashCode()
         => HashCode.Combine(
             HashCode.Combine(Name, EndPoint, Resolved, Version, Community, Timeout, Retries, User),
-            MaxRepetitions,
+            HashCode.Combine(MaxRepetitions, MaxWalkRows),
             // Order-independent, because a dictionary has none: two targets tagged the same in different
             // orders are equal, so they must hash alike or a dictionary keyed by target loses one of them.
             Tags.Aggregate(0, static (all, pair) => all ^ HashCode.Combine(StringComparer.Ordinal.GetHashCode(pair.Key), StringComparer.Ordinal.GetHashCode(pair.Value))), Identity?.GetHashCode() ?? 0);
@@ -232,6 +255,7 @@ public sealed record SnmpTarget
             .Append(", Timeout = ").Append(Timeout)
             .Append(", Retries = ").Append(Retries)
             .Append(", MaxRepetitions = ").Append(MaxRepetitions)
+            .Append(", MaxWalkRows = ").Append(MaxWalkRows)
             .Append(", User = ").Append(User?.ToString() ?? "null")
             // Ordered here and nowhere else: the set has no order, so printing it in whatever order it
             // happens to iterate would make one target's ToString differ from an identical target's.

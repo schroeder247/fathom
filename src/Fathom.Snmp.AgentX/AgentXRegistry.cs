@@ -257,7 +257,7 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     /// another registration in its context at its priority; overlapping, or the same at another priority, is allowed,
     /// and authority sorts it out (§7.1.4.1).
     /// </summary>
-    public AgentXError Register(AgentXMasterSession session, AgentXRegister register, out AgentXRegion? region)
+    public AgentXError Register(AgentXMasterSession session, AgentXRegister register, out AgentXRegion? region, int most = int.MaxValue)
     {
         region = null;
         AgentXError expanded = AgentXRegion.Expand(register.Subtree, register.RangeSubid, register.UpperBound, out Oid[] subtrees);
@@ -268,6 +268,12 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
             string context = register.ContextName;
             if (_regions.Exists(existing => existing.Context == context && existing.Priority == register.Priority && existing.Subtrees.SequenceEqual(subtrees)))
                 return AgentXError.DuplicateRegistration;
+
+            // A session holds so many and no more: each is kept, served in the master's MIB and searched on every read.
+            int held = 0;
+            foreach (AgentXRegion existing in _regions)
+                if (ReferenceEquals(existing.Session, session)) held++;
+            if (held >= most) return AgentXError.RequestDenied;
 
             region = new AgentXRegion
             {
