@@ -321,8 +321,7 @@
         "Follow": { "type": "boolean" },
         "Modules": { "type": "array", "items": { "type": "string" } },
         "NetSnmpDirectories": { "type": "boolean" },
-        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
-        "TrustedKeys": { "type": "array", "items": { "type": "string" } }
+        "Settle": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" }
       }
     },
     "SnmpReceiverOptions": {

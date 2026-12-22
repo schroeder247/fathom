@@ -561,6 +561,26 @@ public sealed class MibAssemblyCompilerTests
         Assert.Contains("System.Threading.Tasks.Task`1", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// A type named in a string is not a type reference, so a list of forbidden types alone is walked around by
+    /// reflection: <c>Type.GetType("System.Diagnostics.Process, …").GetMethod("Start")</c> named nothing the audit
+    /// looked at (design review CFG-S08). The members that turn a name into a call are refused, and so is the rest
+    /// of <c>System.Reflection</c>; <c>typeof</c> and attributes, which the emitter writes, are not.
+    /// </summary>
+    [Fact]
+    public void The_audit_refuses_reflection_by_name_and_admits_typeof()
+    {
+        byte[] lookup = Emitted("public static class ByName { public static object Go() => System.Type.GetType(\"System.Diagnostics.Process, System.Diagnostics.Process\")!; }");
+        byte[] invoke = Emitted("public static class ByMethod { public static object Go(System.Type type) => type.GetMethod(\"Start\")!.Invoke(null, null)!; }");
+        byte[] plain = Emitted("[assembly: System.Reflection.AssemblyMetadata(\"a\", \"b\")] public static class Plain { public static bool Go() => typeof(int).IsValueType; }");
+
+        Assert.Contains("System.Type.GetType", Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(lookup, "NAME-MIB")).Message, StringComparison.Ordinal);
+        Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(invoke, "INVOKE-MIB"));
+        MibAssemblyAudit.Check(plain, "PLAIN-MIB");
+        Assert.Null(MibAssemblyRules.Refusal(plain));
+        Assert.Contains("not a managed assembly", MibAssemblyRules.Refusal([1, 2, 3])!, StringComparison.Ordinal);
+    }
+
     private static byte[] Emitted(string code)
     {
         CSharpCompilation compilation = CSharpCompilation.Create("Audited", [CSharpSyntaxTree.ParseText(code)], Basic(), new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));

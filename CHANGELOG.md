@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The loader audits what it loads.** The check the MIB compiler makes before it signs an assembly (nothing in
+  `System.IO`, sockets, HTTP, the loader, a process or native code) is asked again of the bytes about to be loaded, and
+  now also refuses reflection by name (`Type.GetType`, `GetMethod`, `InvokeMember`, `Delegate.DynamicInvoke` and the
+  rest of `System.Reflection` beyond attributes). A correctly signed assembly that reaches for any of them is refused
+  (event 2012). The rules are public as `MibAssemblyRules`.
+
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
 
@@ -1197,6 +1203,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `fathom mib key`, `fathom mib build`
+  and `MibAssemblyCompiler.Build` are removed: there is no longer a key a configuration can name to vouch for an
+  assembly built somewhere else, so supplying a configuration is never the same as running code in the host. A
+  compiled MIB assembly loads only where Fathom compiled it, as this user or for this machine, from MIB text that is
+  still there; any other is refused (event 2012) and the refusal says to name the `.mib` file instead. Ship the MIB
+  text: each host compiles it for itself on first start, and a new container or a replaced machine does the same.
+  MIBs compiled into your application at build time are unaffected.
 
 - **A user needs a write grant to change its own USM keys** (design review V3-01). The engine applied a
   `usmUserOwnAuthKeyChange` / `usmUserOwnPrivKeyChange` SET before the security floor, VACM or the agent's write grants

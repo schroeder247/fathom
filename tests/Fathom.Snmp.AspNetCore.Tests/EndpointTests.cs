@@ -281,7 +281,7 @@ public sealed class EndpointTests
             using HttpRequestMessage byReader = Put("/snmp/configuration/Environments/lab/Interval", "\"00:00:05\"", "operator");
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(byReader)).StatusCode);
 
-            using HttpRequestMessage outside = Put("/snmp/configuration/Mibs/TrustedKeys/0", "\"/tmp/key.pem\"", "operator", "admin");
+            using HttpRequestMessage outside = Put("/snmp/configuration/Mibs/Modules/0", "\"/tmp/key.pem\"", "operator", "admin");
             HttpResponseMessage refused = await client.SendAsync(outside);
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
             Assert.Contains("Api:WritableSections", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
@@ -292,7 +292,7 @@ public sealed class EndpointTests
             Assert.Contains(written.StatusCode, (HttpStatusCode[])[HttpStatusCode.NoContent, HttpStatusCode.Conflict]);
 
             Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1047
-                && record.Message.Contains("Mibs:TrustedKeys:0", StringComparison.Ordinal) && record.Message.Contains("dana", StringComparison.Ordinal)
+                && record.Message.Contains("Mibs:Modules:0", StringComparison.Ordinal) && record.Message.Contains("dana", StringComparison.Ordinal)
                 && !record.Message.Contains("key.pem", StringComparison.Ordinal));
         }
     }

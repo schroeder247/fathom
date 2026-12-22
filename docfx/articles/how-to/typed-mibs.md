@@ -306,7 +306,8 @@ the scope's public key (`signing.pub`, world-readable); it recomputes the assemb
 and loads the bytes it hashed, so a file swapped after the check is never the one run. Any mismatch is refused,
 logged (event 2012), and recompiled where it can be. Before signing, the compiler audits the assembly's metadata:
 only the runtime, `Fathom.Snmp.Core` and `Fathom.Snmp.Wire` may be referenced, and nothing in `System.IO`, sockets, HTTP,
-reflection emit, the loader, a process or native code. MIB text is data: every string from a module is written as
+reflection by name or emit, the loader, a process or native code. The loader asks the same of the bytes it is about
+to load, so a correctly signed assembly that reaches for any of them is refused too. MIB text is data: every string from a module is written as
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
 
@@ -321,61 +322,22 @@ cache without the scope's private key. The machine's cache trusts what its admin
 by decision, and there is no trust anchor beyond it. It cannot protect against code already running as the same user: that code
 can use the user's key exactly as Fathom does.
 
-### Build once, ship, trust the key
+### Only what was compiled here runs
 
-For many hosts, compile once — in CI — with a key of your own, and ship the folder:
+An instance — you on this machine, or this machine for all its users — runs only the MIB code it compiled itself.
+The signing key is made on the first compile, never leaves its cache, and there is no setting that names another:
+an assembly compiled anywhere else (another machine, another account, a CI job) is refused, whoever names it, and the
+refusal (event 2012) says what to do instead: name its `.mib` file.
 
-```text
-fathom mib key --out ci-signing.pem
-fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem
-```
-
-`mib key` prints the public half; keep the private one as a CI secret. A machine whose configuration names the
-folder and trusts the key loads the assembly without the MIB text or a compiler:
-
-# [C#](#tab/csharp)
-
-<!-- snippet: typed-mibs-trusted-keys -->
-```csharp
-FathomConfiguration configuration = new FathomConfiguration()
-    .WithMibs(mibs =>
-    {
-        mibs.Assemblies.Add("/opt/acme/mibs/acme");
-        mibs.TrustedKeys.Add("""
-            -----BEGIN PUBLIC KEY-----
-            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
-            wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
-            -----END PUBLIC KEY-----
-            """);
-    });
-```
-
-# [fathom.yaml](#tab/yaml)
-
-<!-- configuration: typed-mibs-trusted-keys -->
-```yaml
-Fathom:
-  Mibs:
-    Assemblies: [ /opt/acme/mibs/acme ]
-    TrustedKeys:
-      - |-
-        -----BEGIN PUBLIC KEY-----
-        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
-        wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
-        -----END PUBLIC KEY-----
-```
-
----
-
-A key may also be the path of a PEM or DER file. An assembly signed by a trusted key is vouched for by its signer, so
-its MIB text need not be on the machine; its own hash, the audit and the Fathom version it was built for are still
-checked. Only `Assemblies` entries are trusted this way — each cache stays its own scope's. Removing a key revokes
-everything it signed.
+So what you ship to many hosts is the MIB text, which is data. Each host compiles it for itself the first time it
+starts — a new container or a replaced machine does the same, with no step of yours — and keeps the result until the
+text changes. A host that must not carry the compiler takes its MIBs at build time instead
+([step 3](#3-compile-your-own-module)): those types are part of your own application, and no cache or key is involved.
 
 ### Following changes
 
 `MibTypes` follows the section as the name corpus does (`MibTypesSource`): a module added to a running context, a MIB
-file edited under `Follow`, or a change to `Assemblies` or `TrustedKeys` composes the set again — compiling what
+file edited under `Follow`, or a change to `Assemblies` composes the set again — compiling what
 became stale — and swaps it in whole (event 2016). The previous set's load contexts unload once nothing holds their
 types; a value already read keeps working. A set that cannot be composed leaves the working one in place (event 2017).
 

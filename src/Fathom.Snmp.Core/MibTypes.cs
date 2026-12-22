@@ -69,7 +69,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     /// <b>The types a configuration's <c>Mibs:</c> section makes</b>: the built-in modules, then for every MIB source
     /// file it names the assembly compiled from it — the machine's cache, then the user's, so the user's replaces the
     /// machine's, which replaces the SDK's — then every assembly <c>Mibs:Assemblies</c> names. Each is checked
-    /// (<see cref="MibAssemblyStore.Check(string, IEnumerable{System.Security.Cryptography.ECDsa}, IEnumerable{System.Security.Cryptography.ECDsa}, out MibAssemblyManifest, out byte[], out string)"/>, under the scopes' keys and the configuration's trusted ones) and loaded from the bytes that checked into its own collectible
+    /// (<see cref="MibAssemblyStore.Check(string, IEnumerable{System.Security.Cryptography.ECDsa}, out MibAssemblyManifest, out byte[], out string)"/>, under the scopes' keys) and loaded from the bytes that checked into its own collectible
     /// <see cref="MibAssemblyLoadContext"/>; a missing or stale user entry is compiled first when a
     /// <paramref name="compiler"/> is given and the section says <c>Compile</c>. Nothing here throws for a MIB: an
     /// assembly that will not load is logged and left out, and its module stays names only.
@@ -82,7 +82,6 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     {
         logger ??= Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
         if (mibs is null || (mibs.Modules.Count == 0 && mibs.Searched().Count == 0 && mibs.Assemblies.Count == 0)) return BuiltIn;
-        IReadOnlyList<System.Security.Cryptography.ECDsa> trusted = MibAssemblyStore.TrustedKeys(mibs.TrustedKeys);
 
         var contexts = new List<AssemblyLoadContext>();
         var modules = new Dictionary<string, (MibModuleTypes Types, string From)>(StringComparer.Ordinal);
@@ -92,6 +91,15 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
         void Load(string entry, byte[] bytes, MibAssemblyManifest manifest, string scope)
         {
             if (!seen.Add(Path.GetFullPath(entry))) return;
+
+            // Asked of the bytes about to be loaded, whoever signed them: the compiler's audit ran when the assembly
+            // was built, and a signature says who signed it, not what it holds.
+            if (MibAssemblyRules.Refusal(bytes) is { } reaches)
+            {
+                logger.Refused(entry, $"{reaches}, which no MIB's types need");
+                return;
+            }
+
             string path = Path.Combine(Directory.Exists(entry) ? entry : Path.GetDirectoryName(entry)!, Path.GetFileName(manifest.Assembly));
             var context = new MibAssemblyLoadContext(path);
             contexts.Add(context);
@@ -143,7 +151,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
         // What the configuration names explicitly: verified under either scope's key, never trusted for being named.
         foreach (string named in mibs.Assemblies)
         {
-            MibAssemblyState state = MibAssemblyStore.Check(named, [.. MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), .. MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser)], trusted, out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
+            MibAssemblyState state = MibAssemblyStore.Check(named, [.. MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), .. MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser)], out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
             if (state is MibAssemblyState.Current) Load(File.Exists(named) ? Path.GetDirectoryName(Path.GetFullPath(named))! : named, bytes!, manifest!, "configured");
             else if (!seen.Contains(Path.GetFullPath(File.Exists(named) ? Path.GetDirectoryName(Path.GetFullPath(named))! : named))) logger.Refused(named, reason);
         }
