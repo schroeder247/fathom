@@ -12,7 +12,7 @@ What Fathom runs on, how it is versioned, what a release may break and where fix
 | Operating systems | Windows, macOS and Linux, x64 and arm64; every change is built and tested on all three |
 | PowerShell | 7.6 or later; not Windows PowerShell 5.1 |
 | The `fathom` command line | self-contained: it needs no .NET on the machine |
-| Native AOT and trimming | `Asn`, `Wire`, `Core`, `Hosting`, `Environment`, `Configuration`, `AgentX`, `Dtls` and `Compute` are AOT-compatible, and a natively compiled program is built on every change. `Store`, `Analysis`, `Ldap`, `Templates`, `AspNetCore`, `Mib.Runtime` and the PowerShell module are not |
+| Native AOT and trimming | `Asn`, `Wire`, `Core`, `Hosting`, `Environment`, `Configuration`, `AgentX`, `Dtls` and `Compute` are AOT-compatible, and a natively compiled program is built on every change. `Store`, `Analysis`, `Templates`, `AspNetCore`, `Mib.Runtime` and the PowerShell module are not |
 
 ## SNMP
 
