@@ -45,9 +45,18 @@ Coming from `snmpget` and `snmpwalk`? See [Coming from Net-SNMP](articles/how-to
 - **Serve an agent**. Answer SNMP from your own program, or stand in for a device in a test. [Serve an agent](articles/how-to/serve-an-agent.md)
 - **Run it as a service**. Deploy, monitor, harden and scale. [Deploy Fathom](articles/how-to/deploy.md)
 
-## A first look
+## Get in with C#
 
-Name a device in a configuration, in code or as the YAML a file says for the same thing:
+**1. Reference the SDK.** Fathom is not on nuget.org yet, so reference the project from a checkout
+([Install](articles/get-started/install.md) has the other ways). `Fathom.Snmp.Environment` brings the layers beneath it:
+
+```bash
+dotnet new console -n FirstRead
+cd FirstRead
+dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
+```
+
+**2. Name a device in a configuration**, in code or as the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
@@ -72,7 +81,8 @@ Fathom:
 
 ---
 
-Then read the device by its name:
+**3. Open a context and read the device by its name.** `FathomContext` is the front door: it takes the
+configuration and gives you every device in it (`using Fathom;` at the top of the file):
 
 <!-- snippet: index-read-one-device -->
 ```csharp
@@ -90,10 +100,31 @@ core-1
 Fathom lab core router
 ```
 
-The [C# quickstart](articles/get-started/quickstart.md) builds this step by step.
+**In an application that already has a host**, there is no context to open. `AddFathom` reads the same
+configuration from the host's `Fathom` section, and a device is injected by its name:
+
+<!-- snippet: index-in-an-application -->
+```csharp
+HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
+builder.AddFathom();                                  // the Fathom section of the host's configuration
+builder.Services.AddSingleton<Inventory>();
+
+IHost host = builder.Build();
+```
+
+<!-- snippet: index-inject-a-device -->
+```csharp
+public sealed class Inventory([FromKeyedServices("core-1")] IFathomTargetNode core)
+{
+    public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
+}
+```
+
+From here: the [C# quickstart](articles/get-started/quickstart.md) goes on to tables and watching, and
+[Inject devices into an app](articles/how-to/inject-devices.md) covers the application path.
 
 <details>
-<summary>The lab device this example reads</summary>
+<summary>No switch to hand? The lab device this example reads</summary>
 
 There is no hardware behind `127.0.0.1:16161`. The same SDK serves the device, at the top of `Program.cs`; against a
 real switch you leave this block out and use the switch's address and port 161:
