@@ -667,6 +667,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Nothing is not zero** (beta NEW-001, PSA-001, BRK-013, DEV-004). A typed row, group, snapshot or notification read `0`, `false` or an
+  enum's first member for what the device never answered, and a served one put those zeros on the wire. It is `null` now, and
+  nothing is served for it.
+- **A cell answered as another type says so** (beta DEV-003): the column is `null` and the row's `Unreadable` holds what the agent sent,
+  where it used to be a silent `0`. Text answered for an enumerated INTEGER, a truth value or a MAC no longer converts into an
+  invented member, `false` or an empty address: `As<T>()` throws `InvalidCastException`.
+- **Octets read are the octets written back** (beta DEV-002). A binary column was a `string` such as `"0xDEADBEEF"`, and writing or serving it
+  put those ten letters on the device. A module compiled from a `.mib` file also keeps its conventions' DISPLAY-HINT (DEV-005).
+
 - **`Save-FathomContext` never loses somebody else's change** (beta PSX-002). It reads the file again first and keeps what
   changed there beside what the session wrote; when both changed the same key, or the file as it stands does not validate,
   it refuses and names what would be lost. `-Force` writes over it. `FathomContext.GetConflicts()` is the same question in C#.
@@ -1420,6 +1429,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **Every property of a generated row, group, snapshot and notification is nullable**, INDEX parts excepted: `port.IfInOctets` is a
+  `Counter32?`. Write `?? 0` where a missing value may count as zero. `SnmpNeighbor.ChassisIdSubtype` is nullable for the same reason.
+- **An OCTET STRING is `byte[]` unless its module says it is text** (`DisplayString`, `SnmpAdminString`, a convention with a text DISPLAY-HINT):
+  `HostResourcesMib.HrPrinterDetectedErrorState`, for one. `Encoding.UTF8.GetString(...)` reads one a vendor meant as text. INDEX parts
+  stay `string`. MIBs compiled into the cache are compiled again on first use.
 
 - **A passphrase or key without its protocol is refused** (beta PSA-006). A USM user with `AuthPassword` and no `Auth`, or
   `PrivPassword` and no `Priv`, was taken and spoken to unauthenticated or in clear; `Add-SnmpUser`, a file and

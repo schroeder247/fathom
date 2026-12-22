@@ -137,9 +137,9 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         // its objects under the vendor's SMI module, typed by the vendor's TC module, compiles with all three.
         ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
         MibImports imports = MibImports.Resolve(path, parsed, search, shipped, cancellationToken);
-        var conventions = new Dictionary<string, string>(StringComparer.Ordinal);
+        var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
         foreach (SmiTextualConvention convention in parsed.Concat(imports.Modules).SelectMany(module => module.TextualConventions))
-            conventions.TryAdd(convention.Name, convention.Syntax);
+            conventions.TryAdd(convention.Name, convention);
 
         // Generate: the same Fill the source generator calls, from the same placed corpus.
         MibModuleEmitter.Entry[] placed = [.. MibModuleEmitter.Placed(parsed.Concat(imports.Modules).SelectMany(module => module.Definitions), shipped, conventions)];

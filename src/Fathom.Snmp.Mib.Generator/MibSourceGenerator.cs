@@ -74,13 +74,14 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
     /// </summary>
     private readonly struct Definition : IEquatable<Definition>
     {
-        public Definition(SmiRawDefinition raw)
+        public Definition(SmiRawDefinition raw, bool octets = false)
         {
             Name = raw.Name;
             Module = raw.Module;
             Anchor = raw.Anchor;
             Kind = raw.Kind;
             Syntax = raw.Syntax ?? string.Empty;
+            Octets = octets;
             // `::= { ifEntry 1 }` registers a direct child of ifEntry at arc 1. Anything else — an absolute
             // `{ iso org(3) dod(6) … }`, or a deeper relative path — is not a child of the name it cites,
             // so it gets an arc that sorts last and never claims a parent it does not have.
@@ -102,12 +103,15 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         /// <summary>The SYNTAX clause verbatim, enumeration braces and all.</summary>
         public string Syntax { get; }
 
+        /// <summary>Whether it is an OCTET STRING the module does not call text, so a <c>byte[]</c>.</summary>
+        public bool Octets { get; }
+
         /// <summary>Its own sub-identifier under <see cref="Anchor"/>, or <see cref="uint.MaxValue"/> when it has none.</summary>
         public uint Arc { get; }
 
         public bool Equals(Definition other)
             => Name == other.Name && Module == other.Module && Anchor == other.Anchor
-            && Kind == other.Kind && Syntax == other.Syntax && Arc == other.Arc;
+            && Kind == other.Kind && Syntax == other.Syntax && Octets == other.Octets && Arc == other.Arc;
         public override bool Equals(object? obj) => obj is Definition other && Equals(other);
         public override int GetHashCode() => (Name, Anchor).GetHashCode();
     }
@@ -164,7 +168,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             .Select(static (file, cancellationToken) => ReadRaw(file, cancellationToken));
         // The conventions each file defines, so a column typed by one another file defines is its type (beta MIB-003: FnIndex
         // in FORTINET-CORE-MIB, used by FORTINET-FORTIGATE-MIB, made every such column a string).
-        IncrementalValuesProvider<ImmutableArray<(string Name, string Syntax)>> defined = context.AdditionalTextsProvider
+        IncrementalValuesProvider<ImmutableArray<SmiTextualConvention>> defined = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellationToken) => Conventions(file, cancellationToken));
         IncrementalValuesProvider<MibModuleEmitter.ModuleHook> moduleHooks = context.SyntaxProvider.ForAttributeWithMetadataName(
@@ -179,7 +183,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll).Combine(defined.Collect()), static (production, all4) =>
         {
-            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), Directory? asked), ImmutableArray<ImmutableArray<(string Name, string Syntax)>> files) = all4;
+            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), Directory? asked), ImmutableArray<ImmutableArray<SmiTextualConvention>> files) = all4;
 
             // The modules the files hold that no class declares.
             List<MibModuleEmitter.ModuleHook> hooks = [.. declared];
@@ -208,8 +212,8 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             if (hooks.Count == 0) return;
 
             ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
-            var conventions = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach ((string name, string syntax) in files.SelectMany(static file => file)) conventions.TryAdd(name, syntax);
+            var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
+            foreach (SmiTextualConvention convention in files.SelectMany(static file => file)) conventions.TryAdd(convention.Name, convention);
             List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static module => module), shipped, conventions), .. shipped];
             var corpus = new MibModuleEmitter.CorpusIndex(all);                // indexed once, not once per module
             foreach (MibModuleEmitter.ModuleHook hook in hooks)
@@ -316,7 +320,19 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // A column typed by a convention the file defines (`SYNTAX AcmeHealth`, an enumerated INTEGER) is that
         // convention's type: the SYNTAX is reduced through the file's own conventions before the type is chosen,
         // as the runtime compiler and the module emitter do, so the column is the enum and not a string.
-        return Reduced(SmiParser.ParseModules(text, Source(file.Path))).Select(static raw => new Definition(raw)).ToImmutableArray();
+        IReadOnlyList<SmiParsedModule> modules = SmiParser.ParseModules(text, Source(file.Path));
+        var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
+        foreach (SmiTextualConvention convention in modules.SelectMany(static module => module.TextualConventions)) conventions.TryAdd(convention.Name, convention);
+        return Reduced(modules).Select(raw => new Definition(raw, IsOctets(raw, conventions))).ToImmutableArray();
+    }
+
+    private static readonly Lazy<Dictionary<string, MibModuleEmitter.Entry>> ShippedConventions = new(static () => MibModuleEmitter.TypedBy(MibModuleEmitter.Shipped));
+
+    private static bool IsOctets(SmiRawDefinition raw, Dictionary<string, SmiTextualConvention> conventions)
+    {
+        string tc = raw.SyntaxTypeName ?? string.Empty;
+        (string syntax, string hint, _, bool text) = MibModuleEmitter.Convention(tc, raw.Syntax ?? string.Empty, conventions, ShippedConventions.Value);
+        return Starts(syntax, "OCTET STRING") && !MibModuleEmitter.IsText(syntax, tc, hint, text);
     }
 
     // Every definition of a file, each SYNTAX reduced through the conventions the file defines.
@@ -355,10 +371,10 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             diagnostic.Line is int line ? line - 1 : 0)).ToImmutableArray();
     }
 
-    private static ImmutableArray<(string Name, string Syntax)> Conventions(AdditionalText file, CancellationToken cancellationToken)
+    private static ImmutableArray<SmiTextualConvention> Conventions(AdditionalText file, CancellationToken cancellationToken)
     {
         string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
-        return SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.TextualConventions).Select(static convention => (convention.Name, convention.Syntax)).ToImmutableArray();
+        return SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.TextualConventions).ToImmutableArray();
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)
@@ -590,12 +606,6 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 
     private static string RootField(string root) => "_at" + Pascal(root);
 
-    // A column the agent did not report is ABSENT, and for a reference type null is how absence is spelled.
-    // Defaulting a string to "" instead would make "the device has no description" and "the description is
-    // empty" the same reading, which is the silent-wrong-answer shape this SDK refuses everywhere else.
-    private static string Nullable(string clr)
-        => clr is "string" or "byte[]" || clr.EndsWith("IPAddress", StringComparison.Ordinal) ? clr + "?" : clr;
-
     // The SYNTAX clause on one line for a doc comment: an enumeration runs over several and would otherwise
     // be cut mid-brace.
     private static string Readable(string syntax)
@@ -725,29 +735,27 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             text.AppendLine();
         }
 
+        // A column the agent did not report is ABSENT, and null is how absence is spelled: a default would make "no
+        // description" and "an empty one", or "not reported" and "zero", the same reading.
         foreach (Definition column in columns)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary><c>{column.Name}</c> — {Readable(column.Syntax)} ({column.Module}).</summary>");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public {Nullable(PropertyType(column))} {Pascal(column.Name)} {{ get; init; }}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public {PropertyType(column)}? {Pascal(column.Name)} {{ get; init; }}");
         }
 
         text.AppendLine();
-        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>Bind one row. A column the agent did not report takes its type's default.</summary>");
+        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    /// <summary>Bind one row. A column the agent did not report is null.</summary>");
         text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    public static {hook.Name} Bind(global::Fathom.SnmpRow row) => new()");
         text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    {{");
+        int at = 0;
         foreach (Definition column in columns)
         {
-            string read = IsEnumerated(column) && !IsFlags(column)
-                ? $"({EnumName(column)})Read<int>(row, \"{column.Name}\")"
-                : $"Read<{PropertyType(column)}>(row, \"{column.Name}\")";
+            string local = $"cell{(at++).ToString(CultureInfo.InvariantCulture)}";
+            // A sparse row is normal: an agent reports the columns it implements, and the others are null.
+            string read = $"row.TryGetValue(\"{column.Name}\", out var {local}) && !{local}.IsException ? {local}.As<{PropertyType(column)}>() : null";
             text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        {Pascal(column.Name)} = {read},");
         }
         text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    }};");
-        text.AppendLine();
-        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // A sparse row is normal: an agent reports the columns it implements, and a table that");
-        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    // throws on the first absent one would be unusable against real devices.");
-        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}    private static T Read<T>(global::Fathom.SnmpRow row, string column)");
-        text.AppendLine(CultureInfo.InvariantCulture, $"{pad}        => row.TryGetValue(column, out var value) ? value.As<T>() : default!;");
         text.AppendLine(CultureInfo.InvariantCulture, $"{pad}}}");
         if (hook.Namespace.Length > 0) text.AppendLine("}");
         return text.ToString();
@@ -801,7 +809,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         => Starts(definition.Syntax, "BITS") && SmiParser.NamedNumbers(definition.Syntax) is { Count: > 0 } bits && bits.All(bit => bit.Value is >= 0 and < 64);
 
     private static string PropertyType(Definition definition)
-        => IsEnumerated(definition) ? EnumName(definition) : TypeOf(definition.Syntax);
+        => IsEnumerated(definition) ? EnumName(definition) : definition.Octets ? "byte[]" : TypeOf(definition.Syntax);
 
     private static string EnumName(Definition definition) => Pascal(definition.Name) + "Value";
 

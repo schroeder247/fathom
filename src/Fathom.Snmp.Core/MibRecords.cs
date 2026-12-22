@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Net;
 using System.Net.NetworkInformation;
@@ -43,18 +44,32 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
     /// <summary>The columns an agent can answer, in arc order.</summary>
     public static IReadOnlyList<SnmpObjectReference> Columns => Plan.Value.Columns;
 
-    /// <summary>Bind one row. A column the agent did not report, or reported unreadably, keeps its type's default; the INDEX parts are decoded from the row's arcs.</summary>
+    /// <summary>
+    /// The columns the agent answered with a value the column's type cannot hold (an INTEGER where the MIB says Counter32),
+    /// by descriptor, with what it answered: the property is <see langword="null"/>, as an unreported column's is, and this
+    /// tells the two apart. Reading such a cell alone throws.
+    /// </summary>
+    public IReadOnlyDictionary<string, SnmpValue> Unreadable { get; private set; } = FrozenDictionary<string, SnmpValue>.Empty;
+
+    /// <summary>
+    /// Bind one row. A column the agent did not report is <see langword="null"/>, and so is one it answered with another type,
+    /// which <see cref="Unreadable"/> holds; the INDEX parts are decoded from the row's arcs.
+    /// </summary>
     /// <param name="row">The row, as a walk shaped it.</param>
     public static TSelf Bind(SnmpRow row)
     {
         ArgumentNullException.ThrowIfNull(row);
         RowPlan plan = Plan.Value;
         var bound = new TSelf { Index = row.Index };
+        Dictionary<string, SnmpValue>? unreadable = null;
         foreach ((PropertyInfo property, MibObject column, Func<SnmpValue, object?> read) in plan.Cells)
         {
-            if (row.TryGetValue(column.Name, out SnmpValue value) && !value.IsException && MibPlan.Readable(value, read, out object? cell))
-                property.SetValue(bound, cell);
+            if (!row.TryGetValue(column.Name, out SnmpValue value) || value.IsException) continue;
+            if (MibPlan.Readable(value, read, out object? cell)) property.SetValue(bound, cell);
+            else (unreadable ??= new(StringComparer.Ordinal))[column.Name] = value;
         }
+
+        if (unreadable is not null) ((MibRow<TSelf>)bound).Unreadable = unreadable;
 
         // RFC 2578 §7.7: the INDEX columns are not-accessible, so their values live in the row's trailing arcs.
         if (plan.IndexCells.Length > 0)
@@ -81,9 +96,15 @@ public abstract record MibRow<[DynamicallyAccessedMembers(MibPlan.Members)] TSel
     /// <inheritdoc/>
     public IEnumerable<Varbind> ToVarbinds()
     {
-        foreach ((PropertyInfo property, MibObject column, _) in Plan.Value.Cells)
+        RowPlan plan = Plan.Value;
+        // An INDEX column (ifIndex) is what the row's arcs say it is, whether or not its property was set as well.
+        SnmpValue?[] parts = plan.IndexCells.Length > 0 && Index.Length > 0 ? MibValues.SplitIndex(Index, plan.Kinds, plan.Table.Implied, plan.FixedLengths) : [];
+        foreach ((PropertyInfo property, MibObject column, _) in plan.Cells)
         {
-            if (MibValues.Write(property.GetValue(this), column.Syntax) is { } value) yield return new(MibValues.Cell(column.Oid, Index), value);
+            object? cell = plan.IndexCells.FirstOrDefault(part => part.Property == property) is { Read: not null } indexed && indexed.Part < parts.Length && parts[indexed.Part] is { } arcs
+                ? indexed.Read(arcs)
+                : property.GetValue(this);
+            if (MibValues.Write(cell, column.Syntax) is { } value) yield return new(MibValues.Cell(column.Oid, Index), value);
         }
     }
 
@@ -150,7 +171,7 @@ public abstract record MibGroupRecord<[DynamicallyAccessedMembers(MibPlan.Member
     /// <summary>The scalar instances one GET of the group asks for.</summary>
     public static IReadOnlyList<SnmpObjectReference> Objects => Plan.Value.Requests;
 
-    /// <summary>Bind the group from what a GET returned. A scalar the agent did not answer keeps its type's default.</summary>
+    /// <summary>Bind the group from what a GET returned. A scalar the agent did not answer is null.</summary>
     /// <param name="values">The set.</param>
     public static TSelf Bind(SnmpVariableSet values)
     {
@@ -197,7 +218,7 @@ public abstract record MibSnapshot<[DynamicallyAccessedMembers(MibPlan.Members)]
     /// <summary>The tables a snapshot walks.</summary>
     public static IReadOnlyList<SnmpObjectReference> Tables => Plan.Value.Tables;
 
-    /// <summary>Build the snapshot from the GET and the walks. A scalar not answered keeps its type's default; a table not walked is empty.</summary>
+    /// <summary>Build the snapshot from the GET and the walks. A scalar not answered is null; a table not walked is empty.</summary>
     /// <param name="scalars">The scalars, as a set.</param>
     /// <param name="walked">Every sample the table walks returned.</param>
     public static TSelf Bind(SnmpVariableSet scalars, IReadOnlyList<SnmpVariableSample> walked)
@@ -434,8 +455,8 @@ internal static class MibPlan
     }
 
     // A cell the agent got wrong -- a Gauge32 where the column is a Counter32, a date that is not one -- is that cell's
-    // problem, not the table's: it keeps its type's default, as a column the agent did not report does, and the rows
-    // read beside it are not thrown away with it. The typed scalar read still refuses such a value (§5.9x); a table is
+    // problem, not the table's: it is null, as a column the agent did not report is, the shape's Unreadable says what it
+    // was, and the rows read beside it are not thrown away with it. The typed scalar read still refuses such a value (§5.9x); a table is
     // a walk, and one wrong cell in it is the device's, not the caller's.
     public static bool Readable(SnmpValue value, Func<SnmpValue, object?> read, out object? cell)
     {
@@ -467,7 +488,8 @@ internal static class MibPlan
             if (any) builder.Append(", ");
             object? value = property.GetValue(bound);
             builder.Append(name).Append(" = ");
-            if (value is IMibTableRows rows) builder.Append('[').Append(rows.Count).Append(" rows]");
+            if (value is byte[] octets) builder.Append("0x").Append(Convert.ToHexString(octets));
+            else if (value is IMibTableRows rows) builder.Append('[').Append(rows.Count).Append(" rows]");
             else builder.Append(value);
             any = true;
         }
@@ -483,7 +505,7 @@ internal static class MibPlan
     public static string Descriptor(string property) => char.ToLowerInvariant(property[0]) + property[1..];
 
     /// <summary>How a value reads as <paramref name="type"/>: <see cref="SnmpValue.As{T}"/>, chosen once per property rather than per value.</summary>
-    public static Func<SnmpValue, object?> Reader(Type type) => type switch
+    public static Func<SnmpValue, object?> Reader(Type type) => Nullable.GetUnderlyingType(type) is { } value ? Reader(value) : type switch
     {
         _ when type == typeof(string) => v => v.As<string>(),
         _ when type == typeof(int) => v => v.As<int>(),

@@ -53,7 +53,7 @@ public static class SnmpIdentification
     internal static SnmpV2Mib.SystemGroup? System(SnmpVariableSet answered)
     {
         SnmpV2Mib.SystemGroup system = SnmpV2Mib.SystemGroup.Bind(answered);
-        return system.SysObjectID.Length == 0 ? null : system;
+        return system.SysObjectID is { Length: > 0 } ? system : null;
     }
 
     /// <summary>Why a device that answered without its <c>sysObjectID</c> is not identified.</summary>
@@ -76,11 +76,11 @@ public static class SnmpIdentification
         var listed = ImmutableArray.CreateBuilder<(Oid Id, string Description)>();
         foreach (SnmpV2Mib.SysOREntry row in capabilities)
         {
-            if (row.SysORID.Length == 0) continue;
-            listed.Add((row.SysORID, row.SysORDescr ?? string.Empty));
+            if (row.SysORID is not { Length: > 0 } id) continue;
+            listed.Add((id, row.SysORDescr ?? string.Empty));
             // The nearest node the corpus knows at or above the id names the module: an agent lists its
             // MODULE-IDENTITY, a compliance statement, or the module's root — each registered in the module.
-            if (mib.Find(row.SysORID) is { } node)
+            if (mib.Find(id) is { } node)
             {
                 foreach (string module in node.Module.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
                     modules.Add(module);
@@ -91,16 +91,17 @@ public static class SnmpIdentification
             }
         }
 
-        uint? enterprise = system.SysObjectID.StartsWith(Enterprises) && system.SysObjectID.Length > Enterprises.Length
-            ? system.SysObjectID[Enterprises.Length]
+        Oid sysObjectID = system.SysObjectID ?? default;
+        uint? enterprise = sysObjectID.StartsWith(Enterprises) && sysObjectID.Length > Enterprises.Length
+            ? sysObjectID[Enterprises.Length]
             : null;
         string? vendor = enterprise is { } number && mib.Find(Enterprises.Append(number)) is { } named && named.Oid.Length == Enterprises.Length + 1
             ? named.Name
             : null;
 
         return new SnmpDeviceIdentity(
-            system.SysObjectID,
-            mib.Describe(system.SysObjectID),
+            sysObjectID,
+            mib.Describe(sysObjectID),
             vendor,
             enterprise,
             system.SysDescr,

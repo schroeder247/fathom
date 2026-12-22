@@ -73,6 +73,8 @@ Output:
 2: eth1 is Up, 19161 octets in
 ```
 
+A column the device did not answer is `null`, never `0`, so a missing counter cannot pass for an idle port.
+
 ## Your own row type
 
 For a table no module types, or a row shaped your way, write the record yourself: one that says which table it is

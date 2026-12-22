@@ -1,0 +1,118 @@
+-- A power strip whose columns are what a string and a zero get wrong: binary octets, text typed by a vendor's own
+-- convention, and numbers an agent may not report.
+ACME-OUTLET-MIB DEFINITIONS ::= BEGIN
+
+IMPORTS
+    OBJECT-TYPE, Integer32, Counter32, enterprises
+        FROM SNMPv2-SMI
+    TEXTUAL-CONVENTION, DisplayString
+        FROM SNMPv2-TC;
+
+AcmeHexToken ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "1x:"
+    STATUS      current
+    DESCRIPTION "Four octets, any of them."
+    SYNTAX      OCTET STRING (SIZE (4))
+
+AcmeLabel ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "32t"
+    STATUS      current
+    DESCRIPTION "Text, of the vendor's own convention."
+    SYNTAX      OCTET STRING (SIZE (0..32))
+
+AcmeNote ::= TEXTUAL-CONVENTION
+    STATUS      current
+    DESCRIPTION "Text, by the convention it is defined over."
+    SYNTAX      DisplayString
+
+AcmeCentiAmps ::= TEXTUAL-CONVENTION
+    DISPLAY-HINT "d-2"
+    STATUS      current
+    DESCRIPTION "Hundredths of an ampere."
+    SYNTAX      Integer32
+
+acmeOutlet OBJECT IDENTIFIER ::= { enterprises 99999 8 }
+
+acmeOutletTable OBJECT-TYPE
+    SYNTAX      SEQUENCE OF AcmeOutletEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "One row per outlet."
+    ::= { acmeOutlet 1 }
+
+acmeOutletEntry OBJECT-TYPE
+    SYNTAX      AcmeOutletEntry
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    DESCRIPTION "An outlet."
+    INDEX       { acmeOutletNumber }
+    ::= { acmeOutletTable 1 }
+
+AcmeOutletEntry ::= SEQUENCE {
+    acmeOutletNumber   Integer32,
+    acmeOutletState    INTEGER,
+    acmeOutletCurrent  AcmeCentiAmps,
+    acmeOutletSwitched Counter32,
+    acmeOutletToken    AcmeHexToken,
+    acmeOutletMask     OCTET STRING,
+    acmeOutletLabel    AcmeLabel,
+    acmeOutletNote     AcmeNote
+}
+
+acmeOutletNumber OBJECT-TYPE
+    SYNTAX      Integer32 (1..48)
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "The outlet, which the agent answers as well as names."
+    ::= { acmeOutletEntry 1 }
+
+acmeOutletState OBJECT-TYPE
+    SYNTAX      INTEGER { off(0), on(1) }
+    MAX-ACCESS  read-write
+    STATUS      current
+    DESCRIPTION "Whether it is live. Zero is a state, not an absence."
+    ::= { acmeOutletEntry 2 }
+
+acmeOutletCurrent OBJECT-TYPE
+    SYNTAX      AcmeCentiAmps
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "What it draws."
+    ::= { acmeOutletEntry 3 }
+
+acmeOutletSwitched OBJECT-TYPE
+    SYNTAX      Counter32
+    MAX-ACCESS  read-only
+    STATUS      current
+    DESCRIPTION "How often it was switched."
+    ::= { acmeOutletEntry 4 }
+
+acmeOutletToken OBJECT-TYPE
+    SYNTAX      AcmeHexToken
+    MAX-ACCESS  read-write
+    STATUS      current
+    DESCRIPTION "Binary, by its convention's DISPLAY-HINT."
+    ::= { acmeOutletEntry 5 }
+
+acmeOutletMask OBJECT-TYPE
+    SYNTAX      OCTET STRING
+    MAX-ACCESS  read-write
+    STATUS      current
+    DESCRIPTION "Octets, with nothing saying they are text."
+    ::= { acmeOutletEntry 6 }
+
+acmeOutletLabel OBJECT-TYPE
+    SYNTAX      AcmeLabel
+    MAX-ACCESS  read-write
+    STATUS      current
+    DESCRIPTION "Text."
+    ::= { acmeOutletEntry 7 }
+
+acmeOutletNote OBJECT-TYPE
+    SYNTAX      AcmeNote
+    MAX-ACCESS  read-write
+    STATUS      current
+    DESCRIPTION "Text, two conventions deep."
+    ::= { acmeOutletEntry 8 }
+
+END

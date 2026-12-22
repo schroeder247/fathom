@@ -37,7 +37,7 @@ internal static class InjectDevices
     #region inject-devices-client
     public sealed class FanMonitor([FromKeyedServices("fan-1")] AcmeFanMib.Client fan)
     {
-        public async Task<uint> SpeedAsync(int tray, int slot) => (await fan.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+        public async Task<uint?> SpeedAsync(int tray, int slot) => (await fan.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
     }
     #endregion
 

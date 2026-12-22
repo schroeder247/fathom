@@ -21,8 +21,8 @@ namespace Fathom;
 /// <para>
 /// <b>Columns are named, not positional.</b> The old record took its columns as constructor parameters in
 /// the MIB's arc order, so adding a column to the module silently changed what every positional call site
-/// meant. Properties have no order to get wrong, and a column a device did not report simply keeps its
-/// type's default — a sparse row is normal, and a table that threw on the first absent column would be
+/// meant. Properties have no order to get wrong, and a column a device did not report is
+/// <see langword="null"/> — a sparse row is normal, and a table that threw on the first absent column would be
 /// unusable against real devices.
 /// </para>
 /// </remarks>

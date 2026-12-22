@@ -214,8 +214,8 @@ public sealed class TypedMibTests
         Assert.True(typeof(LldpMib.LldpSystemCapabilitiesMap).IsDefined(typeof(FlagsAttribute), inherit: false));
         Assert.Equal([0x28], served["lldpLocSysCapSupported.0"].AsBytes().ToArray());
         Assert.Equal(Both, read.LldpLocSysCapSupported);
-        Assert.True(read.LldpLocSysCapEnabled.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Router));
-        Assert.False(read.LldpLocSysCapEnabled.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Bridge));
+        Assert.True(read.LldpLocSysCapEnabled?.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Router));
+        Assert.False(read.LldpLocSysCapEnabled?.HasFlag(LldpMib.LldpSystemCapabilitiesMap.Bridge));
     }
 
     // A wire that answers a table walk column by column, the way an agent does.

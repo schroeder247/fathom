@@ -77,7 +77,7 @@ Its typed client, by the device's name — the module's objects as methods, what
 ```csharp
 public sealed class FanMonitor([FromKeyedServices("fan-1")] AcmeFanMib.Client fan)
 {
-    public async Task<uint> SpeedAsync(int tray, int slot) => (await fan.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+    public async Task<uint?> SpeedAsync(int tray, int slot) => (await fan.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
 }
 ```
 

@@ -265,9 +265,9 @@ public class GeneratedRowTests
 
         Assert.Equal(2, interfaces.Count);
         Assert.Equal("eth0", interfaces[0].IfDescr);
-        Assert.Equal(1u, (uint)interfaces[0].IfIndex);
+        Assert.Equal(1, interfaces[0].IfIndex);
         Assert.Equal(1_000_000_000u, interfaces[0].IfSpeed);
-        Assert.Equal(500u, (uint)interfaces[0].IfInOctets);
+        Assert.Equal(new Counter32(500), interfaces[0].IfInOctets);
     }
 
     /// <summary>An enumerated INTEGER becomes an enum, so a status reads as a word rather than a magic number.</summary>
@@ -281,17 +281,17 @@ public class GeneratedRowTests
     }
 
     /// <summary>
-    /// A sparse row is normal — an agent reports the columns it implements — so a missing column takes its
-    /// type's default rather than throwing. A table that failed on the first absent column would be
+    /// A sparse row is normal — an agent reports the columns it implements — so a missing column is null,
+    /// which no value is, rather than throwing. A table that failed on the first absent column would be
     /// unusable against real devices.
     /// </summary>
     [Fact]
-    public async Task A_column_the_agent_did_not_report_takes_its_default()
+    public async Task A_column_the_agent_did_not_report_is_null()
     {
         IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal("eth1", interfaces[1].IfDescr);
-        Assert.Equal(0u, interfaces[1].IfSpeed);                       // never reported
+        Assert.Null(interfaces[1].IfSpeed);                             // never reported
     }
 
     /// <summary>
