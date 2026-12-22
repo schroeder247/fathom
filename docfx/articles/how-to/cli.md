@@ -491,7 +491,8 @@ core-2	sysName.0 = core-2
 ```
 
 `get`, `walk`, `table`, `set` and `probe` take a target's name or a scope's path (`*` is every target); a word the
-configuration does not name is tried as an address. A named target is read with the configuration's words — its community,
+configuration does not name is tried as an address. A name two devices share is refused, and
+the error lists the paths to choose from (`acme/core-1`, `globex/core-1`). A named target is read with the configuration's words — its community,
 version, user and reach; the options on the command line describe an address.
 
 `identify` asks every target of a scope what it is and which modules it implements:

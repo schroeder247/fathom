@@ -307,21 +307,38 @@ public static class FathomScopeTypedReads
 
     // ── the one fold ───────────────────────────────────────────────────────────────────────────────
 
-    // The scope's one merged read, grouped by the target stamp, folded per target in tree order. A fold that
+    /// <summary>What a read answered by name says of a tree with one name twice.</summary>
+    internal const string OnePerName = "the answer is one per name, so nothing was read; read each through its own scope, or give each its own name";
+
+    /// <summary>
+    /// What each target beneath the scope answered, in tree order: every node with its own samples, by the target that
+    /// answered and never by its name. A sample no node stamped -- one a decoration made afresh -- is its name's.
+    /// </summary>
+    /// <param name="samples">The scope's read.</param>
+    /// <param name="scope">The scope that was read.</param>
+    internal static IEnumerable<(IFathomTargetNode Node, IReadOnlyList<SnmpVariableSample> Answered)> PerTarget(this IReadOnlyCollection<SnmpVariableSample> samples, IFathomScope scope)
+    {
+        ILookup<SnmpTarget?, SnmpVariableSample> answered = samples.ToLookup<SnmpVariableSample, SnmpTarget?>(static sample => sample.AnsweredBy, ReferenceEqualityComparer.Instance);
+        ILookup<string?, SnmpVariableSample> named = answered[null].ToLookup(static sample => sample.Target, StringComparer.OrdinalIgnoreCase);
+        return scope.Targets.Select(node => (node, (IReadOnlyList<SnmpVariableSample>)[.. answered[node.Target], .. named[node.Target.Name]]));
+    }
+
+    // The scope's one merged read, grouped by the target that answered, folded per target in tree order. A fold that
     // says (false, _) leaves the target out: that is how absence is said in a dictionary -- and a target whose read
     // failed is left out the same way, never folded: its failure's NULL is not a value (PHILOSOPHY-APPLIED §7.3). Its
     // channel has said why (1002), and the scope's samples say it too.
     private static async ValueTask<IReadOnlyDictionary<string, T>> PerTargetAsync<T>(
         IFathomScope scope, IAsyncEnumerable<SnmpVariableSample> stream, Func<IReadOnlyList<SnmpVariableSample>, (bool Has, T Value)> fold)
     {
+        // Before the stream is read, so nothing is sent: a scope's write refuses the same tree.
+        scope.Targets.EnsureOnePerName(OnePerName);
+
         // The stream carries its caller's token: the read was asked with it.
         List<SnmpVariableSample> samples = await stream.ToListAsync().ConfigureAwait(false);
-        ILookup<string?, SnmpVariableSample> byTarget = samples.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
 
         var answers = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
-        foreach (IFathomTargetNode node in scope.Targets)
+        foreach ((IFathomTargetNode node, IReadOnlyList<SnmpVariableSample> answered) in samples.PerTarget(scope))
         {
-            IReadOnlyList<SnmpVariableSample> answered = [.. byTarget[node.Target.Name]];
             if (answered.Any(sample => sample.Failure is not null)) continue;
             (bool has, T value) = fold(answered);
             if (has) answers[node.Target.Name] = value;

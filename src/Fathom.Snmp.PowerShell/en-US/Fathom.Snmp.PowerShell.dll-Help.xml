@@ -3058,7 +3058,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -3451,7 +3451,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -4798,7 +4798,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -5753,7 +5753,7 @@ The snapshot carries the Target it came from; several targets piped in are read 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6028,7 +6028,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6384,7 +6384,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6818,7 +6818,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -7833,7 +7833,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -9032,7 +9032,7 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context (`core-1`), an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -9400,7 +9400,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the context, an address (`host`, `host:port`, `[::1]:161`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>

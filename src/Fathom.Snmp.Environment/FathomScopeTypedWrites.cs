@@ -109,23 +109,20 @@ public static class FathomScopeTypedWrites
         IFathomScope scope, string name, Oid instance, SmiType? syntax, T value, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(scope);
-        string[] devices = [.. scope.Targets.Select(node => node.Target.Name)];
         // The answer is by name, so a name two devices share would hide one's outcome behind the other's.
-        if (devices.CountBy(static device => device, StringComparer.OrdinalIgnoreCase).FirstOrDefault(static device => device.Value > 1) is { Key: { } shared, Value: var count })
-            throw new InvalidOperationException(
-                $"{count} devices beneath '{scope.Name}' are named '{shared}', and the answer is one per name, so nothing was sent; write each through its own scope");
+        scope.Targets.EnsureOnePerName("the answer is one per name, so nothing was sent; write each through its own scope, or give each its own name");
 
         Varbind binding = SnmpTypedWrites.Binding(name, instance, syntax, value);
-        ILookup<string?, SnmpVariableSample> answers = await scope.SetAsync([binding], cancellationToken)
-            .ToLookupAsync(static sample => sample.Target, StringComparer.OrdinalIgnoreCase, cancellationToken).ConfigureAwait(false);
+        List<SnmpVariableSample> answers = await scope.SetAsync([binding], cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
         var held = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
         var failures = new Dictionary<string, Exception>(StringComparer.OrdinalIgnoreCase);
-        foreach (string device in devices)
+        foreach ((IFathomTargetNode node, IReadOnlyList<SnmpVariableSample> answered) in answers.PerTarget(scope))
         {
+            string device = node.Target.Name;
             // A device that refused, one that answered nothing, and one whose answer is not the object's type all failed.
 #pragma warning disable CA1031 // whatever a device failed with is its outcome, and the caller is told every one of them
-            try { held[device] = SnmpTypedWrites.Answered<T>(name, instance, answers[device].FirstOrDefault()); }
+            try { held[device] = SnmpTypedWrites.Answered<T>(name, instance, answered is [var first, ..] ? first : null); }
             catch (Exception failure) { failures[device] = failure; }
 #pragma warning restore CA1031
         }

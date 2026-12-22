@@ -78,39 +78,39 @@ public static class SnmpTopology
     }
 
     /// <summary>
-    /// <b>What every device of a scope hears</b>, by where each answered from (<see cref="SnmpSnapshot.Origin"/>): the
+    /// <b>What every device of a scope hears</b>, by the target that answered: the
     /// scope's own walks of the three tables <see cref="NeighborsAsync"/> reads on one device, every device at once -- its
     /// ports and addresses only where it heard someone -- so a device that does not answer is its failure, among the
     /// answers (PHILOSOPHY-APPLIED §5.9ai). A device that heard no one, or has no LLDP, has no entry.
     /// </summary>
     /// <param name="scope">The devices.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    internal static async ValueTask<IReadOnlyDictionary<string, Heard>> HeardAsync(IFathomScope scope, CancellationToken cancellationToken)
+    internal static async ValueTask<IReadOnlyDictionary<SnmpTarget, Heard>> HeardAsync(IFathomScope scope, CancellationToken cancellationToken)
     {
-        var heard = new Dictionary<string, Heard>(StringComparer.OrdinalIgnoreCase);
-        var hearing = new Dictionary<string, (string Target, IReadOnlyList<LldpMib.LldpRemEntry> Remote)>(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> walked in await SnmpSnapshot.PerOriginAsync(scope.WalkAsync(LldpMib.LldpRemTable, cancellationToken), cancellationToken).ConfigureAwait(false))
+        var heard = new Dictionary<SnmpTarget, Heard>(ReferenceEqualityComparer.Instance);
+        var hearing = new Dictionary<SnmpTarget, (string Target, IReadOnlyList<LldpMib.LldpRemEntry> Remote)>(ReferenceEqualityComparer.Instance);
+        foreach (IGrouping<SnmpTarget?, SnmpVariableSample> walked in await SnmpSnapshot.PerTargetAsync(scope.WalkAsync(LldpMib.LldpRemTable, cancellationToken), cancellationToken).ConfigureAwait(false))
         {
-            string target = walked.First().Target ?? string.Empty;
-            if (SnmpSnapshot.FailureOf(walked) is { } failure) heard[walked.Key] = new Heard(target, [], failure);
-            else if (SnmpTypedObjects.Keyed(LldpMib.LldpRemTable, walked) is { Count: > 0 } remote) hearing[walked.Key] = (target, [.. remote.Values]);
+            if (walked.Key is not { } from) continue;                                     // no target answered it: a stand-in in the tree
+            string target = from.Name;
+            if (SnmpSnapshot.FailureOf(walked) is { } failure) heard[from] = new Heard(target, [], failure);
+            else if (SnmpTypedObjects.Keyed(LldpMib.LldpRemTable, walked) is { Count: > 0 } remote) hearing[from] = (target, [.. remote.Values]);
         }
 
         // The ports and the addresses, of the devices that heard someone: what turns a remote row into a neighbour.
-        var named = new HashSet<string>(hearing.Values.Select(one => one.Target), StringComparer.OrdinalIgnoreCase);
-        IFathomScope asked = scope.Where(target => named.Contains(target.Name));
-        ILookup<string, SnmpVariableSample> ports, addresses;
+        IFathomScope asked = scope.Where(hearing.ContainsKey);
+        ILookup<SnmpTarget?, SnmpVariableSample> ports, addresses;
         await using (asked.ConfigureAwait(false))
         {
-            ports = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpLocPortTable, cancellationToken), cancellationToken).ConfigureAwait(false);
-            addresses = await SnmpSnapshot.PerOriginAsync(asked.WalkAsync(LldpMib.LldpRemManAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            ports = await SnmpSnapshot.PerTargetAsync(asked.WalkAsync(LldpMib.LldpLocPortTable, cancellationToken), cancellationToken).ConfigureAwait(false);
+            addresses = await SnmpSnapshot.PerTargetAsync(asked.WalkAsync(LldpMib.LldpRemManAddrTable, cancellationToken), cancellationToken).ConfigureAwait(false);
         }
 
-        foreach ((string origin, (string target, IReadOnlyList<LldpMib.LldpRemEntry> remote)) in hearing)
+        foreach ((SnmpTarget from, (string target, IReadOnlyList<LldpMib.LldpRemEntry> remote)) in hearing)
         {
-            heard[origin] = (SnmpSnapshot.FailureOf(ports[origin]) ?? SnmpSnapshot.FailureOf(addresses[origin])) is { } failure
+            heard[from] = (SnmpSnapshot.FailureOf(ports[from]) ?? SnmpSnapshot.FailureOf(addresses[from])) is { } failure
                 ? new Heard(target, [], failure)
-                : new Heard(target, Neighbors(target, remote, SnmpTypedObjects.Keyed(LldpMib.LldpLocPortTable, ports[origin]), SnmpTypedObjects.Shape(LldpMib.LldpRemManAddrTable, addresses[origin])), null);
+                : new Heard(target, Neighbors(target, remote, SnmpTypedObjects.Keyed(LldpMib.LldpLocPortTable, ports[from]), SnmpTypedObjects.Shape(LldpMib.LldpRemManAddrTable, addresses[from])), null);
         }
 
         return heard;
@@ -192,29 +192,29 @@ public static class SnmpTopology
         // contribute and costs the rest none: its failure is an answer beside theirs (PHILOSOPHY-APPLIED §5.9ai). The
         // answers are taken as the scope holds the devices, not as they arrived, so which end of a cable is A does not
         // depend on which device was quicker.
-        var place = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        foreach (IFathomTargetNode node in scope) place.TryAdd(node.Target.Name, place.Count);
-        int Place(string? target) => place.GetValueOrDefault(target ?? string.Empty, int.MaxValue);
+        var place = new Dictionary<SnmpTarget, int>(ReferenceEqualityComparer.Instance);
+        foreach (IFathomTargetNode node in scope) place.TryAdd(node.Target, place.Count);
+        int Place(SnmpTarget? target) => target is null ? int.MaxValue : place.GetValueOrDefault(target, int.MaxValue);
 
         var claims = new Dictionary<string, string>(StringComparer.Ordinal);                  // chassis id -> target
-        var answered = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        foreach (IGrouping<string, SnmpVariableSample> said in (await SnmpSnapshot.PerOriginAsync(scope.GetAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+        var answered = new HashSet<SnmpTarget>(ReferenceEqualityComparer.Instance);
+        foreach (IGrouping<SnmpTarget?, SnmpVariableSample> said in (await SnmpSnapshot.PerTargetAsync(scope.GetAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
             .Where(answer => SnmpSnapshot.FailureOf(answer) is null)
-            .OrderBy(answer => Place(answer.First().Target)).ThenBy(answer => answer.Key, StringComparer.Ordinal))
+            .OrderBy(answer => Place(answer.Key)))
         {
-            string target = said.First().Target ?? string.Empty;
+            if (said.Key is not { } target) continue;
             answered.Add(target);
-            if (Chassis(SnmpVariableSet.From(said)) is { } chassis) claims[chassis.Id] = target;
+            if (Chassis(SnmpVariableSet.From(said)) is { } chassis) claims[chassis.Id] = target.Name;
         }
 
         // A device that could not say which chassis it is is not asked who it hears: it has no links to give, and a second
         // wait on it would only hold up the rest.
-        IFathomScope asked = scope.Where(target => answered.Contains(target.Name));
-        IReadOnlyDictionary<string, Heard> hearing;
+        IFathomScope asked = scope.Where(answered.Contains);
+        IReadOnlyDictionary<SnmpTarget, Heard> hearing;
         await using (asked.ConfigureAwait(false)) hearing = await HeardAsync(asked, cancellationToken).ConfigureAwait(false);
         IEnumerable<(string Target, SnmpNeighbor Neighbor)> heard = hearing
             .Where(answer => answer.Value.Failure is null)
-            .OrderBy(answer => Place(answer.Value.Target)).ThenBy(answer => answer.Key, StringComparer.Ordinal)
+            .OrderBy(answer => Place(answer.Key))
             .SelectMany(answer => answer.Value.Neighbors.Select(neighbor => (answer.Value.Target, neighbor)));
 
         var links = new List<SnmpLink>();

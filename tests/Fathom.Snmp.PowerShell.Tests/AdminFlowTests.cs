@@ -245,4 +245,60 @@ public sealed class AdminFlowTests : IAsyncLifetime
 
         Assert.Equal("core-1", Property(Assert.Single(read), "Value")!.ToString());
     }
+
+    /// <summary>
+    /// <b>One name in two environments is refused, and the path says which.</b> The first of the two answered for both: a
+    /// read was another device's as if right, and a write went to it.
+    /// </summary>
+    [Fact]
+    public async Task A_name_two_environments_share_is_refused_and_a_path_or_the_piped_target_is_the_one_meant()
+    {
+        await using ISnmpListener globex = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("globex-1"u8.ToArray()))], SnmpMib.Default).Serve();
+        Run($"""
+            New-FathomContext | Set-FathomContext
+            Add-FathomEnvironment acme | Out-Null; Add-FathomEnvironment globex | Out-Null
+            Add-SnmpTarget core-1 {Address} -Environment acme | Out-Null
+            Add-SnmpTarget core-1 127.0.0.1:{globex.EndPoint.Port} -Environment globex | Out-Null
+            """);
+
+        foreach (string verb in new[] { "Get-SnmpValue core-1 sysName", "Set-SnmpValue core-1 sysName -Value x -Confirm:$false" })
+        {
+            (Collection<PSObject> output, IReadOnlyList<ErrorRecord> errors) = Invoke(verb);
+            Assert.Empty(output);
+            ErrorRecord refused = Assert.Single(errors);
+            Assert.StartsWith("AmbiguousTarget", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.Contains("acme/core-1 or globex/core-1", refused.Exception.Message, StringComparison.Ordinal);
+        }
+
+        Assert.Equal("globex-1", Property(Assert.Single(Run("Get-SnmpValue globex/core-1 sysName")), "Text"));
+        Assert.Equal(["core-1", "globex-1"], Run("Get-SnmpTarget core-1 | Get-SnmpValue -Object sysName").Select(read => (string)Property(read, "Text")!).Order(StringComparer.Ordinal));     // the devices are asked at once and answer in any order
+    }
+
+    [Theory]
+    [InlineData("([ipaddress]'127.0.0.1') | Test-SnmpTarget -Timeout 200ms -Retries 0", "127.0.0.1:161")]
+    [InlineData("Test-SnmpTarget -Target ([ipaddress]'127.0.0.1') -Timeout 200ms -Retries 0", "127.0.0.1:161")]
+    [InlineData("Test-SnmpTarget -Target ([ipaddress[]]('127.0.0.1')) -Timeout 200ms -Retries 0", "127.0.0.1:161")]
+    public void An_ipaddress_is_the_address_it_shows(string script, string endPoint)
+        => Assert.Equal(endPoint, Property(Assert.Single(Run(script)), "EndPoint")?.ToString());
+
+    /// <summary>A configuration is read in the invariant culture, so what a shell writes into one is written in it: a German 2.5 was 25.</summary>
+    [Fact]
+    public void A_policys_words_mean_the_same_where_a_decimal_is_written_with_a_comma()
+    {
+        PSObject set = Assert.Single(Run("""
+            $before = [cultureinfo]::CurrentCulture
+            $comma = [cultureinfo]::InvariantCulture.Clone()                       # German's comma, without German: the suite may run with no cultures installed
+            $comma.NumberFormat.NumberDecimalSeparator = ','
+            $comma.NumberFormat.NumberGroupSeparator = '.'
+            [cultureinfo]::CurrentCulture = $comma
+            try {
+                New-FathomContext | Set-FathomContext
+                (Add-FathomPolicy r -Effect Modify -Set @{ Rate = 2.5; Timeout = 1.5; Breaker = @{ FailureRatio = 0.25; BreakDuration = 30 } }).Set
+            } finally { [cultureinfo]::CurrentCulture = $before }
+            """));
+        var words = Assert.IsType<FathomPolicySetOptions>(set.BaseObject);
+
+        Assert.Equal((2.5, 0.25), (words.Rate, words.Breaker!.FailureRatio));
+        Assert.Equal((TimeSpan.FromSeconds(1.5), TimeSpan.FromSeconds(30)), (words.Timeout, words.Breaker.BreakDuration));
+    }
 }

@@ -162,6 +162,13 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public string? Target { get; init; }
 
     /// <summary>
+    /// The very target that answered, as the node that asked it holds it. <see cref="Target"/> is what that target is
+    /// called, and a name may be two devices' (one in each environment, one in each scope); this is only ever one's, so
+    /// it is what an answer is given back to its device by. Internal: it is an identity, not something the device said.
+    /// </summary>
+    internal Snmp.SnmpTarget? AnsweredBy { get; init; }
+
+    /// <summary>
     /// <b>The tags of the target that produced it</b>, stamped with <see cref="Target"/> — so a watch selects by them
     /// (<c>Tag("role") == "core"</c>) as a policy selects targets. Empty until a target node stamps the sample.
     /// </summary>
@@ -277,8 +284,8 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
         // Where the target sits is the tree's to say, from here up: a scope or an environment the sample came in with -- a
         // recording replayed through a twin -- is not kept, or the path the scopes above build would begin twice.
         return Target is null || string.Equals(Target, target.Name, StringComparison.Ordinal)
-            ? this with { Target = target.Name, Tags = target.Tags, Scope = null, Environment = null }
-            : this;
+            ? this with { Target = target.Name, Tags = target.Tags, Scope = null, Environment = null, AnsweredBy = target }
+            : this with { AnsweredBy = target };
     }
 
     /// <summary>

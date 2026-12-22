@@ -269,15 +269,17 @@ public readonly struct SnmpInetAddress :
         // An IPv4 address with a zone, which IPAddress does not read; IPv6's %zone it does, as the ScopeId.
         int percent = s.LastIndexOf('%');
         if (percent > 0
-            && IPAddress.TryParse(s[..percent], out IPAddress? zoned) && zoned.AddressFamily == AddressFamily.InterNetwork
+            && IpAddress.TryParse(s[..percent], provider, out IpAddress zoned)
             && uint.TryParse(s[(percent + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out uint zone))
         {
-            result = new SnmpInetAddress(zoned, zone);
+            result = new SnmpInetAddress(zoned.ToIPAddress(), zone);
             return true;
         }
 
         if (IPAddress.TryParse(s, out IPAddress? address))
         {
+            // inet_aton's shorthand (10.0.0 for 10.0.0.0) is a mistyped address, and no host name either.
+            if (address.AddressFamily == AddressFamily.InterNetwork && !IpAddress.TryParse(s, provider, out _)) return false;
             result = new SnmpInetAddress(address);
             return true;
         }

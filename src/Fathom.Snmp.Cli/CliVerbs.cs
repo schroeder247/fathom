@@ -40,6 +40,12 @@ internal sealed partial class CliApp
         CliReach reach, CliSource at, SnmpObjectReference[] objects, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
+        // A read of the scope stamps where each answer is from; these are asked one by one, so they are stamped here, with
+        // the node's own place where the scope is the tree's.
+        Dictionary<SnmpTarget, string?> above = new(ReferenceEqualityComparer.Instance);
+        if (at.Source is IFathomScope scope)
+            foreach (FathomTargetNode node in scope.Targets.OfType<FathomTargetNode>())
+                above[node.Target] = node.Path.LastIndexOf($".{node.Name}", StringComparison.Ordinal) is var end and > 0 ? node.Path[..end].Replace('.', '/') : null;
         foreach (SnmpTarget target in at.Targets)
         {
             List<SnmpVariableSample> answered;
@@ -56,7 +62,7 @@ internal sealed partial class CliApp
                 answered = [.. objects.Select(@object => SnmpVariableSample.FromFailure(@object, failed, now))];
             }
 
-            foreach (SnmpVariableSample sample in answered) yield return sample with { Target = sample.Target ?? target.Name };
+            foreach (SnmpVariableSample sample in answered) yield return sample with { Target = sample.Target ?? target.Name, Scope = sample.Scope ?? above.GetValueOrDefault(target) };
         }
     }
 
@@ -84,18 +90,23 @@ internal sealed partial class CliApp
         if (many)
         {
             MibNode definition = SnmpTable.Definition(reach.Mib, name);
+            Func<SnmpVariableSample, string?> naming = at.Naming();
             ILookup<string?, SnmpVariableSample> walked = (await at.Source.WalkAsync(definition, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false))
-                .ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
-            foreach (SnmpTarget target in at.Targets)
+                .ToLookup(naming, StringComparer.OrdinalIgnoreCase);
+            // As the scope holds its targets, not as they answered; one with no such table answered nothing, and is answered.
+            Dictionary<string, int> place = new(StringComparer.OrdinalIgnoreCase);
+            foreach (SnmpTarget target in at.Targets) place.TryAdd(target.Name, place.Count);
+            foreach (IGrouping<string?, SnmpVariableSample> answered in walked.OrderBy(group => place.GetValueOrDefault(group.First().Target ?? string.Empty, int.MaxValue)).ThenBy(group => group.Key, StringComparer.Ordinal))
             {
-                if (walked[target.Name].FirstOrDefault(sample => sample.Failure is not null)?.Failure is { } failure)
+                string target = answered.Key ?? string.Empty;
+                if (answered.FirstOrDefault(sample => sample.Failure is not null) is { Failure: { } failure } failed)
                 {
                     dark.Add(failure);
-                    await _error.WriteLineAsync($"fathom: {target.Name}: {reach.Explain(failure, target.Name)}").ConfigureAwait(false);
+                    await _error.WriteLineAsync($"fathom: {target}: {reach.Explain(failure, failed.Target)}").ConfigureAwait(false);
                 }
                 else
                 {
-                    tables[target.Name] = SnmpTable.Shape(reach.Mib, name, walked[target.Name]);
+                    tables[target] = SnmpTable.Shape(reach.Mib, name, answered);
                 }
             }
         }
@@ -124,7 +135,7 @@ internal sealed partial class CliApp
             }
         }
 
-        return CliExit.Of(tables.Count, dark);
+        return CliExit.Of(many ? at.Targets.Count - dark.Count : tables.Count, dark);
     }, cancellationToken);
 
     // ── the write ──────────────────────────────────────────────────────────────────────────────────
@@ -587,15 +598,16 @@ internal sealed partial class CliApp
     private async Task<int> WriteAsync(CliReach reach, CliSource at, CliRecordWriter output, IAsyncEnumerable<SnmpVariableSample> samples)
     {
         Dictionary<string, Exception> dark = new(StringComparer.OrdinalIgnoreCase);
+        Func<SnmpVariableSample, string?> naming = at.Naming();
         await foreach (SnmpVariableSample sample in samples.ConfigureAwait(false))
         {
             if (sample.Failure is { } failure)
             {
-                if (dark.TryAdd(sample.Target ?? "", failure)) await _error.WriteLineAsync($"fathom: {sample.Target}: {reach.Explain(failure, sample.Target)}").ConfigureAwait(false);
+                if (dark.TryAdd(naming(sample) ?? "", failure)) await _error.WriteLineAsync($"fathom: {naming(sample)}: {reach.Explain(failure, sample.Target)}").ConfigureAwait(false);
                 continue;
             }
 
-            await output.WriteAsync(Record(reach, sample, at.Named)).ConfigureAwait(false);
+            await output.WriteAsync(Record(reach, sample with { Target = naming(sample) }, at.Named)).ConfigureAwait(false);
         }
 
         return CliExit.Of(at.Targets.Count - dark.Count, dark.Values);

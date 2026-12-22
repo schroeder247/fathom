@@ -148,7 +148,7 @@ public static class FathomEnvironmentComposition
 
         Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, secrets, identities) with
         {
-            Identify = previous is null ? static (_, _) => null : previous.Identity,
+            Identify = previous is null ? static _ => null : previous.Identity,
         };
         // One word for the whole tree, read by every poll beneath it, the ones kept from the composition before included.
         metrics.PerDevice = options.Telemetry?.PerDevice ?? false;

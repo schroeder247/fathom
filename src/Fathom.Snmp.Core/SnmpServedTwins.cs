@@ -13,7 +13,9 @@ namespace Fathom;
 /// <see cref="SnmpServe.Serve(IAsyncEnumerable{SnmpVariableSample}, Func{string, IPEndPoint}?, string?, SnmpMib?, ISnmpCodec?, ILogger?)"/>
 /// returns. A target's twin is bound the first time the stream mentions it and fed for as long as the stream
 /// runs; disposing stops the feed and closes every socket. Over the plane it is the proxy farm — managers
-/// read the twins, each device sees one poll. Over a replay it is the network as it was.
+/// read the twins, each device sees one poll. Over a replay it is the network as it was. A twin is known by its
+/// target's name; where two targets have one name, the first the stream mentions has it and the other is known by its
+/// path (<c>globex/core-1</c>), so one device's values are never served as another's.
 /// </summary>
 public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDisposable
 {
@@ -90,14 +92,26 @@ public sealed class SnmpServedTwins : IReadOnlyCollection<SnmpTwin>, IAsyncDispo
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
+    // Which target a name is: the first the stream mentioned by it. Another target of the same name is served under its
+    // path, so the two never answer as one.
+    private readonly Dictionary<string, (string? Environment, string? Scope)> _whose = new(StringComparer.OrdinalIgnoreCase);
+
+    private string NameOf(SnmpVariableSample sample, string name)
+    {
+        (string? Environment, string? Scope) from = (sample.Environment, sample.Scope);
+        if (_whose.TryAdd(name, from) || _whose[name] == from) return name;
+        return string.Join('/', new[] { sample.Environment, sample.Scope, name }.OfType<string>());
+    }
+
     private async Task FeedAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken stop)
     {
         try
         {
             await foreach (SnmpVariableSample sample in samples.WithCancellation(stop).ConfigureAwait(false))
             {
-                if (sample.Target is not { } name) continue;                       // a twin is a target's; a nameless sample has none
+                if (sample.Target is not { } target) continue;                      // a twin is a target's; a nameless sample has none
                 if (sample.Failure is not null) continue;                          // nothing to serve, and no socket bound for a target heard only failing
+                string name = NameOf(sample, target);
                 // Lazy, because binding a socket must happen once per name however the feed races.
                 (SnmpTwin twin, _) = _served.GetOrAdd(name, key => new Lazy<(SnmpTwin, ISnmpListener)>(() => Bind(key))).Value;
                 await twin.WriteAsync(sample, stop).ConfigureAwait(false);

@@ -118,7 +118,7 @@ public static class SnmpRecording
         4 => SnmpValue.OctetString(hex ? Convert.FromHexString(text) : Encoding.UTF8.GetBytes(text)),
         5 => SnmpValue.Null,
         6 => SnmpValue.ObjectIdentifier(Oid.Parse(text.TrimStart('.'))),
-        64 => SnmpValue.IpAddress(hex ? new IPAddress(Convert.FromHexString(text)) : IPAddress.Parse(text)),
+        64 => SnmpValue.IpAddress(hex ? new IPAddress(Convert.FromHexString(text)) : IpAddress.Parse(text, CultureInfo.InvariantCulture).ToIPAddress()),
         65 => SnmpValue.Counter32(uint.Parse(text, CultureInfo.InvariantCulture)),
         66 => SnmpValue.Gauge32(uint.Parse(text, CultureInfo.InvariantCulture)),
         67 => SnmpValue.TimeTicks(uint.Parse(text, CultureInfo.InvariantCulture)),

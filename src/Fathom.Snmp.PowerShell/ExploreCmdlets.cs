@@ -23,7 +23,7 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
         FathomContext context = Session;
         if (Target is { } name)
         {
-            if (!context.Environments.TryGet(name, out IFathomTargetNode? node)) throw new PSArgumentException($"'{name}' is not a target in the context");
+            IFathomTargetNode node = SnmpPaths.Target(context, name) ?? throw new PSArgumentException($"'{name}' is not a target in the context");
             try
             {
                 SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
@@ -79,7 +79,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && Session.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        ISnmpQueryable device = target is string name && SnmpPaths.Target(Session, name) is { } node ? node : Open();
         // Non-terminating, like every read: one dark switch in a piped list must not end the walk of the rest.
         CancellationToken stopping = StoppingToken;
         if (!TryRun(async () => await device.NeighborsAsync(stopping).ConfigureAwait(false), out IReadOnlyList<SnmpNeighbor>? neighbors)) return;
@@ -121,7 +121,7 @@ public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && Session.Environments.TryGet(name, out IFathomTargetNode? node) ? node : Open();
+        ISnmpQueryable device = target is string name && SnmpPaths.Target(Session, name) is { } node ? node : Open();
         string named = Device.Name;
         CancellationToken stopping = StoppingToken;
         if (!TryRun(() => Task.FromResult(SnmpArp.Entries(device, named, stopping)), out IReadOnlyList<PSObject>? entries)) return;
@@ -234,6 +234,45 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
 /// <summary>A scope path in the context: <c>acme</c>, <c>acme/hq</c>; the whole context for none.</summary>
 internal static class SnmpPaths
 {
+    /// <summary>
+    /// The target the context holds by that name or path (<c>core-1</c>, <c>globex/core-1</c>, <c>globex/hq/core-1</c>), or
+    /// <see langword="null"/> when it holds none. A name two of them have says neither, and is refused naming where each
+    /// is: the first would be another device's values, or another device's write.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">Several targets have that name.</exception>
+    public static IFathomTargetNode? Target(FathomContext context, string name)
+    {
+        FathomEnvironments root = context.Environments;
+        if (root.TryGet(name, out IFathomTargetNode? only)) return only;
+        if (root.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) return root.Targets[name];
+        string[] segments = name.Split('/');
+        return segments.Length > 1 && root.TryGetValue(segments[0], out FathomEnvironment? environment) ? In(environment, segments.AsSpan(1..^1), segments[^1]) : null;
+    }
+
+    /// <summary>The target a row names with where it is: <c>Get-SnmpTarget</c>'s items say their environment and scope.</summary>
+    /// <param name="context">The context.</param>
+    /// <param name="name">The target's name.</param>
+    /// <param name="environment">Its environment; a word the context has no environment by is the row's own, and says nothing here.</param>
+    /// <param name="scope">Its scope's path under the environment.</param>
+    public static IFathomTargetNode? Target(FathomContext context, string name, string? environment, string? scope)
+        => environment is not null && context.Environments.TryGetValue(environment, out FathomEnvironment? at)
+            ? In(at, scope?.Split('/', StringSplitOptions.RemoveEmptyEntries), name)
+            : Target(context, name);
+
+    private static IFathomTargetNode? In(FathomEnvironment environment, ReadOnlySpan<string> path, string name)
+    {
+        IFathomScope at = environment;
+        foreach (string step in path)
+        {
+            if (!at.Scopes.TryGet(step, out IFathomScope? scope)) return null;
+            at = scope;
+        }
+
+        return at.TryGet(name, out IFathomTargetNode? node) ? node
+            : at.Any(each => string.Equals(each.Name, name, StringComparison.OrdinalIgnoreCase)) ? at.Targets[name]
+            : null;
+    }
+
     /// <summary>The scope.</summary>
     public static IFathomScope Scope(FathomContext context, string? path)
     {

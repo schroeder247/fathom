@@ -52,7 +52,7 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
             return Task.FromResult(HealthCheckResult.Healthy("composed; nothing polled", data));
 
         FathomDataPlane watched = (FathomDataPlane)plane.GetService(typeof(FathomDataPlane))!;
-        int answered = watched.Current.Select(sample => sample.Target).Distinct(StringComparer.Ordinal).Count();
+        int answered = watched.Current.Select(static sample => (sample.Environment, sample.Scope, sample.Target)).Distinct().Count();
         data["leaves"] = watched.Leaves;
         data["answered"] = answered;
         FathomPollStatus status = watched.Status;

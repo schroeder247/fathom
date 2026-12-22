@@ -773,20 +773,24 @@ public readonly record struct IpAddress : ISmiValue<IpAddress>, IComparable<IpAd
     /// <summary>Ordering.</summary>
     public static bool operator >=(IpAddress a, IpAddress b) => a._packed >= b._packed;
 
-    /// <summary>Parse dotted-quad text (e.g. <c>10.0.0.5</c>).</summary>
+    /// <summary>Parse dotted-quad text (e.g. <c>10.0.0.5</c>): four decimal octets, never the shorthand <see cref="IPAddress.Parse(string)"/> also reads.</summary>
     public static IpAddress Parse(string s) => Parse(s.AsSpan(), null);
     /// <inheritdoc/>
     public static IpAddress Parse(string s, IFormatProvider? provider) => Parse(s.AsSpan(), provider);
     /// <inheritdoc/>
     public static IpAddress Parse(ReadOnlySpan<char> s, IFormatProvider? provider)
-        => TryParse(s, provider, out IpAddress value) ? value : throw new FormatException($"'{s}' is not an IPv4 address");
+        => TryParse(s, provider, out IpAddress value) ? value : throw new FormatException($"'{s}' is not an IPv4 address: four decimal octets, as 10.0.0.5");
     /// <inheritdoc/>
     public static bool TryParse([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] string? s, IFormatProvider? provider, out IpAddress result) => TryParse(s.AsSpan(), provider, out result);
     /// <inheritdoc/>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider? provider, out IpAddress result)
     {
         result = default;
-        if (!IPAddress.TryParse(s, out IPAddress? parsed) || parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) return false;
+        // Four decimal octets, and only as they are written back: IPAddress also reads inet_aton's shorthand, where
+        // 10.0.0 is 10.0.0.0, 1.2.3 is 1.2.0.3 and 010.0.0.1 is octal, so a mistyped address became a different one.
+        Span<char> written = stackalloc char[15];
+        if (!IPAddress.TryParse(s, out IPAddress? parsed) || parsed.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork
+            || !parsed.TryFormat(written, out int length) || !s.SequenceEqual(written[..length])) return false;
         result = new IpAddress(parsed);
         return true;
     }

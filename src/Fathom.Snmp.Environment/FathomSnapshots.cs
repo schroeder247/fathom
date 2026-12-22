@@ -1,5 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
+
 namespace Fathom;
 
 /// <summary>
@@ -11,7 +13,7 @@ public static class FathomSnapshots
     /// <summary>
     /// <b>Snapshot a scope: one set per target</b>, addressed by name — <c>sets["core-1"]</c>. The walk is the
     /// scope's own merged walk (every target at once, so a site of fifty answers in the slowest one's time),
-    /// grouped by the target each sample is stamped with.
+    /// grouped by the target that answered, so two targets of one name are two sets.
     /// </summary>
     /// <remarks>
     /// The scope overload of the one verb: a snapshot is the finished state at every layer, a set on a channel
@@ -88,32 +90,31 @@ public static class FathomSnapshots
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
         ArgumentNullException.ThrowIfNull(scope);
-        var dark = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        scope.Targets.EnsureOnePerName(FathomScopeTypedReads.OnePerName);
+        var dark = new HashSet<SnmpTarget>(ReferenceEqualityComparer.Instance);
         List<SnmpVariableSample> scalars = TSnapshot.Scalars.Count == 0 ? [] : await scope.GetAsync(TSnapshot.Scalars, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-        dark.UnionWith(Dark(scalars));
+        dark.UnionWith(Dark(scope, scalars));
 
         var walked = new List<SnmpVariableSample>();
         foreach (SnmpObjectReference table in TSnapshot.Tables)
         {
-            IFathomScope answering = scope.Where(target => !dark.Contains(target.Name));
+            IFathomScope answering = scope.Where(target => !dark.Contains(target));
             List<SnmpVariableSample> rows;
             await using (answering.ConfigureAwait(false))
                 rows = await answering.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-            dark.UnionWith(Dark(rows));
+            dark.UnionWith(Dark(scope, rows));
             walked.AddRange(rows);
         }
 
-        ILookup<string?, SnmpVariableSample> scalarsOf = scalars.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
-        ILookup<string?, SnmpVariableSample> walkedOf = walked.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
         var snapshots = new Dictionary<string, TSnapshot>(StringComparer.OrdinalIgnoreCase);
-        foreach (IFathomTargetNode node in scope.Targets.Where(node => !dark.Contains(node.Target.Name)))
-            snapshots[node.Target.Name] = TSnapshot.Bind(SnmpVariableSet.From(scalarsOf[node.Target.Name], target: node.Target), [.. walkedOf[node.Target.Name]]);
+        foreach (((IFathomTargetNode node, IReadOnlyList<SnmpVariableSample> said), (_, IReadOnlyList<SnmpVariableSample> rows)) in scalars.PerTarget(scope).Zip(walked.PerTarget(scope)))
+            if (!dark.Contains(node.Target)) snapshots[node.Target.Name] = TSnapshot.Bind(SnmpVariableSet.From(said, target: node.Target), rows);
         return snapshots;
     }
 
-    // The targets a read across a scope could not read: the names its failures are stamped with.
-    private static IEnumerable<string> Dark(IEnumerable<SnmpVariableSample> read)
-        => read.Where(sample => sample.Failure is not null).Select(sample => sample.Target).OfType<string>();
+    // The targets a read across a scope could not read: those whose answer is a failure.
+    private static IEnumerable<SnmpTarget> Dark(IFathomScope scope, List<SnmpVariableSample> read)
+        => read.PerTarget(scope).Where(static answer => SnmpSnapshot.FailureOf(answer.Answered) is not null).Select(static answer => answer.Node.Target);
 
     /// <summary>Read a whole module from one target into its compiled object.</summary>
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
@@ -126,9 +127,5 @@ public static class FathomSnapshots
     // One GET for the module's scalars, one walk per table; the walks' samples together, since each table's
 
     private static SnmpVariableSetCollection PerTarget(IFathomScope scope, List<SnmpVariableSample> samples, SnmpMib mib)
-    {
-        ILookup<string?, SnmpVariableSample> byTarget = samples.ToLookup(sample => sample.Target, StringComparer.OrdinalIgnoreCase);
-        return new SnmpVariableSetCollection(
-            [.. scope.Targets.Select(node => SnmpVariableSet.From(byTarget[node.Target.Name], mib, node.Target))]);
-    }
+        => new([.. samples.PerTarget(scope).Select(answer => SnmpVariableSet.From(answer.Answered, mib, answer.Node.Target))]);
 }

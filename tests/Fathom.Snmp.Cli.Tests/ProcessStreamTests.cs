@@ -112,4 +112,25 @@ public sealed class ProcessStreamTests
         Assert.DoesNotContain("s3cret-lab", said, StringComparison.Ordinal);
         Assert.DoesNotContain("a-guess", said, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// <c>{ fathom get a sysName; fathom get b sysName; } &gt; f</c>: two commands share the file's descriptor, and the second
+    /// writes after the first, as two of any program do. A stream with an offset of its own wrote over the first's lines.
+    /// </summary>
+    [Fact]
+    public async Task Two_commands_into_one_file_write_one_after_the_other()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "one descriptor shared by two commands is sh's");
+        await using ISnmpListener first = Named("the-first-core"), second = Named("core-2");
+        string file = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-redirect-").FullName, "two.txt");
+        string fathom = $"'{(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")}' '{Path.Combine(AppContext.BaseDirectory, "fathom.dll")}'";
+        using var shell = System.Diagnostics.Process.Start("sh", ["-c", $"{{ {fathom} get {first.EndPoint} sysName; {fathom} get {second.EndPoint} sysName; echo done; }} > '{file}'"]);
+
+        await shell.WaitForExitAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["sysName.0 = the-first-core", "sysName.0 = core-2", "done"], await File.ReadAllLinesAsync(file, TestContext.Current.CancellationToken));
+
+        static ISnmpListener Named(string name)
+            => SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(Encoding.UTF8.GetBytes(name)))], SnmpMib.Default).Serve();
+    }
 }

@@ -99,7 +99,7 @@ public interface IFathomScope : IFathomNode, IReadOnlyList<IFathomTargetNode>
     /// <summary>What an operator calls it.</summary>
     string Name { get; }
 
-    /// <summary>Every target beneath this scope, however deep, in tree order — and by name: <c>Targets["core-1"]</c>.</summary>
+    /// <summary>Every target beneath this scope, however deep, in tree order — and by name: <c>Targets["core-1"]</c>. A target's is itself.</summary>
     FathomTargetCollection Targets { get; }
 
     /// <summary>The scopes directly beneath this one, by name.</summary>
@@ -107,10 +107,10 @@ public interface IFathomScope : IFathomNode, IReadOnlyList<IFathomTargetNode>
 
     /// <summary>The target of that name, at any depth.</summary>
     /// <param name="name">The target's name.</param>
-    /// <exception cref="KeyNotFoundException">No target beneath this scope has that name.</exception>
+    /// <exception cref="KeyNotFoundException">No target beneath this scope has that name, or more than one has.</exception>
     IFathomTargetNode this[string name] { get; }
 
-    /// <summary>The target of that name, at any depth, if there is one.</summary>
+    /// <summary>The target of that name, at any depth, if there is exactly one.</summary>
     /// <param name="name">The target's name.</param>
     /// <param name="node">The target.</param>
     bool TryGet(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IFathomTargetNode? node);

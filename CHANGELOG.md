@@ -667,6 +667,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Two devices of one name are two devices** (beta BRK-001, BRK-002, BRK-003, PSX-017). With a `core-1` in two
+  environments, a snapshot, a topology, a served twin, a health check and a PowerShell row could answer with the other
+  one's values, or lose one of the two. Samples are now told apart by the device that answered, not by its name, and a
+  sample carries the name the configuration gave the device even when its channel was built with another. The second twin
+  of a shared name is served under its path, `globex/core-1`.
+- **`fathom ... >> file` twice appends twice** (beta DOC-001): two commands sharing one output file overwrote each other.
+- **PowerShell takes an `[ipaddress]` as a target** (beta PSX-018), where it used to look for a device of another name.
+- **Durations and numbers in a policy's `-Set` do not depend on the culture** (beta PSX-025): `2.5` on a machine that writes
+  `2,5` was refused or read as something else. A bare number is seconds, as in every other duration parameter.
+
 - **A bound written on the configuration is enforced** (design review AOT-02). An agent's `Concurrency` (1 to 4096)
   and `Bind`, a receiver's `Bind`, a user's `Name`, a policy's `Retries`, `MaxRepetitions`, `InFlight` and `Rate`, and
   a level's `Retries` (0 to 16) were annotated and checked by nothing: `Agents:edge:Concurrency: 5000000` started. Each
@@ -1400,6 +1410,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A name that fits more than one device is refused.** `scope["core-1"]`, a typed read or write across a scope,
+  `GetClients<T>()`, `SnapshotAsync` of a module, a CLI word and a PowerShell `-Target` used to pick one of the devices that
+  share a name. They now fail before anything is sent, naming the paths to choose from (`acme/core-1`, `globex/core-1`), and
+  `TryGet` answers `false`. The untyped streams are unchanged.
+- **An IPv4 address is four decimal numbers.** `IpAddress.Parse`, a value written to an IpAddress object and an
+  `InetAddress` refuse the shorthand the BCL accepts (`10.1` is 10.0.0.1, `010.0.0.1` is 8.0.0.1), so a typing mistake is an
+  error and never another address (beta PSX-013).
+- **A bare number for a duration in a policy's `-Set` is seconds** in PowerShell, not days.
 
 - **An agent or a receiver with no `Bind` is refused at start**, also one registered with a factory
   (`AddSnmpAgent("sim", provider => ...)` needs `agent => agent.Bind = "..."` or `Agents:sim:Bind`). The annotation

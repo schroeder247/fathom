@@ -37,14 +37,14 @@ public static class MibClients
     /// <typeparam name="TClient">The generated client.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <exception cref="NotSupportedException">A target reaches its device through something that is not a channel.</exception>
+    /// <exception cref="InvalidOperationException">Two devices beneath have one name.</exception>
     public static IReadOnlyDictionary<string, TClient> GetClients<TClient>(this IFathomScope scope)
         where TClient : MibClient, IMibClient<TClient>
     {
         ArgumentNullException.ThrowIfNull(scope);
-        // By name as the scope's typed reads answer, the last of a name two devices share included.
-        var clients = new Dictionary<string, TClient>(StringComparer.OrdinalIgnoreCase);
-        foreach (IFathomTargetNode target in scope.Targets) clients[target.Target.Name] = target.GetClient<TClient>();
-        return clients;
+        FathomTargetCollection targets = scope.Targets;
+        targets.EnsureOnePerName("a client is by its device's name, so none was made; ask each scope for its own, or give each device its own name");
+        return targets.ToDictionary(static target => target.Target.Name, static target => target.GetClient<TClient>(), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
