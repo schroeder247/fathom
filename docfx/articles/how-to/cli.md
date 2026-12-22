@@ -767,6 +767,24 @@ configuration's `Logging` section filters the rest — Information and up by def
 warnings only — and the context enables redaction, so a community or a passphrase a record carries as structured
 state is erased before it is written.
 
+## Send telemetry to a collector
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` and every command sends its spans, metrics and log to that OpenTelemetry collector:
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 fathom walk 127.0.0.1:1161 interfaces
+```
+
+- With the variable unset, nothing is recorded and nothing is sent.
+- OpenTelemetry's other variables work too: `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf` for a collector on port 4318,
+  `OTEL_EXPORTER_OTLP_HEADERS` for one that wants a token, `OTEL_SERVICE_NAME` for a name other than `fathom`.
+- The collector gets the log whatever `--quiet` says, a read's warnings included, with secrets erased.
+- The command sends what is left before it exits. A collector that refuses the connection changes neither the output nor the
+  exit code; one that accepts it and never answers can hold the exit for about 15 seconds, which
+  `OTEL_EXPORTER_OTLP_TIMEOUT` (in milliseconds) shortens.
+
+[Monitor Fathom](monitor-fathom.md) lists what is sent.
+
 ## When it fails
 
 Each outcome has its own exit code, so a script can tell a dark switch from a wrong passphrase from a typo;

@@ -533,7 +533,7 @@ internal sealed partial class CliApp
     }
 
     private CliLog Log(ParseResult parse)
-        => new(parse.GetValue(_syntax.Verbose), parse.GetValue(_syntax.Quiet), _terminal.ErrorIsTerminal && string.IsNullOrEmpty(_environment("NO_COLOR")), _error);
+        => new(parse.GetValue(_syntax.Verbose), parse.GetValue(_syntax.Quiet), _terminal.ErrorIsTerminal && string.IsNullOrEmpty(_environment("NO_COLOR")), _error, _telemetry);
 
     /// <summary>Something fathom did that is not the command's output: said on stderr, unless <c>--quiet</c>.</summary>
     private Task NoteAsync(ParseResult parse, string message)

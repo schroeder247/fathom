@@ -4,8 +4,8 @@ namespace Fathom;
 
 /// <summary>
 /// <b>Every name the SDK's telemetry uses</b>, so a view, an alert or a dashboard written in code names them rather
-/// than retyping them: the instruments and spans of <c>Fathom.Snmp.Core</c>, <c>Fathom.Snmp.Hosting</c> and
-/// <c>Fathom.Snmp.Environment</c>, each package's meter and source being named after it, and the tags on both. A
+/// than retyping them: the instruments and spans of <c>Fathom.Snmp.Core</c>, <c>Fathom.Snmp.Hosting</c>,
+/// <c>Fathom.Snmp.Environment</c> and <c>Fathom.Snmp.Mib.Runtime</c>, each package's meter and source being named after it, and the tags on both. A
 /// conformance test holds what the meters create to these.
 /// </summary>
 /// <remarks>
@@ -42,6 +42,9 @@ public static class FathomTelemetryNames
 
     /// <summary>How long reading and resolving a set of MIB modules took, in seconds (a histogram).</summary>
     public const string MibImportDuration = "fathom.mib.import.duration";
+
+    /// <summary>How long compiling a MIB file into an assembly of its types took, in seconds, by error type when it failed (a histogram).</summary>
+    public const string MibCompileDuration = "fathom.mib.compile.duration";
 
     /// <summary>Datagrams sent again because a target did not answer, by target (a counter).</summary>
     public const string ExchangeRetransmits = "fathom.exchange.retransmits";
@@ -88,6 +91,9 @@ public static class FathomTelemetryNames
     /// <summary>Reading and resolving a set of MIB modules.</summary>
     public const string SpanMibImport = "fathom.mib.import";
 
+    /// <summary>Compiling one MIB file into an assembly of its types: parsed, generated, compiled, audited and signed.</summary>
+    public const string SpanMibCompile = "fathom.mib.compile";
+
     /// <summary>One datagram's exchange, beneath its tick (a client span).</summary>
     public const string SpanExchange = "snmp.exchange";
 
@@ -109,7 +115,10 @@ public static class FathomTelemetryNames
     /// <summary>How many devices said what they are, on an identification's span.</summary>
     public const string TagIdentified = "fathom.identified";
 
-    /// <summary>How many modules an import read, on its span.</summary>
+    /// <summary>The file a compile read, by its name without its folder, on its span.</summary>
+    public const string TagMibSource = "fathom.mib.source";
+
+    /// <summary>How many modules an import read or a compile typed, on its span.</summary>
     public const string TagMibModules = "fathom.mib.modules";
 
     /// <summary>How many objects an import resolved, on its span.</summary>

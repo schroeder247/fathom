@@ -45,6 +45,8 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <!-- The context log (a rule that matched, a poll that failed) goes to stderr through the framework's console provider. -->
     <PackageReference Include="Microsoft.Extensions.Logging.Console" />
+    <!-- The command line is an application, so it owns an exporter (CliTelemetry); no library references one. -->
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Fathom.Snmp.Cli.Tests" />

@@ -175,6 +175,8 @@ public sealed class MetricsTests
             .Where(field => field.IsLiteral && field.Name != nameof(FathomTelemetryNames.All) && !field.Name.StartsWith("Tag", StringComparison.Ordinal) && !field.Name.StartsWith("Span", StringComparison.Ordinal))
             .Select(field => (string)field.GetRawConstantValue()!)];
 
+        named = [.. named.Except([FathomTelemetryNames.MibCompileDuration])];                      // the compiler's package, whose own tests hold it
+
         Assert.Equal(named.Order(StringComparer.Ordinal), created.Keys.Order(StringComparer.Ordinal));
         Assert.Equal("Fathom.Snmp.Environment", created[FathomTelemetryNames.PollDuration]);
         Assert.Equal("Fathom.Snmp.Hosting", created[FathomTelemetryNames.DiscoveryDuration]);

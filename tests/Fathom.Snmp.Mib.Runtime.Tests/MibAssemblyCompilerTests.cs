@@ -1,5 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using Fathom.Mib.Generator;
 using Microsoft.CodeAnalysis;
@@ -112,6 +114,55 @@ public sealed class MibAssemblyCompilerTests
         Assert.True(types.TryGetTable(Oid.Parse("1.3.6.1.4.1.9999.2"), out MibObject? fans));
         Assert.Equal("acmeFanTable", fans.Name);
         Assert.Equal(compiles, MibAssemblyCompiler.Compiles);                                 // loaded from the cache, not compiled
+    }
+
+    [Fact]
+    public void A_compile_is_a_span_and_a_duration_named_for_the_package()
+    {
+        (List<Activity> spans, List<KeyValuePair<string, object?>[]> durations) = Heard(() => new MibAssemblyCompiler().Compile(Write()));
+
+        Activity span = Assert.Single(spans);
+        Assert.Equal("Fathom.Snmp.Mib.Runtime", span.Source.Name);
+        Assert.Equal(FathomTelemetryNames.SpanMibCompile, span.OperationName);
+        Assert.Equal("ACME-MIB.mib", span.GetTagItem(FathomTelemetryNames.TagMibSource));           // its name, not where it is
+        Assert.Equal(1, span.GetTagItem(FathomTelemetryNames.TagMibModules));
+        Assert.Equal(ActivityStatusCode.Unset, span.Status);
+        Assert.Empty(Assert.Single(durations));
+    }
+
+    [Fact]
+    public void A_compile_that_fails_is_measured_with_what_went_wrong()
+    {
+        (List<Activity> spans, List<KeyValuePair<string, object?>[]> durations) = Heard(
+            () => Assert.Throws<MibCompileException>(() => new MibAssemblyCompiler().Compile(Write("not a MIB"))));
+
+        Assert.Equal(ActivityStatusCode.Error, Assert.Single(spans).Status);
+        Assert.Equal("Fathom.MibCompileException", Assert.Single(Assert.Single(durations), tag => tag.Key == FathomTelemetryNames.TagErrorType).Value);
+    }
+
+    // What one compile emitted: this collection runs alone in the process, so everything heard is its own.
+    private static (List<Activity> Spans, List<KeyValuePair<string, object?>[]> Durations) Heard(Action compile)
+    {
+        List<Activity> spans = [];
+        List<KeyValuePair<string, object?>[]> durations = [];
+        using var tracing = new ActivityListener
+        {
+            ShouldListenTo = source => source.Name == "Fathom.Snmp.Mib.Runtime",
+            Sample = (ref ActivityCreationOptions<ActivityContext> _) => ActivitySamplingResult.AllData,
+            ActivityStopped = spans.Add,
+        };
+        ActivitySource.AddActivityListener(tracing);
+        using var metering = new MeterListener
+        {
+            InstrumentPublished = (instrument, listener) =>
+            {
+                if (instrument.Name == FathomTelemetryNames.MibCompileDuration) listener.EnableMeasurementEvents(instrument);
+            },
+        };
+        metering.SetMeasurementEventCallback<double>((_, _, tags, _) => durations.Add(tags.ToArray()));
+        metering.Start();
+        compile();
+        return (spans, durations);
     }
 
     [Fact]

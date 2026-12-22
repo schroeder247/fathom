@@ -6,6 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using OpenTelemetry;
+using OpenTelemetry.Resources;
 
 // The worker-service shape: appsettings.json, environment variables and the command line are the configuration;
 // a credentials directory (systemd's LoadCredential, a Kubernetes secret mount) lays secrets over it.
@@ -25,8 +27,22 @@ builder.Services
         new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim-1")),
         new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(4200)),
     ], SnmpMib.Default), community: "public"));
+// What is logged leaves the process -- journald, a collector -- with every secret erased first.
+builder.Logging.EnableRedaction();
 // The configuration's Logging.Buffer word holds the wire at Debug in the host's buffer; a failed poll flushes it.
 builder.Logging.AddGlobalBuffer(_ => { });
+
+#region export-telemetry
+// OTEL_EXPORTER_OTLP_ENDPOINT names the collector; with none named, nothing is exported and nothing is recorded.
+if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 })
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName).AddEnvironmentVariableDetector())   // OTEL_SERVICE_NAME wins
+        .WithMetrics(metrics => metrics.AddMeter(FathomTelemetryNames.All))
+        .WithTracing(tracing => tracing.AddSource(FathomTelemetryNames.All))
+        .UseOtlpExporter();                                                            // the spans, the metrics and the log
+}
+#endregion
 
 // FATHOM_SERVICE_RUN_FOR=00:00:03 ends the run after that long -- the samples gate, and a smoke test.
 if (TimeSpan.TryParse(Environment.GetEnvironmentVariable("FATHOM_SERVICE_RUN_FOR"), out TimeSpan runFor))

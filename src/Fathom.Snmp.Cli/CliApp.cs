@@ -35,6 +35,7 @@ internal sealed partial class CliApp
     private readonly Func<PosixSignal?> _signal;
     private readonly string _userConfiguration;
     private readonly CliSyntax _syntax;
+    private CliTelemetry? _telemetry;
 
     /// <summary>Create the application.</summary>
     /// <param name="output">Where results go.</param>
@@ -76,6 +77,7 @@ internal sealed partial class CliApp
         ParseResult parse = _syntax.Root.Parse(args, _syntax.Parser);
         if (parse.Action is ParseErrorAction) return await ParseErrorsAsync(parse).ConfigureAwait(false);
 
+        using CliTelemetry? telemetry = _telemetry = CliTelemetry.Open(_environment, InformationalVersion);
         try
         {
             return await parse.InvokeAsync(Invocation(_out), cancellationToken).ConfigureAwait(false);

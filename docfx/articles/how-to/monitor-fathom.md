@@ -7,20 +7,30 @@ stable IDs, so whatever already collects those from a .NET service collects them
 ## Prerequisites
 
 - A host that runs Fathom: [Run as a service](run-as-a-service.md).
-- An exporter of your choice. Fathom references none: OpenTelemetry, Prometheus and the rest are the host's packages.
+- An exporter of your choice. Fathom's packages reference none: OpenTelemetry, Prometheus and the rest are the host's to add.
+  The [`fathom` command](cli.md#send-telemetry-to-a-collector) is a host of its own, and has one built in.
 
 ## 1. Export the metrics and traces
 
 Each package that does work of its own has one meter and one activity source, both named after it. One wildcard,
 `Fathom.Snmp.*`, hears them all, and the code spells it `FathomTelemetryNames.All`. With the OpenTelemetry packages
-(`OpenTelemetry.Extensions.Hosting` and an exporter) in the host:
+(`OpenTelemetry.Extensions.Hosting` and `OpenTelemetry.Exporter.OpenTelemetryProtocol`) in the host, as `samples/Service` has it:
 
-<!-- illustrative: needs the OpenTelemetry packages, which Fathom does not reference -->
+<!-- snippet: export-telemetry -->
 ```csharp
-builder.Services.AddOpenTelemetry()
-    .WithMetrics(metrics => metrics.AddMeter(FathomTelemetryNames.All).AddOtlpExporter())
-    .WithTracing(tracing => tracing.AddSource(FathomTelemetryNames.All).AddOtlpExporter());
+// OTEL_EXPORTER_OTLP_ENDPOINT names the collector; with none named, nothing is exported and nothing is recorded.
+if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 })
+{
+    builder.Services.AddOpenTelemetry()
+        .ConfigureResource(resource => resource.AddService(builder.Environment.ApplicationName).AddEnvironmentVariableDetector())   // OTEL_SERVICE_NAME wins
+        .WithMetrics(metrics => metrics.AddMeter(FathomTelemetryNames.All))
+        .WithTracing(tracing => tracing.AddSource(FathomTelemetryNames.All))
+        .UseOtlpExporter();                                                            // the spans, the metrics and the log
+}
 ```
+
+`UseOtlpExporter` sends the host's log too, so call `builder.Logging.EnableRedaction()`: it erases every secret a record
+carries before any provider sees it.
 
 An AgentX master or subagent in the process is heard by the same wildcard.
 
@@ -45,6 +55,7 @@ retyping it.
 | `fathom.discovery.duration` | histogram | `s` | `error.type` when it failed | how long resolving a discovered name took |
 | `fathom.configuration.reload.duration` | histogram | `s` | `error.type` when refused | how long taking a changed configuration took |
 | `fathom.mib.import.duration` | histogram | `s` | `error.type` when it failed | how long reading a set of MIB modules took |
+| `fathom.mib.compile.duration` | histogram | `s` | `error.type` when it failed | how long compiling a MIB file into its types took |
 | `fathom.usm.stats` | counter | `{message}` | `fathom.agent`, `fathom.usm.counter` | the RFC 3414 usmStats counters of each agent this process serves |
 | `fathom.usm.engine_boots` | counter | `{boot}` | `fathom.agent` | `snmpEngineBoots` as each served agent last persisted it |
 
