@@ -5,6 +5,10 @@ using Fathom.Snmp;
 using Fathom.Tests;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
+using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
 namespace Fathom.Core.Tests;
@@ -161,6 +165,7 @@ public sealed class SecretStoreTests
     [Theory]
     [InlineData("Secrets:ops:Kind", "nowhere", "Fathom:Secrets:ops:Kind: 'nowhere' is not a registered secret store kind; the kinds here are environment, files, memory")]
     [InlineData("Secrets:ops:Kind", "", "a secret store needs a Kind")]
+    [InlineData("Secrets:ops:Refresh", "00:00:00", "Fathom:Secrets:ops:Refresh: 00:00:00 is not a cadence")]
     [InlineData("Secrets:ops:Settings:Token", "secret://ops/row", "Fathom:Secrets:ops:Settings:Token: a store's settings cannot refer to a secret")]
     [InlineData("Environments:lab:Targets:own:Address", "secret://ops/row", "Fathom:Environments:lab:Targets:own:Address is not a secret, so it cannot refer to one")]
     [InlineData("Secrets:ops:Allow:0", "core-routers/*", "is not among what Fathom:Secrets:ops:Allow lets this configuration read (core-routers/*)")]
@@ -270,6 +275,163 @@ public sealed class SecretStoreTests
     public void The_files_kind_says_what_is_wrong_with_its_directory(string? path, string why)
         => Assert.Contains(why, Assert.Throws<InvalidOperationException>(
             () => FathomContext.From(Built(Lab(("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", path))))).Message, StringComparison.Ordinal);
+
+    // ── while it runs ────────────────────────────────────────────────────────────────────────────
+
+    private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
+
+    private static async Task<(FathomContext Context, FakeTimeProvider Clock, FakeLogCollector Log)> StartedAsync(Vault vault, params (string Key, string? Value)[] more)
+    {
+        var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
+        var log = new FakeLogCollector();
+        FathomContext context = FathomContext.From(Built(Lab([("Secrets:ops:Refresh", "00:05:00"), .. more])), services =>
+        {
+            vault.Registered(services);
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddLogging(logging => logging.AddProvider(new FakeLoggerProvider(log)));
+        });
+        await context.StartAsync();
+        return (context, clock, log);
+    }
+
+    // The refresh waits on the clock, from another thread: it is moved on until what it does shows.
+    private static Task<bool> UntilAsync(FakeTimeProvider clock, Func<bool> done)
+        => Eventually.TrueAsync(() =>
+        {
+            if (done()) return true;
+            clock.Advance(Every);
+            return false;
+        });
+
+    [Fact]
+    public async Task A_rotated_secret_reaches_the_target_that_uses_it_and_leaves_the_others_as_they_were()
+    {
+        var vault = new Vault();
+        (FathomContext context, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault,
+            ("Environments:lab:Targets:other:Address", "127.0.0.3"), ("Environments:lab:Targets:other:Community", "secret://ops/level"),
+            ("Environments:lab:Targets:v3:Address", "127.0.0.4"), ("Environments:lab:Targets:v3:User", "words"),
+            ("Security:Users:0:Name", "words"), ("Security:Users:0:Auth", "HmacSha256"), ("Security:Users:0:AuthPassword", "secret://ops/core-routers/auth"));
+        await using (context)
+        {
+            IFathomTargetNode other = context.Environments.Targets["other"], own = context.Environments.Targets["own"], v3 = context.Environments.Targets["v3"];
+
+            vault.Held["row"] = "row-rotated";
+            Assert.True(await UntilAsync(clock, () => context.Environments.Targets["own"].Target.Community.Reveal() == "row-rotated"));
+            Assert.NotSame(own, context.Environments.Targets["own"]);
+            Assert.Same(other, context.Environments.Targets["other"]);
+            Assert.Same(v3, context.Environments.Targets["v3"]);
+
+            vault.Held["core-routers:auth"] = "auth-rotated-2026";
+            Assert.True(await UntilAsync(clock, () => context.Environments.Targets["v3"].Target.User!.AuthPassword.Reveal() == "auth-rotated-2026"));
+            Assert.Equal("auth-rotated-2026", context.Services.GetRequiredService<IUsmUserStore>().GetUsers()["words"].AuthPassword.Reveal());
+            Assert.Same(other, context.Environments.Targets["other"]);
+            Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1054);
+            Assert.DoesNotContain(log.GetSnapshot(), record => record.Message.Contains("rotated", StringComparison.Ordinal));      // never a value
+        }
+    }
+
+    [Fact]
+    public async Task A_rotated_community_is_answered_by_the_agent_that_uses_it()
+    {
+        var vault = new Vault();
+        using var captures = new Folder(("device.json", SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"u8.ToArray()))], SnmpMib.Default).ToJson()));
+        string serves = System.IO.Path.Combine(captures.Path, "device.json");
+        (FathomContext context, FakeTimeProvider clock, _) = await StartedAsync(vault,
+            ("Agents:sim:Serves", serves), ("Agents:still:Serves", serves),
+            ("Agents:sim:Bind", "127.0.0.1:0"), ("Agents:sim:Community", "secret://ops/policy"),
+            ("Agents:still:Bind", "127.0.0.1:0"), ("Agents:still:Community", "secret://ops/level"));
+        await using (context)
+        {
+            ISnmpAgentHostFactory agents = context.Services.GetRequiredService<ISnmpAgentHostFactory>();
+            ISnmpListener sim = agents.Create("sim"), still = agents.Create("still");
+
+            vault.Held["policy"] = "policy-rotated";
+
+            Assert.True(await UntilAsync(clock, () => !ReferenceEquals(sim, agents.Create("sim"))));
+            Assert.Same(still, agents.Create("still"));
+        }
+    }
+
+    /// <summary>A vault that stops answering takes nothing away: what was read is in use, said once and shown by the health check until it answers.</summary>
+    [Fact]
+    public async Task A_store_that_stops_answering_leaves_its_secrets_in_use_and_the_health_degraded()
+    {
+        var vault = new Vault();
+        (FathomContext context, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault);
+        await using (context)
+        {
+            HealthCheckService health = context.Services.GetRequiredService<HealthCheckService>();
+            async Task<HealthReportEntry> FathomAsync() => (await health.CheckHealthAsync()).Entries[FathomHealthCheck.Name];
+            Assert.Equal(HealthStatus.Healthy, (await FathomAsync()).Status);
+
+            vault.Down = new IOException("the vault is sealed");
+            int before = vault.Asked;
+            Assert.True(await UntilAsync(clock, () => vault.Asked >= before + 3));
+            Assert.Equal("row-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+            HealthReportEntry degraded = await FathomAsync();
+            Assert.Equal(HealthStatus.Degraded, degraded.Status);
+            Assert.Equal("the vault is sealed", degraded.Data["secrets:ops"]);
+            Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1052);
+
+            vault.Down = null;
+            vault.Held.Remove("row");                                                                        // answers, without it
+            Assert.True(await UntilAsync(clock, () => log.GetSnapshot().Any(record => record.Id.Id == 1052 && record.Message.Contains("'row' is no longer there", StringComparison.Ordinal))));
+            Assert.Equal("row-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+
+            vault.Held["row"] = "row-secret";
+            Assert.True(await UntilAsync(clock, () => log.GetSnapshot().Any(record => record.Id.Id == 1053)));
+            Assert.Equal(HealthStatus.Healthy, (await FathomAsync()).Status);
+        }
+    }
+
+    [Fact]
+    public async Task A_store_without_a_refresh_is_not_asked_again()
+    {
+        var vault = new Vault();
+        (FathomContext context, FakeTimeProvider clock, _) = await StartedAsync(vault, ("Secrets:ops:Refresh", null));
+        await using (context)
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                clock.Advance(TimeSpan.FromHours(1));
+                await Task.Delay(5);
+            }
+
+            context.Set("Environments:lab:Interval", "00:02:00");                                            // a change that refers to nothing new
+            Assert.Equal(1, vault.Asked);
+        }
+    }
+
+    private sealed class SecretSink(FathomSinkOptions options) : IFathomSink
+    {
+        public static List<string> Seen { get; } = [];
+        public Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken cancellationToken)
+        {
+            lock (Seen) Seen.Add($"{options.Settings["Token"]}|{options.Settings["Level"]}");
+            return Task.CompletedTask;
+        }
+    }
+
+    /// <summary>A sink's own words may be secrets too -- a webhook's token -- and the sink is given the secret, the configuration keeping the reference.</summary>
+    [Fact]
+    public async Task A_sink_setting_may_refer_to_a_secret()
+    {
+        var vault = new Vault();
+        await using FathomContext context = FathomContext.From(Built(Lab(
+            ("Environments:lab:Variables:0:Objects:0", "sysName.0"),
+            ("Watches:all:Sinks:0", "hook"),
+            ("Sinks:hook:Kind", "hook"), ("Sinks:hook:Settings:Token", "secret://ops/policy"), ("Sinks:hook:Settings:Level", "Warning"))), services =>
+            {
+                vault.Registered(services);
+                services.AddSingleton(new FathomSinkKind("hook", static (_, _, options) => new SecretSink(options)));
+            });
+
+        await context.StartAsync();
+
+        Assert.True(await Eventually.TrueAsync(() => { lock (SecretSink.Seen) return SecretSink.Seen.Contains("policy-secret|Warning"); }));
+        Assert.Equal("secret://ops/policy", context["Sinks:hook:Settings:Token"]);
+        Assert.Throws<InvalidOperationException>(() => context.Set("Sinks:hook:Settings:Token", "secret://ops/absent"));
+    }
 
     /// <summary>
     /// The list the reader gathers from, held against the model: every <c>[Secret]</c> word of the options types is one a

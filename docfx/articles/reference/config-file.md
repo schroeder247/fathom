@@ -322,6 +322,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Kind` | string, required | a registered kind: `files`, `environment`, or one registered with `AddFathomSecretStore(kind, add)` |
+| `Refresh` | duration | how often the store is read again while the host runs; when unset it is read again only when the configuration refers to a secret not read yet |
 | `Allow` | list | the only secrets this configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath); every secret when empty |
 | `Settings` | map | the kind's own words, below; a store's settings cannot themselves refer to a secret |
 
@@ -332,9 +333,14 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
 store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
-and what was running stays. A line end after a secret is not part of it. A reference at a key that is not a
-secret is refused too. Everything that shows the configuration (an export, a log, `GET /configuration`) shows the
-reference and never the value.
+and what was running stays. A line end after a secret is not part of it. A reference at a key that is not a secret is
+refused too; a sink's `Settings` may hold one.
+
+With `Refresh`, a secret that changed in its store reaches the targets, users, agents and sinks that use it, and nothing
+else is made again. A store that stops answering takes nothing away: the secrets read before stay in use, event 1052
+says why, and the health check is Degraded until it answers.
+
+Everything that shows the configuration (an export, a log, `GET /configuration`) shows the reference and never the value.
 
 ## `Security`
 

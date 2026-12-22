@@ -75,7 +75,7 @@ the same as a lambda, which only code can hold.
 | Verb on `FathomConfiguration` | Writes | Meaning |
 | --- | --- | --- |
 | `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole configuration |
-| `SecretStore(name, configure)` | `Secrets` | a store a secret may refer to (`secret://name/path`) — `WithKind`, `WithSetting`, `WithAllowed` |
+| `SecretStore(name, configure)` | `Secrets` | a store a secret may refer to (`secret://name/path`) — `WithKind`, `WithSetting`, `WithRefresh`, `WithAllowed` |
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
 | `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` · `WithTelemetry(configure)` | the section | the root's own sections |
 

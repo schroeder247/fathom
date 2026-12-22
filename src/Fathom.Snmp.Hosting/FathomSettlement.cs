@@ -417,9 +417,7 @@ internal static class FathomSettlement
     // digest, computed once a composition, so every target's key carries sixty-four characters of it rather than
     // the sections themselves -- the Security section's passphrases included.
     internal static string Version(FathomConfiguration options)
-        // The stores among them: a reference's text stays the same when its store moves to another vault.
-        => Digest(JsonSerializer.Serialize(options.Secrets, FathomConfigurationJson.Default.IDictionaryStringFathomSecretStoreOptions)
-           + JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
+        => Digest(JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
            + JsonSerializer.Serialize(options.Policies, FathomConfigurationJson.Default.IDictionaryStringFathomPolicyOptions)
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)

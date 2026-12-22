@@ -94,6 +94,7 @@ internal sealed class FathomHostedConfiguration(
             try
             {
                 IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(configuration);
+                FathomSecretReader secrets = plane.GetRequiredService<FathomSecretReader>().For(configuration);
                 foreach ((string name, FathomSinkOptions sinkOptions) in configuration.Sinks)
                 {
                     if (!kinds.TryGetValue(sinkOptions.Kind, out FathomSinkKind? kind))
@@ -105,7 +106,7 @@ internal sealed class FathomHostedConfiguration(
                     try { if (sinkOptions.Where is { Length: > 0 } where) samples = samples.Where(where); }
                     catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
                     string from = $" from {string.Join(", ", feeding.Select(watch => watch.Name))}";
-                    made.Add((name, kind, kind.Create(plane, name, sinkOptions), samples, sinkOptions.Where is { Length: > 0 } ? $"{from} where {sinkOptions.Where}" : from));
+                    made.Add((name, kind, kind.Create(plane, name, Opened(name, sinkOptions, secrets)), samples, sinkOptions.Where is { Length: > 0 } ? $"{from} where {sinkOptions.Where}" : from));
                 }
             }
             catch (InvalidOperationException refused) when (!starting)
@@ -141,6 +142,14 @@ internal sealed class FathomHostedConfiguration(
 #pragma warning restore CA1031
             }, CancellationToken.None));
         }
+    }
+
+    // The sink's options with the settings that refer to a secret read, for the sink alone; the configuration keeps the reference.
+    private static FathomSinkOptions Opened(string name, FathomSinkOptions said, FathomSecretReader secrets)
+    {
+        var opened = new FathomSinkOptions { Kind = said.Kind, Where = said.Where };
+        foreach ((string setting, string value) in said.Settings) opened.Settings[setting] = secrets.Read(value, $"Fathom:Sinks:{name}:Settings:{setting}")?.Reveal() ?? value;
+        return opened;
     }
 
     // Cancels the sinks and hands back their ending: StopAsync awaits it, so a sink that flushes when it is cancelled

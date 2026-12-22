@@ -33,6 +33,9 @@ internal sealed class FathomSecretReader
     {
         public FathomSecretStores.Opened Store { get; } = store;
         public HashSet<string> Keys { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> Faults { get; } = new(StringComparer.OrdinalIgnoreCase);
+        // What it gave, kept here: a refresh meanwhile changes the store and not the secrets of one configuration being made.
+        public Dictionary<string, ProtectedSecret> Read { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Exception? Failed { get; set; }
     }
 
@@ -123,19 +126,12 @@ internal sealed class FathomSecretReader
             if (_stores is null) return ProtectedSecret.FromString(word);
 
             Asked asked = Ask(reference.Store, options, [reference.Key]);
-            string? value = asked.Store[reference.Key];
-            if (value is null && asked.Failed is { } failed)
+            if (asked.Read.TryGetValue(reference.Key, out ProtectedSecret secret)) return secret;
+            if (asked.Failed is { } failed)
                 throw new InvalidOperationException($"the store '{reference.Store}' ({options.Kind}) cannot be read: {failed.Message}", failed);
-            return value switch
-            {
-                null => throw new InvalidOperationException($"the store '{reference.Store}' ({options.Kind}) has no secret '{reference.Path}'"),
-                "" => throw new InvalidOperationException($"the secret '{reference.Path}' in the store '{reference.Store}' ({options.Kind}) is empty"),
-                // One step from the configuration to the secret: a store that answers with another reference, or a token,
-                // would have its text used as the secret.
-                _ when FathomSecretReference.Is(value) || FathomSecretProtector.IsProtected(value)
-                    => throw new InvalidOperationException($"the secret '{reference.Path}' in the store '{reference.Store}' ({options.Kind}) is itself a reference or an encrypted value; store the secret"),
-                _ => ProtectedSecret.FromString(value),
-            };
+            throw new InvalidOperationException(asked.Faults.TryGetValue(reference.Key, out string? fault)
+                ? $"the secret '{reference.Path}' in the store '{reference.Store}' ({options.Kind}) {fault}"
+                : $"the store '{reference.Store}' ({options.Kind}) has no secret '{reference.Path}'");
         }
         catch (InvalidOperationException unread)
         {
@@ -168,7 +164,12 @@ internal sealed class FathomSecretReader
         if (unasked.Length == 0 || asked.Failed is not null) return asked;
         // Whatever a provider throws when its vault does not answer is that provider's own, so every kind of failure is
         // caught here, once, and becomes a fault of the configuration with the provider's words.
-        try { asked.Store.Load(unasked); }
+        try
+        {
+            IReadOnlyDictionary<string, ProtectedSecret> held = asked.Store.Load(unasked, asked.Faults);
+            foreach (string key in unasked)
+                if (held.TryGetValue(key, out ProtectedSecret secret)) asked.Read[key] = secret;
+        }
         catch (Exception failed) when (failed is not OutOfMemoryException) { asked.Failed = failed; }
         return asked;
     }

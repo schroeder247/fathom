@@ -83,7 +83,8 @@ internal sealed class SnmpAgentHostFactory(
     }
 
     // An agent's words as the configuration's keys say them, flattened in order: equal text, the same agent.
-    private static string Words(FathomConfiguration configuration, string name)
+    // The secrets among them count as what they are now, not as the reference: one that changed in its store is a new agent.
+    private string Words(FathomConfiguration configuration, string name)
     {
         var said = new System.Text.StringBuilder();
         IReadOnlyDictionary<string, object?> all = FathomConfiguration.ToDictionary(configuration);
@@ -91,8 +92,9 @@ internal sealed class SnmpAgentHostFactory(
             && agents is IReadOnlyDictionary<string, object?> named
             && named.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value is { } agent)
             Flatten(agent, string.Empty, said);
-        // -- and the stores, whose references read the same when they move to another vault.
-        if (configuration.Secrets.Count > 0 && all.TryGetValue("Secrets", out object? stores)) Flatten(stores, "Secrets", said);
+        FathomSecretReader reader = secrets.For(configuration);
+        foreach ((string key, string word) in FathomSecretWords.In(configuration))
+            if (key.StartsWith($"Fathom:Agents:{name}:", StringComparison.OrdinalIgnoreCase)) said.Append(key).Append('=').Append(reader.Read(word, key)?.Fingerprint).Append('\n');
         return said.ToString();
     }
 

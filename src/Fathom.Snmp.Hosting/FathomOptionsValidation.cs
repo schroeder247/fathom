@@ -163,6 +163,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         foreach ((string setting, string value) in store.Settings)
             if (FathomSecretReference.Is(value))
                 problems.Add($"{here}:Settings:{setting}: a store's settings cannot refer to a secret; it signs in with the machine's identity or its environment");
+        if (store.Refresh is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Refresh: {cadence} is not a cadence; it must be positive");
         if (store.Allow.Any(string.IsNullOrWhiteSpace)) problems.Add($"{here}:Allow: an empty pattern allows nothing; remove it");
     }
 

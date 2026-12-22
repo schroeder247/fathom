@@ -30,6 +30,12 @@ public sealed class FathomSecretStoreOptions : IFathomNamedOptions
     /// </summary>
     public IList<string> Allow { get; } = [];
 
+    /// <summary>
+    /// How often its secrets are read again while the host runs, so one that changed there reaches what uses it. Read
+    /// once, and again only when the configuration refers to another, when unset.
+    /// </summary>
+    public TimeSpan? Refresh { get; set; }
+
     /// <summary>The kind's own words — <c>Path</c> for <c>files</c>, <c>Prefix</c> for <c>environment</c>.</summary>
     public IDictionary<string, string> Settings { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

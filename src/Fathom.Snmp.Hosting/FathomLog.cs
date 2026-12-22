@@ -164,6 +164,15 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1034, Level = LogLevel.Information, Message = "{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}")]
     public static partial void NeighborsOutside(ILogger logger, string service, int count, string addresses);
 
+    [LoggerMessage(EventId = 1052, Level = LogLevel.Warning, Message = "the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}")]
+    public static partial void SecretsStale(ILogger logger, string store, string kind, string reason);
+
+    [LoggerMessage(EventId = 1053, Level = LogLevel.Information, Message = "the secret store '{Store}' ({Kind}) gives every secret again")]
+    public static partial void SecretsReadAgain(ILogger logger, string store, string kind);
+
+    [LoggerMessage(EventId = 1054, Level = LogLevel.Information, Message = "{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again")]
+    public static partial void SecretsRotated(ILogger logger, int count, string store, string kind);
+
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}")]
     public static partial void Rule(ILogger logger, LogLevel level, string message, string? environment, string? scope, string? target, string objectName, SnmpValue value, DateTimeOffset at);
 }

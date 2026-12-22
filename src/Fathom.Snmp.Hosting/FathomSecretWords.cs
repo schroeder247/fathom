@@ -1,5 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
+
 namespace Fathom;
 
 /// <summary>
@@ -31,6 +33,11 @@ internal static class FathomSecretWords
             yield return ($"{here}:PrivPassword", user.PrivPassword);
             yield return ($"{here}:PrivKey", user.PrivKey);
         }
+
+        // A sink's settings are its kind's own words, a secret only where one says it is.
+        foreach ((string name, FathomSinkOptions sink) in options.Sinks)
+            foreach ((string setting, string value) in sink.Settings)
+                if (FathomSecretReference.Is(value) || FathomSecretProtector.IsProtected(value)) yield return ($"Fathom:Sinks:{name}:Settings:{setting}", value);
 
         foreach ((string name, SnmpAgentOptions agent) in options.Agents)
         {

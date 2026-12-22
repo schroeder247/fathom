@@ -101,7 +101,7 @@ public static class FathomConfigurationExtensions
     /// <summary>A secret store, by name: where the secrets this configuration refers to (<c>secret://name/…</c>) are kept.</summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="name">The store's name.</param>
-    /// <param name="configure">Its words: <c>WithKind</c>, <c>WithSetting</c>, <c>WithAllowed</c>.</param>
+    /// <param name="configure">Its words: <c>WithKind</c>, <c>WithSetting</c>, <c>WithRefresh</c>, <c>WithAllowed</c>.</param>
     public static FathomConfiguration SecretStore(this FathomConfiguration configuration, string name, Action<FathomSecretStoreOptions> configure)
         => Set(configuration, o => o.Secrets.Add(name, configure));
 
@@ -110,6 +110,9 @@ public static class FathomConfigurationExtensions
 
     /// <summary>One of the kind's own words — writes <c>Settings</c>.</summary>
     public static FathomSecretStoreOptions WithSetting(this FathomSecretStoreOptions store, string key, string value) => Set(store, o => o.Settings[key] = value);
+
+    /// <summary>How often its secrets are read again — writes <c>Refresh</c>.</summary>
+    public static FathomSecretStoreOptions WithRefresh(this FathomSecretStoreOptions store, TimeSpan every) => Set(store, o => o.Refresh = every);
 
     /// <summary>The only secrets the configuration may read from the store, as paths with wildcards — writes <c>Allow</c>.</summary>
     public static FathomSecretStoreOptions WithAllowed(this FathomSecretStoreOptions store, params IEnumerable<string> patterns)
