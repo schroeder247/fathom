@@ -22,7 +22,7 @@ internal static class Errors
         }
         catch (SnmpErrorException error)
         {
-            Console.WriteLine($"the agent said {error.ErrorStatus} at varbind {error.ErrorIndex}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
+            Console.WriteLine($"{error.Target} said {error.ErrorStatus} for {error.Object}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
         }
         #endregion
     }

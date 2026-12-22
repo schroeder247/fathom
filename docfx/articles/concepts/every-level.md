@@ -20,9 +20,16 @@ The command line and the PowerShell module start from the same public types, so 
 | Verb | On one device | On a scope or an environment |
 | --- | --- | --- |
 | `GetAsync(object)` | the value, the row, or the table | the same by device name; a device that did not answer has no entry |
+| `GetOrDefaultAsync(object)` | the value, or `null` when the device does not have the object | the same as `GetAsync`: a device without the object has no entry |
 | `SetAsync(object, value)` | what the device now holds | what each device now holds; `FathomSetException` names the ones that failed and the ones written |
 | `Watch(object)` | each poll's value or rows | the same, stamped with the device |
 | `AsReadOnly()`, `WithinSubtree(oid)` | that device, guarded | everything beneath, guarded |
+
+A failure follows the same split. One device is request and reply, so a failure throws an `SnmpException` that names
+the device. A scope answers per device: in the untyped stream a device that failed says so as samples
+(`sample.IsFailure`, `sample.Failure`; `sample.TryGetValue(out var value)` is true only for a value), and the typed
+verbs leave it out. A mistake in your own code beneath a scope, such as a disposed object, is thrown and never said as
+a missing device.
 
 `object` is a MIB type: `SnmpV2Mib.SysName`, `IfMib.IfTable`, or one from a `.mib` file in your project
 ([MIBs as types](../reference/mibs-as-types.md)). A name or an OID works too, untyped, with `GetVariablesAsync(["sysName"])`.

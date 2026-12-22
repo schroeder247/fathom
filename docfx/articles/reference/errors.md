@@ -8,14 +8,14 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 
 | Type | Where | Meaning | What to do |
 | --- | --- | --- | --- |
-| `SnmpException` | Fathom.Snmp.Wire | the base; abstract | `catch (SnmpException)` is "this SNMP operation failed" |
+| `SnmpException` | Fathom.Snmp.Wire | the base; abstract | `catch (SnmpException)` is "this SNMP operation failed"; `Target` names the device and `IsTransient` says whether asking again later may succeed with nothing changed |
 | `SnmpUnreachableException` | Fathom.Snmp.Wire | the target could not be reached: every retransmit timed out, the breaker is open, the deadline passed, or this host could not send to it (no route, the interface down) | the one signal RFC 3413 gives; `EndPoint` names the target and `Reason` says which of the four; the poll logs it, says it to its readers as a failure, and asks again next tick |
 | `SnmpOverloadedException` | Fathom.Snmp.Wire | a bound refused the exchange: the substrate's in-flight ceiling (`Exchange:InFlight`, `Exchange:Queue`) or a target's limits | carries `RetryAfter` when the bound can say |
 | `SnmpMessageSizeException` | Fathom.Snmp.Wire | the message is larger than this host will send in one datagram; nothing was sent | a GET is split before this reaches you, so it is one binding or a SET too large for UDP: write less at once |
 | `SnmpProtocolException` | Fathom.Snmp.Wire | the answer was not the protocol's: a datagram that could not be decoded where a reply was expected (the decoder's error is the inner exception), a reply that is not a Response or does not answer what was asked, a walk whose OIDs stopped increasing | a device speaking something else, a corrupted datagram, or a broken agent; a walk raises it after the rows it had already read |
 | `SnmpRequestIdInUseException` | Fathom.Snmp.Wire | a request would leave under an id another request to the same target is waiting on; nothing was sent | the channels draw another id and never let it out; a caller handing an exchange its own ids does the same |
-| `SnmpErrorException` | Fathom.Snmp.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` and `ErrorIndex` name the varbind; the constants are on `SnmpErrorStatus` |
-| `SnmpAuthenticationException` | Fathom.Snmp.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network |
+| `SnmpErrorException` | Fathom.Snmp.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` says what, and `Object` which object (the one `ErrorIndex` points at in the request that was sent); the constants are on `SnmpErrorStatus` |
+| `SnmpAuthenticationException` | Fathom.Snmp.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network; `Reason` says which (`UnknownUserName`, `WrongDigest`, `DecryptionError`, `UnsupportedSecurityLevel`, `NotInTimeWindow`, `UnknownEngineId`) and `Counter` the usmStats object a Report named |
 | `SnmpRefusedException` | Fathom.Snmp.Core | a guard on a channel or on any level above it refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
 | `FathomSetException` | Fathom.Snmp.Environment | a typed `SetAsync` on a scope or an environment that not every device took, thrown after all were tried | `Failures` says which devices and why; `Written` which ones hold the new value |
 | `SnmpUnknownObjectException` | Fathom.Snmp.Core | a name the MIB could not resolve; `ObjectName` says which | import the module, or use the OID |
@@ -56,7 +56,7 @@ catch (SnmpUnreachableException unreachable)
 }
 catch (SnmpErrorException error)
 {
-    Console.WriteLine($"the agent said {error.ErrorStatus} at varbind {error.ErrorIndex}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
+    Console.WriteLine($"{error.Target} said {error.ErrorStatus} for {error.Object}");   // an SnmpErrorStatus by name: NoSuchName, TooBig, ...
 }
 ```
 
