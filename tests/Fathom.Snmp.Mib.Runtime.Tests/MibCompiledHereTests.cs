@@ -182,6 +182,50 @@ public sealed class MibCompiledHereTests
     }
 
     /// <summary>
+    /// A module with a NOTIFICATION-TYPE compiles to a typed notification record, and what the generator emits for it
+    /// is within what the audit admits, at compile and again at load: a rule that refused the generator's own output
+    /// would leave every such module as names only.
+    /// </summary>
+    [Fact]
+    public void A_module_with_a_notification_compiles_and_loads_under_the_audit()
+    {
+        string source = Path.Combine(Directory.CreateTempSubdirectory("fathom-here-").FullName, "NOTIFIES-MIB.mib");
+        File.WriteAllText(source, """
+            NOTIFIES-MIB DEFINITIONS ::= BEGIN
+            IMPORTS MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, enterprises FROM SNMPv2-SMI;
+
+            notifiesMIB MODULE-IDENTITY
+                LAST-UPDATED "202601010000Z"
+                ORGANIZATION "Acme Networks"
+                CONTACT-INFO "noc@example.invalid"
+                DESCRIPTION  "A module that notifies."
+                ::= { enterprises 9997 }
+
+            notifiesFanSpeed OBJECT-TYPE
+                SYNTAX      Integer32
+                MAX-ACCESS  read-only
+                STATUS      current
+                DESCRIPTION "A fan's speed."
+                ::= { notifiesMIB 1 }
+
+            notifiesFanFailed NOTIFICATION-TYPE
+                OBJECTS     { notifiesFanSpeed }
+                STATUS      current
+                DESCRIPTION "A fan failed."
+                ::= { notifiesMIB 2 }
+            END
+            """);
+
+        (MibTypes types, FakeLogCollector log) = Compose(mibs => mibs.Modules.Add(source), new MibAssemblyCompiler());
+        using (types)
+        {
+            Assert.True(types.ContainsKey("NOTIFIES-MIB"), string.Join(" | ", log.GetSnapshot().Select(record => record.Message)));
+            Assert.DoesNotContain(log.GetSnapshot(), record => record.Id.Id is 2012 or 2014);
+            Assert.Contains(types["NOTIFIES-MIB"].Class.Assembly.GetExportedTypes(), type => type.BaseType is { IsGenericType: true } and { Name: "MibNotificationRecord`1" });
+        }
+    }
+
+    /// <summary>
     /// <b>A signature says who, not what.</b> Whoever can write a cache (its key and an entry under it) still loads
     /// no assembly that reaches beyond a MIB's types: the compiler's audit is asked again of the bytes about to be
     /// loaded (design review CFG-S08).
