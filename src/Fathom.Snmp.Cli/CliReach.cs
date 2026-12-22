@@ -8,7 +8,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
-using Microsoft.Extensions.Options;
 
 namespace Fathom.Cli;
 
@@ -17,7 +16,8 @@ namespace Fathom.Cli;
 /// <param name="Quiet">Nothing: stderr carries a failure's line and no more.</param>
 /// <param name="Colour">Whether the lines are coloured: stderr is a terminal, and <c>NO_COLOR</c> is not set.</param>
 /// <param name="Error">The command's stderr, for what is said before the log is up (what <c>--mibs</c> import said); the process's when null.</param>
-internal readonly record struct CliLog(bool Verbose, bool Quiet, bool Colour, TextWriter? Error = null);
+/// <param name="Telemetry">Where the log is sent besides stderr, <see cref="Quiet"/> or not: the collector the environment names, when it names one.</param>
+internal readonly record struct CliLog(bool Verbose, bool Quiet, bool Colour, TextWriter? Error = null, CliTelemetry? Telemetry = null);
 
 /// <summary>
 /// <b>Where one command reads</b>: the context — the configuration's, or an empty one — the MIB it resolves names
@@ -161,6 +161,8 @@ internal sealed class CliReach : IAsyncDisposable
                 })
                 .Services.Configure<ConsoleLoggerOptions>(console => console.LogToStandardErrorThreshold = LogLevel.Trace));
         }
+
+        if (log.Telemetry is { } telemetry) services.AddLogging(telemetry.Export);
 
         // Quiet, as the module's provider is, for what the command already reports as its own outcome: a
         // read's wire (a retransmit, an error-status), its span and the resilience pipeline's telemetry are
@@ -438,10 +440,9 @@ internal sealed class CliReach : IAsyncDisposable
         return user;
     }
 
-    // The credentials themselves, deliberately -- what the module reads too: the options monitor withholds them.
+    // The credentials themselves, deliberately -- the store an agent and a receiver read, which opens an encrypted one.
     private UsmUser? Declared(string name)
-        => Context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security?.ToUsers()
-            .GetValueOrDefault(name);
+        => Context.Services.GetRequiredService<IUsmUserStore>().GetUsers().GetValueOrDefault(name);
 
     private async ValueTask<string> PassphraseAsync(string variable, string what, CancellationToken cancellationToken)
     {

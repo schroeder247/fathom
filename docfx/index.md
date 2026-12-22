@@ -88,7 +88,7 @@ configuration and gives you every device in it (`using Fathom;` at the top of th
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].SnapshotAsync("system");
+SnmpVariableSet system = await context.Environments.Targets["core-1"].GetSubtreeAsync("system");
 Console.WriteLine(system.Get<string>("sysName"));
 Console.WriteLine(system.Get<string>("sysDescr"));
 ```

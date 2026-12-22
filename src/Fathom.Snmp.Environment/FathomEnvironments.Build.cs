@@ -20,6 +20,7 @@ public sealed partial class FathomEnvironments
     /// <param name="exchange">The substrate the default channels sit on.</param>
     /// <param name="clock">The clock the tree polls by; the system clock by default.</param>
     /// <param name="loggers">Where the tree logs, each node under its own path; silent when <see langword="null"/>.</param>
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a configuration that holds one is refused.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "ownership transfers to the returned root, which disposes it; the analyzer cannot follow it through the channel factory")]
     public static FathomEnvironments Build(
@@ -28,7 +29,8 @@ public sealed partial class FathomEnvironments
         Func<SnmpTarget, ISnmpQueryable>? channels = null,
         ISnmpExchange? exchange = null,
         TimeProvider? clock = null,
-        ILoggerFactory? loggers = null)
+        ILoggerFactory? loggers = null,
+        IFathomSecretProtector? secrets = null)
     {
         ArgumentNullException.ThrowIfNull(section);
         mib ??= SnmpMib.Default;
@@ -50,7 +52,7 @@ public sealed partial class FathomEnvironments
             reach = (target, _, _) => channels(target);
         }
 
-        FathomEnvironments root = FathomEnvironmentComposition.Compose(FathomConfiguration.Bind(section), mib, reach, clock, loggers, section);
+        FathomEnvironments root = FathomEnvironmentComposition.Compose(FathomConfiguration.Bind(section), mib, reach, clock, loggers, section, secrets: secrets);
         if (engine is not null) root.Own(engine);
         root.Follow(section);                                                              // the tree follows its configuration
         return root;

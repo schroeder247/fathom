@@ -17,8 +17,10 @@ namespace Fathom;
 /// TCP delivers or fails, so a target over it wants no retransmissions (<c>Retries = 0</c>, RFC 3430 §2.3): a timeout
 /// is an agent that did not answer, not a datagram that was lost.
 /// </remarks>
-public sealed class TcpSnmpExchange : ISnmpExchange
+public sealed class TcpSnmpExchange : ISnmpExchange, ISnmpTransport
 {
+    string ISnmpTransport.Transport => "tcp";
+
     private readonly SnmpStreamExchange _sessions;
 
     /// <summary>An exchange that opens a TCP connection per agent.</summary>
@@ -62,13 +64,16 @@ public sealed class TcpSnmpListener : ISnmpListener
     /// <param name="usm">The USM engine that makes this listener speak v3, or <see langword="null"/> for v1 and v2c only.</param>
     /// <param name="timeProvider">The clock a connection's admission deadline runs on: a client that has sent no message
     /// within ten seconds of connecting is closed.</param>
+    /// <param name="limits">How many connections it holds, how many from one address, and how long each may say nothing;
+    /// <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
     public TcpSnmpListener(
-        ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null)
+        ISnmpAgent agent, IPEndPoint bind, ISnmpCodec? codec = null, ILogger? logger = null, UsmEngine? usm = null, TimeProvider? timeProvider = null,
+        SnmpServerLimits? limits = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         ILogger log = logger ?? NullLogger.Instance;
-        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log);
+        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, timeProvider);
         _connections = new SnmpStreamListener(
             bind,
             "TCP",
@@ -88,7 +93,8 @@ public sealed class TcpSnmpListener : ISnmpListener
                 }
             },
             log,
-            clock: timeProvider);
+            clock: timeProvider,
+            limits: limits);
         EndPoint = _connections.EndPoint;
     }
 

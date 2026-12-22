@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 
 namespace Fathom;
@@ -100,7 +101,8 @@ public static class FathomLogging
         string node,
         string verb,
         string what,
-        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken,
+        FathomFailureStreak? streak = null)
     {
         FathomLog.ReadStarting(logger, node, verb, what);
 
@@ -113,7 +115,11 @@ public static class FathomLogging
             {
                 try
                 {
-                    if (!await enumerator.MoveNextAsync().ConfigureAwait(false)) break;
+                    if (!await enumerator.MoveNextAsync().ConfigureAwait(false))
+                    {
+                        if (streak?.Answered() is > 0 and long failed) FathomLog.ReadRecovered(logger, node, verb, what, failed);
+                        break;
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -122,7 +128,8 @@ public static class FathomLogging
                 }
                 catch (Exception error)
                 {
-                    FathomLog.ReadFailed(logger, error, node, verb, what, samples);
+                    if (streak is null || streak.Failed() is var failures && failures == 1) FathomLog.ReadFailed(logger, error, node, verb, what, samples);
+                    else FathomLog.ReadFailedAgain(logger, node, verb, what, failures, error.Message);
                     throw;
                 }
 
@@ -143,8 +150,10 @@ public static class FathomLogging
         }
     }
 
-    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, IFathomCircuit, IAsyncDisposable
+    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, ISnmpWritable, IFathomCircuit, IAsyncDisposable
     {
+        private readonly FathomFailureStreak _streak = new();
+
         public FathomCircuit Circuit => (inner as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
 
         // Disposed with what it decorates, as a channel decorator is: whoever owns the logged source owns both. A
@@ -161,12 +170,20 @@ public static class FathomLogging
         {
             ArgumentNullException.ThrowIfNull(objects);
             return ObservedAsync(inner.GetAsync(objects, cancellationToken), logger, name, "get",
-                objects.Count == 1 ? objects[0].Name : $"{objects.Count} objects", cancellationToken);
+                objects.Count == 1 ? objects[0].Name : $"{objects.Count} objects", cancellationToken, _streak);
         }
 
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
-            => ObservedAsync(inner.WalkAsync(root, cancellationToken), logger, name, "walk", root.Name, cancellationToken);
+            => ObservedAsync(inner.WalkAsync(root, cancellationToken), logger, name, "walk", root.Name, cancellationToken, _streak);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+            IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            return ObservedAsync(SnmpWrites.Through(inner as ISnmpWritable, null, name, values, cancellationToken), logger, name, "set",
+                values.Count == 1 ? values[0].Oid.ToString() : $"{values.Count} objects", cancellationToken, _streak);
+        }
     }
 
     /// <summary>
@@ -191,6 +208,10 @@ public static class FathomLogging
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
             => _queries.WalkAsync(root, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+            IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+            => _queries.SetAsync(values, cancellationToken);
 
         public FathomMonitor Observe(FathomPollPlan plan)
         {

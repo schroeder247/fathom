@@ -3,7 +3,6 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Immutable;
-using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
@@ -90,8 +89,10 @@ public sealed record SnmpExchangeOptions
 /// silently splitting one conversation. Nothing here asks for it.
 /// </para>
 /// </remarks>
-public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
+public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpTransport
 {
+    string ISnmpTransport.Transport => "udp";
+
     /// <summary>
     /// One request in flight: the address its reply must come from, and where a datagram from there goes — to
     /// the waiter that takes the first (<paramref name="reply"/>), or onto the queue of a waiter that judges
@@ -243,10 +244,6 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
         ArgumentNullException.ThrowIfNull(target);
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
 
-        // One client span per datagram sent, so a trace of a poll tick shows each attempt beneath it.
-        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanExchange, ActivityKind.Client);
-        activity?.SetTag(FathomTelemetryNames.TagServerAddress, target.Address.ToString()).SetTag(FathomTelemetryNames.TagServerPort, target.Port).SetTag(FathomTelemetryNames.TagRequestId, requestId);
-
         // The permit comes BEFORE the correlation slot, so a cancellation between them cannot orphan an
         // entry in the table. RateLimitLease releases on every path, including the throw below.
         using RateLimitLease lease = await AcquireAsync(target, cancellationToken).ConfigureAwait(false);
@@ -271,7 +268,6 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange
             // RFC 3413's one failure signal. Translated because "not answering" is what every caller filters
             // on, and a raw TimeoutException from WaitAsync says nothing about which target went quiet.
             _logger.NoAnswer(target, timeout.TotalSeconds, requestId);
-            activity?.SetStatus(ActivityStatusCode.Error, "no answer");
             throw new SnmpUnreachableException(
                 SnmpUnreachableReason.NoAnswer, target, $"'{target}' did not answer within {timeout.TotalSeconds:0.##}s");
         }
@@ -543,7 +539,9 @@ internal static class SnmpVettedExchange
 /// <summary>What the socket layer has to say for itself: every datagram it dropped, and why.</summary>
 internal static partial class ExchangeLog
 {
-    [LoggerMessage(EventId = 1300, Level = LogLevel.Warning, Message = "'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})")]
+    // Debug: an attempt that goes unanswered is retransmitted, and a read that fails is said once at Warning by the node
+    // that read it (1002, 1006); at Warning this was a line per attempt per target per tick (beta PERF-004).
+    [LoggerMessage(EventId = 1300, Level = LogLevel.Debug, Message = "'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})")]
     public static partial void NoAnswer(this ILogger logger, IPEndPoint target, double timeout, int requestId);
 
     [LoggerMessage(EventId = 1301, Level = LogLevel.Debug, Message = "A reply with request-id {RequestId} from {Source} matched no request in flight and was dropped")]
@@ -567,6 +565,15 @@ internal static partial class ExchangeLog
     // The target as structured state, each word a tag of the event: the framework's generator writes the
     // event and asks the tag provider for the words, so what is said about a target is decided once, here --
     // and its secrets are not among them.
+    [LoggerMessage(EventId = 1311, Level = LogLevel.Warning, Message = "The circuit for '{Target}' opened: it is left alone for {Break:0.#}s, and each request meanwhile fails at once without being sent")]
+    public static partial void CircuitOpened(ILogger logger, string target, double @break);
+
+    [LoggerMessage(EventId = 1312, Level = LogLevel.Information, Message = "The circuit for '{Target}' is half-open: one request goes through to see whether it answers")]
+    public static partial void CircuitHalfOpened(ILogger logger, string target);
+
+    [LoggerMessage(EventId = 1313, Level = LogLevel.Information, Message = "The circuit for '{Target}' closed: it answered, and is asked as usual")]
+    public static partial void CircuitClosed(ILogger logger, string target);
+
     [LoggerMessage(EventId = 1306, Level = LogLevel.Debug, Message = "opened a channel to '{Name}'")]
     public static partial void Opened(ILogger logger, string name, [TagProvider(typeof(SnmpTargetTags), nameof(SnmpTargetTags.Collect))] SnmpTarget target);
 }

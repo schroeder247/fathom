@@ -80,7 +80,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
                 await ExecuteNowAsync(api, await ItemIdsAsync(api, hostId));
                 List<JsonElement> items = await WaitAsync(() => ItemsAsync(api, hostId), found => found.Any(i => i.GetProperty("key_").GetString() == "sysName" && i.GetProperty("lastclock").GetString() != "0"), TimeSpan.FromMinutes(3), $"{name}: a value for sysName");
                 string theirs = items.Single(i => i.GetProperty("key_").GetString() == "sysName").GetProperty("lastvalue").GetString()!;
-                string ours = await context.Environments[HostGroup].Targets[name].GetValueAsync(SnmpV2Mib.SysName);
+                string ours = await context.Environments[HostGroup].Targets[name].GetAsync(SnmpV2Mib.SysName);
                 output.WriteLine($"{(theirs == ours ? "ok" : "MISMATCH"),-9} {name,-10} zabbix={theirs,-24} fathom={ours}");
                 if (theirs != ours) mismatches.Add($"{name}: zabbix={theirs} fathom={ours}");
             }

@@ -18,11 +18,12 @@ public sealed class DtlsTransportTests
 {
     private static readonly Oid SysDescr = Oid.Parse("1.3.6.1.2.1.1.1.0");
 
-    private static X509Certificate2 Ecdsa(string subject)
+    private static X509Certificate2 Ecdsa(string subject, bool expired = false)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256)
-            .CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+        using X509Certificate2 made = new CertificateRequest(subject, key, HashAlgorithmName.SHA256).CreateSelfSigned(
+            expired ? DateTimeOffset.UtcNow.AddDays(-30) : DateTimeOffset.UtcNow.AddMinutes(-5),
+            expired ? DateTimeOffset.UtcNow.AddDays(-1) : DateTimeOffset.UtcNow.AddHours(1));
         return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
     }
 
@@ -51,7 +52,7 @@ public sealed class DtlsTransportTests
         => new(new SnmpTarget { Name = "dtls", EndPoint = agent, Retries = 0, Timeout = TimeSpan.FromSeconds(15) }, exchange, new TsmCodec());
 
     private static ValueTask<SnmpVariableSet> ReadAsync(SnmpChannel channel)
-        => channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        => channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
     /// <summary>
     /// <b>A trusted chain says who issued a certificate, not whose it is</b> (design review TLS-01). The DTLS client
@@ -125,6 +126,101 @@ public sealed class DtlsTransportTests
 
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1620)));
+    }
+
+    /// <summary>
+    /// A cookie proves an address, not a right to a session: each one is a thread and a signature before the client
+    /// has shown a certificate. One address holds its share and the hello past it is refused (event 1620), while the
+    /// session already held goes on being served.
+    /// </summary>
+    [Fact]
+    public async Task One_address_holds_its_share_of_sessions_and_the_one_past_it_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 client = Ecdsa("CN=manager");
+        var log = new FakeLogger<DtlsSnmpListener>();
+        await using var listener = new DtlsSnmpListener(
+            Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(client), log,
+            limits: new SnmpServerLimits { MaxConnectionsPerAddress = 1 });
+        await using DtlsSnmpExchange first = Exchange(client, server);
+        await using SnmpChannel held = Channel(listener.EndPoint, first);
+        await using DtlsSnmpExchange second = Exchange(client, server);
+        await using SnmpChannel past = Channel(listener.EndPoint, second);
+
+        Assert.Equal("a switch", (await ReadAsync(held)).Get<string>(SysDescr.ToString()));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(past));
+
+        Assert.Equal(1, listener.Sessions);
+        Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1620 && record.Message.Contains("the most one address may", StringComparison.Ordinal));
+        Assert.Equal("a switch", (await ReadAsync(held)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>
+    /// A client pinned by fingerprint whose certificate has expired is refused in the handshake and counted (beta SEC-004),
+    /// where it was admitted as the name its pin gives.
+    /// </summary>
+    [Fact]
+    public async Task An_expired_pinned_client_is_refused()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 expired = Ecdsa("CN=ops", expired: true);
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, Admit(expired));
+        await using DtlsSnmpExchange exchange = Exchange(expired, server);
+        await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(channel));
+        Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates) >= 1));
+    }
+
+    private static X509Certificate2 Authority(string subject, X509Certificate2? issuer = null)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        request.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        request.CertificateExtensions.Add(new X509SubjectKeyIdentifierExtension(request.PublicKey, false));
+        DateTimeOffset from = DateTimeOffset.UtcNow.AddDays(-1), to = DateTimeOffset.UtcNow.AddDays(issuer is null ? 30 : 20);   // inside the issuer's validity, which a later clock read would pass
+        using X509Certificate2 made = issuer is null
+            ? request.CreateSelfSigned(from, to)
+            : request.Create(issuer, from, to, RandomNumberGenerator.GetBytes(8)).CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    private static X509Certificate2 IssuedBy(X509Certificate2 issuer, string subject)
+    {
+        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var request = new CertificateRequest(subject, key, HashAlgorithmName.SHA256);
+        request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, true));
+        using X509Certificate2 made = request.Create(issuer, DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddDays(7), RandomNumberGenerator.GetBytes(8))
+            .CopyWithPrivateKey(key);
+        return X509CertificateLoader.LoadPkcs12(made.Export(X509ContentType.Pkcs12), null);
+    }
+
+    /// <summary>
+    /// A DTLS client sends the CA certificates it is given with its own (beta PROTO-003), so a rule naming its issuing CA
+    /// matches, the CA it sent being the anchor the rule pins; without the chain it is refused.
+    /// </summary>
+    [Fact]
+    public async Task A_client_sends_its_chain_and_a_rule_naming_its_issuing_ca_matches()
+    {
+        using X509Certificate2 server = Ecdsa("CN=agent");
+        using X509Certificate2 root = Authority("CN=root-ca");
+        using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
+        // Two leaves, one per client: Windows caches a credential by its certificate, so the same leaf offered first
+        // without its chain and then with it could go out as the first did, alone.
+        using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
+        using X509Certificate2 second = IssuedBy(issuing, "CN=ops");
+        var map = new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
+        await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, map);
+        await using var chained = new DtlsSnmpExchange(_ => SnmpTls.Client(ops, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server)), chain: [issuing, root]));
+        await using SnmpChannel channel = Channel(listener.EndPoint, chained);
+        await using DtlsSnmpExchange bare = Exchange(second, server);
+        await using SnmpChannel alone = Channel(listener.EndPoint, bare);
+
+        // Without the chain first: Windows keeps every intermediate it has seen in the process, so once the chain has been
+        // sent the leaf alone would build to the issuing CA from that cache -- still a valid chain to the CA the rule names.
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(alone));
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>

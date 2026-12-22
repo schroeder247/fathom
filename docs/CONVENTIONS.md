@@ -144,6 +144,14 @@ public static ISnmpChannel AsReadOnly(this ISnmpChannel c) => new ReadOnlySnmpCh
 // caller: channel.AsReadOnly().WithinSubtree("1.3.6.1.2.1")
 ```
 
+**Every level has every verb, and a level's verb reaches everything beneath it** (the maintainer, 2026-12-22: *"it should
+almost be fractal because the channel, targets, scopes, environments should have the same methods"*; *"the set should target
+what's beneath it"*). A channel, a module client, a branch, a target, a scope and an environment are all `ISnmpQueryable`
+and `ISnmpWritable`: one `GetAsync(mibObject)`, one `SetAsync(mibObject, value)`, the same guards. One device answers a
+value; several answer one per device, by name. A new verb or guard ships at every level or not at all, and
+`EveryLevelTests` calls it from each. A read of many leaves out a device that failed; a write of many throws
+`FathomSetException`, because a device left out of a write's answer would read as one that was written.
+
 A channel decorator derives from **`SnmpChannelDecorator`** — `DelegatingHandler`'s shape for this
 interface — which holds and guards the inner channel, forwards `Target`, and forwards every verb, so a
 decorator declares only the behaviour it changes. `ISnmpChannel` stays an **interface**: the base sits
@@ -213,7 +221,7 @@ Dynamic LINQ form).
 ## 2. Everything is DI-composable, and named by the standard conventions
 
 - Registration is `Add{Feature}(...)` extension methods on `IServiceCollection` (`AddFathom`,
-  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddFathomSink<TSink>`, `AddSnmpMib`,
+  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddFathomSink<TSink>`, `AddFathomSecretStore`, `AddSnmpMib`,
   `AddFathomStore`, `AddFathomAnalysis`), living in the **library's own root
   namespace** (`Fathom`) — MS Learn's library-author guidance explicitly says **do not**
   use the `Microsoft.Extensions.DependencyInjection` namespace for non-Microsoft packages (this rule
@@ -428,7 +436,7 @@ collection is wrong.
 
 ## 5. Request/reply vs streaming (the load-bearing rule)
 
-- **Request/reply** (`GET`/`GETNEXT`/`GETBULK`/`SET`) is a direct `await` at the leaf. Retransmit,
+- **Request/reply** (`GET`/`GETNEXT`/`GETBULK`/`SET`) is a direct `await`, one PDU per device at the leaf; a level above fans it out. Retransmit,
   per-attempt timeout and v3 engine discovery are **substrate/terminal** concerns, never middleware.
   Never route a reply as a message through a bounded Dataflow block — it deadlocks. The transport is a
   correlation circuit (TCS keyed by request-id).
@@ -562,9 +570,9 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     name for it); the *type* carries the full word (`SnmpObjectReference`, and a single node's
     `MibNode.ToSnmpObjectReference()`) while the selection's conversion keeps the short one (`ToRefs()`), so a `params SnmpObjectReference[]` call site still reads as one
     line, and `ref` is a C# keyword every reader knows.
-  - **A walk streams, `SnapshotAsync` materializes** — at every layer, the `File.ReadLines`/`ReadAllLines`
+  - **A walk streams, `GetSubtreeAsync` materializes** — at every layer, the `File.ReadLines`/`ReadAllLines`
     split. `WalkAsync` always returns a flow (`IAsyncEnumerable<SnmpVariableSample>`: the raw channel's,
-    named on a MIB channel) because that is what snmpwalk itself does; `SnapshotAsync` always returns the
+    named on a MIB channel) because that is what snmpwalk itself does; `GetSubtreeAsync` always returns the
     finished state (`ValueTask<SnmpVariableSet>` on a channel, `ValueTask<SnmpVariableSetCollection>` on a scope —
     the scope's merged walk grouped by the target stamp). Never give one of
     these verbs the other shape: `MibChannel.WalkAsync` once materialized while its own `ISnmpChannel`

@@ -38,7 +38,8 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private readonly IRequestIdSource _ids;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
-    private readonly FathomMetrics? _metrics;
+    private readonly SnmpClientTelemetry _telemetry;
+    private Task? _discovering;
 
     /// <summary>Create a channel.</summary>
     /// <param name="target">Whose values it carries.</param>
@@ -47,16 +48,16 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     /// <param name="ids">Where request ids come from; random by default.</param>
     /// <param name="logger">Where the wire is logged — PDUs out and in, varbinds at Trace; silent when <see langword="null"/>.</param>
     /// <param name="clock">The clock samples are stamped by; the system clock by default.</param>
-    /// <param name="metrics">Where each PDU is counted; nothing when the host has no meter.</param>
+    /// <param name="metrics">Where each operation is measured; the package's own meter when <see langword="null"/>.</param>
     public SnmpChannel(SnmpTarget target, ISnmpExchange exchange, ISnmpCodec codec, IRequestIdSource? ids = null, ILogger? logger = null, TimeProvider? clock = null, FathomMetrics? metrics = null)
     {
-        _metrics = metrics;
         _logger = logger ?? NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
         Target = target ?? throw new ArgumentNullException(nameof(target));
         _exchange = exchange ?? throw new ArgumentNullException(nameof(exchange));
         _codec = codec ?? throw new ArgumentNullException(nameof(codec));
         _ids = ids ?? RandomRequestIds.Shared;
+        _telemetry = new SnmpClientTelemetry(target, exchange, metrics, _clock);
     }
 
     /// <inheritdoc/>
@@ -67,14 +68,17 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        // As many PDUs as it takes to fit, read as one GET; a tooBig is asked again for less, and remembered.
-        return SnmpRequestBudget.GetAsync(
+        return _telemetry.Operation(FathomTelemetryNames.SpanGet, FittedAsync(objects, cancellationToken));
+    }
+
+    // As many PDUs as it takes to fit, read as one GET; a tooBig is asked again for less, and remembered.
+    private IAsyncEnumerable<SnmpVariableSample> FittedAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken)
+        => SnmpRequestBudget.GetAsync(
             Asking(objects),
             _ => ValueTask.FromResult(SnmpRequestBudget.Unfragmented - Envelope()),
             (part, ct) => OnceAsync(PduType.GetRequest, part, ct),
             refused => _logger.OperationSplit(PduType.GetRequest, Target.ResolvedEndPoint, refused, 0),
             cancellationToken);
-    }
 
     /// <summary>
     /// What a v1/v2c GET costs before its first binding: version, community, PDU header — encoded rather than
@@ -101,7 +105,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         ArgumentNullException.ThrowIfNull(values);
         // One PDU, always: RFC 3416 §4.2.5 makes a SET one transaction, and two PDUs would be two.
-        return OnceAsync(PduType.SetRequest, Writing(values), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanSet, OnceAsync(PduType.SetRequest, Writing(values), cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -109,7 +113,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        return OnceAsync(PduType.GetNextRequest, Asking(objects), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetNext, OnceAsync(PduType.GetNextRequest, Asking(objects), cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -118,9 +122,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         RequireBulk(objects, nonRepeaters, maxRepetitions);
         if (Target.Version == SnmpVersion.V1) throw NoBulkAtV1(Target);
-        return OnceAsync(
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetBulk, OnceAsync(
             PduType.GetBulkRequest, Asking(objects), cancellationToken,
-            maxRepetitions: maxRepetitions, nonRepeaters: nonRepeaters);
+            maxRepetitions: maxRepetitions, nonRepeaters: nonRepeaters));
     }
 
     /// <summary>
@@ -221,7 +225,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         Named(root);
         var beyond = new StrongBox<bool>();
-        return OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, GetAsync, Target, cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanWalk, OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, FittedAsync, Target, cancellationToken));
     }
 
     /// <summary>
@@ -275,6 +279,10 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         // whole length. What the agent refused once it will refuse again; the walk remembers.
         int repetitions = Target.MaxRepetitions;
 
+        // How many objects the walk has read. The agent decides where a walk ends; this decides how far the
+        // manager follows one that never does (Target.MaxWalkRows).
+        int read = 0;
+
         while (true)
         {
             Oid began = cursor;
@@ -312,6 +320,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     if (sample.Value.IsException) { ended = beyond.Value = true; break; }
                     if (!found.StartsWith(subtree)) { ended = beyond.Value = true; break; }
                     if (found.CompareTo(cursor) <= 0) throw NotIncreasing(Target.ResolvedEndPoint, cursor, found);
+                    if (++read > Target.MaxWalkRows) throw OverBudget(Target.ResolvedEndPoint, subtree, Target.MaxWalkRows);
 
                     cursor = found;
                     yield return sample;
@@ -350,6 +359,15 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     internal static SnmpProtocolException NotIncreasing(IPEndPoint from, Oid after, Oid answered)
         => new($"{from} cut the walk short with an OID not increasing: {answered} after {after}. RFC 3416 §4.2.2 answers with the " +
                "lexicographic successor; the rows before it were read, and whatever lies beyond it was not");
+
+    /// <summary>What a walk raises when it has read as many objects as its target allows one walk (<see cref="SnmpTarget.MaxWalkRows"/>).</summary>
+    /// <param name="from">The agent.</param>
+    /// <param name="subtree">The subtree walked.</param>
+    /// <param name="budget">How many objects the walk was allowed.</param>
+    internal static SnmpProtocolException OverBudget(IPEndPoint from, Oid subtree, int budget)
+        => new($"The walk of {subtree} on {from} was cut short at {budget} objects, the most one walk of this target reads " +
+               "(MaxWalkRows). The agent had not ended the subtree; the rows before the limit were read, and whatever lies " +
+               "beyond it was not. Raise MaxWalkRows on the target if the table really is that large");
 
     /// <summary>
     /// What a walk raises when a step is answered with no bindings at all. RFC 3416 §4.2.3 lets an agent trim a GETBULK
@@ -394,6 +412,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private async IAsyncEnumerable<SnmpVariableSample> OnceAsync(
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
+        // Over TLS or DTLS the agent's context engine is learned before the first request names it (RFC 5343 §3.1).
+        if (_codec is TsmCodec { Discovering: true } tsm && !Probe(type, bindings))
+            await Discovery(tsm).WaitAsync(cancellationToken).ConfigureAwait(false);
         SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
         int requestId;
         ReadOnlyMemory<byte> reply;
@@ -418,9 +439,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     buffer);
 
                 _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
-                _metrics?.Read(Target.Name, type.ToString());
                 try
                 {
+                    using FathomMetrics.ActiveRequest _ = _telemetry.Request();
                     reply = await _exchange
                         .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
                         .ConfigureAwait(false);
@@ -468,6 +489,51 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         {
             if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(Target.ResolvedEndPoint, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
             yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
+        }
+    }
+
+    // RFC 5343 §3.1's probe: the one request an agent takes under localEngineID whatever else it would refuse.
+    private static bool Probe(PduType type, IReadOnlyList<Varbind> bindings)
+        => type is PduType.GetRequest && bindings is [{ } only] && only.Oid == SnmpEngineGroup.EngineId;
+
+    /// <summary>
+    /// The context engine discovery a TSM codec still needs, run once however many requests wait on it: an agent that
+    /// answers without an <c>snmpEngineID</c> (or refuses it) settles on <c>localEngineID</c>; one that does not answer
+    /// leaves it to the next request to try again, as its own request would have failed anyway.
+    /// </summary>
+    private Task Discovery(TsmCodec tsm)
+    {
+        if (Volatile.Read(ref _discovering) is { } running) return running;
+        var made = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _discovering, made.Task, null) is { } raced) return raced;
+        _ = RunAsync();
+        return made.Task;
+
+        async Task RunAsync()
+        {
+            try
+            {
+                byte[]? engine;
+                try
+                {
+                    engine = await this.ContextEngineIdAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (SnmpErrorException)
+                {
+                    engine = null;                                                                    // heard, and declined
+                }
+
+                tsm.Discovered(engine);
+                _logger.ContextEngineDiscovered(Target.ResolvedEndPoint, engine is null ? "localEngineID" : Convert.ToHexString(engine));
+                made.SetResult();
+            }
+#pragma warning disable CA1031 // handed to every request waiting on it, which throws it as its own failure
+            catch (Exception failure)
+#pragma warning restore CA1031
+            {
+                Volatile.Write(ref _discovering, null);
+                made.SetException(failure);
+            }
         }
     }
 

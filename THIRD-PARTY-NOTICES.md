@@ -579,6 +579,10 @@ licences' texts are under [Licence texts](#licence-texts), and a notice file a c
 | Microsoft.Extensions.ServiceDiscovery.Dns | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.Telemetry | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
 | Microsoft.Extensions.Telemetry.Abstractions | 11.1.0 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/extensions@ec513f28](https://github.com/dotnet/extensions/tree/ec513f282588f3913b27da41b51bca01c333b3a7) | ✓ | ✓ |
+| OpenTelemetry | 1.20.0 | Apache-2.0 | Copyright The OpenTelemetry Authors | [open-telemetry/opentelemetry-dotnet@d5b2f8a8](https://github.com/open-telemetry/opentelemetry-dotnet/tree/d5b2f8a818f7a2b4f3a4c3108d1a27b11395b10e) | ✓ |  |
+| OpenTelemetry.Api | 1.20.0 | Apache-2.0 | Copyright The OpenTelemetry Authors | [open-telemetry/opentelemetry-dotnet@d5b2f8a8](https://github.com/open-telemetry/opentelemetry-dotnet/tree/d5b2f8a818f7a2b4f3a4c3108d1a27b11395b10e) | ✓ |  |
+| OpenTelemetry.Api.ProviderBuilderExtensions | 1.20.0 | Apache-2.0 | Copyright The OpenTelemetry Authors | [open-telemetry/opentelemetry-dotnet@d5b2f8a8](https://github.com/open-telemetry/opentelemetry-dotnet/tree/d5b2f8a818f7a2b4f3a4c3108d1a27b11395b10e) | ✓ |  |
+| OpenTelemetry.Exporter.OpenTelemetryProtocol | 1.20.0 | Apache-2.0 | Copyright The OpenTelemetry Authors | [open-telemetry/opentelemetry-dotnet@d5b2f8a8](https://github.com/open-telemetry/opentelemetry-dotnet/tree/d5b2f8a818f7a2b4f3a4c3108d1a27b11395b10e) | ✓ |  |
 | Polly.Core | 8.7.0 | BSD-3-Clause | Copyright (c) 2015-2026, App vNext | [App-vNext/Polly@a824c6b9](https://github.com/App-vNext/Polly/tree/a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0) | ✓ | ✓ |
 | Polly.Extensions | 8.7.0 | BSD-3-Clause | Copyright (c) 2015-2026, App vNext | [App-vNext/Polly@a824c6b9](https://github.com/App-vNext/Polly/tree/a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0) | ✓ | ✓ |
 | Polly.RateLimiting | 8.7.0 | BSD-3-Clause | Copyright (c) 2015-2026, App vNext | [App-vNext/Polly@a824c6b9](https://github.com/App-vNext/Polly/tree/a824c6b9258daa2879b8fa2ea768bf06bd5e6cf0) | ✓ | ✓ |
@@ -589,7 +593,7 @@ licences' texts are under [Licence texts](#licence-texts), and a notice file a c
 | System.Security.Cryptography.Pkcs | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | System.Security.Cryptography.Xml | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
 | System.Threading.RateLimiting | 10.0.16 | MIT | © Microsoft Corporation. All rights reserved. | [dotnet/dotnet@70751fcf](https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80) | ✓ | ✓ |
-| YamlDotNet | 18.1.1 | MIT | Copyright (c) Antoine Aubry and contributors | [aaubry/YamlDotNet@2ed3325a](https://github.com/aaubry/YamlDotNet/tree/2ed3325a9869c5b7109b7dda0cb17fe4294abbaa) | ✓ | ✓ |
+| YamlDotNet | 18.1.2 | MIT | Copyright (c) Antoine Aubry and contributors | [aaubry/YamlDotNet@96e95091](https://github.com/aaubry/YamlDotNet/tree/96e95091cd4f554fe0e6b5adfdd78032aed87272) | ✓ | ✓ |
 
 ## Licence texts
 
@@ -3535,4 +3539,59 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 =========================================\par
 END OF \caps .NET Compiler Platform\caps0  NOTICES AND INFORMATION\par
 }
+```
+
+### OpenTelemetry: `THIRD-PARTY-NOTICES.TXT`
+
+Carried by OpenTelemetry, OpenTelemetry.Api, OpenTelemetry.Api.ProviderBuilderExtensions and OpenTelemetry.Exporter.OpenTelemetryProtocol.
+
+```text
+OpenTelemetry .NET uses third-party libraries or other resources that may be
+distributed under licenses different than the OpenTelemetry .NET software.
+
+The attached notices are provided for information only.
+
+License notice for .NET
+-------------------------------
+
+The MIT License (MIT)
+
+Copyright (c) .NET Foundation and Contributors
+
+All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+License notice for gRPC for .NET (https://github.com/grpc/grpc-dotnet)
+----------------------------------------------------------------------------------------------
+
+Copyright 2019 The gRPC Authors
+
+   Licensed under the Apache License, Version 2.0 (the "License");
+   you may not use this file except in compliance with the License.
+   You may obtain a copy of the License at
+
+       http://www.apache.org/licenses/LICENSE-2.0
+
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS,
+   WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+   See the License for the specific language governing permissions and
+   limitations under the License.
 ```

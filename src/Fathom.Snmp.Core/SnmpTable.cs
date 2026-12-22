@@ -262,7 +262,7 @@ public static class SnmpTables
     /// <param name="table">The table's descriptor, e.g. <c>ifTable</c>.</param>
     /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<SnmpTable> TableAsync(
+    public static async ValueTask<SnmpTable> GetTableAsync(
         this ISnmpQueryable source,
         string table,
         SnmpMib? mib = null,
@@ -278,7 +278,7 @@ public static class SnmpTables
 
         List<SnmpVariableSample> samples = await source.WalkAsync(root, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetTableAsync));
         return SnmpTable.Shape(mib, table, samples);
     }
 
@@ -287,10 +287,10 @@ public static class SnmpTables
     /// <param name="source">What to read.</param>
     /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(
+    public static async ValueTask<IReadOnlyList<TRow>> GetTableAsync<TRow>(
         this ISnmpQueryable source,
         SnmpMib? mib = null,
         CancellationToken cancellationToken = default)
         where TRow : IMibRowBound<TRow>
-        => (await source.TableAsync(TRow.Table, mib, cancellationToken).ConfigureAwait(false)).As<TRow>();
+        => (await source.GetTableAsync(TRow.Table, mib, cancellationToken).ConfigureAwait(false)).As<TRow>();
 }

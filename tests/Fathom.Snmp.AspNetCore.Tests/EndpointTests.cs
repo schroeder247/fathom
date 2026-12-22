@@ -27,17 +27,22 @@ public sealed class EndpointTests
     /// The lab host. Its operating routes are served to anyone (<c>AllowAnonymous</c>), as a loopback lab may;
     /// <paramref name="secured"/> instead composes ASP.NET Core authorization with a header scheme, and leaves the default posture.
     /// </summary>
-    private static async Task<(WebApplication App, HttpClient Client, FakeTimeProvider Clock)> HostAsync(ISnmpListener agent, Action<FathomConfiguration>? more = null, bool secured = false)
+    private static async Task<(WebApplication App, HttpClient Client, FakeTimeProvider Clock)> HostAsync(ISnmpListener agent, Action<FathomConfiguration>? more = null, bool secured = false, ILoggerProvider? log = null)
     {
         var clock = new FakeTimeProvider();
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
+        if (log is not null) builder.Logging.AddProvider(log);
         builder.Services.AddSingleton<TimeProvider>(clock);
         if (secured)
         {
             builder.Services.AddAuthentication(HeaderAuthentication.Name).AddScheme<AuthenticationSchemeOptions, HeaderAuthentication>(HeaderAuthentication.Name, null);
-            builder.Services.AddAuthorization(policies => policies.AddPolicy("snmp-operators", p => p.RequireAuthenticatedUser().RequireRole("operator")));
+            builder.Services.AddAuthorization(policies =>
+            {
+                policies.AddPolicy("snmp-operators", p => p.RequireAuthenticatedUser().RequireRole("operator"));
+                policies.AddPolicy("snmp-admins", p => p.RequireAuthenticatedUser().RequireRole("admin"));
+            });
         }
         builder.Services.AddFathom(snmp =>
         {
@@ -183,6 +188,8 @@ public sealed class EndpointTests
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
         builder.WebHost.UseTestServer();
         builder.Logging.ClearProviders();
+        using var log = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        builder.Logging.AddProvider(log);
         Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
         {
             ["Fathom:Environments:lab:Scopes:hq:Targets:core-1:Address"] = "10.0.0.1",
@@ -203,6 +210,61 @@ public sealed class EndpointTests
 
             Assert.Equal(HttpStatusCode.NoContent, written.StatusCode);
             Assert.Equal(["core-9"], app.Services.GetRequiredService<FathomEnvironments>().Targets.Select(node => node.Target.Name));
+            // Who wrote which key, and not what: event 1046.
+            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1046
+                && record.Message.Contains("Environments:lab:Scopes:hq:Targets:0:Name", StringComparison.Ordinal) && !record.Message.Contains("core-9", StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// A caller who may write the configuration may not reach for the host's secrets with it: a reference is written
+    /// back where it already stands and nowhere else, and a store is not written at all -- or a secret could be sent, as
+    /// a community, to an address the caller chose.
+    /// </summary>
+    [Fact]
+    public async Task A_write_over_http_points_no_new_key_at_a_secret()
+    {
+        const string held = "secret://ops/lab";
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
+        {
+            ["Fathom:Secrets:ops:Kind"] = "memory",
+            ["Fathom:Environments:lab:Community"] = held,
+            ["Fathom:Environments:lab:Targets:core-1:Address"] = "10.0.0.1",
+            ["Fathom:Api:Path"] = "/snmp",
+            ["Fathom:Api:AllowAnonymous"] = "true",
+            ["Fathom:Api:Writable"] = "true",
+            // Named writable, and still not: no list of sections hands a caller the stores.
+            ["Fathom:Api:WritableSections:0"] = "Environments",
+            ["Fathom:Api:WritableSections:1"] = "Secrets",
+        });
+        builder.Services.AddFathomSecretStore("memory", static (store, _) =>
+            Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(store, new Dictionary<string, string?> { ["lab"] = "the-secret" }));
+        builder.AddFathom();
+        WebApplication app = builder.Build();
+        app.MapFathom();
+        await app.StartAsync();
+        await using (app)
+        {
+            using HttpClient client = app.GetTestClient();
+            async Task<HttpStatusCode> PutAsync(string key, string json)
+            {
+                using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                return (await client.PutAsync(new Uri("/snmp/configuration/" + key, UriKind.Relative), body)).StatusCode;
+            }
+
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Targets/core-1/Community", $"\"{held}\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Targets/mine", $"{{ \"Address\": \"10.9.9.9\", \"Community\": \"{held}\" }}"));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Community", "\"secret://ops/other\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Secrets/ops/Settings/Uri", "\"https://elsewhere.example\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("secrets/mine", "{ \"Kind\": \"environment\" }"));
+
+            Assert.Equal(HttpStatusCode.NoContent, await PutAsync("Environments/lab/Community", $"\"{held}\""));
+            string shown = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            Assert.Contains(held, shown, StringComparison.Ordinal);
+            Assert.DoesNotContain("the-secret", shown, StringComparison.Ordinal);
         }
     }
 
@@ -237,6 +299,53 @@ public sealed class EndpointTests
             HttpResponseMessage served = await client.SendAsync(operatorRequest);
             Assert.Equal(HttpStatusCode.OK, served.StatusCode);
             Assert.Equal(1, JsonElement.Parse(await served.Content.ReadAsStringAsync()).GetProperty("identified").GetInt32());
+        }
+    }
+
+    /// <summary>
+    /// A write reaches the sections the plan names and no others, under its own policy, and says who wrote what (design
+    /// review CFG-S03). One policy used to reach every key of the graph: the users, an agent's write community, the
+    /// MIB assemblies the host loads. A reader of tables is not thereby a writer, a writer cannot leave
+    /// <c>Environments</c> and <c>Watches</c> unless the plan says so, and each write or refusal is an event naming
+    /// the user and the key, never the value.
+    /// </summary>
+    [Fact]
+    public async Task A_write_reaches_only_the_sections_the_plan_names_under_its_own_policy_and_is_logged()
+    {
+        await using ISnmpListener agent = Device();
+        using var log = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        (WebApplication app, HttpClient client, _) = await HostAsync(agent, snmp => snmp.WithApi(api =>
+        {
+            api.AuthorizationPolicy = "snmp-operators";
+            api.WritePolicy = "snmp-admins";
+            api.Writable = true;
+        }), secured: true, log: log);
+        await using (app)
+        {
+            HttpRequestMessage Put(string key, string json, params string[] roles)
+            {
+                var request = new HttpRequestMessage(HttpMethod.Put, key) { Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json") };
+                request.Headers.Add("X-User", "dana");
+                foreach (string role in roles) request.Headers.Add("X-Role", role);
+                return request;
+            }
+
+            using HttpRequestMessage byReader = Put("/snmp/configuration/Environments/lab/Interval", "\"00:00:05\"", "operator");
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(byReader)).StatusCode);
+
+            using HttpRequestMessage outside = Put("/snmp/configuration/Mibs/TrustedKeys/0", "\"/tmp/key.pem\"", "operator", "admin");
+            HttpResponseMessage refused = await client.SendAsync(outside);
+            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+            Assert.Contains("Api:WritableSections", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+            using HttpRequestMessage within = Put("/snmp/configuration/Environments/lab/Interval", "\"00:00:05\"", "operator", "admin");
+            HttpResponseMessage written = await client.SendAsync(within);
+            // 204 where the host's configuration is writable, 409 where it was composed without one: the write was let through either way.
+            Assert.Contains(written.StatusCode, (HttpStatusCode[])[HttpStatusCode.NoContent, HttpStatusCode.Conflict]);
+
+            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1047
+                && record.Message.Contains("Mibs:TrustedKeys:0", StringComparison.Ordinal) && record.Message.Contains("dana", StringComparison.Ordinal)
+                && !record.Message.Contains("key.pem", StringComparison.Ordinal));
         }
     }
 

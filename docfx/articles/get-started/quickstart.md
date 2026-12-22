@@ -70,7 +70,7 @@ The context composes it, and the read is by MIB name — `sysName` is the scalar
 <!-- snippet: quickstart-read-by-name -->
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
-SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
+SnmpVariableSet read = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName"]);
 Console.WriteLine(read.Get<string>("sysName"));
 ```
 
@@ -84,7 +84,7 @@ core-1
 
 <!-- snippet: quickstart-walk-a-table -->
 ```csharp
-SnmpTable ifTable = await context.Environments.Targets["core-1"].TableAsync("ifTable");
+SnmpTable ifTable = await context.Environments.Targets["core-1"].GetTableAsync("ifTable");
 Console.WriteLine($"{ifTable.Count} row(s); first ifDescr = {ifTable[0]["ifDescr"].As<string>()}");
 ```
 

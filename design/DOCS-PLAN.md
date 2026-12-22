@@ -47,10 +47,10 @@ docfx/
       quickstart-cli.md                 CLI: fathom get / walk / table, with output
     tutorial/                           "Build a monitored environment" — ONE running example, each step builds on the last; front door first (§6)
       index.md                          what you will build, the steps, the running example (a lab of served devices)
-      01-read-a-device.md               FathomConfiguration · FathomContext · Targets["core-1"] · ReadAsync by name · GetValueAsync typed
+      01-read-a-device.md               FathomConfiguration · FathomContext · Targets["core-1"] · GetVariablesAsync by name · GetAsync typed
       02-the-environment.md             FathomEnvironment · IFathomScope · IFathomTargetNode · SnmpVariableSetCollection · Where · Scopes · AddFathom
       03-your-mibs.md                   SnmpMib (`context.Mib`) · Reference · Describe · Mibs: (configure, import) · [MibModule] (compile at build) · AddSnmpMibCompiler (compile at run time)
-      04-walk-and-tables.md             WalkAsync · TableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
+      04-walk-and-tables.md             WalkAsync · GetTableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
       05-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
       06-configure-from-a-file.md       YAML → the same environment · discovery
       07-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
@@ -60,7 +60,7 @@ docfx/
     parts/                              "Build with the parts" — the second track, for the C# developer: bottom up, one layer per step
       index.md                          the four packages (Wire < Core < Hosting < Environment) and what each step uses
       01-values-and-targets.md          Oid · SnmpValue · Varbind · SnmpTarget · UsmUser (Fathom.Snmp.Wire)
-      02-engine-and-channel.md          SnmpEngine · CreateChannel · WithMib · ReadAsync · WalkAsync (Fathom.Snmp.Core)
+      02-engine-and-channel.md          SnmpEngine · CreateChannel · WithMib · GetVariablesAsync · WalkAsync (Fathom.Snmp.Core)
       03-typed-clients.md               SnmpV2Mib.Client · IfMib.Client: views over a channel, not disposable
       04-decorators.md                  WithinSubtree · AsReadOnly · SnmpChannelDecorator
       05-add-snmp.md                    AddSnmp · AddClient<T> · ConfigureChannelDefaults · keyed clients (Fathom.Snmp.Hosting)
@@ -160,7 +160,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **target** | `SnmpTarget` | management target (RFC 3413 §2) | — | where and how to reach one device: endpoint (a literal or a name, resolved through discovery), version, community or USM user, and its wire words `Timeout`, `Retries`, `Breaker`, `Deadline`, `InFlight`, `Rate`; a value record — the same words are the same target |
 | **branches union** | `FathomSettlement.Branches` | — | — | every level's `Variables` are ADDED to the levels above; a prefix named twice is one branch taking the nearest level's words. Say *added to*, *unioned*; never *replaces*, *overrides* or *wins whole* for branches — that language belongs to the scalar words |
 | **variable branch** | `ISnmpVariableScope` (`SnmpVariableScope`) | object type subtree (RFC 2578) | `Scope` | the leaf of the tree: what a target watches beneath one OID prefix (`system`, `ifTable`), with its own cadence and wire words; `Refine` is its last word on a plan |
-| **channel** | `ISnmpChannel` (`SnmpChannel`, `V3SnmpChannel`) | command generator (RFC 3411 §3.1.3) | `Channel` (gRPC `Channel`) | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `ReadAsync(names)`; minted by `ISnmpChannelFactory` (`Create(target)`, `Create("name")`), deserialising through the MIB, decorated by `SnmpChannelDecorator` |
+| **channel** | `ISnmpChannel` (`SnmpChannel`, `V3SnmpChannel`) | command generator (RFC 3411 §3.1.3) | `Channel` (gRPC `Channel`) | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `GetVariablesAsync(names)`; minted by `ISnmpChannelFactory` (`Create(target)`, `Create("name")`), deserialising through the MIB, decorated by `SnmpChannelDecorator` |
 | **top-level target** | `FathomConfiguration.Targets` (`Targets:`) | — | keyed service | a device without an environment: the `default` environment's target, folded there when the graph is bound; injected like any target by its name (`[FromKeyedServices("name")] ISnmpChannel`) |
 | **exchange** | `ISnmpExchange` (`UdpSnmpExchange`, `ResilientSnmpExchange`) | transport mapping (RFC 3417) | — | one request, one reply: the shared socket set (dual-mode IPv6, demultiplexed by request id), and, above it, the target's resilience pipeline; sized by `Exchange:` |
 | **PDU** | `Pdu` | PDU (RFC 3416) | — | one request or reply, a list of varbinds |
@@ -170,8 +170,8 @@ word on a page. This table is the result of the naming research, as it stands on
 | **the MIB** (`mib`) | `SnmpMib` (`SnmpMibSource`) | MIB modules (RFC 2578 §3) | — | the corpus: names ↔ OIDs ↔ types. `SnmpMib.Default` is the embedded standard set; `Mibs:` adds directories (globs, followed) and modules; `mib.Reference(name)`, `mib.Resolve`, `mib.Describe(oid)`; an immutable value, re-folded when its files change |
 | **module** / **node** / **subtree** | `MibModule`, `MibNode`, `MibSubtree` | information module, node, subtree | — | one `DEFINITIONS ::= BEGIN … END`; one labeled node (`Kind`, `Syntax`, `Access`); every node beneath a prefix |
 | **object reference** | `SnmpObjectReference` | object (RFC 2578) | `Reference` | "which object": a name or an OID, resolved by the MIB on the way in |
-| **variable set** | `SnmpVariableSet` | variable (RFC 3416 §2.1) | `Set` | one device's variables, keyed by OID and typed by the MIB: what `ReadAsync` and `SnapshotAsync` return, what an agent serves (`Serve`), what you diff (`SnmpVariableDiff`) and export |
-| **table** / **row** | `SnmpTable`, `SnmpRow` | conceptual table / row (RFC 2578 §7.1.12) | `Table`/`Row` | `SnmpTable.Shape(mib, "ifTable", walk)`, `TableAsync`; a row is its index and its columns; a typed row binds itself (`IMibRowBound<T>`) |
+| **variable set** | `SnmpVariableSet` | variable (RFC 3416 §2.1) | `Set` | one device's variables, keyed by OID and typed by the MIB: what `GetVariablesAsync` and `GetSubtreeAsync` return, what an agent serves (`Serve`), what you diff (`SnmpVariableDiff`) and export |
+| **table** / **row** | `SnmpTable`, `SnmpRow` | conceptual table / row (RFC 2578 §7.1.12) | `Table`/`Row` | `SnmpTable.Shape(mib, "ifTable", walk)`, `GetTableAsync`; a row is its index and its columns; a typed row binds itself (`IMibRowBound<T>`) |
 | **sample** | `SnmpVariableSample` | variable (RFC 3416 §2.1) | `Sample` | one measurement of one object at a moment, stamped with the environment, scope and target it came from |
 | **monitor** | `FathomMonitor` | — | `Monitor` | what `Observe(plan)` hands back at any depth: a live merge of every poll beneath, an `IAsyncEnumerable<SnmpVariableSample>` for as many readers as attach, with `Current` (the latest sample of every object), `Status` (the polls' own counters, folded), `Windows(width)` |
 | **plan** | `FathomPollPlan` (`FathomPollOverrides`) | — | `Plan` | **what** to poll and how often, as data: objects, interval, timeout, retries, stagger, offset; refined by every level it passes; a node's `PollOverrides` is its word on a plan |
@@ -192,7 +192,7 @@ word on a page. This table is the result of the naming research, as it stands on
 
 Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *device set*, *roster*, *datum*,
 *collector*, *poller*, *scheduler*, *fan-out*, *fold* (say merge), *snapshot* as the noun for an
-`SnmpVariableSet` (the verb `SnapshotAsync` stays), *the catalog* and *the MIB provider* (say the MIB),
+`SnmpVariableSet` (the verb `GetSubtreeAsync` stays), *the catalog* and *the MIB provider* (say the MIB),
 *document* for the configuration (it is **the configuration**; a JSON document, a YAML document and this document keep the word), *plan* for the whole file (a **plan** is only an `FathomPollPlan`, what to poll, built from each `Watches:` entry at run time), *watcher* and *watch* as the type or verb (the type is the **monitor** and the verb is **observe**; `Watches:` is
 the configuration's section, and *watching* the practice), *listener* for the notification receiver (the agent's
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
@@ -202,7 +202,7 @@ is the context), *transport* (say exchange). The CLI's commands are `get`, `walk
 a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfiguration`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 
-One verb per action in teaching pages: a read by name = `ReadAsync`; a snapshot = `SnapshotAsync`; a wide read
+One verb per action in teaching pages: a read by name = `GetVariablesAsync`; a snapshot = `GetSubtreeAsync`; a wide read
 = `env.GetAsync`; a poll = `Observe(plan)`; the configuration's poll = the plane; a trap = `SnmpNotifications.Trap`.
 
 Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`, `channel`, `factory`
@@ -300,7 +300,7 @@ The region is the **usage**, not the program's scaffolding:
 Recipe("3. Read one value by name");                                    // scaffolding: outside the region
 #region read-one-value
 IFathomTargetNode core = environment.Scopes["dc-a"]["core-1"];
-SnmpVariableSet read = await core.ReadAsync(["sysName.0", "sysUpTime.0"]);
+SnmpVariableSet read = await core.GetVariablesAsync(["sysName.0", "sysUpTime.0"]);
 string name = read.Get<string>("sysName.0");
 #endregion
 Print($"sysName.0 = {name}; sysUpTime.0 = {read["sysUpTime.0"]}");    // printing: outside the region
@@ -372,7 +372,7 @@ Thomas, 2026-12-18: a reader starts where a program starts — the main entry po
 So every learning path (the quickstarts, the tutorial, the concept and how-to orders in `toc.yml`) is **top down**:
 
 1. **The front door first.** The first example of a path is a configuration, a `FathomContext` and a device read by
-   name through it (`context.Environments.Targets["core-1"].ReadAsync([...])`, `GetValueAsync(SnmpV2Mib.SysName)`).
+   name through it (`context.Environments.Targets["core-1"].GetVariablesAsync([...])`, `GetAsync(SnmpV2Mib.SysName)`).
    Walks, tables, the environment, watching and files build on that same context. **MIBs come early** (Thomas,
    2026-12-18): configuring, importing and compiling a vendor's MIB is tutorial step 3, right after the environment,
    because every read after it is in the MIB's names.

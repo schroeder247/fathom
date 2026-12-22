@@ -93,7 +93,7 @@ internal static class AgentXCodec
                 => new AgentXVarbinds(header, Varbinds(ref read)),
             AgentXPduType.CommitSet or AgentXPduType.UndoSet or AgentXPduType.CleanupSet or AgentXPduType.Ping
                 => new AgentXBare(header),
-            AgentXPduType.AddAgentCaps => new AgentXAgentCaps(header, read.Oid(out _, "the capabilities' id"), Encoding.UTF8.GetString(read.Octets("the capabilities' description"))),
+            AgentXPduType.AddAgentCaps => new AgentXAgentCaps(header, read.Oid(out _, "the capabilities' id"), Encoding.UTF8.GetString(Description(read.Octets("the capabilities' description"), "the capabilities' description"))),
             AgentXPduType.RemoveAgentCaps => new AgentXAgentCaps(header, read.Oid(out _, "the capabilities' id"), null),
             AgentXPduType.Response => Response(header, ref read),
             _ => throw new InvalidDataException($"PDU type {(byte)header.Type}, which RFC 2741 §6.1 does not define"),
@@ -107,12 +107,22 @@ internal static class AgentXCodec
         or AgentXPduType.Notify or AgentXPduType.Ping or AgentXPduType.IndexAllocate or AgentXPduType.IndexDeallocate
         or AgentXPduType.AddAgentCaps or AgentXPduType.RemoveAgentCaps;
 
+    // RFC 2741 §6.2.1 and §6.2.15: a description is a DisplayString of at most 255 octets. The master keeps it for the
+    // session's life, serves it in its own MIB and writes it to the log, so one a megabyte long is refused, not kept.
+    private static byte[] Description(byte[] octets, string what)
+        => octets.Length <= MaxDescription
+            ? octets
+            : throw new InvalidDataException($"{what} is {octets.Length} octets, where RFC 2741 allows a description {MaxDescription}");
+
+    /// <summary>The most octets a session's or a capability's description may be (RFC 2741 §6.2.1: a DisplayString).</summary>
+    public const int MaxDescription = 255;
+
     private static AgentXOpen Open(AgentXHeader header, ref AgentXReader read)
     {
         byte timeout = read.Byte("o.timeout");
         read.Skip(3, "the Open's reserved octets");
         Oid id = read.Oid(out _, "o.id");
-        return new AgentXOpen(header, timeout, id, Encoding.UTF8.GetString(read.Octets("o.descr")));
+        return new AgentXOpen(header, timeout, id, Encoding.UTF8.GetString(Description(read.Octets("o.descr"), "o.descr")));
     }
 
     private static AgentXClose Close(AgentXHeader header, ref AgentXReader read)

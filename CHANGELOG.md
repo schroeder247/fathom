@@ -6,6 +6,32 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
+  a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
+  answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
+  with why, and the ones that were written. `ISnmpWritable` is the interface.
+- **Guards at every level.** `AsReadOnly()` and `WithinSubtree(...)` work on a module client, a branch, a target, a scope and
+  an environment, and hold for everything reached from there, a client the target mints included.
+- **Your MIB becomes C# types from the packages alone.** The MIB source generator now ships inside `Fathom.Snmp.Core`, and
+  every package above it passes it on. Put `ACME-FAN-MIB.mib` in your project and `Fathom.Mibs.AcmeFanMib` has the vendor's
+  tables, enumerations and client: no project item and no class to declare. `[MibModule]` still gives a module a class of
+  your own, `[assembly: MibModules]` a namespace (`Fathom.Mibs` when it names none, where it was the assembly's name), and
+  `EnableDefaultMibItems=false` leaves the files alone. Before, build-time typing needed the Fathom source beside the project.
+  The generator targets `netstandard2.0`, which every compiler host loads. Each release's packages are proven by a
+  project outside the repository (`tools/package-smoke`).
+- **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
+  policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
+  changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
+  that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check
+  Degraded. A sink's `Settings` may refer to a secret.
+
+- **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
+  `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
+  over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
+  what a configuration may read, and every view and export shows the reference, never the value. `PUT /configuration`
+  writes no store and no new reference.
+
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
   platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes
@@ -17,6 +43,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   *Scale an environment*. New reference pages *Network requirements* (every port and direction) and *Limits and known
   issues*, and a concept page *Reliability: what a restart keeps*. Every whole `fathom.yaml` a page shows is now bound
   by a test with the product's reader, whether or not it has C# beside it.
+
+- **`SnmpServerLimits`: a listener's bounds in one place.** `TcpSnmpListener` and `TlsSnmpListener` take one record that
+  says how many connections they hold (`MaxConnections`, 1024), how many from one address (`MaxConnectionsPerAddress`,
+  64), how long a connection has to be admitted (`AdmissionTimeout`, 10 s), may say nothing between messages
+  (`IdleTimeout`, 5 min) or may take to finish a message it began (`MessageTimeout`, 10 s), and how large a message may
+  be (`MaxMessageSize`, 1 MiB). The defaults apply when none is given.
+
+- **Bounds on the DTLS listener and the AgentX master.** `DtlsSnmpListener` takes the same `SnmpServerLimits` as the
+  stream listeners (sessions held, and held by one address). `Fathom:AgentX:Master` gains `MaxConnections` (64),
+  `OpenTimeout` (10 s), `MaxSessionsPerConnection` (16) and `MaxRegistrationsPerSession` (4,096); a refusal is event 1819.
+
+- **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
+  subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
+
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
@@ -266,6 +306,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     `context.Status` always do.
   - `FathomEnvironmentMetrics` takes over the tree's instruments from `FathomMetrics`; `fathom.targets` and
     `fathom.plane.readers` are up-down counters.
+- **`fathom` sends its telemetry to a collector.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, every command exports its spans,
+  metrics and log over OTLP, secrets erased; unset, nothing is recorded. `samples/Service` does the same, and now enables
+  redaction. Compiling a MIB is a span, `fathom.mib.compile`, with `fathom.mib.compile.duration` beside it.
+- **Every client operation is one span and one duration, at v3 as at v2c.** `SNMP get`, `SNMP get_next`, `SNMP get_bulk`,
+  `SNMP set`, `SNMP walk` and `SNMP discover`, with `snmp.client.operation.duration` (by operation, version and transport,
+  and `error.type` when it failed), `snmp.client.retransmits` and `snmp.client.active_requests`. v3 requests were not
+  counted at all, and a channel or a `new SnmpEngine()` outside a host reported nothing.
+  - They replace the `snmp.exchange` span and `fathom.reads`, `fathom.exchange.retransmits` and `fathom.exchange.pending`.
+    A walk is one span counting its requests in `snmp.requests`; a request sent again is an `snmp.retransmit` event on it.
+  - `Telemetry: { PerDevice: true }` names the device on these too, as `server.address` and `server.port`. The retransmit
+    counter no longer names its target otherwise.
+  - `SnmpEngine` takes an `ILogger`, for its own sockets and any channel given none. A v3 request's log events carry its
+    request-id, which was always 0.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
@@ -512,7 +565,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
   documentation site no longer link; `docs/` holds only user and contributor pages.
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
-- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
+- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.2, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
 - **A listener names the target that reaches it**: `listener.Target`, and `listener.Target with { Community = "private" }` for anything else, rather than a target rebuilt from its endpoint. **A scope's snapshot narrows as one set does**: `SnmpVariableSetCollection.Subtree`. **`FathomPollPlan` compares as a record promises**: two plans over the same objects are equal, where the list was compared by reference.
 - **The Tour and the Cookbook name every OID by its typed object** (`SnmpV2Mib.SysName.Instance`, `IfMib.IfInOctets.Instance(i)`), not by a dotted string.
@@ -530,6 +583,46 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
+  registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
+  v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
+  authenticate. Communities (levels, targets, discovery, policies, agents) and USM passphrases and keys now all go
+  through one reader, which opens the token or refuses it at start naming the key; a reload or a write that brings in a
+  token nothing can open is refused and the last good configuration stays. `FathomConfiguration.Declared`,
+  `FathomConfiguration.Settled`, `SnmpSecurityOptions.ToUsers` and `FathomEnvironments.Build` take the protector where
+  there is no container.
+- **Predicate text is bounded before it is parsed** (CFG-S05). A `where` on `GET /plane`, a watch's or rule's predicate
+  and a policy's `When` are refused past 2,048 characters or 32 nested brackets, so the text's author does not choose
+  how deep the parser's stack goes.
+
+- **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
+  identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
+  `SnmpProtocolException` that says it was cut short, after yielding the rows it read.
+
+- **A DTLS hello with a valid cookie no longer always gets a thread.** The listener had no session cap, one handshake
+  thread per hello, and a session that ended on an unexpected exception kept its slot for ever. Sessions are capped,
+  overall and per address (1620), a session is always forgotten when it ends, and one bad datagram cannot end the
+  receive loop.
+
+- **The AgentX master is bounded.** Connections were never counted, a connection that never opened a session was held
+  for ever, one connection could open sessions without end, and a description of a megabyte was kept, served and logged.
+  A session or capability description over 255 octets (RFC 2741 §6.2.1) is now answered `parseError`.
+
+- **An agent stops working on a GET or GETNEXT once the answer is `tooBig`.** It used to resolve every remaining binding
+  through the requester's view for a reply that would carry none, and a request naming more bindings than
+  `MaxVarbindsPerRequest` is now answered `tooBig` unresolved.
+
+- **A stream listener can no longer be locked out by one host.** A TCP or TLS connection that had sent one message was
+  never timed out, and one address could take every connection slot: a thousand connections of two octets each and the
+  listener accepted no one else. A connection is now closed when it idles or leaves a message unfinished (1618), and
+  one address holds a share of the slots (1615 for the one past it). A declared message length no longer reserves its
+  memory before the octets arrive.
+- **A stream session that never opens is given up.** The TCP and TLS client had no connect or handshake deadline, and
+  every request to that agent waited on the one stalled open. It has ten seconds, then fails as unreachable, and the
+  next request opens anew.
+- **The AgentX master goes on accepting after a failed accept.** One refused connection (the host out of descriptors)
+  ended the accept loop for good; it now backs off and continues (1814).
+
 - **Certificates are held to the name, not only the issuer.** The DTLS client judged the agent's chain and never its
   name, so without a pin any certificate the host trusted was accepted for any agent; it is now held to the host name
   or address the target was reached by, as the TLS transport's is (an address target now presents its address, where
@@ -539,6 +632,36 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **`Get-SnmpTarget | Get-SnmpValue` reads the targets** (beta DOCS-001). A piped target's unset words (`Retries`,
+  `Timeout`) bound as null and failed validation, and with them given the read went to the target's address without the
+  context's words. A row naming a device the context holds is now that device, with only the words said on the command
+  line over it, and a null word piped by property is not said. The page's example printed the error as its output; it
+  prints the reads now, and a test refuses a binding failure as any page's output.
+- **An agent that cannot bind is not kept** (beta PS-003). `Add-SnmpAgent` or `Set-SnmpAgent` on a port another holds
+  is an error and the context is left as it was, where the agent stayed in the configuration and was saved with it.
+  `Get-SnmpAgent` no longer throws for an agent that cannot bind: it lists it with no `EndPoint` and a `Refused` reason.
+
+- **A flood of bad datagrams is one log line, not one per datagram** (beta SEC-005). An agent's undecodable (1600) and
+  refused (1603) requests, and a receiver's undecodable (1502) and refused (1506) notifications, are said once every
+  ten seconds each; the next line after the window says how many were held (event 1623). A sender could make an agent
+  write 448 MB of Warning lines in 30 seconds.
+- **An outage costs a line per state change** (beta PERF-003, PERF-004, DEV-005). A node that keeps failing says so
+  once at Warning (1006, 1002), then at Debug (1040, 1042), and once when it answers again (1041, 1043). A timeout per
+  attempt (1300) is Debug. The breaker says its turns naming the target (1311 open, 1312 half-open, 1313 closed).
+  Polly's lines for Fathom's pipelines name the target (`fathom/core-1`) and are Debug, so a host composed with
+  `AddFathom()` no longer writes two Information lines per poll; another pipeline in the host keeps Polly's severities.
+
+- **A TLS or DTLS read gets an answer from net-snmp** (beta PROTO-002). A `TsmCodec` named RFC 5343's `localEngineID`
+  in every request, and net-snmp drops any request but the discovery probe that does. The channel now discovers the
+  agent's context engine before its first request (one GET of `snmpEngineID.0`, shared by requests that wait on it,
+  event 1111) and names it from then on; `TsmCodec.ContextEngineId` says which. An agent serving no `snmpEngineID` is
+  addressed by `localEngineID` as before.
+- **A client sends its CA chain** (beta PROTO-003). `SnmpTls.Client(..., chain:)` sends the issuing CA certificates with
+  the client's own, over TLS and DTLS, so an agent that maps clients by their CA (net-snmp's `certSecName … --ca`)
+  matches them.
+- **A rule naming a private CA works without trusting it host-wide** (beta SEC-009). A rule's CA fingerprint now pins
+  that CA as the trust anchor of the client's chain, whether the client sends the CA or the map holds it in the new
+  `SnmpTlsCertificateMap.Anchors`; before, the CA had to be in the operating system's trust store.
 
 - **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
   `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
@@ -548,6 +671,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   heading nothing could link to, a `ConvertTo-SnmpUsmKey` example that passed a string where a `SecureString` binds,
   and install pages that promised installers on the current alpha, which predates them. The release workflow pushed the
   container image as `ghcr.io/<owner>/fathom`; it is `fathom-snmp`, as every page says.
+- **A pinned certificate must still be in date** (beta SEC-004). A client certificate that the map pins by fingerprint
+  was admitted over TLS and DTLS after it expired; it is now refused like any other and counted as
+  `snmpTlstmSessionInvalidClientCertificates`. `SnmpTls.Expect` and a `SnmpTlsTarget` server pin refuse an agent whose
+  certificate is expired or not yet valid too. Pinning replaces the trust anchor, not the validity period (RFC 6353 §5.3).
+
 - **Disposing a context ends every stream it handed out** (beta DEV-001, DEV-002). A reader of a monitor from
   `Environments.Observe(plan)` now finishes when the context that owns it is disposed, instead of waiting forever; reading
   a monitor already disposed throws `ObjectDisposedException` at once instead of hanging.
@@ -1122,6 +1250,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
+  `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes
+  back. The names that take strings say what they return: `ReadAsync(names)` is `GetVariablesAsync`, `TableAsync("ifTable")`
+  is `GetTableAsync`, and `SnapshotAsync(branch)` is `GetSubtreeAsync`. `GetValueOrDefaultAsync` is `GetOrDefaultAsync` and
+  `SetValueAsync` is `SetAsync`. There are no aliases.
+- **`IFathomNode` can be written.** It is an `ISnmpWritable`, so a node of your own implements `SetAsync(bindings)`;
+  `ISnmpChannel.SetAsync` is now declared there.
+- **A user needs a write grant to change its own USM keys** (design review V3-01). The engine applied a
+  `usmUserOwnAuthKeyChange` / `usmUserOwnPrivKeyChange` SET before the security floor, VACM or the agent's write grants
+  were asked, so any holder of a shared read-only user could lock the others out. The SET now passes every layer a
+  SET passes: the user must be one of the agent's `WriteUsers`, or hold a VACM write view that includes those columns.
+- **`PUT /configuration/{key}` writes `Environments` and `Watches` only, unless the plan names more** (CFG-S03).
+  `Api:WritableSections` lists the sections a write may reach; a key in any other is `403`. One policy used to reach
+  every key of the graph: the users, an agent's write community, the MIB assemblies the host loads.
 
 - **LDAP support is removed.** The `Fathom.Snmp.Ldap` package is gone, with `AddFathomDirectory`,
   `AddSnmpDirectoryUsers`, `AddDirectoryVacm`, its schema files and events 1700 to 1704. Describe the environment in

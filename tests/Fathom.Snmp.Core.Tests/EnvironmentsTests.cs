@@ -85,11 +85,11 @@ public sealed class EnvironmentsTests
         await using ISnmpListener device = Serve("via-own-door");
         ServiceProvider provider = Contained(new Handed(), device.EndPoint);
         await using ISnmpChannel channel = provider.GetRequiredService<ISnmpChannelFactory>().Create(Reached(device.EndPoint), "own.d");
-        Assert.Equal("via-own-door", (await channel.ReadAsync(["sysName.0"]))["sysName.0"].As<string>());
+        Assert.Equal("via-own-door", (await channel.GetVariablesAsync(["sysName.0"]))["sysName.0"].As<string>());
 
         await provider.DisposeAsync();
 
-        ObjectDisposedException refused = await Assert.ThrowsAsync<ObjectDisposedException>(async () => await channel.ReadAsync(["sysName.0"]));
+        ObjectDisposedException refused = await Assert.ThrowsAsync<ObjectDisposedException>(async () => await channel.GetVariablesAsync(["sysName.0"]));
         Assert.Equal(typeof(UdpSnmpExchange).FullName, refused.ObjectName);
     }
 

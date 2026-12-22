@@ -78,6 +78,14 @@ public sealed record SnmpRequestContext
     /// </para>
     /// </summary>
     public bool PrincipalVetted { get; init; }
+
+    /// <summary>
+    /// How the USM engine the request came through changes the requester's own keys (RFC 3414 §5), when it serves
+    /// that: handed the SET, it answers it. The engine does not apply a key change itself; it lends this to the
+    /// responder, so the SET passes every layer a SET passes (the security floor, VACM, the write grants) and is
+    /// applied only by a responder that found the requester may write those instances.
+    /// </summary>
+    internal Func<Pdu, Pdu>? UsmKeyChange { get; init; }
 }
 
 /// <summary>

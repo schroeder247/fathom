@@ -34,6 +34,7 @@ internal sealed class FathomPoll : IAsyncDisposable
     private readonly ILogger _logger;
     private readonly string _node;
     private long _tick;
+    private readonly FathomFailureStreak _streak = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly ConcurrentDictionary<Subscription, byte> _readers = new();
     // The first tick's timer is created HERE, synchronously, so time cannot move past a timer that does not
@@ -170,6 +171,7 @@ internal sealed class FathomPoll : IAsyncDisposable
             }
 
             TimeSpan took = _clock.GetElapsedTime(started);
+            if (_streak.Answered() is > 0 and long failed) FathomLog.PollRecovered(_logger, _node, tick, failed);
             _metrics.Polled(_node, took);
             lock (_status)
             {
@@ -187,7 +189,8 @@ internal sealed class FathomPoll : IAsyncDisposable
 #pragma warning restore CA1031
         {
             TimeSpan took = _clock.GetElapsedTime(started);
-            FathomLog.PollFailed(_logger, failure, _node, tick);
+            if (_streak.Failed() is var failures && failures == 1) FathomLog.PollFailed(_logger, failure, _node, tick);
+            else FathomLog.PollFailedAgain(_logger, _node, tick, failures, failure.Message);
             _metrics.Polled(_node, took, failure);
             activity.Fail(failure);
             DateTimeOffset at = _clock.GetUtcNow();

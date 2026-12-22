@@ -66,7 +66,7 @@ The slice table:
 | `IFathomScope` | target (live) | `Where` / `[name]` / `Scopes[name]` / `Targets` |
 
 The loop this closes: definitions describe the tree (`mib.Subtree`), the environment materialises it
-(`env.SnapshotAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
+(`env.GetSubtreeAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
 and `Serve()` re-materialises a slice as an environment again (a proxy). No translation layer,
 because every step addresses the same space.
 
@@ -343,7 +343,7 @@ true now, and pinned.
 no cast and no runtime type check:
 
 ```csharp
-Counter32 octets = await channel.GetValueAsync(IfMib.IfInOctets.Instance(3));
+Counter32 octets = await channel.GetAsync(IfMib.IfInOctets.Instance(3));
 ```
 
 `SnmpTypedReads` is extensions rather than members, because every tier implements `ISnmpQueryable` and a
@@ -601,6 +601,17 @@ Three things made it cheap, and one cost is real:
   `Environment` and `Path` in turn showed RS1035 banning the first two and not the third, so the hand-roll
   was deleted for `Path.GetFileNameWithoutExtension`. **A comment asserting what the framework forbids is a
   claim, and a claim is testable.**
+  *(Superseded 2026-12-22, when the maintainer approved shipping the generator: it targets `netstandard2.0` and is packed
+  inside `Fathom.Snmp.Core` under `analyzers/dotnet/cs`, as System.Text.Json's is inside its library, and the guard is
+  gone with its reason. `[GeneratedRegex]` stays the one statement of each pattern: the runtime builds emit from it, and
+  the generator's `SmiParser.Patterns.cs` reads it by reflection. The generated C# is byte for byte what it was.
+  NuGet leaves a dependency's analyzers out by default, so every package above Core says `PrivateAssets="none"`.)*
+  *(And the same day, the maintainer: "take mibs and automatically translate them". The `.mib` file in a project is the
+  declaration, as a `.proto` or a `.razor` file is: Core's `buildTransitive` targets give the compiler every one, and each
+  module is `Fathom.Mibs.<Module>`, the name the runtime compiler gives it. That settles the "undeclared public types" debt
+  below for modules: general XIII's hook is the file. `[MibModule]` and `[assembly: MibModules]` choose a name, a namespace
+  or a subset. A module the namespace already holds from a reference is not made again, since a vendor's folder carries
+  IF-MIB for its imports. `EnableDefaultMibItems=false`, named as the SDK's own switches are, turns the glob off.)*
 - **"One parser" is a test, not an intention.** A copy of `SmiParser` inside the generator would compile,
   pass everything, and quietly restore the second model — drifting only once someone fixed a parse bug in one
   of the two. So `One_smi_parser_serves_both_compile_time_and_run_time` pins that the type is declared
@@ -911,8 +922,8 @@ telemetry." Yes — and the shape that falls out is not a fourth stream. What th
 tree composes: `FathomPoll.Status` is a poll's own counters; `FathomMonitor.Status` folds its children as
 `Current` does; `FathomDataPlane.Status` and `SnmpContext.Status` are that fold at their depth. Nothing
 subscribes to get it. The exporters then read the same state in the BCL's own shapes: observable gauges
-over it (`fathom.targets`, `fathom.exchange.pending`), counters and a histogram for the per-tick events, and
-an `ActivitySource` whose spans nest as the tree nests (a tick, the datagrams beneath it). A Fathom-shaped
+over it (`fathom.targets`, `snmp.client.active_requests`), counters and a histogram for the per-tick events, and
+an `ActivitySource` whose spans nest as the tree nests (a tick, the operations beneath it). A Fathom-shaped
 `IAsyncEnumerable<Measurement>` was declined: no exporter reads it, and `MeterListener`/`ActivityListener`
 already are the in-process stream of instruments when one is wanted. `StatusTests`, `TracingTests`,
 `MetricsTests` pin it. The corpus joining the followed things (`SnmpMibSource`, `MibFollowTests`) closes the
@@ -924,6 +935,8 @@ values, OIDs and builders stay silent. A duration includes its failures and says
 counter beside it. Work with no caller (a poll, a sink, an identification pass, a reload) is the root of its own trace
 (`FathomTelemetry.Detach`). A device is on spans, logs and the status always, and on a metric only when
 `Telemetry:PerDevice` asks. An amount that rises and falls is an observable up-down counter, not a gauge.
+A client operation is measured in the channel, not on the socket: the span is what the caller asked for, a request sent
+again is an event on it, and its duration is the time spent waiting on the device, not on the reader.
 
 ### 5.9n The socket is the address, and the rest of the BCL's networking used as it is meant to be (general C0, II.1)
 
@@ -1101,7 +1114,7 @@ elegant as typed http client factory."*
 
 The diagnosis was the shape of every iteration, not its content. Each pass added to the **descriptor** — handles
 (§5.9z), rows and groups, snapshots, keys (§5.9ab), nodes (§5.9u) — and every pass kept the same call shape: a verb
-on a channel with a descriptor passed in (`channel.TableAsync(AcmeFanMib.AcmeFanTable)`), a channel picked by a
+on a channel with a descriptor passed in (`channel.GetAsync(AcmeFanMib.AcmeFanTable)`), a channel picked by a
 string key, and the schema registered on a line of its own. Read against Microsoft Learn's own examples, the HTTP
 shapes have three pieces and Fathom had two: the transport (`HttpClient` ≈ the channel) and the descriptor
 (`JsonTypeInfo<T>` ≈ the handle), but no **client type** — the object a consumer injects and calls. gRPC is the exact
@@ -1138,10 +1151,10 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`
   code over many endpoints is a loop. A scope is already its targets (`IReadOnlyList<IFathomTargetNode>`), so its clients
   are LINQ — `dallas.ToDictionary(t => t.Name, t => t.GetClient<AcmeFanMib.Client>())` — and the scope's own batched
-  read, one answer per target, is the typed read it always had (`dallas.TableAsync(AcmeFanMib.AcmeFanTable)`), the
+  read, one answer per target, is the typed read it always had (`dallas.GetAsync(AcmeFanMib.AcmeFanTable)`), the
   container-level operation in Azure's terms. A second generated type per module would have said what the collection
   and LINQ already say.
-- **An untyped read names with what it runs on.** `TableAsync("acmeFanTable")`, `ReadAsync([…])` and `SnapshotAsync`
+- **An untyped read names with what it runs on.** `GetTableAsync("acmeFanTable")`, `GetVariablesAsync([…])` and `GetSubtreeAsync`
   took a MIB that defaulted to the standard corpus, so on a client they could not resolve the client's own module, and
   every caller would have passed the MIB the source already had — the Census audit's defect. They now default to what
   the source names with: a tier's own MIB, or the nearest one down a channel's decorators.
@@ -1257,6 +1270,28 @@ with its own words, its own validation and its own refusal when a name was both.
 is a top-level target (`Targets:`, `AddSnmpTarget`), the shorthand for the `default` environment's, folded there when
 the graph is bound so every reader of environments finds it; a decorator for one device rides on its builder, keyed by
 its name. No migration (everything is alpha).
+
+### 5.9am One verb set, at every level (general C0, II.1, III.1; amends 5.9ah, 5.9al)
+
+The maintainer, 2026-12-22: *"My intent is to take mibs and automatically translate them we have c# which is typed. Mibs are
+just class definitions. We implement the snmp rfcs in channels codecs etc. then we target them, it should almost be fractal
+because the channel, targets scope environments should have the same methods."* And on writes: *"Intended behavior at each
+level is targeting each level for operations ... why just work on a single device when you can specify multiple. So yes the
+set should target what's beneath it."*
+
+- **The verbs are the PDUs; the argument is the MIB object.** `GetAsync` answers whatever the handle is — a scalar, a cell,
+  a group, a row, a table, a module — replacing `GetValueAsync`, `RowAsync`, the typed `TableAsync` and `SnapshotAsync<T>`,
+  four names for one GET told apart by a type the argument already carries. `SetAsync` is its inverse. What names are left
+  say what a string cannot: `GetVariablesAsync(names)`, `GetSubtreeAsync(branch)`, `GetTableAsync(name)`.
+- **`ISnmpWritable` beside `ISnmpQueryable`**, on every level. The write was a channel's alone since 2026-12-04, with the
+  reason that a write to a whole scope must be spelled out; it is spelled out by the level it is called on.
+- **A write of many is never quietly partial.** Every device is tried; `FathomSetException` names the ones that failed and
+  the ones that were written. A read's rule — leave out who did not answer (§7.3) — would say a device was written.
+  Two devices of one name are refused before anything is sent, since the answer is by name.
+- **A guard holds beneath where it is set**, the channel a target lends to a module client included: the decoration travels
+  with the node (`FathomDecoratedScope`) and with its wire.
+- **Rejected:** a client class per level, as SignalR's `Hub<T>`, since a scope's answer differs only by being per device;
+  and dropping a verb from a level because another vendor's SDK has none there. Other SDKs are read for what to add.
 
 ### 5.10 Closed-loop throttling (general Part V.3)
 
@@ -1431,7 +1466,7 @@ for `Hops` (`SnmpOptionsValidators`); the reason `System.Formats.Asn1` was decli
 lossless by default and bounded on request (`SnmpNotificationReceiver`); the SSE endpoint stays framed by hand rather
 than by `TypedResults.ServerSentEvents` (`FathomEndpoints`). *Decided, not done, and why:* no `SnmpMib.this[Oid]` or
 `TryGetValue(Oid)`, because `Find(Oid)` answers the longest defined prefix (an instance is data, not schema) and an
-indexer promises a key's exact lookup (Vocabulary); no `GetValueAsync<T>(name)`, because a typed key (`Oid<T>`,
+indexer promises a key's exact lookup (Vocabulary); no `GetAsync<T>(name)`, because a typed key (`Oid<T>`,
 `MibScalar<T>`) already carries its type, and a name with a type every caller states is what the Census audit removes;
 no default bind address on a hand-built listener or receiver, because where an agent answers or a receiver listens is
 the caller's exposure to choose, said and not defaulted; a tree that mixes a finite source with live polls reads both

@@ -16,7 +16,7 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// Everything that asks "which devices, spoken to how" reads this walk: the channel factory minting a declared target
-/// by name, the list of a configuration's targets (<see cref="FathomConfiguration.Declared(FathomConfiguration)"/>), the
+/// by name, the list of a configuration's targets (<see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/>), the
 /// validator, and the tree, which hands the walk what to make of each level. There is no second walk to disagree with
 /// the first, and nothing here builds a node: the tree is the layer above.
 /// </remarks>
@@ -31,7 +31,8 @@ internal static class FathomSettlement
         string Version,
         Func<string, IReadOnlyList<System.Net.EndPoint>> Discovered,
         Func<SnmpTarget, SnmpTarget> Resolve,
-        ILogger? Audit)
+        ILogger? Audit,
+        FathomSecretReader Secrets)
     {
         /// <summary>What a device said it is, when the root has asked it; <see langword="null"/> until then.</summary>
         public Func<string, string, SnmpDeviceIdentity?> Identify { get; init; } = static (_, _) => null;
@@ -51,18 +52,21 @@ internal static class FathomSettlement
             Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered,
             Func<SnmpTarget, SnmpTarget>? resolve,
             ILoggerFactory? loggers,
+            FathomSecretReader secrets,
             Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
         {
-            IReadOnlyDictionary<string, UsmUser> users = FathomSettlement.Users(options.Security, identities);
+            secrets = secrets.For(options);
+            IReadOnlyDictionary<string, UsmUser> users = FathomSettlement.Users(options.Security, secrets, identities);
             return new Composing(
                 mib,
                 configuration,
                 users,
-                FathomPolicies.Compile(options, users),
+                FathomPolicies.Compile(options, users, secrets),
                 FathomSettlement.Version(options),
                 discovered ?? (static _ => []),
                 resolve ?? (static target => target),
-                loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null)));
+                loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null)),
+                secrets);
         }
     }
 
@@ -261,7 +265,7 @@ internal static class FathomSettlement
         SnmpReach reach = SnmpReach.Of(row).Over(above);
         // A named target resolves through discovery: the address the name resolved to is part of what settles
         // the device, so a name that now points elsewhere settles afresh.
-        SnmpTarget settled = context.Resolve(ToTarget(key, row, context.Users, reach));
+        SnmpTarget settled = context.Resolve(ToTarget(key, row, context.Secrets, context.Users, reach));
         // What the device said it is, once asked: a fact a policy may select on (Implements, Vendor, Model),
         // carried on the target like a label, and part of what makes the node the node.
         if (context.Identify(environment, settled.Name) is { } known) settled = settled with { Identity = known };
@@ -370,10 +374,11 @@ internal static class FathomSettlement
 
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them — without building the tree.</summary>
     /// <param name="options">The graph.</param>
-    internal static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Targets(FathomConfiguration options)
+    /// <param name="secrets">What reads the graph's secrets.</param>
+    internal static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Targets(FathomConfiguration options, FathomSecretReader secrets)
     {
         List<(SnmpTarget, FathomTargetResilience)> targets = [];
-        Composing context = Composing.Of(options, SnmpMib.Default, new ConfigurationBuilder().Build(), null, null, null);
+        Composing context = Composing.Of(options, SnmpMib.Default, new ConfigurationBuilder().Build(), null, null, null, secrets);
         Walk<object, object>(options, context, (settled, _) =>
         {
             targets.Add((settled.Shaped.Target, settled.Shaped.Resilience));
@@ -388,14 +393,15 @@ internal static class FathomSettlement
     /// </summary>
     /// <param name="options">The graph.</param>
     /// <param name="mib">How names resolve.</param>
+    /// <param name="secrets">What reads the graph's secrets.</param>
     /// <param name="discovered">
     /// What each Discover answers now -- the running tree's own lookup (<c>FathomEnvironments.Discovered</c>) --
     /// so the targets a sweep, a service or an exploration found are settled beside the declared ones.
     /// </param>
-    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
+    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, FathomSecretReader secrets, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
     {
         List<(string, SnmpSettled)> settled = [];
-        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null);
+        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null, secrets);
         Walk<object, object>(options, context, (one, composing) =>
         {
             one = one with { Pulls = Pulls(composing, one, one.Shaped.Target) };
@@ -501,10 +507,11 @@ internal static class FathomSettlement
 
     /// <summary>The USM users a security section declares, by name, each localized once.</summary>
     /// <param name="security">The section; none when <see langword="null"/>.</param>
+    /// <param name="secrets">What reads their passphrases and keys.</param>
     /// <param name="identities">Where a name the configuration does not declare is looked for; the configuration wins on a name in both.</param>
-    internal static IReadOnlyDictionary<string, UsmUser> Users(SnmpSecurityOptions? security, Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
+    internal static IReadOnlyDictionary<string, UsmUser> Users(SnmpSecurityOptions? security, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
     {
-        IReadOnlyDictionary<string, UsmUser> declared = Documented(security);
+        IReadOnlyDictionary<string, UsmUser> declared = Documented(security, secrets);
         if (identities?.Invoke() is not { Count: > 0 } elsewhere) return declared;
 
         // The configuration is the nearer of the two: a user it declares is the one used, and the store answers
@@ -515,20 +522,35 @@ internal static class FathomSettlement
     }
 
 
-    private static Dictionary<string, UsmUser> Documented(SnmpSecurityOptions? security)
+    private static Dictionary<string, UsmUser> Documented(SnmpSecurityOptions? security, FathomSecretReader secrets)
         // A dictionary, so a name meaning two different users is refused where the key is added rather than
         // by a check somebody has to remember to write.
-        => (security?.Users ?? []).ToDictionary(
-            user => user.Name,
-            user => UsmUsers.Define(user.Name, define =>
-            {
-                // A key outright where the configuration gives one, the passphrase it came from otherwise.
-                if (user.Auth is not AuthProtocol.None && user.AuthKey is { Length: > 0 } authKey) define.WithAuthKey(user.Auth, authKey);
-                else if (user.Auth is not AuthProtocol.None) define.WithAuth(user.Auth, user.AuthPassword ?? string.Empty);
-                if (user.Priv is not PrivProtocol.None && user.PrivKey is { Length: > 0 } privKey) define.WithPrivKey(user.Priv, privKey);
-                else if (user.Priv is not PrivProtocol.None) define.WithPriv(user.Priv, user.PrivPassword ?? string.Empty);
-            }),
-            StringComparer.Ordinal);
+        => (security?.Users ?? []).ToDictionary(user => user.Name, user => User(user, $"USM user '{user.Name}'", secrets), StringComparer.Ordinal);
+
+    /// <summary>One user as declared, its passphrases and keys read, checked by <see cref="UsmUser"/>'s own rule.</summary>
+    /// <param name="user">The row.</param>
+    /// <param name="here">Where it is, for a refusal.</param>
+    /// <param name="secrets">What reads its secrets.</param>
+    internal static UsmUser User(SnmpUserOptions user, string here, FathomSecretReader secrets)
+    {
+        bool auth = user.Auth is not AuthProtocol.None, priv = user.Priv is not PrivProtocol.None;
+        var declared = new UsmUser
+        {
+            UserName = user.Name,
+            Auth = user.Auth,
+            Priv = user.Priv,
+            // A key outright where the configuration gives one, the passphrase it came from otherwise.
+            AuthKey = auth ? Word(user.AuthKey, nameof(user.AuthKey)) : default,
+            AuthPassword = auth && user.AuthKey is not { Length: > 0 } ? Word(user.AuthPassword, nameof(user.AuthPassword)) : default,
+            PrivKey = priv ? Word(user.PrivKey, nameof(user.PrivKey)) : default,
+            PrivPassword = priv && user.PrivKey is not { Length: > 0 } ? Word(user.PrivPassword, nameof(user.PrivPassword)) : default,
+        };
+        // A key still sealed in its token is not hex yet, so a user is checked where its secrets are open.
+        if (!secrets.Leaves(user.AuthKey, user.AuthPassword, user.PrivKey, user.PrivPassword)) declared.Validate(nameof(user));
+        return declared;
+
+        ProtectedSecret Word(string? word, string name) => secrets.Read(word, $"{here}:{name}") ?? default;
+    }
 
     /// <summary>The resilience words the tree settled for a row: its breaker, deadline, limits and named pipelines.</summary>
     /// <param name="reach">The reach words, the row's over the levels above.</param>
@@ -538,9 +560,10 @@ internal static class FathomSettlement
     /// <summary>A row as the target it describes, with the reach words as the tree settled them and the defaults where nothing spoke.</summary>
     /// <param name="key">The row's key: its name, and its address when it states none.</param>
     /// <param name="options">The row.</param>
+    /// <param name="secrets">What reads its community.</param>
     /// <param name="users">The USM users the security section declares, for a row that names one.</param>
     /// <param name="reach">The reach words, the row's over the levels above; the row alone when <see langword="null"/>.</param>
-    internal static SnmpTarget ToTarget(string key, SnmpTargetOptions options, IReadOnlyDictionary<string, UsmUser>? users = null, SnmpReach? reach = null)
+    internal static SnmpTarget ToTarget(string key, SnmpTargetOptions options, FathomSecretReader secrets, IReadOnlyDictionary<string, UsmUser>? users = null, SnmpReach? reach = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         reach ??= SnmpReach.Of(options);
@@ -554,12 +577,8 @@ internal static class FathomSettlement
 
             // Sealed on the way in: the string exists for the length of this expression and never lands in a
             // field, a log, or a record's ToString.
-            //
-            // And checked on the way in. RequirePlain refuses a value that is still an `enc.v1.` token at the
-            // moment a runtime object is built -- the one place that knows no credential could read it. Its
-            // own comment claimed it "runs on every path that builds runtime objects"; it had no caller at
-            // all, so the ciphertext went on the wire as though it were the community (C5).
-            Community = FathomSecrets.RequirePlain(reach.Community, $"{options.NameOr(key)}:Community") ?? "public",
+            // A token is opened and a reference read here, or refused, so neither's text ever goes on the wire as though it were the community (C5).
+            Community = secrets.Read(reach.Community, $"target '{options.NameOr(key)}': its Community") ?? "public",
             Timeout = reach.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = reach.Retries ?? 2,
             MaxRepetitions = reach.MaxRepetitions ?? SnmpChannel.BulkRepetitions,

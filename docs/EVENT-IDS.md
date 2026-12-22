@@ -44,9 +44,18 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1037 | Information | `FathomLog.NotImplemented` | `{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them` |
 | Fathom.Snmp.Hosting | 1038 | Warning | `FathomLog.Unused` | `{Definition}` |
 | Fathom.Snmp.Hosting | 1039 | Warning | `FathomLog.Doubled` | `{Declaration}` |
+| Fathom.Snmp.Hosting | 1040 | Debug | `FathomLog.PollFailedAgain` | `{Node}: tick {Tick} failed too ({Failures} in a row): {Reason}` |
+| Fathom.Snmp.Hosting | 1041 | Information | `FathomLog.PollRecovered` | `{Node}: tick {Tick} answered again, after {Failures} failed tick(s)` |
+| Fathom.Snmp.Hosting | 1042 | Debug | `FathomLog.ReadFailedAgain` | `{Node}: {Verb} {What} failed too ({Failures} in a row): {Reason}` |
+| Fathom.Snmp.Hosting | 1043 | Information | `FathomLog.ReadRecovered` | `{Node}: {Verb} {What} answered again, after {Failures} failed read(s)` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
+| Fathom.Snmp.Hosting | 1046 | Information | `FathomLog.ConfigurationWritten` | `Configuration key '{Key}' was written over HTTP by '{User}'` |
+| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
+| Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
+| Fathom.Snmp.Hosting | 1053 | Information | `FathomLog.SecretsReadAgain` | `the secret store '{Store}' ({Kind}) gives every secret again` |
+| Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
 | Fathom.Snmp.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1101 | Debug | `V3Log.OperationCompleted` | `{Operation} from {EndPoint} completed: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1102 | Warning | `V3Log.OperationError` | `{Operation} to {EndPoint} returned error-status {ErrorStatus} at index {ErrorIndex} (request-id {RequestId})` |
@@ -58,7 +67,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1108 | Trace | `V3Log.VarbindReceived` | `{EndPoint}: {Oid} = {Value}` |
 | Fathom.Snmp.Wire | 1109 | Error | `UsmLog.UsmCredentialUnreadable` | `USM credential for user '{UserName}' could not be read and was skipped: {Reason}` |
 | Fathom.Snmp.Core | 1110 | Warning | `V3Log.V3ClockWentBackwards` | `USM engine at {EndPoint} reports boots {Boots}, time {Time}, behind the boots {KnownBoots}, time {KnownTime} already seen: it restarted without keeping snmpEngineBoots, or the Report is a replay; discovering it again` |
-| Fathom.Snmp.Core | 1300 | Warning | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
+| Fathom.Snmp.Core | 1111 | Debug | `V3Log.ContextEngineDiscovered` | `Context engine discovered at {EndPoint} (RFC 5343): {EngineId}` |
+| Fathom.Snmp.Core | 1300 | Debug | `ExchangeLog.NoAnswer` | `'{Target}' did not answer within {Timeout:0.##}s (request-id {RequestId})` |
 | Fathom.Snmp.Core | 1301 | Debug | `ExchangeLog.ReplyUnmatched` | `A reply with request-id {RequestId} from {Source} matched no request in flight and was dropped` |
 | Fathom.Snmp.Core | 1302 | Warning | `ExchangeLog.ReplyFromWrongSource` | `A reply with request-id {RequestId} came from {Source}, not from {Expected}, and was dropped` |
 | Fathom.Snmp.Core | 1303 | Debug | `ExchangeLog.DatagramUndecodable` | `A datagram of {Bytes} byte(s) from {Source} could not be read as an SNMP message and was dropped` |
@@ -69,6 +79,9 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1308 | Warning | `Log.SessionFailed` | `The {Transport} session to {Target} failed; the next request opens another` |
 | Fathom.Snmp.Dtls | 1309 | Debug | `Log.SessionOpened` | `DTLS session to {Target} opened` |
 | Fathom.Snmp.Dtls | 1310 | Warning | `Log.SessionFailed` | `The DTLS session to {Target} failed; the next request opens another` |
+| Fathom.Snmp.Core | 1311 | Warning | `ExchangeLog.CircuitOpened` | `The circuit for '{Target}' opened: it is left alone for {Break:0.#}s, and each request meanwhile fails at once without being sent` |
+| Fathom.Snmp.Core | 1312 | Information | `ExchangeLog.CircuitHalfOpened` | `The circuit for '{Target}' is half-open: one request goes through to see whether it answers` |
+| Fathom.Snmp.Core | 1313 | Information | `ExchangeLog.CircuitClosed` | `The circuit for '{Target}' closed: it answered, and is asked as usual` |
 | Fathom.Snmp.Analysis | 1400 | None | `FathomSpikeSink.Spike` | `spike: {Series} = {Value} {Unit} (score {Score:0.##}, p = {PValue:0.####}) at {At}` |
 | Fathom.Snmp.Core | 1501 | Warning | `V3Log.InformUnacknowledged` | `Inform to {EndPoint} was never acknowledged after {Attempts} attempt(s); the manager may not have it` |
 | Fathom.Snmp.Core | 1502 | Warning | `NotificationLog.NotificationUndecodable` | `A datagram from {Source} could not be decoded as a notification and was dropped: {Reason}` |
@@ -99,6 +112,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Dtls | 1620 | Warning | `Log.Refused` | `DTLS handshake from {Source} refused: {Reason}` |
 | Fathom.Snmp.Dtls | 1621 | Debug | `Log.Closed` | `DTLS session with {Source} closed: {Reason}` |
 | Fathom.Snmp.Core | 1622 | Warning | `Log.AcceptFailed` | `{Transport} listener could not accept a connection ({Error}: {Reason}); it backs off and goes on accepting` |
+| Fathom.Snmp.Core | 1623 | Warning | `SnmpLogGate.Held` | `{Held} more like event {EventId} were not said in the {Window:0}s after the last one was; the counters count every one` |
 | Fathom.Snmp.AgentX | 1800 | Information | `AgentXLog.Listening` | `AgentX master for agent '{Agent}' listening on {Endpoint}` |
 | Fathom.Snmp.AgentX | 1801 | Warning | `AgentXLog.ListeningBeyondHost` | `AgentX master listening on {Endpoint}, which other hosts can reach: AgentX authenticates no one (RFC 2741 §9), so anything that connects may register subtrees and answer for them. Listen on a Unix socket or loopback, or put the port behind a firewall` |
 | Fathom.Snmp.AgentX | 1802 | Information | `AgentXLog.SessionOpened` | `AgentX session {Session} opened from {Remote}: '{Description}' ({ObjectId})` |
@@ -113,11 +127,12 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.AgentX | 1811 | Warning | `AgentXLog.NotifyRefused` | `A notification from AgentX session {Session} was refused: {Reason}` |
 | Fathom.Snmp.AgentX | 1812 | Debug | `AgentXLog.Notified` | `AgentX session {Session} sent notification {TrapOid}` |
 | Fathom.Snmp.AgentX | 1813 | Warning | `AgentXLog.ForwardFailed` | `A subagent's notification {TrapOid} could not be sent on to '{Target}'` |
-| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} stopped accepting connections` |
+| Fathom.Snmp.AgentX | 1814 | Error | `AgentXLog.AcceptFailed` | `The AgentX listener on {Endpoint} could not accept a connection; it backs off and goes on accepting` |
 | Fathom.Snmp.AgentX | 1815 | Warning | `AgentXLog.UndoFailed` | `A SET committed in part could not be wholly undone ({Status}); the objects it reached may hold the values it wrote` |
 | Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
 | Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
+| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.Refused` | `The AgentX master refused {Remote}: {Reason}` |
 | Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
 | Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
 | Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |

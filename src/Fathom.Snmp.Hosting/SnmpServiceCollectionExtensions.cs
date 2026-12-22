@@ -45,7 +45,7 @@ public static class SnmpServiceCollectionExtensions
     /// </para>
     /// </remarks>
     /// <param name="services">The container.</param>
-    /// <param name="passphrase">Resolves the passphrase the export used.</param>
+    /// <param name="passphrase">Resolves the passphrase the export used, asked once, when the first encrypted secret is met. It is asked while the configuration is being checked, so it must not itself need the options or a logger.</param>
     /// <returns>The container, for chaining.</returns>
     public static IServiceCollection AddFathomSecretProtection(this IServiceCollection services, Func<IServiceProvider, string> passphrase)
     {
@@ -70,7 +70,10 @@ public static class SnmpServiceCollectionExtensions
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
         Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
-            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph)));
+        {
+            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph);
+            FathomConfigurationKeys.Refuse(section);
+        }));
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it.
         services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
@@ -133,12 +136,15 @@ public static class SnmpServiceCollectionExtensions
         // source, so consumers get IOptionsMonitor. Once -- a section bound explicitly already registered its
         // own token source, and a host registers IConfiguration before any of its services is added.
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IConfiguration))
-            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>)))
+            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
             Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph)));
+            {
+                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph);
+                FathomConfigurationKeys.Refuse(root.GetSection(FathomConfiguration.Section));
+            }));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
@@ -152,9 +158,27 @@ public static class SnmpServiceCollectionExtensions
         // clock from the container, is what the channel factory shapes per target.
         services.AddResiliencePipelineRegistry<string>();
         services.AddResilienceEnricher();
+        // Polly says every attempt at Information and every failed one at Error, naming no target; Fathom's pipelines
+        // are named for their target and their telemetry is Debug, Fathom saying failures under its own ids (beta DEV-005).
+        services.Configure<Polly.Telemetry.TelemetryOptions>(telemetry =>
+        {
+            Func<Polly.Telemetry.SeverityProviderArguments, Polly.Telemetry.ResilienceEventSeverity>? theirs = telemetry.SeverityProvider;
+            telemetry.SeverityProvider = arguments => arguments.Source.PipelineName == FathomResilience.PipelineName || theirs is null
+                ? FathomResilience.Severity(arguments)
+                : theirs(arguments);
+        });
         // The meter, from the host's factory (registered here too, idempotently, for a container without a host).
         services.AddMetrics();
-        services.TryAddSingleton<FathomMetrics>();
+        services.TryAddSingleton(provider =>
+        {
+            var metrics = new FathomMetrics(provider.GetService<System.Diagnostics.Metrics.IMeterFactory>());
+            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            // Telemetry:PerDevice, now and after every change; a change that does not validate never arrives here.
+            void Take(FathomConfiguration next) => metrics.PerDevice = next.Telemetry?.PerDevice ?? false;
+            Take(options.CurrentValue);
+            options.OnChange(Take);
+            return metrics;
+        });
         // Discovered targets: the framework's resolver with its providers in order -- the Services: section of
         // configuration, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
         // follows what the configuration names.
@@ -207,7 +231,6 @@ public static class SnmpServiceCollectionExtensions
                 provider.GetRequiredService<ISnmpCodec>(),
                 provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)),
                 provider.GetService<TimeProvider>());
-            provider.GetService<FathomMetrics>()?.Pending(() => exchange.Pending);
             return exchange;
         });
         // The configuration's logging blocks become filter rules on the host's logging, live-reloaded with the options.
@@ -223,13 +246,11 @@ public static class SnmpServiceCollectionExtensions
         // The users the configuration declares are the default store, so an agent serves the Security section's
         // users in v3 without a second registration. A host that keeps them elsewhere (a directory, a keyring)
         // registers its own store, which wins.
-        services.TryAddSingleton<IUsmUserStore, SnmpGraphUsmUserStore>();
+        services.TryAddSingleton<IUsmUserStore>(provider => new SnmpGraphUsmUserStore(
+            provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(), provider.GetRequiredService<FathomSecretReader>()));
         // What the taxonomy marks Secret is erased from a log the moment a host enables redaction; a host
         // that maps the classification itself, later, wins.
         services.AddRedaction(redaction => redaction.SetRedactor<ErasingRedactor>(FathomTaxonomy.Secret));
-        // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
-        // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it.
-        services.TryAddSingleton<IFathomSecretProtector>(_ => new UncomposedSecretProtector());
         // The process's SNMP engine (RFC 3411): the sockets, its one engine ID, the v3 engine cache and each target's
         // resilience pipeline, which every channel, sender and receiver shares. A durable identity the host registered is
         // the engine's; without one, the engine mints one for the process.
@@ -258,6 +279,8 @@ public static class SnmpServiceCollectionExtensions
 
         // What the configuration declares runs with the host: the agents bind and the receivers open when it starts.
         services.AddHostedService<SnmpHostedConfiguration>();
+        // Secrets are read again on their store's cadence, from the host's start.
+        services.AddHostedService<FathomSecretRefresh>();
 
         return new SnmpBuilder(services);
     }
@@ -300,8 +323,17 @@ public static class SnmpServiceCollectionExtensions
         // The top-level targets join the default environment once every Configure has written the graph, so every reader
         // of environments -- the validator first -- finds them there.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfiguration>, FathomTargetsFolded>());
+        // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
+        // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it. The one
+        // reader of the graph's secrets sits over whichever it is, and the validator reads through it, so a token
+        // nothing can open is a fault of the configuration, reported with every other.
+        services.TryAddSingleton<IFathomSecretProtector>(UncomposedSecretProtector.Instance);
+        services.TryAddSingleton<FathomSecretStores>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<FathomConfiguration>, FathomSecretChanges>());
+        services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>, provider.GetRequiredService<FathomSecretStores>()));
         services.TryAddEnumerable(ServiceDescriptor
-            .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>());
+            .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>(
+                provider => new FathomEnvironmentGraphValidator(provider.GetRequiredService<FathomSecretReader>())));
         return services;
     }
 
@@ -496,8 +528,10 @@ public static class SnmpServiceCollectionExtensions
 /// </remarks>
 internal sealed class UncomposedSecretProtector : IFathomSecretProtector
 {
+    public static UncomposedSecretProtector Instance { get; } = new();
+
     private const string Compose =
-        "no secret protection is composed: call AddFathomSecretProtection(\"…\") with the same passphrase the export used";
+        "no secret protection is composed: call AddFathomSecretProtection(...) with the same passphrase the export used";
 
     /// <inheritdoc/>
     public byte[] Protect(ReadOnlySpan<byte> plaintext) => throw new InvalidOperationException(Compose);

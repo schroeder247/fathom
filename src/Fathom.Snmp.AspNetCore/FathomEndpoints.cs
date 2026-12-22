@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Fathom;
@@ -53,14 +54,41 @@ public static class FathomEndpoints
 
         // ── the control plane: the configuration ────────────────────────────────────────────────────────
         group.MapGet("/configuration", (IOptionsMonitor<FathomConfiguration> options) => Results.Json(FathomConfiguration.ToRedactedDictionary(options.CurrentValue), Json));
-        group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
+        RouteHandlerBuilder write = group.MapPut("/configuration/{**key}", (string key, JsonElement value, HttpContext http, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services, ILoggerFactory loggers) =>
         {
-            if (options.CurrentValue.Api?.Writable != true) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            if (options.CurrentValue.Api is not { Writable: true } writable) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
+            // Who wrote what, never the value: a write changes what the host runs, and one policy used to reach every
+            // section of the graph with no record (design review CFG-S03).
+            ILogger logger = loggers.CreateLogger("Fathom.Configuration");
+            string path = key.Replace('/', ':');
+            string user = http.User.Identity is { IsAuthenticated: true, Name: { Length: > 0 } name } ? name : "anonymous";
+            string section = path.Split(':', 2)[0];
+            IEnumerable<string> sections = writable.WritableSections.Count > 0 ? writable.WritableSections : FathomApiOptions.DefaultWritableSections;
+            if (!sections.Contains(section, StringComparer.OrdinalIgnoreCase))
+            {
+                string reason = $"'{section}' is not a section this API writes; it writes {string.Join(", ", sections)} (Api:WritableSections)";
+                FathomLog.ConfigurationWriteRefused(logger, path, user, reason);
+                return Results.Problem(reason, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
-            try { context.Set(key.Replace('/', ':'), Plain(value)); }
-            catch (InvalidOperationException refused) { return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest); }
+            if (Withheld(context, path, value) is { } withheld)
+            {
+                FathomLog.ConfigurationWriteRefused(logger, path, user, withheld);
+                return Results.Problem(withheld, statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            try { context.Set(path, Plain(value)); }
+            catch (InvalidOperationException refused)
+            {
+                FathomLog.ConfigurationWriteRefused(logger, path, user, refused.Message);
+                return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            FathomLog.ConfigurationWritten(logger, path, user);
             return Results.NoContent();
         });
+        if (!api.AllowAnonymous && api.WritePolicy is { Length: > 0 } writePolicy) write.RequireAuthorization(writePolicy);
 
         // ── the control plane: the tree ────────────────────────────────────────────────────────────
         group.MapGet("/environments", (FathomEnvironments root) => Results.Json(root.Scopes.OfType<FathomEnvironment>().Select(e => new EnvironmentView(e.Name, e.Targets.Count, [.. e.Scopes.Select(s => s.Name)])), Json));
@@ -84,7 +112,7 @@ public static class FathomEndpoints
             if (!root.TryGet(name, out IFathomTargetNode? node)) return Results.NotFound();
             SnmpTable rows;
             // The table is the resource the path names: one the MIB does not define is not found, said as a problem naming it.
-            try { rows = await node.TableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
+            try { rows = await node.GetTableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
             catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status404NotFound, title: "Unknown table"); }
             return Results.Json(rows.Select(row => new RowView(row.Index.ToString(), row.ToDictionary(cell => cell.Key, cell => cell.Value.ToString()))), Json);
         });
@@ -163,6 +191,27 @@ public static class FathomEndpoints
     private static SampleView View(SnmpVariableSample sample, SnmpMib mib)
         => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At,
             sample.Failure is { } failure ? $"{failure.GetType().Name}: {failure.Message}" : null);
+
+    // Where secrets come from is the file's to say. A caller allowed to write the configuration could otherwise point a
+    // store at a vault of its own, or have any secret the host can read sent, as a community, to an address it chose; so
+    // the route writes no store, and no reference but the one the configuration already has at that key.
+    private static string? Withheld(FathomContext context, string key, JsonElement value)
+    {
+        if (key.Split(':', 2)[0].Equals(nameof(FathomConfiguration.Secrets), StringComparison.OrdinalIgnoreCase))
+            return "the secret stores are not written over HTTP; declare them where the configuration is kept";
+        return Leaves(key, value)
+            .Where(said => FathomSecretReference.Is(said.Text) && context[said.Key] != said.Text)
+            .Select(said => $"{said.Key} cannot be made to refer to a secret over HTTP; write the reference where the configuration is kept")
+            .FirstOrDefault();
+    }
+
+    private static IEnumerable<(string Key, string Text)> Leaves(string key, JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => [(key, value.GetString()!)],
+        JsonValueKind.Object => value.EnumerateObject().SelectMany(property => Leaves($"{key}:{property.Name}", property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Index().SelectMany(item => Leaves($"{key}:{item.Index}", item.Item)),
+        _ => [],
+    };
 
     private static object? Plain(JsonElement value) => value.ValueKind switch
     {

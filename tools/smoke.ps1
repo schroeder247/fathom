@@ -5,7 +5,7 @@
 <#
 .SYNOPSIS
 Prove a built release works on this machine: the checksums match, the CLI for this platform runs and reads
-a device, and the PowerShell module imports, exports every cmdlet it declares and reads the same device.
+a device, the packages type a vendor's MIB in a project of their own, and the PowerShell module imports, exports every cmdlet it declares and reads the same device.
 
 .DESCRIPTION
 What the test suite proves is the source; this proves the shipped files. It unpacks the archives
@@ -87,6 +87,31 @@ try {
     Assert-That ($LASTEXITCODE -eq 0 -and "$compiled" -like 'SMOKE-MIB*') "the CLI compiles a MIB into its cache (said '$compiled')"
 }
 finally { Remove-Item Env:FATHOM_MIBS_HOME }
+
+# 2c. The packages compile a vendor's MIB in a project of the consumer's own: tools/package-smoke, copied out of the
+#     repository so none of its build files apply, restored from the release's packages into a cache of its own.
+$consumer = Join-Path $work 'consumer'
+Copy-Item -Recurse (Join-Path $root 'tools' 'package-smoke') $consumer
+Get-ChildItem -Directory $consumer | Where-Object Name -In 'bin', 'obj' | Remove-Item -Recurse -Force
+Set-Content -Path (Join-Path $consumer 'nuget.config') -Value @"
+<configuration>
+  <packageSources>
+    <clear />
+    <add key="release" value="$(Join-Path $Release 'nuget')" />
+    <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
+  </packageSources>
+</configuration>
+"@
+Push-Location $consumer
+try {
+    $env:NUGET_PACKAGES = Join-Path $work 'nuget-cache'
+    & dotnet run --configuration Release "-p:FathomVersion=$version"
+    Assert-That ($LASTEXITCODE -eq 0) 'a project outside the repository types a vendor MIB from the packages alone'
+}
+finally {
+    Remove-Item Env:NUGET_PACKAGES
+    Pop-Location
+}
 
 # 3. The documentation lab, for something to read.
 # Built first and started as its own process: `dotnet run` would leave the lab running as an orphan when stopped.

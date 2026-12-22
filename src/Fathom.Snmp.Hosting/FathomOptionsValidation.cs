@@ -25,7 +25,8 @@ namespace Fathom;
 /// problem is in.
 /// </para>
 /// </remarks>
-internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomConfiguration>
+/// <param name="secrets">What reads the graph's secrets: the container's, so a token nothing can open is a fault like any other, or none where no container exists yet.</param>
+internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets) : IValidateOptions<FathomConfiguration>
 {
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a condition written as text is what reading the configuration means; a configuration with none compiles nothing")]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a condition may name are the target's, listed on SnmpTarget")]
@@ -34,6 +35,20 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         ArgumentNullException.ThrowIfNull(options);
 
         var problems = new List<string>();
+
+        // The stores, then every secret: each store asked once for all the configuration refers to in it, and each word
+        // that cannot be read reported here with every other fault, because that is what it is. Carried on, a token's
+        // or a reference's text would go on the wire as though it were the community, and the device's rejection
+        // would read as an authentication failure (C5).
+        FathomSecretReader reader = secrets.For(options);
+        foreach ((string store, FathomSecretStoreOptions declared) in options.Secrets) Store($"Fathom:Secrets:{store}", declared, reader, problems);
+        (string Key, string Word)[] words = [.. FathomSecretWords.In(options)];
+        reader.Gather(words.Select(static said => said.Word));
+        foreach ((string key, string word) in words)
+        {
+            try { _ = reader.Read(word, key); }
+            catch (InvalidOperationException unread) { problems.Add(unread.Message); }
+        }
 
         if (options.Exchange is { } exchange) Exchange("Fathom:Exchange", exchange, problems);
         Pipelines(options, problems);
@@ -90,8 +105,10 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         // Compiled here rather than trusted: a condition that does not parse, a user nothing declares and an
         // effect with no payload are all configuration faults, and a fault is worth exactly as much as the place it
         // names. Compiling is the only way to know, and it is what composition would do a moment later.
+        FathomSecretReader unopened = FathomSecretReader.Unopened.For(options);
         if (options.Policies.Count > 0)
-            try { _ = FathomPolicies.Compile(options, FathomSettlement.Users(options.Security)); }
+            // The users only have to exist here, and the secrets were read above; what is wrong with either is said where it is.
+            try { _ = FathomPolicies.Compile(options, FathomSettlement.Users(options.Security, unopened), unopened); }
             catch (Exception failure) when (failure is InvalidOperationException or ArgumentException)
             {
                 problems.Add(failure.Message);
@@ -102,7 +119,8 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
             {
                 // The rule is UsmUser's own (RFC 3414 §3.1: no priv without auth, no auth without a passphrase);
                 // this only says where in the configuration the user that breaks it is.
-                try { _ = FathomSettlement.Users(new SnmpSecurityOptions { Users = { security.Users[i] } }); }
+                try { _ = FathomSettlement.User(security.Users[i], $"Fathom:Security:Users:{i}", reader); }
+                catch (InvalidOperationException) { }                                        // a secret of it cannot be read: said above
                 catch (ArgumentException failure) { problems.Add($"Fathom:Security:Users:{i}: {failure.Message}"); }
             }
 
@@ -134,6 +152,19 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         return problems.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(problems);
+    }
+
+    // A store says where it is, never how to sign in, so a setting that is a reference is a credential in the file by
+    // another road. What the kind makes of its settings is said when it is opened, by the first secret read from it.
+    private static void Store(string here, FathomSecretStoreOptions store, FathomSecretReader reader, List<string> problems)
+    {
+        Leaf(here, new FathomSecretStoreOptionsValidator().Validate(null, store), problems);
+        if (reader.Fault(store) is { } fault) problems.Add($"{here}:Kind: {fault}");
+        foreach ((string setting, string value) in store.Settings)
+            if (FathomSecretReference.Is(value))
+                problems.Add($"{here}:Settings:{setting}: a store's settings cannot refer to a secret; it signs in with the machine's identity or its environment");
+        if (store.Refresh is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Refresh: {cadence} is not a cadence; it must be positive");
+        if (store.Allow.Any(string.IsNullOrWhiteSpace)) problems.Add($"{here}:Allow: an empty pattern allows nothing; remove it");
     }
 
     private static void Exchange(string path, SnmpExchangeOptions exchange, List<string> problems)
@@ -345,14 +376,6 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
         {
             problems.Add($"{here}: '{address}' is not an address ({failure.Message})");
         }
-
-        // A secret that is still an `enc.v1.` token when the configuration is validated means nothing composed can
-        // read it. Reported here, with every other configuration problem, because that is what it is: the
-        // alternative was carrying the ciphertext through composition and putting it on the wire as though it
-        // were the community string, so a device's rejection read as an authentication failure (C5).
-        if (FathomSecretProtector.IsProtected(target.Community))
-            problems.Add($"{here}:Community is an encrypted secret (enc.v1.), but no credential was composed to read it "
-                + "-- compose AddFathomSecretProtection(...) with the same passphrase the export used");
 
         // Port, Retries, InFlight and the breaker's ranges are the channel's annotations, generated.
         if (target.Channel is { } channel) Leaf($"{here}:Channel", new SnmpChannelOptionsValidator().Validate(null, channel), problems);

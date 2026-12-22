@@ -109,6 +109,12 @@ public readonly struct ProtectedSecret : IEquatable<ProtectedSecret>
         finally { CryptographicOperations.ZeroMemory(bytes); }
     }
 
+    /// <summary>
+    /// What tells this secret from another as text, for a key made of text: the keyed fingerprint equality compares, which
+    /// says nothing of the plaintext and nothing in another process. Empty for the absent secret.
+    /// </summary>
+    internal string Fingerprint => _fingerprint is null ? string.Empty : Convert.ToHexString(_fingerprint);
+
     /// <summary>Whether this is the absent secret (no value sealed).</summary>
     public bool IsEmpty => _cipher is null;
 

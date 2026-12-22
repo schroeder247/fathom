@@ -46,8 +46,8 @@ public sealed class ScopeTypedReadTests
         await using var _2 = agents[1];
         using FathomContext __ = context;
 
-        IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysName);
-        IReadOnlyDictionary<string, TimeSpan> uptimes = await context.Environments["lab"].GetValueAsync(SnmpV2Mib.SysUpTime);
+        IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
+        IReadOnlyDictionary<string, TimeSpan> uptimes = await context.Environments["lab"].GetAsync(SnmpV2Mib.SysUpTime);
 
         Assert.Equal("core-1", names["core-1"]);
         Assert.Equal("core-2", names["core-2"]);
@@ -62,7 +62,7 @@ public sealed class ScopeTypedReadTests
         await using var _2 = agents[1];
         using FathomContext __ = context;
 
-        IReadOnlyDictionary<string, string> locations = await context.Environments["lab"]["dallas"].GetValueAsync(SnmpV2Mib.SysLocation);
+        IReadOnlyDictionary<string, string> locations = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysLocation);
 
         Assert.Equal("rack 4", locations["core-1"]);
         Assert.False(locations.ContainsKey("core-2"));                                         // core-2 does not implement it
@@ -76,7 +76,7 @@ public sealed class ScopeTypedReadTests
         await using var _2 = agents[1];
         using FathomContext __ = context;
 
-        IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> interfaces = await context.Environments["lab"]["dallas"].TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> interfaces = await context.Environments["lab"]["dallas"].GetAsync(IfMib.IfTable);
 
         Assert.Equal(2, interfaces["core-1"].Count);
         Assert.Equal(3, interfaces["core-2"].Count);                                            // never merged by index
@@ -91,8 +91,8 @@ public sealed class ScopeTypedReadTests
         await using var _2 = agents[1];
         using FathomContext __ = context;
 
-        string name = await context.Environments.Targets["core-1"].GetValueAsync(SnmpV2Mib.SysName);
-        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await context.Environments["lab"]["dallas"]["core-2"].TableAsync(IfMib.IfTable);
+        string name = await context.Environments.Targets["core-1"].GetAsync(SnmpV2Mib.SysName);
+        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await context.Environments["lab"]["dallas"]["core-2"].GetAsync(IfMib.IfTable);
 
         Assert.Equal("core-1", name);
         Assert.Equal(3, rows.Count);

@@ -76,7 +76,7 @@ internal sealed partial class CliApp
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken).ConfigureAwait(false);
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
 
-        // A scope's table is its one walk, folded per target here rather than by the scope's own TableAsync: that
+        // A scope's table is its one walk, folded per target here rather than by the scope's own GetTableAsync: that
         // answers a dictionary which a target that failed is simply absent from, and the command has to say which
         // targets those were and why.
         var tables = new Dictionary<string, SnmpTable>(StringComparer.OrdinalIgnoreCase);
@@ -101,7 +101,7 @@ internal sealed partial class CliApp
         }
         else
         {
-            tables[at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty] = await at.Source.TableAsync(name, reach.Mib, cancellationToken).ConfigureAwait(false);
+            tables[at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty] = await at.Source.GetTableAsync(name, reach.Mib, cancellationToken).ConfigureAwait(false);
         }
 
         // The columns are the union of what the rows carry, since a sparse row is normal; a cell a row lacks is empty.
@@ -456,7 +456,7 @@ internal sealed partial class CliApp
         // A Zabbix template is named after the target; a Prometheus module after --template-name, else the
         // device's own sysName -- never its address.
         SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.ExportSubtree) ?? "1.3.6.1.2.1");
-        SnmpVariableSet walked = await at.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
+        SnmpVariableSet walked = await at.Source.GetSubtreeAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
         ISnmpTemplateExporter exporter = format == "prometheus"
             ? new PrometheusTemplateExporter(template ?? PrometheusTemplateExporter.ModuleName(walked))
             : new ZabbixTemplateExporter(template ?? word);
@@ -533,7 +533,7 @@ internal sealed partial class CliApp
     }
 
     private CliLog Log(ParseResult parse)
-        => new(parse.GetValue(_syntax.Verbose), parse.GetValue(_syntax.Quiet), _terminal.ErrorIsTerminal && string.IsNullOrEmpty(_environment("NO_COLOR")), _error);
+        => new(parse.GetValue(_syntax.Verbose), parse.GetValue(_syntax.Quiet), _terminal.ErrorIsTerminal && string.IsNullOrEmpty(_environment("NO_COLOR")), _error, _telemetry);
 
     /// <summary>Something fathom did that is not the command's output: said on stderr, unless <c>--quiet</c>.</summary>
     private Task NoteAsync(ParseResult parse, string message)

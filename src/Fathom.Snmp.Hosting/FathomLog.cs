@@ -37,6 +37,20 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1007, Level = LogLevel.Information, Message = "{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s")]
     public static partial void Polling(ILogger logger, string node, int objects, double interval, double offset);
 
+    // A node that keeps failing says so once, at Warning (1002, 1006), then at Debug each time after, and once more when
+    // it answers again: an outage costs a line per state change, not a line per tick (beta PERF-004).
+    [LoggerMessage(EventId = 1040, Level = LogLevel.Debug, Message = "{Node}: tick {Tick} failed too ({Failures} in a row): {Reason}")]
+    public static partial void PollFailedAgain(ILogger logger, string node, long tick, long failures, string reason);
+
+    [LoggerMessage(EventId = 1041, Level = LogLevel.Information, Message = "{Node}: tick {Tick} answered again, after {Failures} failed tick(s)")]
+    public static partial void PollRecovered(ILogger logger, string node, long tick, long failures);
+
+    [LoggerMessage(EventId = 1042, Level = LogLevel.Debug, Message = "{Node}: {Verb} {What} failed too ({Failures} in a row): {Reason}")]
+    public static partial void ReadFailedAgain(ILogger logger, string node, string verb, string what, long failures, string reason);
+
+    [LoggerMessage(EventId = 1043, Level = LogLevel.Information, Message = "{Node}: {Verb} {What} answered again, after {Failures} failed read(s)")]
+    public static partial void ReadRecovered(ILogger logger, string node, string verb, string what, long failures);
+
     [LoggerMessage(EventId = 1037, Level = LogLevel.Information, Message = "{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them")]
     public static partial void NotImplemented(ILogger logger, string node, string objects);
 
@@ -45,6 +59,12 @@ internal static partial class FathomLog
 
     [LoggerMessage(EventId = 1039, Level = LogLevel.Warning, Message = "{Declaration}")]
     public static partial void Doubled(ILogger logger, string declaration);
+
+    [LoggerMessage(EventId = 1046, Level = LogLevel.Information, Message = "Configuration key '{Key}' was written over HTTP by '{User}'")]
+    public static partial void ConfigurationWritten(ILogger logger, string key, string user);
+
+    [LoggerMessage(EventId = 1047, Level = LogLevel.Warning, Message = "A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}")]
+    public static partial void ConfigurationWriteRefused(ILogger logger, string key, string user, string reason);
 
     [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
     public static partial void Reconciled(ILogger logger, string node, int targets, int added, int removed, int kept);
@@ -143,6 +163,15 @@ internal static partial class FathomLog
 
     [LoggerMessage(EventId = 1034, Level = LogLevel.Information, Message = "{Service} leaves {Count} neighbour(s) in none of its Networks: {Addresses}")]
     public static partial void NeighborsOutside(ILogger logger, string service, int count, string addresses);
+
+    [LoggerMessage(EventId = 1052, Level = LogLevel.Warning, Message = "the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}")]
+    public static partial void SecretsStale(ILogger logger, string store, string kind, string reason);
+
+    [LoggerMessage(EventId = 1053, Level = LogLevel.Information, Message = "the secret store '{Store}' ({Kind}) gives every secret again")]
+    public static partial void SecretsReadAgain(ILogger logger, string store, string kind);
+
+    [LoggerMessage(EventId = 1054, Level = LogLevel.Information, Message = "{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again")]
+    public static partial void SecretsRotated(ILogger logger, int count, string store, string kind);
 
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}")]
     public static partial void Rule(ILogger logger, LogLevel level, string message, string? environment, string? scope, string? target, string objectName, SnmpValue value, DateTimeOffset at);

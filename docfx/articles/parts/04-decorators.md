@@ -17,10 +17,10 @@ await using ISnmpChannel careful = engine.CreateChannel(target)
     .WithinSubtree("system")
     .AsReadOnly();
 
-Console.WriteLine((await careful.ReadAsync(["sysName"])).Get<string>("sysName"));
+Console.WriteLine((await careful.GetVariablesAsync(["sysName"])).Get<string>("sysName"));
 try
 {
-    await careful.ReadAsync(["ifNumber"]);
+    await careful.GetVariablesAsync(["ifNumber"]);
 }
 catch (SnmpRefusedException refused)
 {
@@ -63,8 +63,8 @@ Wrap any channel with it:
 <!-- snippet: parts-decorators-use -->
 ```csharp
 await using var counted = new Counted(engine.CreateChannel(target).WithMib(SnmpMib.Default));
-await counted.ReadAsync(["sysName", "sysUpTime"]);
-await counted.ReadAsync(["ifNumber"]);
+await counted.GetVariablesAsync(["sysName", "sysUpTime"]);
+await counted.GetVariablesAsync(["ifNumber"]);
 Console.WriteLine(counted.Requests);
 ```
 
@@ -74,7 +74,7 @@ Output:
 2
 ```
 
-Two reads, two requests: each `ReadAsync` is one GET however many objects it carries.
+Two reads, two requests: each `GetVariablesAsync` is one GET however many objects it carries.
 
 ## Next steps
 

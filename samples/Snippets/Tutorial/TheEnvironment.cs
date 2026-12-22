@@ -62,7 +62,7 @@ internal static class TheEnvironment
         await foreach (SnmpVariableSample sample in cores.GetAsync(["sysDescr"]))
             Console.WriteLine($"{sample.Target}: {sample.Value}");
 
-        SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");
+        SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");
         Console.WriteLine($"{systems.Count} sets; core-2 sysName.0 = {systems["core-2"].Get<string>("sysName")}");
         #endregion
     }

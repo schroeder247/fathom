@@ -42,7 +42,7 @@ An object comes in one of two shapes.
 
 | Operation | What it asks | In Fathom |
 | --- | --- | --- |
-| GET | the value of these exact instances | `ReadAsync`, `Get-SnmpValue`, `fathom get` |
+| GET | the value of these exact instances | `GetVariablesAsync`, `Get-SnmpValue`, `fathom get` |
 | GETNEXT | whatever instance comes after this OID in the tree | how a walk moves on SNMPv1 |
 | GETBULK | the next *N* instances, in one reply | how a walk and a table read move on v2c and v3 |
 | SET | change this instance to this value | `SetAsync`, `Set-SnmpValue`, `fathom set` |

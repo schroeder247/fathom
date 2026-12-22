@@ -3,6 +3,8 @@
 using System.Collections.Concurrent;
 using System.Collections.Frozen;
 using System.Collections.Immutable;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Reflection;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
@@ -40,7 +42,14 @@ namespace Fathom;
 public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 {
     /// <summary>The namespace compiled module classes are declared in, as the built-in ones are: <c>Fathom.Mibs.AcmeMib</c>.</summary>
-    public const string Namespace = "Fathom.Mibs";
+    public const string Namespace = MibModuleEmitter.Namespace;
+
+    // A compile is asked for from a build's command line as from a host, so its meter is the assembly's own: there is no
+    // container to take a factory from.
+    private static readonly ActivitySource Source = FathomTelemetry.SourceOf<MibAssemblyCompiler>();
+    private static readonly Meter Meter = new(FathomTelemetry.MeterOf<MibAssemblyCompiler>());
+    private static readonly Histogram<double> Duration = Meter.CreateHistogram(
+        FathomTelemetryNames.MibCompileDuration, unit: "s", description: "How long compiling a MIB file into an assembly of its types took.", advice: FathomTelemetry.Seconds);
 
     private static readonly Lazy<ImmutableArray<MetadataReference>> References = new(ReadReferences);
 
@@ -61,10 +70,13 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string name = Path.GetFileName(path);
         if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
 
-        string cache = MibAssemblyStore.Directory(scope);
-        using ECDsa key = SigningKey(scope, cache, name);
-        string entry = MibAssemblyStore.Entry(scope, path);
-        return Produce(path, name, entry, key, progress, fathomVersion, search, diagnostics, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
+        return Measured(name, () =>
+        {
+            string cache = MibAssemblyStore.Directory(scope);
+            using ECDsa key = SigningKey(scope, cache, name);
+            string entry = MibAssemblyStore.Entry(scope, path);
+            return Produce(path, name, entry, key, progress, fathomVersion, search, diagnostics, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
+        });
     }
 
     /// <summary>
@@ -87,7 +99,29 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string path = Path.GetFullPath(source);
         string name = Path.GetFileName(path);
         if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
-        return Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, diagnostics, write => write(), staged: false, cancellationToken);
+        return Measured(name, () => Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, diagnostics, write => write(), staged: false, cancellationToken));
+    }
+
+    // One compile, whichever verb asked for it: its span, and its duration beside it. A compile waiting for the scope's
+    // key is a compile taking long, so the wait is in both.
+    private static MibAssemblyManifest Measured(string name, Func<MibAssemblyManifest> compile)
+    {
+        using Activity? activity = Source.StartActivity(FathomTelemetryNames.SpanMibCompile);
+        activity?.SetTag(FathomTelemetryNames.TagMibSource, name);
+        long started = TimeProvider.System.GetTimestamp();
+        try
+        {
+            MibAssemblyManifest manifest = compile();
+            Duration.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds);
+            activity?.SetTag(FathomTelemetryNames.TagMibModules, manifest.Modules.Count);
+            return manifest;
+        }
+        catch (Exception failure)
+        {
+            Duration.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure)));
+            activity.Fail(failure);
+            throw;
+        }
     }
 
     // One diagnostic as a refusal says it: at its line, naming the definition.

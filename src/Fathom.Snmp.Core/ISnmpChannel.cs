@@ -23,19 +23,10 @@ namespace Fathom;
 /// boundary sits.
 /// </para>
 /// </remarks>
-public interface ISnmpChannel : ISnmpQueryable, IAsyncDisposable
+public interface ISnmpChannel : ISnmpQueryable, ISnmpWritable, IAsyncDisposable
 {
     /// <summary>Whose values this channel carries.</summary>
     SnmpTarget Target { get; }
-
-    /// <summary>
-    /// Write values, and stream back what the agent says it now holds. A SET is a read of the result, which
-    /// is why it yields like everything else.
-    /// </summary>
-    /// <param name="values">The bindings to write.</param>
-    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    IAsyncEnumerable<SnmpVariableSample> SetAsync(
-        IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// <b>One GETNEXT</b> (RFC 3416 §4.2.2): the lexicographic successor of each object, in one PDU — what

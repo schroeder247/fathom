@@ -204,6 +204,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     // §3: TimeProvider, not Stopwatch inline — this clock estimates the authoritative engineTime between
     // discoveries, so RFC 3414 §3.2(7b) timeliness is decided on it and must be movable under test.
     private readonly TimeProvider _time;
+    private readonly SnmpClientTelemetry _telemetry;
 
     /// <summary>Open a v3 channel to <paramref name="target"/>.</summary>
     /// <param name="exchange">The request/reply substrate beneath it.</param>
@@ -216,7 +217,8 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     /// The clock that estimates the authoritative engine's time between discoveries, so RFC 3414 §3.2(7b)
     /// timeliness is decided on something a test can move.
     /// </param>
-    public V3SnmpChannel(ISnmpExchange exchange, IRequestIdSource ids, ISaltSource salt, UsmEngineCache engines, SnmpTarget target, ILogger? logger = null, TimeProvider? timeProvider = null)
+    /// <param name="metrics">Where each operation is measured; the package's own meter when <see langword="null"/>.</param>
+    public V3SnmpChannel(ISnmpExchange exchange, IRequestIdSource ids, ISaltSource salt, UsmEngineCache engines, SnmpTarget target, ILogger? logger = null, TimeProvider? timeProvider = null, FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         ArgumentNullException.ThrowIfNull(ids);
@@ -234,6 +236,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         _user.Validate(nameof(target));
         _logger = logger ?? NullLogger.Instance;
         _time = timeProvider ?? TimeProvider.System;
+        _telemetry = new SnmpClientTelemetry(target, exchange, metrics, _time);
     }
 
     /// <inheritdoc/>
@@ -244,15 +247,18 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        // As many PDUs as it takes to fit the smaller of RFC 3417's unfragmented size and the engine's own
-        // msgMaxSize, read as one GET; a tooBig is asked again for less, and remembered.
-        return SnmpRequestBudget.GetAsync(
+        return _telemetry.Operation(FathomTelemetryNames.SpanGet, FittedAsync(objects, cancellationToken));
+    }
+
+    // As many PDUs as it takes to fit the smaller of RFC 3417's unfragmented size and the engine's own
+    // msgMaxSize, read as one GET; a tooBig is asked again for less, and remembered.
+    private IAsyncEnumerable<SnmpVariableSample> FittedAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken)
+        => SnmpRequestBudget.GetAsync(
             SnmpChannel.Asking(objects),
             BudgetAsync,
             (part, ct) => StreamAsync(PduType.GetRequest, part, ct),
             refused => _logger.OperationSplit(PduType.GetRequest, Target.ResolvedEndPoint, refused, 0),
             cancellationToken);
-    }
 
     /// <inheritdoc/>
     public IAsyncEnumerable<SnmpVariableSample> SetAsync(
@@ -260,7 +266,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         ArgumentNullException.ThrowIfNull(values);
         // One PDU, always: RFC 3416 §4.2.5 makes a SET one transaction, and two PDUs would be two.
-        return StreamAsync(PduType.SetRequest, SnmpChannel.Writing(values), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanSet, StreamAsync(PduType.SetRequest, SnmpChannel.Writing(values), cancellationToken));
     }
 
     /// <summary>
@@ -306,7 +312,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         SnmpChannel.Named(root);
         var beyond = new System.Runtime.CompilerServices.StrongBox<bool>();
-        return SnmpChannel.OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, GetAsync, Target, cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanWalk, SnmpChannel.OrInstanceAsync(SubtreeAsync(root, beyond, cancellationToken), root, beyond, FittedAsync, Target, cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -314,7 +320,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
-        return StreamAsync(PduType.GetNextRequest, SnmpChannel.Asking(objects), cancellationToken);
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetNext, StreamAsync(PduType.GetNextRequest, SnmpChannel.Asking(objects), cancellationToken));
     }
 
     /// <inheritdoc/>
@@ -323,7 +329,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         SnmpChannel.RequireBulk(objects, nonRepeaters, maxRepetitions);
         // A GETBULK carries non-repeaters and max-repetitions where a response carries error-status and index.
-        return StreamAsync(PduType.GetBulkRequest, SnmpChannel.Asking(objects), cancellationToken, nonRepeaters, maxRepetitions);
+        return _telemetry.Operation(FathomTelemetryNames.SpanGetBulk, StreamAsync(PduType.GetBulkRequest, SnmpChannel.Asking(objects), cancellationToken, nonRepeaters, maxRepetitions));
     }
 
     private async IAsyncEnumerable<SnmpVariableSample> SubtreeAsync(
@@ -333,6 +339,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         Oid subtree = root.Oid;
         Oid cursor = subtree;
+        int read = 0;                                           // against Target.MaxWalkRows, as the v2c walk counts
 
         while (true)
         {
@@ -357,6 +364,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 }
 
                 if (varbind.Oid.CompareTo(cursor) <= 0) throw SnmpChannel.NotIncreasing(Target.ResolvedEndPoint, cursor, varbind.Oid);
+                if (++read > Target.MaxWalkRows) throw SnmpChannel.OverBudget(Target.ResolvedEndPoint, subtree, Target.MaxWalkRows);
 
                 cursor = varbind.Oid;
                 yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
@@ -421,7 +429,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             System.Security.Cryptography.CryptographicOperations.ZeroMemory(newPriv);
         }
 
-        await ExecuteAsync(PduType.SetRequest, bindings, 0, 0, cancellationToken).ConfigureAwait(false);
+        await _telemetry.OperationAsync(FathomTelemetryNames.SpanSet, () => ExecuteAsync(PduType.SetRequest, bindings, 0, 0, cancellationToken)).ConfigureAwait(false);
         if (own) _engines.Evict(Target.ResolvedEndPoint, _user);   // the keys it holds are the old ones now
     }
 
@@ -466,7 +474,6 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         EngineEntry engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
 
         bool authRequired = _user.Auth != AuthProtocol.None;
-        _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, 0);
         // Each of the two Reports that ask the manager to LEARN something is honored once per exchange: the
         // clock (notInTimeWindows) and the engine ID (unknownEngineIDs, after which the clock may need
         // learning again). A second of either is an agent that will never agree, and the loop gives up.
@@ -474,6 +481,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         while (true)
         {
             var pdu = new Pdu { Type = type, RequestId = _ids.NextId(), ErrorStatus = errorStatus, ErrorIndex = errorIndex, Varbinds = bindings };
+            _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, pdu.RequestId);
             ReadOnlyMemory<byte> context = contextEngineId.IsEmpty ? engine.EngineId : contextEngineId;
             (V3Message reply, bool authenticated, bool decrypted) = await SendAsync(engine, pdu, context, cancellationToken).ConfigureAwait(false);
 
@@ -593,14 +601,14 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
             if (payload.Pdu.ErrorStatus != 0)
             {
-                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, 0);
+                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, pdu.RequestId);
                 throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex);
             }
 
             // Same rule as v1/v2c. Authentication proves who sent the answer, never that it answers the
             // question — a compromised or broken agent authenticates a non-corresponding reply perfectly well.
             payload.Pdu.RequireAnswers(type, bindings, Target.ResolvedEndPoint);
-            _logger.OperationCompleted(type, Target.ResolvedEndPoint, payload.Pdu.Varbinds.Count, 0);
+            _logger.OperationCompleted(type, Target.ResolvedEndPoint, payload.Pdu.Varbinds.Count, pdu.RequestId);
             return payload.Pdu.Varbinds;
         }
     }
@@ -762,6 +770,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             {
                 // Retransmit, breaker and deadline are the exchange's beneath this channel (ResilientSnmpExchange):
                 // RFC 3413 §3's loop -- the same bytes, the same message id, again -- is the framework's retry there.
+                using FathomMetrics.ActiveRequest _ = _telemetry.Request();
                 replyBytes = await _exchange
                     .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, Vet, cancellationToken)
                     .ConfigureAwait(false);
@@ -826,6 +835,11 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             return named;
         }
 
+        return await _telemetry.OperationAsync(FathomTelemetryNames.SpanDiscover, () => ProbeAsync(cancellationToken)).ConfigureAwait(false);
+    }
+
+    private async Task<EngineEntry> ProbeAsync(CancellationToken cancellationToken)
+    {
         // Discovery: an empty-engineID, noAuthNoPriv, reportable probe draws a Report carrying the
         // authoritative engineID/boots/time (RFC 3414 §4). Single-flight via the engine cache — concurrent
         // first callers await this one probe, which is why it runs on none of their tokens.
@@ -847,6 +861,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             byte[] request = V3Codec.Encode(probe, new UsmCredentials { UserName = string.Empty }, default);
             try
             {
+                using FathomMetrics.ActiveRequest _ = _telemetry.Request();
                 replyBytes = await _exchange
                     .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
                     .ConfigureAwait(false);

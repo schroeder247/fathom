@@ -19,10 +19,10 @@ public static class SnmpTypedObjects
     /// <param name="source">What to read — a channel, a target, a scope.</param>
     /// <param name="scalar">The scalar.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<T>(this ISnmpQueryable source, MibScalar<T> scalar, CancellationToken cancellationToken = default)
+    public static ValueTask<T> GetAsync<T>(this ISnmpQueryable source, MibScalar<T> scalar, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scalar);
-        return source.GetValueAsync(scalar.Instance, cancellationToken);
+        return source.GetAsync(scalar.Instance, cancellationToken);
     }
 
     /// <summary>Read a scalar if the device has it; <see langword="null"/> when it does not.</summary>
@@ -30,10 +30,10 @@ public static class SnmpTypedObjects
     /// <param name="source">What to read.</param>
     /// <param name="scalar">The scalar.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T?> GetValueOrDefaultAsync<T>(this ISnmpQueryable source, MibScalar<T> scalar, CancellationToken cancellationToken = default) where T : struct
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this ISnmpQueryable source, MibScalar<T> scalar, CancellationToken cancellationToken = default) where T : struct
     {
         ArgumentNullException.ThrowIfNull(scalar);
-        return source.GetValueOrDefaultAsync(scalar.Instance, cancellationToken);
+        return source.GetOrDefaultAsync(scalar.Instance, cancellationToken);
     }
 
     /// <summary>Read one cell of a table, as the type its column carries.</summary>
@@ -43,11 +43,11 @@ public static class SnmpTypedObjects
     /// <param name="column">The column.</param>
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
+    public static ValueTask<T> GetAsync<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(column);
-        return source.GetValueAsync(column.Instance(index), cancellationToken);
+        return source.GetAsync(column.Instance(index), cancellationToken);
     }
 
     /// <summary>Read a group of scalars with one GET, as the record the build made of them.</summary>
@@ -55,18 +55,18 @@ public static class SnmpTypedObjects
     /// <param name="source">What to read.</param>
     /// <param name="group">The group.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<TGroup> GetValueAsync<TGroup>(this ISnmpQueryable source, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
+    public static async ValueTask<TGroup> GetAsync<TGroup>(this ISnmpQueryable source, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
         where TGroup : IMibGroup<TGroup>
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(group);
         List<SnmpVariableSample> samples = await source.GetAsync(TGroup.Objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(GetValueAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetAsync));
         return TGroup.Bind(SnmpVariableSet.From(samples));
     }
 
     /// <summary>
-    /// <b>Walk a table and key its rows by their typed INDEX</b>: <c>(await device.TableAsync(IfMib.IfTable))[3].IfDescr</c>.
+    /// <b>Walk a table and key its rows by their typed INDEX</b>: <c>(await device.GetAsync(IfMib.IfTable))[3].IfDescr</c>.
     /// The same collection a module snapshot's table is, in index order.
     /// </summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -74,14 +74,14 @@ public static class SnmpTypedObjects
     /// <param name="source">What to read.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<IReadOnlyDictionary<TKey, TRow>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this ISnmpQueryable source, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+    public static async ValueTask<IReadOnlyDictionary<TKey, TRow>> GetAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this ISnmpQueryable source, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
         List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetAsync));
         return Keyed(table, samples);
     }
 
@@ -104,18 +104,18 @@ public static class SnmpTypedObjects
     /// <param name="source">What to read.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(this ISnmpQueryable source, MibTable<TRow> table, CancellationToken cancellationToken = default)
+    public static async ValueTask<IReadOnlyList<TRow>> GetAsync<TRow>(this ISnmpQueryable source, MibTable<TRow> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
         List<SnmpVariableSample> samples = await source.WalkAsync(table, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(TableAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetAsync));
         return Shape(table, samples);
     }
 
     /// <summary>
-    /// Read one row by the INDEX values that name it: <c>device.RowAsync(IfMib.IfEntry.Key(ifIndex: 3))</c>. The
+    /// Read one row by the INDEX values that name it: <c>device.GetAsync(IfMib.IfEntry.Key(ifIndex: 3))</c>. The
     /// key knows its table and was built from the MIB's INDEX clause, so no arc is written by hand.
     /// </summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -123,13 +123,13 @@ public static class SnmpTypedObjects
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     /// <exception cref="SnmpProtocolException">The device has no such row.</exception>
-    public static ValueTask<TRow> RowAsync<TRow>(this ISnmpQueryable source, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<TRow> GetAsync<TRow>(this ISnmpQueryable source, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => source.RowAsync(TRow.Definition, key.Index, cancellationToken);
+        => source.GetAsync(TRow.Definition, key.Index, cancellationToken);
 
     /// <summary>
     /// Read one cell: <paramref name="column"/> at the row <paramref name="key"/> names —
-    /// <c>device.GetValueAsync(IfMib.IfDescr, IfMib.IfEntry.Key(ifIndex: 3))</c>. A column of another table does not
+    /// <c>device.GetAsync(IfMib.IfDescr, IfMib.IfEntry.Key(ifIndex: 3))</c>. A column of another table does not
     /// take this key: the row type is the same type parameter on both.
     /// </summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -138,9 +138,9 @@ public static class SnmpTypedObjects
     /// <param name="column">The column.</param>
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<T> GetAsync<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => source.GetValueAsync(column, key.Index, cancellationToken);
+        => source.GetAsync(column, key.Index, cancellationToken);
 
     /// <summary>Read one row of a table by its INDEX, with one GET of every column.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -149,14 +149,14 @@ public static class SnmpTypedObjects
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     /// <exception cref="SnmpProtocolException">The device has no such row: every column answered an exception.</exception>
-    public static async ValueTask<TRow> RowAsync<TRow>(this ISnmpQueryable source, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
+    public static async ValueTask<TRow> GetAsync<TRow>(this ISnmpQueryable source, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(table);
         SnmpObjectReference[] cells = [.. TRow.Columns.Select(column => new SnmpObjectReference($"{column.Name}.{index}", column.Oid.Concat(index)))];
         List<SnmpVariableSample> samples = await source.GetAsync(cells, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(RowAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetAsync));
         if (samples.All(sample => sample.Value.IsException))
             throw new SnmpProtocolException($"{table.Name} has no row indexed {index}: every column answered {samples.FirstOrDefault()?.Value.Type.ToString() ?? "nothing"}");
         return Shape(table, samples).Single();

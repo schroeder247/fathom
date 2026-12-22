@@ -74,6 +74,21 @@ public sealed partial class SnmpAgent : ISnmpAgent
     /// <summary>The twin it answers from.</summary>
     public SnmpTwin Twin => _twin;
 
+    /// <summary>
+    /// How many bindings one request may name; 2,000 by default. A request naming more is answered
+    /// <c>tooBig</c> without being resolved, which is what tells a manager to ask for less at a time.
+    /// </summary>
+    /// <remarks>
+    /// A count beside the size the transport already bounds, as a server limits header count beside header
+    /// octets: one 64 KB datagram carries about nine thousand minimal bindings, and each is a search of the twin
+    /// through the requester's view.
+    /// </remarks>
+    public int MaxVarbindsPerRequest
+    {
+        get;
+        init => field = value > 0 ? value : throw new ArgumentOutOfRangeException(nameof(value), value, "A request names at least one binding.");
+    } = 2000;
+
     /// <summary>What the agent currently holds — the served state as it now stands.</summary>
     public SnmpVariableSet Values => _twin.Values;
 
@@ -93,6 +108,8 @@ public sealed partial class SnmpAgent : ISnmpAgent
 
         Pdu answer = request.Pdu.Type switch
         {
+            PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
+                when request.Pdu.Varbinds.Count > MaxVarbindsPerRequest => TooBig(request.Pdu),
             PduType.GetRequest => Get(request.Pdu, request.Version, seen),
             PduType.GetNextRequest => Next(request.Pdu, seen),
 
@@ -245,7 +262,9 @@ public sealed partial class SnmpAgent : ISnmpAgent
 
             if (Visible(asked, context) && _twin.TryGet(asked, out SnmpVariableSample? held))
             {
-                answers.TryAdd(new Varbind(asked, held.Value));
+                // The first binding that does not fit settles the answer (`tooBig`, nothing after it can
+                // change that), so the rest of the request is not resolved for a reply that will not carry it.
+                if (!answers.TryAdd(new Varbind(asked, held.Value))) return TooBig(request);
                 continue;
             }
 
@@ -260,10 +279,11 @@ public sealed partial class SnmpAgent : ISnmpAgent
             // Invisibility resolves to `noSuchObject` rather than `noSuchInstance`, and deliberately: an
             // object outside the view must be indistinguishable from one that does not exist, or the reply
             // confirms the existence of what access control is there to conceal.
-            answers.TryAdd(new Varbind(asked, SnmpValue.Exception(
+            if (!answers.TryAdd(new Varbind(asked, SnmpValue.Exception(
                 Visible(asked, context) && _twin.Mib.Find(asked) is { IsObjectType: true }
                     ? SmiType.NoSuchInstance
-                    : SmiType.NoSuchObject)));
+                    : SmiType.NoSuchObject))))
+                return TooBig(request);
         }
 
         // GET answers all or nothing: RFC 3416 §4.2.1 says a response too large to send is `tooBig` with an
@@ -280,8 +300,11 @@ public sealed partial class SnmpAgent : ISnmpAgent
 
         // GETNEXT answers every varbind, so exhaustion is reported in the slot the caller asked about --
         // RFC 3416 §4.2.2: the response has one varbind per request varbind, marked endOfMibView.
+        // The first one that does not fit ends the work: each successor is a search of the twin through the
+        // requester's view, and none of them can turn a `tooBig` back into an answer.
         foreach (Varbind asked in request.Varbinds)
-            answers.TryAdd(Successor(asked.Oid, context) ?? EndOfMibView(asked.Oid));
+            if (!answers.TryAdd(Successor(asked.Oid, context) ?? EndOfMibView(asked.Oid)))
+                return TooBig(request);
 
         // Like GET, and for the same reason: one varbind per request varbind or none at all.
         return answers.Overflowed
@@ -371,6 +394,17 @@ public sealed partial class SnmpAgent : ISnmpAgent
         // nothing about which objects exist or are writable (RFC 3413 §3.2(5) precedes §4.2.5's phase 1).
         if (WritableFor(context) is not { } writable)
             return request with { Status = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
+
+        // A SET of the requester's own usmUserTable keys (RFC 3414 §5) is the engine's to apply, and this
+        // responder's to allow: "access to this column can be public" is the operator's choice of write view,
+        // which is asked here like any other instance's. The engine used to apply it before any layer was asked.
+        if (context.UsmKeyChange is { } changeKeys && request.Varbinds.Any(static write => write.Oid.StartsWith(UsmKeyChange.UserEntry)))
+        {
+            for (int i = 0; i < request.Varbinds.Count; i++)
+                if (!writable(request.Varbinds[i].Oid))
+                    return request with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };
+            return changeKeys(request);
+        }
 
         // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
         // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends

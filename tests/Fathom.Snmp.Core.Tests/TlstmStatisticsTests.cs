@@ -39,7 +39,7 @@ public sealed class TlstmStatisticsTests
         => new(new SnmpTarget { Name = "tls", EndPoint = agent, Retries = 0, Timeout = TimeSpan.FromSeconds(5) }, exchange, new TsmCodec());
 
     private static ValueTask<SnmpVariableSet> ReadAsync(SnmpChannel channel)
-        => channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        => channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
     /// <summary>One session, read twice: the client opened one and closes it on dispose, and the server accepted one and saw it end.</summary>
     [Fact]

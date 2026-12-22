@@ -63,7 +63,7 @@ foreach (IFathomScope scope in documented.Scopes)
 Recipe("3. Read one value by name");
 #region read-one-value
 IFathomTargetNode core = environment.Scopes["dc-a"]["core-1"];
-SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet read = await core.GetVariablesAsync(["sysName", "sysUpTime"]);
 string name = read.Get<string>("sysName");
 #endregion
 Print($"sysName.0 = {name}; sysUpTime.0 = {read["sysUpTime"]}");
@@ -95,24 +95,24 @@ Print($"core-1 interfaces up: {up}");
 
 Recipe("7. Snapshot a branch into a value set; diff two of them");
 #region snapshot-and-diff
-SnmpVariableSet before = await core.SnapshotAsync("system");
-SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].SnapshotAsync("system");
+SnmpVariableSet before = await core.GetSubtreeAsync("system");
+SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].GetSubtreeAsync("system");
 SnmpVariableDiff diff = before.Diff(other);
 #endregion
 foreach (SnmpVariableDelta change in diff.Changed) Print(change.ToString());
 
 Recipe("8. A table is rows; a row type binds itself");
 #region table-and-typed-rows
-SnmpTable table = await core.TableAsync("ifTable");
+SnmpTable table = await core.GetTableAsync("ifTable");
 Print($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
 
-IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
+IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
 #endregion
 foreach (Interface port in interfaces) Print($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
 
 Recipe("9. Snapshot every target at once, indexed by name");
 #region snapshot-all
-SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");
+SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");
 #endregion
 Print($"{systems.Count} sets; core-2 sysName.0 = {systems["core-2"].Get<string>("sysName")}");
 
@@ -223,11 +223,11 @@ await foreach (SnmpNotification trap in receiver)
 
 Recipe("19. Serve a snapshot as an agent of its own — a proxy in two lines");
 #region serve-a-snapshot
-SnmpVariableSet snapshot = await core.SnapshotAsync("system");
+SnmpVariableSet snapshot = await core.GetSubtreeAsync("system");
 await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
 ISnmpChannel viaProxy = channels.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
-SnmpVariableSet proxied = await viaProxy.ReadAsync(["sysName"]);
+SnmpVariableSet proxied = await viaProxy.GetVariablesAsync(["sysName"]);
 #endregion
 Print($"through the proxy: sysName.0 = {proxied.Get<string>("sysName")}");
 
@@ -294,7 +294,7 @@ await using SnmpServedTwins proxies = shared.Serve();                           
 await Task.WhenAll(proxies.WhenServedAsync("core-1"), proxies.WhenServedAsync("core-2"));   // each bound when its target first reports
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
-SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
+SnmpVariableSet throughTwin = await viaTwin.GetVariablesAsync(["ifInOctets.1", "sysUpTime"]);
 #endregion
 Print($"{proxies.Count} twins served; core-1's proxy at {proxies.EndPoints["core-1"]} answers ifInOctets.1 = {throughTwin["ifInOctets.1"]}");
 

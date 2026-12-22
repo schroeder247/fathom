@@ -170,10 +170,13 @@ public sealed class MetricsTests
             .BuildServiceProvider();
         _ = services.GetRequiredService<FathomDataPlane>();
         SmiImporter.Import([]);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(FathomConfiguration).Assembly.GetType("Fathom.FathomHostingTelemetry", throwOnError: true)!.TypeHandle);
 
         string[] named = [.. typeof(FathomTelemetryNames).GetFields()
-            .Where(field => field.IsLiteral && field.Name != nameof(FathomTelemetryNames.All) && !field.Name.StartsWith("Tag", StringComparison.Ordinal) && !field.Name.StartsWith("Span", StringComparison.Ordinal))
+            .Where(field => field.IsLiteral && field.Name != nameof(FathomTelemetryNames.All) && !field.Name.StartsWith("Tag", StringComparison.Ordinal) && !field.Name.StartsWith("Span", StringComparison.Ordinal) && !field.Name.StartsWith("Event", StringComparison.Ordinal))
             .Select(field => (string)field.GetRawConstantValue()!)];
+
+        named = [.. named.Except([FathomTelemetryNames.MibCompileDuration])];                      // the compiler's package, whose own tests hold it
 
         Assert.Equal(named.Order(StringComparer.Ordinal), created.Keys.Order(StringComparer.Ordinal));
         Assert.Equal("Fathom.Snmp.Environment", created[FathomTelemetryNames.PollDuration]);

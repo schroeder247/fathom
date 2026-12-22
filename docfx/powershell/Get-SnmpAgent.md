@@ -20,7 +20,7 @@ Get-SnmpAgent [[-Name] <String[]>] [-Context <FathomContext>] [<CommonParameters
 
 ## DESCRIPTION
 
-Get-SnmpAgent lists the agents in the context's `Agents` section: each one's words as the context holds them, its communities withheld, and the EndPoint it answers at now. Names take wildcards.
+Get-SnmpAgent lists the agents in the context's `Agents` section: each one's words as the context holds them, its communities withheld, and the EndPoint it answers at now. An agent that cannot bind (its port taken, its recording unreadable) is listed with no EndPoint and with Refused saying why. Names take wildcards.
 
 The lab the examples below run against is described in about_Fathom.
 

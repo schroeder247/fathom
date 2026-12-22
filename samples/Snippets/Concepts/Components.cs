@@ -67,7 +67,7 @@ internal static class Components
     public static async Task TableAsync(ISnmpChannel channel, SnmpMib mib)
     {
         #region components-table
-        SnmpTable table = await channel.TableAsync("ifTable", mib);
+        SnmpTable table = await channel.GetTableAsync("ifTable", mib);
         foreach (SnmpRow row in table) Console.WriteLine($"{row.Index}: {row.Get<string>("ifDescr")}");   // prints: 1: lo
         #endregion
     }
