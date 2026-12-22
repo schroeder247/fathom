@@ -24,7 +24,7 @@ public sealed record SnmpPort(string Target, int Port, string? Id, string? Descr
 /// </summary>
 /// <param name="Local">The port this was heard on.</param>
 /// <param name="ChassisId">The neighbour's chassis id, rendered by its subtype (a MAC as <c>AA:BB:…</c>, an address as an address, text as text).</param>
-/// <param name="ChassisIdSubtype">What kind of chassis id it is.</param>
+/// <param name="ChassisIdSubtype">What kind of chassis id it is; <see langword="null"/> when the device did not say.</param>
 /// <param name="PortId">The neighbour's port id, rendered by its subtype.</param>
 /// <param name="PortDescription">The neighbour's port description.</param>
 /// <param name="SystemName">The neighbour's system name.</param>
@@ -33,7 +33,7 @@ public sealed record SnmpPort(string Target, int Port, string? Id, string? Descr
 public sealed record SnmpNeighbor(
     SnmpPort Local,
     string ChassisId,
-    LldpMib.LldpChassisIdSubtype ChassisIdSubtype,
+    LldpMib.LldpChassisIdSubtype? ChassisIdSubtype,
     string PortId,
     string? PortDescription,
     string? SystemName,
@@ -158,10 +158,10 @@ public static class SnmpTopology
             uint port = row.Index[1], index = row.Index[2];
             LldpMib.LldpLocPortEntry? here = ports.GetValueOrDefault((int)port);
             neighbors.Add(new SnmpNeighbor(
-                new SnmpPort(target, (int)port, here is null ? null : Render(here.LldpLocPortId, (int)here.LldpLocPortIdSubtype, chassis: false), here?.LldpLocPortDesc),
-                Render(row.LldpRemChassisId, (int)row.LldpRemChassisIdSubtype),
+                new SnmpPort(target, (int)port, here is null ? null : Render(here.LldpLocPortId, (int?)here.LldpLocPortIdSubtype ?? 0, chassis: false), here?.LldpLocPortDesc),
+                Render(row.LldpRemChassisId, (int?)row.LldpRemChassisIdSubtype ?? 0),
                 row.LldpRemChassisIdSubtype,
-                Render(row.LldpRemPortId, (int)row.LldpRemPortIdSubtype, chassis: false),
+                Render(row.LldpRemPortId, (int?)row.LldpRemPortIdSubtype ?? 0, chassis: false),
                 row.LldpRemPortDesc,
                 row.LldpRemSysName,
                 row.LldpRemSysDesc,

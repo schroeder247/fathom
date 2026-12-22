@@ -830,9 +830,12 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// generator emits for a BITS object, so <c>caps.HasFlag(Router)</c> reads LLDP's router(4).
     /// </summary>
     /// <param name="type">The enum type.</param>
+    /// <exception cref="InvalidCastException">The value is neither a number, nor octets for a <see cref="FlagsAttribute">[Flags]</see> enum.</exception>
     internal object AsEnum(Type type)
     {
-        if (Type != SmiType.OctetString) return Enum.ToObject(type, AsInt64());
+        if (Type != SmiType.OctetString) return Enum.ToObject(type, (long)this);
+        // Octets are BITS and nothing else: "up" where the MIB says INTEGER is no member, and packing its letters invents one.
+        if (!type.IsDefined(typeof(FlagsAttribute), inherit: false)) throw CannotConvert(type);
         ReadOnlySpan<byte> octets = AsBytes();
         ulong set = 0;
         for (int bit = 0; bit < Math.Min(octets.Length * 8, 64); bit++)
@@ -933,11 +936,11 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // ... and SnmpInetAddress is all of them: the octets, whatever their type, with the address, zone or name as views.
         if (typeof(T) == typeof(SnmpInetAddress)) return (T)(object)SnmpInetAddress.FromSnmpValue(this);
         // textual conventions mapped to their natural BCL types (RFC 2579 + friends)
-        if (typeof(T) == typeof(bool)) return (T)(object)(AsInt64() == 1);   // TruthValue: 1 = true, 2 = false
-        if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress(AsBytes().ToArray());
+        if (typeof(T) == typeof(bool)) return (T)(object)((long)this == 1);   // TruthValue: 1 = true, 2 = false
+        if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress((byte[])this);
         if (typeof(T) == typeof(DateTimeOffset)) return (T)(object)DateAndTime.Parse(AsBytes());
         // BITS (RFC 3417 §8(3)): bit 0 is the high-order bit of the first octet, where BitArray(byte[]) starts at the low.
-        if (typeof(T) == typeof(BitArray)) return (T)(object)Bits(AsBytes());
+        if (typeof(T) == typeof(BitArray)) return (T)(object)Bits((byte[])this);
         // The first-class SMI types (RFC 2578) go through Read<T>, which CHECKS the tag. For these, T names
         // a syntax, so asking for one the value is not is a category error and reinterpreting the payload
         // would invent a reading -- As<Counter32>() on an OCTET STRING used to answer Counter32(0). The BCL

@@ -30,7 +30,8 @@ internal static class MibModuleEmitter
     }
 
     internal readonly record struct Entry(
-        string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments, string Objects = "")
+        string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments, string Objects = "",
+        bool Text = false)
     {
         public bool IsScalar => Kind == "scalar";
         public bool IsColumn => Kind == "column";
@@ -86,19 +87,17 @@ internal static class MibModuleEmitter
     /// <param name="parsed">The definitions to place.</param>
     /// <param name="corpus">What is already placed: the anchors they may hang under.</param>
     /// <param name="conventions">
-    /// Textual conventions in scope, by name, with their SYNTAX: an object typed by one takes its named numbers, so
-    /// a column declared <c>SYNTAX AcmeStatus</c> is the convention's enum rather than a bare integer.
+    /// Textual conventions in scope, by name: an object typed by one takes its named numbers, so a column declared
+    /// <c>SYNTAX AcmeStatus</c> is the convention's enum rather than a bare integer, and its DISPLAY-HINT.
     /// </param>
-    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus, IReadOnlyDictionary<string, string>? conventions = null)
+    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus, IReadOnlyDictionary<string, SmiTextualConvention>? conventions = null)
     {
         var known = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Entry entry in corpus) known[entry.Name] = entry.Oid;
         // A convention the module imports and nothing given defines -- SNMPv2-TC's RowStatus, StorageType, INET-ADDRESS-MIB's
         // InetAddressType -- is what the shipped corpus's own objects typed by it are (beta MIB-002), as the run-time
         // importer reads it (SnmpMib.TypedBy): its syntax and its named numbers. Without it the column was a string.
-        var typedBy = new Dictionary<string, Entry>(StringComparer.Ordinal);
-        foreach (Entry entry in corpus)
-            if (entry.Tc.Length > 0 && entry.Syntax.Length > 0 && !typedBy.ContainsKey(entry.Tc)) typedBy[entry.Tc] = entry;
+        Dictionary<string, Entry> typedBy = TypedBy(corpus);
         // The anchors every module may take for granted (RFC 1155 §5), in case the corpus is absent.
         foreach ((string name, string oid) in new[] { ("iso", "1"), ("org", "1.3"), ("dod", "1.3.6"), ("internet", "1.3.6.1"), ("mgmt", "1.3.6.1.2"), ("mib-2", "1.3.6.1.2.1"), ("transmission", "1.3.6.1.2.1.10"), ("experimental", "1.3.6.1.3"), ("private", "1.3.6.1.4"), ("enterprises", "1.3.6.1.4.1"), ("snmpV2", "1.3.6.1.6") })
             known.TryAdd(name, oid);
@@ -150,31 +149,20 @@ internal static class MibModuleEmitter
             // A convention is one descriptor; anything else the parser kept there is not one.
             string tc = raw.SyntaxTypeName is { } name && !IsBaseSyntax(name) && IsDescriptor(name) ? name : string.Empty;
             var numbers = SmiParser.NamedNumbers(syntax);
-            string enums = string.Empty;
+            string enums = string.Empty, hint = string.Empty;
+            bool text = false;
             // Typed by a convention in scope: the object IS the convention's syntax (an INTEGER with its named numbers,
             // an OCTET STRING), under the convention's name -- so every later step sees what the wire carries. A convention
             // defined over another (FnIndex ::= Integer32 in one file, used in the next) is followed to its base.
             if (numbers.Count == 0 && tc.Length > 0)
             {
-                string head = tc;
-                for (int step = 0; step < 16 && conventions is not null && conventions.TryGetValue(head, out string? convention); step++)
-                {
-                    syntax = convention;
-                    if ((numbers = SmiParser.NamedNumbers(convention)).Count > 0) break;
-                    head = Head(convention);
-                    if (IsBaseSyntax(head)) break;
-                }
-
-                if (numbers.Count == 0 && Head(syntax) is { Length: > 0 } unresolved && !IsBaseSyntax(unresolved) && typedBy.TryGetValue(unresolved, out Entry shipped))
-                {
-                    syntax = shipped.Syntax;
-                    enums = shipped.Enums;
-                }
+                (syntax, hint, enums, text) = Convention(tc, syntax, conventions, typedBy);
+                numbers = SmiParser.NamedNumbers(syntax);
             }
 
             if (enums.Length == 0) enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
-            yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, string.Empty, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
-                raw.Members ?? raw.MandatoryGroups ?? string.Empty);
+            yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, hint, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
+                raw.Members ?? raw.MandatoryGroups ?? string.Empty, text);
         }
 
         static string Access(SmiAccess access) => access switch
@@ -186,6 +174,57 @@ internal static class MibModuleEmitter
             _ => "not-accessible",
         };
     }
+
+    /// <summary>What the corpus's own objects say each convention is, preferring one that carries its DISPLAY-HINT.</summary>
+    internal static Dictionary<string, Entry> TypedBy(ImmutableArray<Entry> corpus)
+    {
+        var typedBy = new Dictionary<string, Entry>(StringComparer.Ordinal);
+        foreach (Entry entry in corpus)
+        {
+            if (entry.Tc.Length == 0 || entry.Syntax.Length == 0) continue;
+            if (!typedBy.TryGetValue(entry.Tc, out Entry known) || (known.Hint.Length == 0 && entry.Hint.Length > 0)) typedBy[entry.Tc] = entry;
+        }
+
+        return typedBy;
+    }
+
+    /// <summary>
+    /// What a convention is: its base syntax, the nearest DISPLAY-HINT on the way there (as <c>SmiImporter.Reduce</c>
+    /// takes it), the named numbers the corpus gives it, and whether it is text.
+    /// </summary>
+    internal static (string Syntax, string Hint, string Enums, bool Text) Convention(
+        string tc, string syntax, IReadOnlyDictionary<string, SmiTextualConvention>? conventions, Dictionary<string, Entry> typedBy)
+    {
+        string head = tc, hint = string.Empty;
+        bool text = false;
+        for (int step = 0; step < 16 && conventions is not null && conventions.TryGetValue(head, out SmiTextualConvention? convention); step++)
+        {
+            text |= TextConventions.Contains(head);
+            syntax = convention.Syntax;
+            if (hint.Length == 0) hint = convention.DisplayHint ?? string.Empty;
+            if (SmiParser.NamedNumbers(syntax).Count > 0) return (syntax, hint, string.Empty, text);
+            head = Head(syntax);
+            if (IsBaseSyntax(head)) return (syntax, hint, string.Empty, text);
+        }
+
+        if (IsBaseSyntax(head) || !typedBy.TryGetValue(head, out Entry shipped)) return (syntax, hint, string.Empty, text);
+        return (shipped.Syntax, hint.Length > 0 ? hint : shipped.Hint, shipped.Enums, text || TextConventions.Contains(head));
+    }
+
+    // The conventions that are text though they carry no DISPLAY-HINT, or the corpus records none.
+    private static readonly HashSet<string> TextConventions = new(StringComparer.Ordinal)
+    {
+        "DisplayString", "SnmpAdminString", "Utf8String", "LongUtf8String", "OwnerString", "ControlString", "InternationalDisplayString",
+        "PrtLocalizedDescriptionStringTC", "PrtConsoleDescriptionStringTC", "MplsL3VpnName", "URLString", "DistinguishedName",
+    };
+
+    /// <summary>
+    /// Whether an OCTET STRING is text, by what the module says: a text DISPLAY-HINT (<c>255a</c>, <c>255t</c>, RFC 2579
+    /// §3.1) or a convention that is text. Anything else is octets, which a string cannot hold and give back.
+    /// </summary>
+    internal static bool IsText(string syntax, string tc, string hint, bool text)
+        => text || Starts(syntax, "DisplayString") || TextConventions.Contains(tc)
+        || (hint.Length > 1 && hint[^1] is 'a' or 't' && hint.Take(hint.Length - 1).All(char.IsDigit));
 
     // The type a clause names: its head token, before any constraint or enumeration.
     private static string Head(string syntax) => syntax.TrimStart().Split([' ', '\t', '\r', '\n', '(', '{'], 2)[0];
@@ -387,10 +426,10 @@ internal static class MibModuleEmitter
             string parts = indexed ? string.Join(", ", keyed.Select(c => $"new({Lit(c.Name)}, {SyntaxExpr(c)}, {FixedLength(c).ToString(CultureInfo.InvariantCulture)})")) : "";
 
             // A byte[] compares by reference, and a ValueTuple past seven parts nests: such a table is a list.
-            bool keyable = indexed && keyed.Length <= 7 && keyed.All(c => TypeOf(c, enumOf) != "byte[]");
+            bool keyable = indexed && keyed.Length <= 7 && keyed.All(c => KeyTypeOf(c, enumOf) != "byte[]");
             string? keyType = !keyable ? null
-                : keyed.Length == 1 ? TypeOf(keyed[0], enumOf)
-                : "(" + string.Join(", ", keyed.Select(c => TypeOf(c, enumOf))) + ")";
+                : keyed.Length == 1 ? KeyTypeOf(keyed[0], enumOf)
+                : "(" + string.Join(", ", keyed.Select(c => KeyTypeOf(c, enumOf))) + ")";
             string handle = keyType is null ? $"global::Fathom.MibTable<{rowType}>" : $"global::Fathom.MibTable<{rowType}, {keyType}>";
 
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary><c>{Doc(table.Name)}</c> — a conceptual table of <see cref=\"{rowType}\"/>{(keyType is null ? ", read as a list in index order" : ", read as its rows by INDEX")}.</summary>");
@@ -402,7 +441,7 @@ internal static class MibModuleEmitter
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}};");
             text.AppendLine();
 
-            var members = new HashSet<string>(StringComparer.Ordinal) { rowType, "Index", "Key", "KeyOf", "Table", "Definition", "Columns", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            var members = new HashSet<string>(StringComparer.Ordinal) { rowType, "Index", "Key", "KeyOf", "Table", "Definition", "Columns", "Bind", "ToVarbinds", "Unreadable", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
             var memberOf = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (Entry c in columns) memberOf[c.Name] = Unique(Pascal(c.Name), members);
 
@@ -416,9 +455,12 @@ internal static class MibModuleEmitter
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    protected override bool PrintMembers(global::System.Text.StringBuilder builder) => PrintCells(builder);");
             foreach (Entry c in columns)
             {
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary><c>{Doc(c.Name)}</c> — {Readable(c.Syntax, c.Tc)}{(c.Accessible ? "" : "; part of the INDEX")}.</summary>");
+                // Every row has its INDEX, decoded from its arcs; every other column is null until the agent reports it.
+                bool part = indexed && keyed.Any(k => k.Name == c.Name);
+                string type = part ? c.Accessible ? TypeOf(c, enumOf) : KeyTypeOf(c, enumOf) : TypeOf(c, enumOf);
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary><c>{Doc(c.Name)}</c> — {Readable(c.Syntax, c.Tc)}{(part ? "; part of the INDEX" : "")}.</summary>");
                 if (Descriptor(memberOf[c.Name]) != c.Name) text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    [global::Fathom.MibName({Lit(c.Name)})]");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {Nullable(TypeOf(c, enumOf))} {memberOf[c.Name]} {{ get; init; }}");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {(part ? Nullable(type) : type + "?")} {memberOf[c.Name]} {{ get; init; }}");
             }
 
             // The row an operator means, named by its INDEX values -- typed and named as the clause names them.
@@ -430,8 +472,8 @@ internal static class MibModuleEmitter
                 var parameters = new HashSet<string>(StringComparer.Ordinal);
                 string[] names = [.. keyed.Select(c => Unique(Camel(KeyName(c)), parameters))];
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>The row these INDEX values name: <c>{Doc(string.Join(", ", keyNames))}</c>.</summary>");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public static global::Fathom.MibRowKey<{rowType}> Key({string.Join(", ", keyed.Select((c, i) => $"{TypeOf(c, enumOf)} {names[i]}"))}) => KeyOf({string.Join(", ", names)});");
-                keyParameters = string.Join(", ", keyed.Select((c, i) => $"{Qualified(TypeOf(c, enumOf))} {names[i]}"));
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public static global::Fathom.MibRowKey<{rowType}> Key({string.Join(", ", keyed.Select((c, i) => $"{KeyTypeOf(c, enumOf)} {names[i]}"))}) => KeyOf({string.Join(", ", names)});");
+                keyParameters = string.Join(", ", keyed.Select((c, i) => $"{Qualified(KeyTypeOf(c, enumOf))} {names[i]}"));
                 keyArguments = string.Join(", ", names);
                 keyDocs = [.. keyed.Select((c, i) => $"/// <param name=\"{names[i].TrimStart('@')}\"><c>{Doc(c.Name)}</c>, part of the INDEX.</param>")];
             }
@@ -441,7 +483,7 @@ internal static class MibModuleEmitter
 
             snapshotTables.Add((tableProperty, rowType, keyType));
             clientTables.Add((tableProperty, rowType,
-                keyType is null ? null : keyed.Length == 1 ? Qualified(TypeOf(keyed[0], enumOf)) : "(" + string.Join(", ", keyed.Select(c => Qualified(TypeOf(c, enumOf)))) + ")",
+                keyType is null ? null : keyed.Length == 1 ? Qualified(KeyTypeOf(keyed[0], enumOf)) : "(" + string.Join(", ", keyed.Select(c => Qualified(KeyTypeOf(c, enumOf)))) + ")",
                 keyParameters, keyArguments, keyDocs));
         }
 
@@ -458,7 +500,7 @@ internal static class MibModuleEmitter
             clientGroups.Add((groupProperty, groupType));
             text.AppendLine();
 
-            var members = new HashSet<string>(StringComparer.Ordinal) { groupType, "Definition", "Objects", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            var members = new HashSet<string>(StringComparer.Ordinal) { groupType, "Definition", "Objects", "Bind", "ToVarbinds", "Unreadable", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary>The scalars of <c>{Doc(node.Name)}</c>, as one GET fills them.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{GeneratedCode}");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial record {groupType} : global::Fathom.MibGroupRecord<{groupType}>");
@@ -497,7 +539,7 @@ internal static class MibModuleEmitter
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}};");
             text.AppendLine();
 
-            var members = new HashSet<string>(StringComparer.Ordinal) { type, "Index", "Definition", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            var members = new HashSet<string>(StringComparer.Ordinal) { type, "Index", "Definition", "Bind", "ToVarbinds", "Unreadable", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary>What <c>{Doc(node.Name)}</c> says happened: the objects it carries.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{GeneratedCode}");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial record {type} : global::Fathom.MibNotificationRecord<{type}>");
@@ -711,12 +753,13 @@ internal static class MibModuleEmitter
                 ? type
                 : $"{hook.Name}.{type}";
 
-        // One property of a shape: its summary, its [MibName] when the convention does not round-trip, its type.
+        // One property of a shape: its summary, its [MibName] when the convention does not round-trip, its type --
+        // nullable, since an agent may not report the object, and nothing is not zero.
         void Property(Entry e, string member)
         {
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary><c>{Doc(e.Name)}</c> — {Readable(e.Syntax, e.Tc)}.</summary>");
             if (Descriptor(member) != e.Name) text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    [global::Fathom.MibName({Lit(e.Name)})]");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {Nullable(TypeOf(e, enumOf))} {member} {{ get; init; }}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {TypeOf(e, enumOf)}? {member} {{ get; init; }}");
         }
     }
 
@@ -777,8 +820,13 @@ internal static class MibModuleEmitter
     {
         if (ClrOf(e) is { } clr) return clr;
         if (enumOf.TryGetValue(e.Name, out string? named)) return named;
-        return BaseType(e.Syntax);
+        return Starts(e.Syntax, "OCTET STRING") && !IsText(e.Syntax, e.Tc, e.Hint, e.Text) ? "byte[]" : BaseType(e.Syntax);
     }
+
+    // An INDEX part's type. Octets the module does not call text stay a string here: a byte[] compares by reference, so
+    // the table would be a list and no longer a dictionary by its INDEX.
+    private static string KeyTypeOf(Entry e, Dictionary<string, string> enumOf)
+        => ClrOf(e) ?? (enumOf.TryGetValue(e.Name, out string? named) ? named : BaseType(e.Syntax));
 
     private static string BaseType(string syntax) => syntax switch
     {

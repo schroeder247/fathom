@@ -73,6 +73,14 @@ internal static class MibsAsTypes
         #endregion
     }
 
+    public static void Missing(IReadOnlyDictionary<int, IfMib.IfEntry> ports)
+    {
+        #region mibs-as-types-missing
+        foreach (IfMib.IfEntry port in ports.Values)
+            Console.WriteLine($"{port.IfIndex} {port.IfInOctets?.ToString() ?? "not reported"} {string.Join(", ", port.Unreadable.Keys)}");
+        #endregion
+    }
+
     public static void ClientServices(IServiceCollection services)
     {
         #region mibs-as-types-client-services
@@ -85,7 +93,7 @@ internal static class MibsAsTypes
     #region mibs-as-types-client-consumer
     public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
     {
-        public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+        public async Task<uint?> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
     }
     #endregion
 

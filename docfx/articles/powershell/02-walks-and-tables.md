@@ -175,7 +175,7 @@ core-2 Gi1/0/23           Up
 ```
 
 A compiled row has every column its module defines — `Select-Object -Property *` shows them — and a column
-the device did not answer holds its type's default (`$null` for text). `Get-SnmpMibNode -Subtree ifEntry` lists every
+the device did not answer is `$null`, never `0`. `Get-SnmpMibNode -Subtree ifEntry` lists every
 column the MIB defines ([step 7](07-explore-the-mib.md)).
 
 To index rows rather than stream them, `-AsDictionary` hands back the table as one object, its rows keyed by

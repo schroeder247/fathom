@@ -164,7 +164,7 @@ services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")                //
 ```csharp
 public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client fans)
 {
-    public async Task<uint> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
+    public async Task<uint?> SpeedAsync(int tray, int slot) => (await fans.GetAcmeFanEntryAsync(tray, slot)).AcmeFanSpeed;
 }
 ```
 
@@ -264,7 +264,7 @@ await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiv
     Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}");
 ```
 
-`notification.As(...)` is `null` for any other notification. An object the sender left out keeps its type's default, and
+`notification.As(...)` is `null` for any other notification. An object the sender left out is `null`, and
 `Index` says which row the columns are of. The whole path is in [Send and receive traps](../how-to/traps-and-informs.md).
 
 ## The module names what arrives
@@ -312,11 +312,25 @@ definition, so an exporter or a formatter needs no second lookup.
 | `Counter32`, `Counter64`, `Gauge32` | `Counter32`, `Counter64`, `uint` |
 | `IpAddress` | `IPAddress` |
 | `OBJECT IDENTIFIER`, `AutonomousType` | `Oid` |
-| `OCTET STRING`, `DisplayString`, `SnmpAdminString` | `string` |
-| an LLDP id (`LldpChassisId`, `LldpPortId`) | `byte[]`, rendered by its subtype |
+| `DisplayString`, `SnmpAdminString`, any convention with a text `DISPLAY-HINT` (`255a`, `255t`) | `string` |
+| every other `OCTET STRING` | `byte[]`: nothing in the module says the octets are text, and a string could not give them back |
 
-A column the agent did not report is the type's default — `null` for a reference, so "no description" and
-"an empty description" stay different readings.
+**Every column, scalar and notification object is nullable, because an agent may not answer it.** `null` means it was
+not reported; a `0`, an `Off` or an empty text is what the device said. Only the parts of a row's INDEX are always
+there: they are read from the row's own name.
+
+A cell the agent answered with another type than its MIB declares (an INTEGER where the column is a `Counter32`) is
+`null` too, and the row's `Unreadable` holds it by column name with what the agent sent. Reading that cell alone, or
+in a group of scalars, throws `InvalidCastException`.
+
+<!-- snippet: mibs-as-types-missing -->
+```csharp
+foreach (IfMib.IfEntry port in ports.Values)
+    Console.WriteLine($"{port.IfIndex} {port.IfInOctets?.ToString() ?? "not reported"} {string.Join(", ", port.Unreadable.Keys)}");
+```
+
+An INDEX part that is an `OCTET STRING` is a `string` even where a column would be `byte[]`, so that the table stays a
+dictionary by its INDEX.
 
 ## The record serves as the device
 
@@ -327,7 +341,8 @@ await using ISnmpListener twin = SnmpVariableSet.From(ports).With(SnmpVariableSe
 ```
 
 Every row and group knows how to write itself back as varbinds, so a typed object is also an agent's state: a
-simulator, a proxy, a twin of a device that was read. What was bound from a device reads back equal.
+simulator, a proxy, a twin of a device that was read. It serves the values it holds and nothing for a `null`, and octets
+read are the octets served. (Two records with a `byte[]` column compare that column by reference, as C# compares arrays.)
 
 ## Compiled at run time
 

@@ -58,7 +58,7 @@ public sealed class MibCompilationTests
         Assert.True(typeof(AcmeFanMib.AcmeFanAlarmsValue).IsDefined(typeof(FlagsAttribute), inherit: false));
         Assert.True(typeof(AcmeFanHealthRow.AcmeFanAlarmsValue).IsDefined(typeof(FlagsAttribute), inherit: false));
         Assert.Equal(1UL << 9, (ulong)AcmeFanHealthRow.AcmeFanAlarmsValue.Noisy);
-        Assert.Equal(typeof(AcmeFanHealthRow.AcmeFanAlarmsValue), typeof(AcmeFanHealthRow).GetProperty(nameof(AcmeFanHealthRow.AcmeFanAlarms))!.PropertyType);
+        Assert.Equal(typeof(AcmeFanHealthRow.AcmeFanAlarmsValue?), typeof(AcmeFanHealthRow).GetProperty(nameof(AcmeFanHealthRow.AcmeFanAlarms))!.PropertyType);
     }
 
     /// <summary>
@@ -69,9 +69,10 @@ public sealed class MibCompilationTests
     [Fact]
     public void A_column_typed_by_its_modules_convention_is_that_type_from_either_generator()
     {
-        Assert.True(typeof(AcmeFanHealthRow).GetProperty("AcmeFanMode")!.PropertyType.IsEnum);
-        Assert.Equal(["Quiet", "Loud"], Enum.GetNames(typeof(AcmeFanHealthRow).GetProperty("AcmeFanMode")!.PropertyType));
-        Assert.True(typeof(AcmeFanMib.AcmeFanHealthEntry).GetProperty("AcmeFanMode")!.PropertyType.IsEnum);
+        Type declared = Nullable.GetUnderlyingType(typeof(AcmeFanHealthRow).GetProperty("AcmeFanMode")!.PropertyType)!;
+        Assert.True(declared.IsEnum);
+        Assert.Equal(["Quiet", "Loud"], Enum.GetNames(declared));
+        Assert.True(Nullable.GetUnderlyingType(typeof(AcmeFanMib.AcmeFanHealthEntry).GetProperty("AcmeFanMode")!.PropertyType)!.IsEnum);
     }
 
     /// <summary>
