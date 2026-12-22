@@ -144,12 +144,13 @@ internal sealed class SnmpChannelFactory(
     // in the configuration would build every such target a new pipeline and forget its breaker (design review DI-06).
     // So the object first seen for a name's words is the one handed on for as long as the words stay the same.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Words, FathomResilienceOptions Pipeline)> _pipelines = new(StringComparer.OrdinalIgnoreCase);
-    private (FathomConfiguration Graph, IDictionary<string, FathomResilienceOptions> Pipelines)? _settled;
+    // A reference, so a channel minted on another thread reads either the last graph's answer or this one's, never half of each.
+    private Tuple<FathomConfiguration, IDictionary<string, FathomResilienceOptions>>? _settled;
 
     private IDictionary<string, FathomResilienceOptions> Pipelines()
     {
         FathomConfiguration graph = options.CurrentValue;
-        if (_settled is { } settled && ReferenceEquals(settled.Graph, graph)) return settled.Pipelines;
+        if (Volatile.Read(ref _settled) is { } settled && ReferenceEquals(settled.Item1, graph)) return settled.Item2;
         if (graph.Resilience.Count == 0) return graph.Resilience;
 
         FathomConfiguration.ToDictionary(graph).TryGetValue(nameof(FathomConfiguration.Resilience), out object? written);
@@ -163,7 +164,7 @@ internal sealed class SnmpChannelFactory(
         }
 
         foreach (string gone in _pipelines.Keys.Where(name => !stable.ContainsKey(name))) _pipelines.TryRemove(gone, out _);
-        _settled = (graph, stable);
+        Volatile.Write(ref _settled, Tuple.Create(graph, (IDictionary<string, FathomResilienceOptions>)stable));
         return stable;
     }
 }

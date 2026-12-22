@@ -22,6 +22,13 @@ namespace Fathom;
 /// round trip, and pretending otherwise would lie about the wire. <see cref="ISnmpExchange"/> is where that
 /// boundary sits.
 /// </para>
+/// <para>
+/// <b>Threads and ownership.</b> A channel is safe to share: any number of callers may read and write through one
+/// at once, each request carrying its own request ID that the exchange beneath answers by. It is cheap, and holds no
+/// socket of its own: the sockets, the v3 engine state and the target's breaker belong to the <see cref="SnmpEngine"/>
+/// that minted it, so disposing a channel closes none of them. A channel a factory or an engine minted for you is
+/// yours to dispose; one a container injected by name is the container's, and disposing it ends nothing.
+/// </para>
 /// </remarks>
 public interface ISnmpChannel : ISnmpQueryable, ISnmpWritable, IAsyncDisposable
 {

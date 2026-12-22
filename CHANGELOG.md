@@ -606,6 +606,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Every shared part says what it promises about threads and ownership**, and a test holds each sentence: a channel,
+  the engine, the channel factory, a context, the data plane and a monitor are safe to share; a receiver has one reader;
+  what you minted or opened is yours to dispose, and what a container injected by name is the container's.
+
 - **The documentation has three homes.** The README is a short front door with a quickstart; the
   [docs site](https://schroeder247.github.io/fathom/) is the learning path and reference; the new
   [wiki](https://github.com/schroeder247/fathom/wiki) holds the FAQ, a glossary, a Net-SNMP translation table, the
