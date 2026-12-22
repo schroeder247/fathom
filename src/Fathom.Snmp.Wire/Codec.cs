@@ -202,7 +202,7 @@ public static class VarbindCodec
         if (oidTag.Value != AsnIdentifiers.ObjectIdentifier) throw new BerException("varbind: expected an OID name");
         Span<uint> arcs = stackalloc uint[BerReader.MaxOidArcs];
         int n = BerReader.DecodeOid(oidContent, arcs);
-        var oid = new Oid(arcs[..n].ToArray());
+        var oid = Oid.Wrap(arcs[..n].ToArray());
 
         AsnTag valTag = seq.ReadTlv(out ReadOnlySpan<byte> valContent);
         return new Varbind(oid, DecodeValue(valTag, valContent));
@@ -214,14 +214,14 @@ public static class VarbindCodec
     private static SnmpValue DecodeValue(AsnTag tag, ReadOnlySpan<byte> content) => tag.Value switch
     {
         AsnIdentifiers.Integer => SnmpValue.Integer(DecodeInt32(content)),
-        AsnIdentifiers.OctetString => SnmpValue.OctetString(content.ToArray()),
+        AsnIdentifiers.OctetString => SnmpValue.Owned(SmiType.OctetString, content.ToArray()),
         AsnIdentifiers.Null => Empty(content, tag, SnmpValue.Null),
         AsnIdentifiers.ObjectIdentifier => SnmpValue.ObjectIdentifier(DecodeOid(content)),
-        AsnIdentifiers.IpAddress => SnmpValue.IpAddress(DecodeIpAddress(content)),
+        AsnIdentifiers.IpAddress => SnmpValue.Owned(SmiType.IpAddress, DecodeIpAddress(content)),
         AsnIdentifiers.Counter32 => SnmpValue.Counter32(DecodeUInt32(content)),
         AsnIdentifiers.Gauge32 => SnmpValue.Gauge32(DecodeUInt32(content)),
         AsnIdentifiers.TimeTicks => SnmpValue.TimeTicks(DecodeUInt32(content)),
-        AsnIdentifiers.Opaque => SnmpValue.Opaque(content.ToArray()),
+        AsnIdentifiers.Opaque => SnmpValue.Owned(SmiType.Opaque, content.ToArray()),
         AsnIdentifiers.Counter64 => SnmpValue.Counter64(BerReader.DecodeUnsignedInteger(content)),
         AsnIdentifiers.NoSuchObject => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchObject)),
         AsnIdentifiers.NoSuchInstance => Empty(content, tag, SnmpValue.Exception(SmiType.NoSuchInstance)),
@@ -252,7 +252,7 @@ public static class VarbindCodec
     {
         Span<uint> arcs = stackalloc uint[BerReader.MaxOidArcs];
         int n = BerReader.DecodeOid(content, arcs);
-        return new Oid(arcs[..n].ToArray());
+        return Oid.Wrap(arcs[..n].ToArray());
     }
 
     // Reject a 32-bit SNMP integer whose value exceeds UInt32 rather than silently truncating it.
@@ -464,7 +464,7 @@ internal static class PduCodec
         // BerException past that many arcs — a decode error the inbound path already drops.
         Span<uint> arcs = stackalloc uint[BerReader.MaxOidArcs];
         int n = BerReader.DecodeOid(eContent, arcs);
-        var enterprise = new Oid(arcs[..n].ToArray());
+        var enterprise = Oid.Wrap(arcs[..n].ToArray());
         AsnTag aTag = pdu.ReadTlv(out ReadOnlySpan<byte> aContent);
         if (aTag.Value != AsnIdentifiers.IpAddress || aContent.Length != 4) throw new BerException("Trap-PDU: expected a 4-octet agent-addr");
         var agentAddr = new System.Net.IPAddress(aContent);

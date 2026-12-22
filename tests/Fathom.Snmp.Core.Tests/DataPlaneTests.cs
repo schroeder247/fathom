@@ -342,8 +342,17 @@ public sealed class SampleQueryTests
     {
         Assert.Equal(2, await Read().Where("Target == \"core-1\"").CountAsync());
         Assert.Equal(1, await Read().Where("Object.Name == \"ifInOctets.1\"").CountAsync());
-        Assert.Equal(1, await Read().Where("Value.ToInt64() > 1000").CountAsync());
+        Assert.Equal(1, await Read().Where("Value > 1000").CountAsync());
     }
+
+    /// <summary>
+    /// A conversion is asked of one value and answers for it: over a stream that holds a string, <c>Value.ToInt64()</c>
+    /// says the string is no number rather than counting it as 0 (design review API-01). <c>Value &gt; 1000</c> is the
+    /// comparison that holds for no string.
+    /// </summary>
+    [Fact]
+    public async Task A_conversion_in_a_query_refuses_a_value_that_is_no_number()
+        => await Assert.ThrowsAsync<InvalidCastException>(async () => await Read().Where("Value.ToInt64() > 1000").CountAsync());
 
     /// <summary>A rule says <c>Value &gt; 1000</c>: a numeric value compares as a number, and a string's never matches.</summary>
     [Fact]

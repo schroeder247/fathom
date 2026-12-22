@@ -93,7 +93,7 @@ public static class UsmKeyChange
         foreach (byte octet in engineId) arcs.Add(octet);
         arcs.Add((uint)name.Length);
         foreach (byte octet in name) arcs.Add(octet);
-        return new Oid([.. arcs]);
+        return Oid.Wrap([.. arcs]);
     }
 
     /// <summary>Read a <c>usmUserEntry</c> instance back into its column, engine ID and user name.</summary>
