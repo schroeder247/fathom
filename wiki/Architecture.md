@@ -144,6 +144,7 @@ holds that.
 | `Fathom.Snmp.Store` | the `store` sink over EF Core (`AddFathomStore`, `FathomSampleStore`) |
 | `Fathom.Snmp.Secrets.AzureKeyVault` | the `azure-key-vault` secret store kind (`AddFathomAzureKeyVault`) |
 | `Fathom.Snmp.Secrets.HashiCorpVault` | the `hashicorp-vault` secret store kind (`AddFathomHashiCorpVault`) |
+| `Fathom.Snmp.Secrets.Aws` | the `aws-secrets-manager` secret store kind (`AddFathomAwsSecretsManager`) |
 | `Fathom.Snmp.AspNetCore` | `MapFathom`: the configuration, the tree and the plane over HTTP |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): a master for snmpd's subagents, and a subagent of another master |
 | `Fathom.Snmp.Dtls` | SNMP over DTLS (RFC 6353 §5), on BouncyCastle, kept out of the core |
