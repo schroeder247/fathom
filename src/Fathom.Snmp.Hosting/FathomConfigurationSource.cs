@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.Extensions.Configuration;
 
@@ -301,6 +302,24 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     // one and say why if not.
     private void Follow()
     {
+        // The change token calls back under the span of whoever built the configuration; a change is a trace of its own.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
+        using Activity? activity = FathomHostingTelemetry.Source.StartActivity(FathomTelemetryNames.SpanConfigurationReload);
+        long started = TimeProvider.System.GetTimestamp();
+        Exception? refused = Take();
+        TimeSpan took = TimeProvider.System.GetElapsedTime(started);
+        if (refused is null)
+        {
+            FathomHostingTelemetry.ReloadDuration.Record(took.TotalSeconds);
+            return;
+        }
+
+        FathomHostingTelemetry.ReloadDuration.Record(took.TotalSeconds, new KeyValuePair<string, object?>(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(refused)));
+        activity.Fail(refused);
+    }
+
+    private Exception? Take()
+    {
         Dictionary<string, string?> candidate = Flat(_configuration!);
         bool emptied = !candidate.Values.Any(value => value is not null) || FilesEmptied();
         Exception? fault = emptied && _good.HasValues
@@ -316,7 +335,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         {
             Refused = fault;
             Reported?.Invoke(fault);
-            return;
+            return fault;
         }
 
         bool recovered = Refused is not null;
@@ -324,6 +343,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         _good.Take(candidate);
         if (recovered) Reported?.Invoke(null);
         Interlocked.Exchange(ref _reload, new ConfigurationReloadToken()).OnReload();
+        return null;
     }
 
     // Whether every file the configuration is followed from now holds nothing under Fathom -- deleted, emptied, or without

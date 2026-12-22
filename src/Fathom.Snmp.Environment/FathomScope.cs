@@ -233,7 +233,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// <param name="loggers">Where the node logs its polls and rules, under its path; silent when <see langword="null"/>.</param>
     /// <param name="path">Where the node is in the tree, dotted, naming its categories; the target's name when <see langword="null"/>.</param>
     /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
-    /// <param name="metrics">Where this node's polls measure themselves; nothing when the host has no meter.</param>
+    /// <param name="metrics">Where this node's polls measure themselves; the package's own meter when <see langword="null"/>.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "the branch becomes a child of this node, which disposes its children")]
     public FathomTargetNode(
@@ -246,7 +246,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         ILoggerFactory? loggers = null,
         string? path = null,
         Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
-        FathomMetrics? metrics = null)
+        FathomEnvironmentMetrics? metrics = null)
         : base(
             (target ?? throw new ArgumentNullException(nameof(target))).Name,
             variables is { Count: > 0 } declared
@@ -288,7 +288,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// <summary>The objects the device has answered for through this node's reads: what <see cref="MibConformances"/> infers groups from.</summary>
     internal SnmpAnsweredObjects Answered { get; } = new();
 
-    private readonly FathomMetrics? _metrics;
+    private readonly FathomEnvironmentMetrics? _metrics;
 
     private readonly ILogger? _polls;
 

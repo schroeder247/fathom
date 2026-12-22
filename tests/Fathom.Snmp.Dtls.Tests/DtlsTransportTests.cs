@@ -53,6 +53,30 @@ public sealed class DtlsTransportTests
     private static ValueTask<SnmpVariableSet> ReadAsync(SnmpChannel channel)
         => channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
+    /// <summary>
+    /// <b>A trusted chain says who issued a certificate, not whose it is</b> (design review TLS-01). The DTLS client
+    /// judged the chain and never the name, so with no pin any certificate the host's trust store vouched for was
+    /// accepted as any agent. The name is judged as the TLS transport's is: against the subjectAltName, a DNS name
+    /// for a host and an address for an address, never the common name.
+    /// </summary>
+    [Fact]
+    public void A_certificate_is_held_to_the_name_or_address_the_agent_was_reached_by()
+    {
+        using var key = System.Security.Cryptography.ECDsa.Create(System.Security.Cryptography.ECCurve.NamedCurves.nistP256);
+        var request = new System.Security.Cryptography.X509Certificates.CertificateRequest("CN=core-9.example", key, System.Security.Cryptography.HashAlgorithmName.SHA256);
+        var names = new System.Security.Cryptography.X509Certificates.SubjectAlternativeNameBuilder();
+        names.AddDnsName("core-1.example");
+        names.AddIpAddress(System.Net.IPAddress.Parse("192.0.2.1"));
+        request.CertificateExtensions.Add(names.Build());
+        using System.Security.Cryptography.X509Certificates.X509Certificate2 agent = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+
+        Assert.Equal(System.Net.Security.SslPolicyErrors.None, DtlsCertificates.Named(agent, "core-1.example"));
+        Assert.Equal(System.Net.Security.SslPolicyErrors.None, DtlsCertificates.Named(agent, "192.0.2.1"));
+        Assert.Equal(System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch, DtlsCertificates.Named(agent, "core-2.example"));
+        Assert.Equal(System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch, DtlsCertificates.Named(agent, "192.0.2.2"));
+        Assert.Equal(System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch, DtlsCertificates.Named(agent, "core-9.example"));   // the common name is no name
+    }
+
     /// <summary>A mapped manager reads twice over one kept DTLS session, and VACM sees model 4, <c>ops</c>, at authPriv.</summary>
     [Fact]
     public async Task A_mapped_client_reads_an_agent_over_dtls()

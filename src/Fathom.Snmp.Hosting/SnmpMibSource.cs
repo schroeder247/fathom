@@ -48,7 +48,7 @@ public sealed class SnmpMibSource : IDisposable
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = loggers?.CreateLogger("Fathom.Mib") ?? NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
-        _settle = _clock.CreateTimer(_ => Rebuild(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+        _settle = _clock.CreateTimer(_ => Settled(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         // The words changed -- a directory added by a verb, a file edited -- and that is a corpus again, now.
         _documentChanges = options.OnChange(next =>
         {
@@ -83,6 +83,13 @@ public sealed class SnmpMibSource : IDisposable
     /// <summary>A token that fires once, when a newer corpus than the one <see cref="Current"/> held exists.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "the framework's shape for a reload token (IConfiguration, IFileProvider), and a new token each ask")]
     public IChangeToken GetReloadToken() => new CancellationChangeToken(_reload.Token);
+
+    // The timer was made by whoever first asked for the corpus, and would run every import under that caller's span.
+    private void Settled()
+    {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
+        Rebuild();
+    }
 
     // Runs on the settle timer's thread and on the options monitor's change callback, where an exception that
     // escapes ends the process: so reading the graph is inside the guard too, since a graph its validation refuses

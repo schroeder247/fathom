@@ -6,6 +6,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
+  it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
+  platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes
+  go. The API reference now covers `Fathom.Snmp.AgentX`, `Fathom.Snmp.Configuration`, `Fathom.Snmp.Mib.Runtime` and
+  `Fathom.Snmp.Compute`.
+- **Docs for the person who runs it.** An *Operate* group in the how-to guides: *Deploy Fathom* (as a hosted service,
+  under systemd, in a container), *Monitor Fathom* (every metric instrument, the health check, what to alert on),
+  *Harden a deployment*, *Alert on a condition*, a symptom table at the top of *Troubleshoot* and a capacity section in
+  *Scale an environment*. New reference pages *Network requirements* (every port and direction) and *Limits and known
+  issues*, and a concept page *Reliability: what a restart keeps*. Every whole `fathom.yaml` a page shows is now bound
+  by a test with the product's reader, whether or not it has C# beside it.
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
@@ -241,6 +252,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `DisplayString` when the text is ASCII. `SnmpValue.OctetString("core-1")` replaces
   `SnmpValue.OctetString("core-1"u8.ToArray())`, which 35 places in the docs and samples spelled out, the landing
   page's example among them.
+- **Telemetry from the tree and the host, one source and one meter per package.** `Fathom.Snmp.Environment` and
+  `Fathom.Snmp.Hosting` have their own, so `AddSource("Fathom.Snmp.*")` and `AddMeter("Fathom.Snmp.*")`
+  (`FathomTelemetryNames.All`) hear everything. New spans: `fathom.identify`, `fathom.explore`, `fathom.reconcile`,
+  `fathom.discovery`, `fathom.configuration.reload`, `fathom.mib.import`, the last four with a duration beside them. New
+  counters: `fathom.sink.samples` and `fathom.sink.failures`. A tree built without a host now reports too.
+  - `snmp.poll` is `fathom.poll`, and always a trace of its own: a poll started by a request, or by the reload that added
+    its target, used to put every later tick into that one trace.
+  - `fathom.poll.duration` includes the ticks that failed, tagged `error.type`; `fathom.poll.ticks` and `fathom.poll.failed`
+    are gone, being its counts. `error.type` is a word where there is one (`timeout`, `auth_failed`; `FathomErrorType`),
+    otherwise the exception's full type name.
+  - Poll metrics no longer name the device unless the new `Telemetry: { PerDevice: true }` asks; spans, logs and
+    `context.Status` always do.
+  - `FathomEnvironmentMetrics` takes over the tree's instruments from `FathomMetrics`; `fathom.targets` and
+    `fathom.plane.readers` are up-down counters.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
@@ -501,6 +526,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **Certificates are held to the name, not only the issuer.** The DTLS client judged the agent's chain and never its
+  name, so without a pin any certificate the host trusted was accepted for any agent; it is now held to the host name
+  or address the target was reached by, as the TLS transport's is (an address target now presents its address, where
+  it presented an empty name). LDAP's `CaCertificateFile` checked only that the server's certificate chained to the
+  named CA; it must now also be the server's.
+- **A certificate-to-securityName rule reads the field it names.** `SanRfc822Name` and `SanAny` took the subject's
+  `emailAddress` when the subjectAltName had no rfc822Name, and `CommonName` fell back to the organizational unit, the
+  organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
+- **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
+  readers as a notification. It is dropped and logged (1502).
 
 - **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
   `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
@@ -1086,6 +1122,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An agent that serves v3 and names no community answers no community.** A hosted agent with USM users and an engine
+  identity, and no `Community`, `Communities` or write community, answered every v1 and v2c community: what a user was
+  declared to protect could be read by asking in v2c. It now answers no v1 or v2c request and says so once (event
+  1607, naming the key). Name a community to answer one; an agent that serves no v3, a simulator, is unchanged.
+- **Every `MapFathom` route requires authorization.** `GET /configuration`, the tree routes and the `/plane` stream were
+  served to anyone even when `Api: { AuthorizationPolicy }` was set; only the routes that send SNMP or write carried the
+  policy. The policy (or the host's default) is now on the whole group. `Api: { AllowAnonymous: true }` still serves
+  everything to anyone.
 
 - **A module client is a view, not a channel.** `AcmeFanMib.Client` holds its channel (`fans.Channel`) and reads
   through it, but is no longer an `ISnmpChannel` and is not disposable: drop `await using` on clients and dispose the

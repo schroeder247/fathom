@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -131,6 +132,23 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <returns>How many devices answered.</returns>
     public async ValueTask<int> IdentifyAsync(CancellationToken cancellationToken = default)
     {
+        using Activity? activity = FathomEnvironmentTracing.Source.StartActivity(FathomTelemetryNames.SpanIdentify);
+        activity?.SetTag(FathomTelemetryNames.TagTargets, TargetNodes.Length);
+        try
+        {
+            int identified = await IdentifiedAsync(cancellationToken).ConfigureAwait(false);
+            activity?.SetTag(FathomTelemetryNames.TagIdentified, identified);
+            return identified;
+        }
+        catch (Exception failure)
+        {
+            activity.Fail(failure);
+            throw;
+        }
+    }
+
+    private async ValueTask<int> IdentifiedAsync(CancellationToken cancellationToken)
+    {
         // The tree's own reads, every device at once: the two exchanges one device's IdentifyAsync makes -- a GET of what
         // every agent has, then a walk of sysORTable on the devices that named a sysObjectID -- each made once across the
         // tree. A device that does not answer is its failure among the answers (PHILOSOPHY-APPLIED §5.9ai), said and
@@ -197,6 +215,22 @@ public sealed partial class FathomEnvironments : FathomScope
     public async ValueTask<int> ExploreAsync(int hops = 1, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(hops);
+        using Activity? activity = FathomEnvironmentTracing.Source.StartActivity(FathomTelemetryNames.SpanExplore);
+        try
+        {
+            int held = await ExploredAsync(hops, cancellationToken).ConfigureAwait(false);
+            activity?.SetTag(FathomTelemetryNames.TagTargets, held);
+            return held;
+        }
+        catch (Exception failure)
+        {
+            activity.Fail(failure);
+            throw;
+        }
+    }
+
+    private async ValueTask<int> ExploredAsync(int hops, CancellationToken cancellationToken)
+    {
         for (int hop = 0; hop < hops; hop++)
         {
             await IdentifyAsync(cancellationToken).ConfigureAwait(false);
@@ -379,6 +413,9 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <summary>Where the root says what it did when the configuration changed.</summary>
     internal ILogger Log { get; set; } = NullLogger.Instance;
 
+    /// <summary>Where the root measures its recompositions; set by the composition that built it.</summary>
+    internal FathomEnvironmentMetrics? Metrics { get; set; }
+
     /// <summary>What ends with the root — the socket set it was built over, when it was built one.</summary>
     /// <param name="owned">What to dispose last.</param>
     internal void Own(IAsyncDisposable owned) => _owned = owned;
@@ -445,6 +482,8 @@ public sealed partial class FathomEnvironments : FathomScope
         ArgumentNullException.ThrowIfNull(options);
         if (Recomposer is null) return;                          // built in code, from nothing it can compose again
 
+        using Activity? activity = FathomEnvironmentTracing.Source.StartActivity(FathomTelemetryNames.SpanReconcile);
+        long started = TimeProvider.System.GetTimestamp();
         _routing.Wait();
         try
         {
@@ -458,6 +497,8 @@ public sealed partial class FathomEnvironments : FathomScope
 #pragma warning restore CA1031
             {
                 FathomLog.ReconcileFailed(Log, Name, failure);
+                Metrics?.Reconciled(TimeProvider.System.GetElapsedTime(started), failure);
+                activity.Fail(failure);
                 return;
             }
 
@@ -482,6 +523,8 @@ public sealed partial class FathomEnvironments : FathomScope
                 if (!next.Reused.Contains(gone)) EndAsync(gone).AsTask().GetAwaiter().GetResult();
 
             FathomLog.Reconciled(Log, Name, TargetNodes.Length, added, removed, kept);
+            Metrics?.Reconciled(TimeProvider.System.GetElapsedTime(started));
+            activity?.SetTag(FathomTelemetryNames.TagTargets, TargetNodes.Length);
         }
         finally
         {
