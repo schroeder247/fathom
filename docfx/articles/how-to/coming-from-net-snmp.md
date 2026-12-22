@@ -15,8 +15,8 @@ address or, with a configuration, a name.
 | `snmpstatus`, a ping | `fathom probe host` | `Test-SnmpTarget -Target host` | `SnmpProbe` |
 | `snmptranslate -On sysName` | `fathom resolve sysName` | `Resolve-SnmpName -Name sysName` | `mib.TryResolve("sysName", out Oid oid)`, `mib.Describe(oid)` |
 | `snmptranslate -Td` | `fathom describe ifAdminStatus` | `Get-SnmpMibNode -Name ifAdminStatus` | `mib["ifAdminStatus"]` (a `MibNode`) |
-| `snmptrapd` | | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
-| `snmptrap`, `snmpinform` | | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | `SnmpNotifications.Trap(...)`, `Inform(...)` |
+| `snmptrapd` | `fathom traps --listen 0.0.0.0:162` | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
+| `snmptrap`, `snmpinform` | `fathom trap host linkDown ifIndex.2 2`, `--inform` | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | `SnmpNotifications.Trap(...)`, `Inform(...)` |
 | `snmpd` serving a recording | `fathom serve edge-1.snmprec` | | `SnmpVariableSet.Serve(...)` |
 | a recording for snmpsim | `fathom snapshot host --out edge-1.snmprec` | `Export-SnmpSnapshot -Target host -Path edge-1.snmprec` | `GetSubtreeAsync` |
 
