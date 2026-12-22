@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`SnmpValue.TryGetInt64`, `TryGetUInt64`, `TryGetOid`, `TryGetBytes`**: the conversions that answer `false`
+  rather than throw. And **exact unsigned comparisons**: `value > someUInt64` and `value == someUInt32` compare a
+  Counter64 as the number it is, and a comparison with a whole `double` is exact too.
+
 - **The loader audits what it loads.** The check the MIB compiler makes before it signs an assembly (nothing in
   `System.IO`, sockets, HTTP, the loader, a process or native code) is asked again of the bytes about to be loaded, and
   now also refuses reflection by name (`Type.GetType`, `GetMethod`, `InvokeMember`, `Delegate.DynamicInvoke` and the
@@ -1253,6 +1257,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **`SnmpValue`'s conversions check.** `ToInt64`, `ToInt32`, `ToUInt32`, `ToUInt64`, `ToTimeSpan`, `ToOid`,
+  `ToByteArray`, `ToIPAddress`, the explicit casts and `As<T>()` for those types throw `InvalidCastException` for a
+  value that is not what was asked for (a string, NULL or `noSuchInstance` read as a number used to be 0; a number read
+  as an OID used to be the empty OID) and `OverflowException` for a number that does not fit (a Gauge32 of
+  3 000 000 000 through `ToInt32()` used to be negative). Any number converts to any numeric type it fits. A query
+  written `Value.ToInt64() > 1000` over values that are not all numbers now throws: write `Value > 1000`, which holds
+  for no string. `AsInt64`, `AsUInt64`, `AsOid` and `AsBytes` stay as the unchecked views.
+- **`default(SnmpValue)` is NULL**, not INTEGER 0, and equals `SnmpValue.Null`.
+- **Values copy the arrays they are made from.** `new Oid(uint[])`, `SnmpValue.OctetString(byte[])`, `Opaque(byte[])`,
+  `IpAddress(byte[])` and `FromParts` copy, and `Deconstruct` hands out a copy: changing the array afterwards no
+  longer changes the value (or a dictionary key).
 
 - **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `Mibs:Assemblies`, `fathom mib key`,
   `fathom mib build` and `MibAssemblyCompiler.Build` are removed. A configuration names MIB text and nothing else
