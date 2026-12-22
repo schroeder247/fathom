@@ -161,7 +161,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | A section that exists **has** a key (`FA1002`) and **is** composed (`CS8509`) | Both are compiler errors, not tests | fired on `channels:` during development |
 | One graph, two faces: a verb and a file write the same rows | A projection between two shapes is a thing to forget | `OptionsGraphTests` |
 | Validation names the path: `Fathom:Scopes:dc-a:Scopes:rack-3:Targets` | A typo should stop a deployment, not mute one device at 3am | `OptionsGraphTests` |
-| Trim- and AOT-safe binding and validation | `IsAotCompatible` makes reflection a build error | builds clean |
+| Trim- and AOT-safe binding and validation | `IsAotCompatible` makes reflection a build error; annotations are read by generated validators, never by reflection | builds clean; `AnnotatedBoundsTests`; `tools/aot-smoke` publishes every AOT-compatible package and runs a refused bound |
 | A name declared twice continues configuring that row | The `AddHttpClient` rule, enforced by the dictionary | `OptionsGraphTests` |
 | `AsReadOnly`, `WithinSubtree`, composing | A write from a read-only channel is a change nobody authorised | `ChannelDecoratorTests` |
 | Confinement **refuses**, never filters | A short answer is indistinguishable from a device with nothing to say | `ChannelDecoratorTests` |

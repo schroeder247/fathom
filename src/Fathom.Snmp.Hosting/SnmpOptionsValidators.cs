@@ -26,3 +26,15 @@ internal sealed partial class SnmpExchangeOptionsValidator : IValidateOptions<Sn
 
 [OptionsValidator]
 internal sealed partial class FathomSecretStoreOptionsValidator : IValidateOptions<FathomSecretStoreOptions>;
+
+[OptionsValidator]
+internal sealed partial class SnmpAgentOptionsValidator : IValidateOptions<SnmpAgentOptions>;
+
+[OptionsValidator]
+internal sealed partial class SnmpReceiverOptionsValidator : IValidateOptions<SnmpReceiverOptions>;
+
+[OptionsValidator]
+internal sealed partial class SnmpUserOptionsValidator : IValidateOptions<SnmpUserOptions>;
+
+[OptionsValidator]
+internal sealed partial class FathomPolicySetOptionsValidator : IValidateOptions<FathomPolicySetOptions>;
