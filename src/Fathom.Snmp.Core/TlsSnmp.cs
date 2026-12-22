@@ -93,8 +93,8 @@ internal static class SnmpTlsFingerprint
 /// <summary>
 /// <b>Who a TLS peer is</b>: the ordered rules that turn the certificate a client presents into the
 /// <c>tmSecurityName</c> the Transport Security Model hands to access control (RFC 6353 §5.3.2,
-/// <c>snmpTlstmCertToTSNTable</c>). The first rule whose fingerprint names the presented certificate, or a CA in its
-/// validated chain, and whose mapping yields a name, decides; a certificate no rule names is refused.
+/// <c>snmpTlstmCertToTSNTable</c>). The first rule whose fingerprint names the presented certificate, or a CA it chains
+/// to, and whose mapping yields a name, decides; a certificate no rule names is refused.
 /// <code>
 /// new SnmpTlsCertificateMap()
 ///     .Add("4F:0A:…", SnmpTlsMapping.Specified, "ops")      // this certificate is "ops"
@@ -156,10 +156,18 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     }
 
     /// <summary>
+    /// CA certificates a rule may name that a client need not send: the trust anchor its fingerprint pins, as
+    /// <see cref="X509ChainPolicy.CustomTrustStore"/> is for a chain. A private CA works without being trusted by the
+    /// whole host (beta SEC-009); a CA the client sends in its chain needs no entry here.
+    /// </summary>
+    public X509Certificate2Collection Anchors { get; } = [];
+
+    /// <summary>
     /// The <c>tmSecurityName</c> for a presented certificate, or <see langword="null"/> when no rule names it.
-    /// A rule that names a CA applies only when the chain to it validated; one that names the certificate itself
-    /// needs no chain, which is how a self-signed device certificate is admitted. Either way a certificate outside its
-    /// validity period is named by no rule.
+    /// A rule that names the certificate itself needs no chain, which is how a self-signed device certificate is admitted.
+    /// A rule that names a CA applies when the certificate chains to that CA: through the platform's trust, or with the CA
+    /// as the only anchor, whether the client sent it or <see cref="Anchors"/> holds it, so the fingerprint pins the CA as
+    /// it pins a certificate. Either way a certificate outside its validity period is named by no rule.
     /// </summary>
     /// <param name="presented">The peer's certificate.</param>
     /// <param name="chain">The chain built for it, when one was.</param>
@@ -168,16 +176,40 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     {
         ArgumentNullException.ThrowIfNull(presented);
         if (!SnmpTlsFingerprint.Current(presented)) return null;
-        X509Certificate2[] issuers = chainValid && chain is not null ? [.. chain.ChainElements.Skip(1).Select(element => element.Certificate)] : [];
+        X509Certificate2[] validated = chainValid && chain is not null ? [.. chain.ChainElements.Skip(1).Select(element => element.Certificate)] : [];
+        X509Certificate2[] candidates = [.. validated,
+            .. chain?.ChainElements.Skip(1).Select(element => element.Certificate) ?? [],
+            .. chain?.ChainPolicy.ExtraStore ?? [],
+            .. Anchors];
         foreach (SnmpTlsCertificateRule rule in Rules)
         {
             if (rule.Algorithm is not { } algorithm) continue;
             bool Names(X509Certificate2 certificate) => rule.Hash.AsSpan().SequenceEqual(certificate.GetCertHash(algorithm));
-            if (!Names(presented) && !issuers.Any(Names)) continue;
+            bool admitted = Names(presented)
+                || validated.Any(Names)
+                || (candidates.FirstOrDefault(Names) is { } ca && !ca.RawDataMemory.Span.SequenceEqual(presented.RawDataMemory.Span) && Anchored(presented, ca, candidates));
+            if (!admitted) continue;
             if (Named(presented, rule) is { Length: > 0 } name) return name;
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="leaf"/> chains to <paramref name="ca"/> taken as the only trust anchor: signatures, dates and
+    /// CA constraints checked as for any chain. A CA that is not a root ends the chain where it stands, which the platform
+    /// calls a partial chain; that is the pin, and is accepted once the CA is in the chain built.
+    /// </summary>
+    private static bool Anchored(X509Certificate2 leaf, X509Certificate2 ca, X509Certificate2[] material)
+    {
+        using var chain = new X509Chain();
+        chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+        chain.ChainPolicy.CustomTrustStore.Add(ca);
+        chain.ChainPolicy.ExtraStore.AddRange(material);
+        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        if (chain.Build(leaf)) return true;
+        return chain.ChainStatus.All(status => status.Status is X509ChainStatusFlags.PartialChain or X509ChainStatusFlags.UntrustedRoot)
+            && chain.ChainElements.Skip(1).Any(element => element.Certificate.RawDataMemory.Span.SequenceEqual(ca.RawDataMemory.Span));
     }
 
     /// <summary>
@@ -443,13 +475,23 @@ public static class SnmpTls
     /// <param name="certificate">The manager's certificate, with its private key.</param>
     /// <param name="validation">How the agent's certificate is judged; <see cref="Expect(string)"/> pins one.</param>
     /// <param name="targetHost">The name the agent is reached by, for SNI and name checks; empty to send none.</param>
-    public static SslClientAuthenticationOptions Client(X509Certificate2 certificate, RemoteCertificateValidationCallback? validation = null, string targetHost = "")
-        => new()
+    /// <param name="chain">
+    /// The CA certificates between <paramref name="certificate"/> and its root, sent with it (RFC 5246 §7.4.6), so an agent
+    /// that maps clients by an issuing CA's fingerprint, as net-snmp's <c>certSecName … --ca</c> does, can match it
+    /// (beta PROTO-003). The platform builds the chain from them and leaves out a self-signed root.
+    /// </param>
+    public static SslClientAuthenticationOptions Client(
+        X509Certificate2 certificate, RemoteCertificateValidationCallback? validation = null, string targetHost = "", X509Certificate2Collection? chain = null)
+    {
+        ArgumentNullException.ThrowIfNull(certificate);
+        return new()
         {
             TargetHost = targetHost,
             ClientCertificates = [certificate],
+            ClientCertificateContext = chain is { Count: > 0 } ? SslStreamCertificateContext.Create(certificate, chain, offline: true) : null,
             RemoteCertificateValidationCallback = validation,
         };
+    }
 }
 
 /// <summary>

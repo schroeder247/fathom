@@ -581,6 +581,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **A TLS or DTLS read gets an answer from net-snmp** (beta PROTO-002). A `TsmCodec` named RFC 5343's `localEngineID`
+  in every request, and net-snmp drops any request but the discovery probe that does. The channel now discovers the
+  agent's context engine before its first request (one GET of `snmpEngineID.0`, shared by requests that wait on it,
+  event 1111) and names it from then on; `TsmCodec.ContextEngineId` says which. An agent serving no `snmpEngineID` is
+  addressed by `localEngineID` as before.
+- **A client sends its CA chain** (beta PROTO-003). `SnmpTls.Client(..., chain:)` sends the issuing CA certificates with
+  the client's own, over TLS and DTLS, so an agent that maps clients by their CA (net-snmp's `certSecName … --ca`)
+  matches them.
+- **A rule naming a private CA works without trusting it host-wide** (beta SEC-009). A rule's CA fingerprint now pins
+  that CA as the trust anchor of the client's chain, whether the client sends the CA or the map holds it in the new
+  `SnmpTlsCertificateMap.Anchors`; before, the CA had to be in the operating system's trust store.
 
 - **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
   `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
