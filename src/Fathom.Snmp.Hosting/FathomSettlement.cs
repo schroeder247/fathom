@@ -388,6 +388,39 @@ internal static class FathomSettlement
     }
 
     /// <summary>
+    /// <b>Whether the tree could follow a configuration, asked before it is taken</b>: the tree's own walk, with every
+    /// object its devices pull resolved, and nothing built. What binds can still name a USM user nobody declares or an
+    /// object no MIB has, and only the walk finds that. A <c>Discover</c> is settled for one stand-in address, so its
+    /// words are read without asking the network.
+    /// </summary>
+    /// <param name="options">The graph.</param>
+    /// <param name="mib">The corpus the graph would be composed over.</param>
+    /// <param name="secrets">What reads the graph's secrets.</param>
+    /// <param name="identities">Where a USM user the configuration does not declare is found.</param>
+    /// <exception cref="InvalidOperationException">The tree could not follow it; the message names what and where.</exception>
+    internal static void Check(FathomConfiguration options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
+    {
+        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), static _ => StandIn, null, null, secrets, identities);
+        Walk<object, object>(options, context, (settled, composing) =>
+        {
+            foreach (Pulled pulled in Pulls(composing, settled, settled.Shaped.Target))
+                foreach (string named in pulled.Declared.Variable.Objects)
+                {
+                    try { _ = mib.Resolve(SnmpObjectReference.FromString(named)); }
+                    catch (Exception unknown) when (unknown is SnmpUnknownObjectException or ArgumentException or FormatException)
+                    {
+                        throw new InvalidOperationException($"{pulled.Declared.Here}: '{named}' for target '{settled.Shaped.Target.Name}': {unknown.Message}", unknown);
+                    }
+                }
+
+            return null;
+        }, Nothing, Nothing);
+    }
+
+    // An address of TEST-NET-1 (RFC 5737), which no device has.
+    private static readonly System.Net.EndPoint[] StandIn = [new System.Net.IPEndPoint(new System.Net.IPAddress([192, 0, 2, 1]), 161)];
+
+    /// <summary>
     /// Every target a graph declares, settled exactly as the tree settles them, with what settled it — the reach
     /// words' origins, the policies' provenance, why each watch is in force — and the path it sits at.
     /// </summary>
@@ -533,17 +566,17 @@ internal static class FathomSettlement
     /// <param name="secrets">What reads its secrets.</param>
     internal static UsmUser User(SnmpUserOptions user, string here, FathomSecretReader secrets)
     {
-        bool auth = user.Auth is not AuthProtocol.None, priv = user.Priv is not PrivProtocol.None;
         var declared = new UsmUser
         {
             UserName = user.Name,
             Auth = user.Auth,
             Priv = user.Priv,
-            // A key outright where the configuration gives one, the passphrase it came from otherwise.
-            AuthKey = auth ? Word(user.AuthKey, nameof(user.AuthKey)) : default,
-            AuthPassword = auth && user.AuthKey is not { Length: > 0 } ? Word(user.AuthPassword, nameof(user.AuthPassword)) : default,
-            PrivKey = priv ? Word(user.PrivKey, nameof(user.PrivKey)) : default,
-            PrivPassword = priv && user.PrivKey is not { Length: > 0 } ? Word(user.PrivPassword, nameof(user.PrivPassword)) : default,
+            // A key outright where the configuration gives one, the passphrase it came from otherwise -- read whatever the
+            // protocol says, so one with no protocol to use it is refused rather than dropped (Validate).
+            AuthKey = Word(user.AuthKey, nameof(user.AuthKey)),
+            AuthPassword = user.AuthKey is not { Length: > 0 } ? Word(user.AuthPassword, nameof(user.AuthPassword)) : default,
+            PrivKey = Word(user.PrivKey, nameof(user.PrivKey)),
+            PrivPassword = user.PrivKey is not { Length: > 0 } ? Word(user.PrivPassword, nameof(user.PrivPassword)) : default,
         };
         // A key still sealed in its token is not hex yet, so a user is checked where its secrets are open.
         if (!secrets.Leaves(user.AuthKey, user.AuthPassword, user.PrivKey, user.PrivPassword)) declared.Validate(nameof(user));

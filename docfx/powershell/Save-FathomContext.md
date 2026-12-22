@@ -15,12 +15,14 @@ Write the context's configuration to its file.
 ## SYNTAX
 
 ```
-Save-FathomContext [[-Path] <String>] [-Context <FathomContext>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Save-FathomContext [[-Path] <String>] [-Context <FathomContext>] [-Force] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Save-FathomContext writes the context's whole configuration, credentials included, to the file the context was read from, or to -Path. Keys written in place (by Set-FathomContext, or by the context's own Set) go into the file, and the context reads the file again. After that, the file is the whole configuration and nothing is written over it, so IsModified is False.
+
+The file is replaced whole or not at all: a full disk or an interruption leaves the old one as it was. If somebody else saved the file meanwhile, their change is read first and kept beside yours. When both changed the same key, or the file as it stands does not validate, Save-FathomContext refuses and names what would be lost; -Force writes over it.
 
 A context that was not read from a file asks for -Path rather than guess where to write. The extension of -Path says the format: .yaml, .yml, .json, .ini or .env.
 
@@ -95,6 +97,21 @@ Prompts you for confirmation before running the cmdlet.
 Type: SwitchParameter
 Parameter Sets: (All)
 Aliases: cf
+
+Required: False
+Position: Named
+Default value: False
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Force
+Write over the followed file even when somebody else changed it in a way this context did not take. Their change is lost.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
 
 Required: False
 Position: Named

@@ -286,6 +286,13 @@ public sealed class SaveFathomContextCommand : FathomCmdlet
     [Parameter(Position = 0)]
     public string? Path { get; set; }
 
+    /// <summary>
+    /// Write over the followed file even when it has changed in a way the context did not take: what somebody else saved
+    /// there is lost.
+    /// </summary>
+    [Parameter]
+    public SwitchParameter Force { get; set; }
+
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
@@ -300,17 +307,40 @@ public sealed class SaveFathomContextCommand : FathomCmdlet
             return;
         }
 
+        bool over = followed is not null && string.Equals(System.IO.Path.GetFullPath(path), System.IO.Path.GetFullPath(followed), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        if (over && !Force && File.Exists(path) && Lost(context) is { } lost)
+        {
+            ThrowTerminatingError(new ErrorRecord(
+                new InvalidOperationException($"'{path}' was changed by somebody else, and saving would lose that change: {lost}. Save to another -Path, or -Force to write over it"),
+                "ConfigurationChanged", ErrorCategory.ResourceExists, path));
+        }
+
         if (!ShouldProcess(path, "Write the context's configuration, credentials included")) return;
         try
         {
             FathomConfigurationFiles.Write(context.Options, path, FathomConfigurationFiles.FormatOf(path), includeSecret: true);
         }
-        catch (Exception refused) when (refused is ArgumentException or IOException or FormatException or NotSupportedException)
+        catch (Exception refused) when (refused is ArgumentException or IOException or UnauthorizedAccessException or FormatException or NotSupportedException)
         {
             ThrowTerminatingError(new ErrorRecord(refused, "ConfigurationNotWritten", ErrorCategory.WriteError, path));
         }
 
-        if (followed is not null && string.Equals(System.IO.Path.GetFullPath(path), System.IO.Path.GetFullPath(followed), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
-            context.Reload();                                                            // the file is the whole configuration again
+        if (over) context.Reload();                                                      // the file is the whole configuration again
+    }
+
+    // What of the followed file a save would write over that the context never took; null when nothing. The file is read
+    // again first, so a change to anything the session did not write is in the context, and in what is saved.
+    private static string? Lost(FathomContext context)
+    {
+        try
+        {
+            IReadOnlyList<string> conflicts = context.GetConflicts();
+            if (context.ConfigurationError is { } refused) return $"the file as it stands is not a configuration ({refused.Message})";
+            return conflicts.Count == 0 ? null : $"{string.Join(", ", conflicts.Take(3))}{(conflicts.Count > 3 ? $" and {conflicts.Count - 3} more" : "")} changed there and here";
+        }
+        catch (Exception unread) when (unread is InvalidDataException or IOException or FormatException or UnauthorizedAccessException)
+        {
+            return $"the file as it stands cannot be read: {unread.Message}";
+        }
     }
 }
