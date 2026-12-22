@@ -5,6 +5,7 @@
 #region index-device
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 
 await using ISnmpListener device = SnmpVariableSet.From(
@@ -18,10 +19,16 @@ FathomConfiguration configuration = Configuration();
 
 #region index-read-one-device
 await using FathomContext context = FathomContext.From(configuration);
+IFathomTargetNode core1 = context.Environments.Targets["core-1"];
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].GetSubtreeAsync("system");
-Console.WriteLine(system.Get<string>("sysName"));
-Console.WriteLine(system.Get<string>("sysDescr"));
+string name = await core1.GetAsync(SnmpV2Mib.SysName);                 // typed by the MIB: a string, not bytes
+string description = await core1.GetAsync(SnmpV2Mib.SysDescr);
+Console.WriteLine($"{name}: {description}");
+#endregion
+
+#region index-read-every-device
+IReadOnlyDictionary<string, string> names = await context.Environments.GetAsync(SnmpV2Mib.SysName);
+foreach ((string target, string sysName) in names) Console.WriteLine($"{target} = {sysName}");
 #endregion
 
 // The configuration the page shows beside its YAML, returned so ConfigurationPairTests can hold the two to one graph.

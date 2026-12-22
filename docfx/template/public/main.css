@@ -49,3 +49,63 @@ header .navbar .nav-link:hover {
 .tabGroup a[role="tab"] {
   color: rgb(var(--bs-link-color-rgb));
 }
+
+/* The landing page: the mark, the tagline and the way in, then three ways to work. */
+.fathom-hero {
+  text-align: center;
+  padding: 2.5rem 1rem 1.5rem;
+  max-width: 46rem;
+  margin: 0 auto;
+}
+
+.fathom-hero-mark {
+  height: 88px;
+  width: 88px;
+  border-radius: 20px;
+}
+
+.fathom-hero h1 {
+  font-size: 3rem;
+  margin: 0.75rem 0 0.25rem;
+}
+
+.fathom-tagline {
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+
+.fathom-lede {
+  font-size: 1.1rem;
+  opacity: 0.85;
+}
+
+.fathom-hero .btn {
+  margin: 0.25rem;
+}
+
+.fathom-hero .btn-primary {
+  --bs-btn-bg: #c2410c;
+  --bs-btn-border-color: #c2410c;
+  --bs-btn-hover-bg: var(--fathom-graphite);
+  --bs-btn-hover-border-color: var(--fathom-graphite);
+  --bs-btn-active-bg: var(--fathom-graphite);
+  --bs-btn-active-border-color: var(--fathom-graphite);
+  --bs-btn-color: #ffffff;
+  --bs-btn-hover-color: #ffffff;
+}
+
+div.fathom-cards {
+  margin-bottom: 1rem;
+}
+
+.fathom-cards .card {
+  border-top: 3px solid var(--fathom-signal);
+}
+
+.fathom-cards .card:hover {
+  box-shadow: 0 0.25rem 0.75rem rgba(0, 0, 0, 0.15);
+}
+
+.fathom-cards .card-title {
+  margin-top: 0;
+}
