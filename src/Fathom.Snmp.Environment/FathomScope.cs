@@ -77,7 +77,7 @@ public class FathomScope : FathomContainer, IFathomScope
     }
 
     /// <summary>Every target node beneath this scope, however deep, in tree order.</summary>
-    internal FathomTargetNode[] TargetNodes => _targets.Value;
+    internal FathomTargetNode[] TargetNodes => IsRecomposed ? (Standing as FathomScope)?.TargetNodes ?? [] : _targets.Value;
 
     // Walked again the next time it is asked: the shape changed.
     private protected override void OnReplaced()
@@ -109,17 +109,17 @@ public class FathomScope : FathomContainer, IFathomScope
     /// scope of none it was written and reported that nothing was. Enumerating a target gives what is beneath it, nothing,
     /// because a sequence that held itself would never end for whoever compares or prints one element by element.
     /// </remarks>
-    public FathomTargetCollection Targets => new(this is FathomTargetNode itself ? [itself] : _targets.Value, Name);
+    public FathomTargetCollection Targets => new(this is FathomTargetNode itself ? [itself] : TargetNodes, Name);
 
     /// <summary>The scopes directly beneath this one, by name.</summary>
-    public FathomScopeCollection Scopes => _scopes.Value;
+    public FathomScopeCollection Scopes => IsRecomposed ? (Standing as FathomScope)?.Scopes ?? [] : _scopes.Value;
 
     /// <summary>How many targets are beneath this scope.</summary>
-    public int Count => _targets.Value.Length;
+    public int Count => TargetNodes.Length;
 
     /// <summary>The target node at <paramref name="index"/>, in tree order.</summary>
     /// <param name="index">The position.</param>
-    public IFathomTargetNode this[int index] => _targets.Value[index];
+    public IFathomTargetNode this[int index] => TargetNodes[index];
 
     /// <summary>
     /// The target an operator calls <paramref name="name"/>: this scope's own before one deeper, as <c>hq/core-1</c>
@@ -140,7 +140,7 @@ public class FathomScope : FathomContainer, IFathomScope
     public bool TryGet(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IFathomTargetNode? node)
     {
         FathomTargetNode[] own = Named(Children.OfType<FathomTargetNode>(), name);
-        FathomTargetNode[] named = own.Length == 1 ? own : Named(_targets.Value, name);
+        FathomTargetNode[] named = own.Length == 1 ? own : Named(TargetNodes, name);
         node = named.Length == 1 ? named[0] : null;
         return node is not null;
 
@@ -213,7 +213,7 @@ public class FathomScope : FathomContainer, IFathomScope
     }
 
     /// <inheritdoc/>
-    public IEnumerator<IFathomTargetNode> GetEnumerator() => ((IEnumerable<IFathomTargetNode>)_targets.Value).GetEnumerator();
+    public IEnumerator<IFathomTargetNode> GetEnumerator() => ((IEnumerable<IFathomTargetNode>)TargetNodes).GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 }
@@ -273,7 +273,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
             mib,
             configuration)
     {
-        Target = target;
+        _target = target;
         _channel = channel ?? throw new ArgumentNullException(nameof(channel));
         // Known by its MIB, a target reads names by it whatever its source -- a twin or a stand-in answers sysName as a
         // device does. The source itself stays what the node closes and whose breaker it reports.
@@ -287,23 +287,36 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         _variables = new Lazy<SnmpVariableScopeCollection>(() => new SnmpVariableScopeCollection(Children.OfType<ISnmpVariableScope>(), Mib));
         // Its loggers are named by where it is in the tree, so a policy at any level above reaches it by prefix.
         string where = path ?? target.Name;
-        Path = where;
+        _path = where;
         foreach (SnmpVariableScope branch in Children.OfType<SnmpVariableScope>()) branch.Owner ??= this;
         _polls = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, where));
         _metrics = metrics;
     }
 
+    // This device as the configuration has it now; itself as it was, when the configuration no longer has it.
+    private FathomTargetNode Here => IsRecomposed && Standing is FathomTargetNode now ? now : this;
+
+    private readonly string _path;
+
     /// <summary>Where this node is in the tree: <c>environment.scope.target</c>.</summary>
-    public string Path { get; }
+    public string Path => Here._path;
 
     /// <summary>
     /// The channel beneath whatever the node reads through (the tree logs its reads), when it is one: what a module
     /// client minted from this node borrows (<see cref="MibClients.GetClient{TClient}(IFathomTargetNode)"/>).
     /// </summary>
-    internal ISnmpChannel? Wire { get; init; }
+    internal ISnmpChannel? Wire { get => _wire; init => _wire = value; }
+
+    private readonly ISnmpChannel? _wire;
+
+    /// <summary>The same, of the device as the configuration has it now: what a client that outlives a reload asks through.</summary>
+    /// <exception cref="InvalidOperationException">The configuration no longer has the device.</exception>
+    internal ISnmpChannel? WireNow => IsRecomposed ? ((FathomTargetNode)Now)._wire : _wire;
 
     /// <summary>The objects the device has answered for through this node's reads: what <see cref="MibConformances"/> infers groups from.</summary>
-    internal SnmpAnsweredObjects Answered { get; } = new();
+    internal SnmpAnsweredObjects Answered => Here._answered;
+
+    private readonly SnmpAnsweredObjects _answered = new();
 
     private readonly FathomEnvironmentMetrics? _metrics;
 
@@ -348,13 +361,17 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     }
 
     /// <summary>Which target this node speaks for.</summary>
-    public SnmpTarget Target { get; }
+    public SnmpTarget Target => Here._target;
+
+    private readonly SnmpTarget _target;
 
     /// <inheritdoc/>
-    public FathomTargetResilience Resilience { get; init; } = FathomTargetResilience.None;
+    public FathomTargetResilience Resilience { get => Here._resilience; init => _resilience = value; }
+
+    private readonly FathomTargetResilience _resilience = FathomTargetResilience.None;
 
     /// <summary>The breaker's state on this target's wire right now; <see cref="FathomCircuit.None"/> without a breaker word.</summary>
-    public FathomCircuit Circuit => (_channel as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
+    public FathomCircuit Circuit => (Here._channel as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
 
     /// <summary>What composed this node — its place and its words — so a composition from a changed configuration can tell it is unchanged and keep it.</summary>
     internal string? CompositionKey { get; set; }
@@ -368,7 +385,9 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     private FathomPollOverrides? _cadence;
 
     // The observed policies in force at this device whose condition holds: armed, and applied by the plane sample by sample.
-    internal IReadOnlyList<FathomPolicy> ArmedPolicies { get; private set; } = [];
+    internal IReadOnlyList<FathomPolicy> ArmedPolicies { get => Here._armed; private set => _armed = value; }
+
+    private IReadOnlyList<FathomPolicy> _armed = [];
 
     /// <summary>The observed policies armed at this device, by name — in force here, and applied by the plane sample by sample.</summary>
     public IReadOnlyList<string> Armed => [.. ArmedPolicies.Select(policy => policy.Name)];
@@ -391,13 +410,16 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// composition, or live, while an observed policy holds. What <see cref="FathomPollPlan.Declared"/> polls here.
     /// </summary>
     /// <inheritdoc/>
-    public IReadOnlyList<FathomInForce> InForce { get; private set; } = [];
+    public IReadOnlyList<FathomInForce> InForce { get => Here._inForce; private set => _inForce = value; }
+
+    private IReadOnlyList<FathomInForce> _inForce = [];
 
     /// <inheritdoc/>
     public IReadOnlyList<FathomPull> Pulls
     {
         get
         {
+            if (Here is var here && here != this) return here.Pulls;
             lock (_observing)
             {
                 if (_active.Count == 0) return _pulls;
@@ -430,6 +452,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     {
         get
         {
+            if (Here is var here && here != this) return here.Enforced;
             lock (_observing)
             {
                 FathomPollOverrides? enforced = _cadence;
@@ -446,6 +469,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     {
         get
         {
+            if (Here is var here && here != this) return here.Denied;
             lock (_observing) return _active.Values.Any(activation => activation.Policy.Effect is FathomPolicyEffect.Deny);
         }
     }
@@ -455,6 +479,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     {
         get
         {
+            if (Here is var here && here != this) return here.Active;
             lock (_observing) return [.. _active.Keys];
         }
     }
@@ -561,7 +586,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     private sealed record Activation(FathomPolicy Policy, Oid Object, DateTimeOffset LastMatchAt);
 
     /// <inheritdoc/>
-    public SnmpVariableScopeCollection Variables => _variables.Value;
+    public SnmpVariableScopeCollection Variables => Here._variables.Value;
 
     /// <inheritdoc/>
     /// <remarks>
@@ -575,6 +600,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
+        if (IsRecomposed) return Now.GetAsync(objects, cancellationToken);
         IReadOnlyList<SnmpObjectReference> asked = Mib?.Resolve(objects) ?? objects;
 
         List<SnmpObjectReference> covered = [.. asked];
@@ -598,6 +624,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// </remarks>
     public override IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
     {
+        if (IsRecomposed) return Now.WalkAsync(root, cancellationToken);
         SnmpObjectReference asked = Mib?.Resolve(root) ?? root;
         IAsyncEnumerable<SnmpVariableSample> mine = _reads.WalkAsync(asked, cancellationToken).Select(sample => sample.StampedBy(Target));
         IAsyncEnumerable<SnmpVariableSample>[] others = [.. Children.Where(child => child is not SnmpVariableScope).Select(child => child.WalkAsync(asked, cancellationToken))];
@@ -609,6 +636,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     public override IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
+        if (IsRecomposed) return Now.SetAsync(values, cancellationToken);
         return SnmpWrites.Through(_writes, Mib, Name, values, cancellationToken).Select(sample => sample.StampedBy(Target));
     }
 
@@ -617,6 +645,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     public override IAsyncEnumerable<SnmpVariableSample> QueryAsync(FathomQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (IsRecomposed) return Now.QueryAsync(query, cancellationToken);
         if (!query.Admits(Name, FathomTier.Target)) return AsyncEnumerable.Empty<SnmpVariableSample>();
         return query.Walks is { } branch ? WalkAsync(branch, cancellationToken) : GetAsync(query.Objects, cancellationToken);
     }
@@ -634,6 +663,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     public override FathomMonitor Watch(FathomPollPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        if (IsRecomposed) return Now.Watch(plan);
         if (plan.IsDeclared)
         {
             if (Mib is not null) plan = plan with { Objects = Mib.Resolve(plan.Objects) };

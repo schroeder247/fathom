@@ -86,6 +86,12 @@ A convention another `.mib` file in the folder defines, and one the module impor
 ```text
 MY-APP-MIB DEFINITIONS ::= BEGIN
 
+IMPORTS
+    OBJECT-TYPE, Integer32, Gauge32, enterprises FROM SNMPv2-SMI
+    DisplayString                                FROM SNMPv2-TC;
+
+myApp OBJECT IDENTIFIER ::= { enterprises 9999 }
+
 myQueueTable OBJECT-TYPE
     SYNTAX      SEQUENCE OF MyQueueEntry
     MAX-ACCESS  not-accessible
@@ -98,6 +104,19 @@ myQueueEntry OBJECT-TYPE
     STATUS      current
     INDEX       { myQueueIndex }
     ::= { myQueueTable 1 }
+
+MyQueueEntry ::= SEQUENCE {
+    myQueueIndex  Integer32,
+    myQueueName   DisplayString,
+    myQueueDepth  Gauge32,
+    myQueueState  INTEGER
+}
+
+myQueueIndex OBJECT-TYPE
+    SYNTAX      Integer32 (1..2147483647)
+    MAX-ACCESS  not-accessible
+    STATUS      current
+    ::= { myQueueEntry 1 }
 
 myQueueName OBJECT-TYPE
     SYNTAX      DisplayString (SIZE (0..64))
@@ -119,6 +138,9 @@ myQueueState OBJECT-TYPE
 
 END
 ```
+
+A vendor often puts the parent of its modules in a file of its own (`VENDOR-SMI`). Put that file in the folder too: without it
+the build warns (FA2001) that the parent is not defined, and the objects beneath it are missing from the class.
 
 What comes out: `Fathom.Mibs.MyAppMib`, with `MyAppMib.MyQueueTable`
 and its row `MyAppMib.MyQueueEntry`; a `[MibTable("myQueueTable")] public partial record MyQueueRow;` you declare

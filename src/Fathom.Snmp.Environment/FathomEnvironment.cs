@@ -60,10 +60,12 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
         string name = "environment",
         IConfiguration? configuration = null)
         : base(name, children, FathomTier.Environment, overrides, mib ?? SnmpMib.Default, configuration)
-        => Mib = mib ?? SnmpMib.Default;
+        => _corpus = mib ?? SnmpMib.Default;
 
     /// <inheritdoc/>
-    public new SnmpMib Mib { get; }
+    public new SnmpMib Mib => IsRecomposed && Standing is FathomEnvironment now ? now._corpus : _corpus;
+
+    private readonly SnmpMib _corpus;
 }
 
 /// <summary>
@@ -414,6 +416,19 @@ public sealed partial class FathomEnvironments : FathomScope
         return environment is not null;
     }
 
+    /// <summary>Which composition stands: one more each time the configuration composes the tree again.</summary>
+    internal int Composition { get; private set; }
+
+    /// <summary>
+    /// The node standing at a place now. A device that is not there any more is found by its name, as a keyed channel finds
+    /// it, when one device has it: a target moved to another scope is still that target.
+    /// </summary>
+    /// <param name="place">The place, root first, names joined by <c>/</c>.</param>
+    /// <param name="target">The device's name; <see langword="null"/> for a scope or an environment.</param>
+    internal FathomContainer? At(string place, string? target)
+        => Beneath(this, place, target is not null)
+            ?? (target is not null && Targets.TryGetValue(target, out IFathomTargetNode? named) ? named as FathomTargetNode : null);
+
     /// <summary>How this root composes itself again from a changed configuration; set by the composition that built it.</summary>
     internal Func<FathomConfiguration, SnmpAssembly>? Recomposer { get; set; }
 
@@ -510,9 +525,15 @@ public sealed partial class FathomEnvironments : FathomScope
             }
 
             FathomTargetNode[] before = TargetNodes;
+            FathomContainer[] held = [.. Containers(this)];
             Replace(next.Environments, next.Mib);
             Mib = next.Mib;
             LastOptions = options;
+            Composition++;
+            // Whoever holds a node that was composed again, or dropped, is answered by what stands in its place from here on.
+            var standing = new HashSet<FathomContainer>(Containers(this), ReferenceEqualityComparer.Instance);
+            foreach (FathomContainer superseded in held)
+                if (!standing.Contains(superseded)) superseded.Recomposed(this);
 
             int added = 0, removed = 0, kept = 0;
             Observation[] observations;
@@ -538,6 +559,10 @@ public sealed partial class FathomEnvironments : FathomScope
             _routing.Release();
         }
     }
+
+    // Every environment, scope and target beneath a node.
+    private static IEnumerable<FathomContainer> Containers(FathomContainer node)
+        => node.Children.OfType<FathomContainer>().SelectMany(static child => child is FathomTargetNode ? [child] : Containers(child).Prepend(child));
 
     /// <summary>
     /// Route every watch again over the tree as it stands — what a sample that put a policy in force or

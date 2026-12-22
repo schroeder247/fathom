@@ -77,7 +77,53 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     public string Name { get; private protected set; }
 
     /// <inheritdoc/>
-    public IReadOnlyList<IFathomNode> Children { get; private set; }
+    public IReadOnlyList<IFathomNode> Children
+    {
+        get => IsRecomposed ? Standing?.Own ?? [] : _children;
+        private set => _children = value;
+    }
+
+    private IReadOnlyList<IFathomNode> _children = [];
+
+    // What this node itself was composed with, whatever has taken its place since: what its end closes.
+    private IReadOnlyList<IFathomNode> Own => _children;
+
+    // ── a node a changed configuration composed again ───────────────────────────────────────────────
+
+    private FathomEnvironments? _recomposed;
+    private volatile Found? _standing;
+
+    // What was found at this node's place, and in which composition: one object, so a reader on another thread sees both.
+    private sealed record Found(int Composition, FathomContainer? Node);
+
+    /// <summary>
+    /// A changed configuration composed this node again, or dropped it: whoever still holds it is answered by the node
+    /// that stands at its place now. It used to answer for itself, so a device moved to another address went on being read,
+    /// and written, at the old one (beta BRK-011).
+    /// </summary>
+    /// <param name="root">The root that follows the configuration, which knows what stands there.</param>
+    internal void Recomposed(FathomEnvironments root) => _recomposed = root;
+
+    /// <summary>Whether this node has been composed again, or dropped, since it was handed out.</summary>
+    private protected bool IsRecomposed => _recomposed is not null;
+
+    /// <summary>The node that is this one now: itself while it stands, the one composed in its place after a change, <see langword="null"/> when the configuration no longer has it.</summary>
+    internal FathomContainer? Standing
+    {
+        get
+        {
+            if (_recomposed is not { } root) return this;
+            int now = root.Composition;
+            if (_standing is not { } found || found.Composition != now)
+                _standing = found = new Found(now, root.At(_place, this is FathomTargetNode ? Name : null));
+            return found.Node;
+        }
+    }
+
+    /// <summary>The node that is this one now, to be asked something.</summary>
+    /// <exception cref="InvalidOperationException">The configuration no longer has it.</exception>
+    private protected FathomContainer Now => Standing ?? throw new InvalidOperationException(
+        $"the configuration no longer has '{(_place.IndexOf('/', StringComparison.Ordinal) is var root and >= 0 ? _place[(root + 1)..] : Name)}': it was removed or renamed since this was taken from the tree");
 
     /// <inheritdoc/>
     public FathomPollOverrides? PollOverrides { get; private protected set; }
@@ -87,6 +133,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     public virtual FathomMonitor Watch(FathomPollPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        if (IsRecomposed) return Now.Watch(plan);
         if (_mib is not null) plan = plan with { Objects = _mib.Resolve(plan.Objects) };
         if (plan.IsDeclared)
         {
@@ -95,7 +142,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
             if (Root is { } root) return root.Watch(plan, Beneath);
             // A view of a rooted tree (Where) asks each of its own, and what comes back is stamped to the root already.
             if (Children.Count > 0 && Children.All(static child => child is FathomContainer { Rooted: true }))
-                return FathomMonitor.Merge(Children.Select(child => child.Watch(plan)));
+                return FathomMonitor.Merge(Children.Where(Stands).Select(child => child.Watch(plan)));
         }
 
         FathomPollPlan mine = plan.With(PollOverrides);
@@ -105,10 +152,17 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         // applied lower down would give every sibling the same offset, which spreads nothing.
         // Stamped on the way back up, exactly as Gather stamps the query path. Both directions carry the
         // same samples to the same readers, so both owe the same provenance.
+        IFathomNode[] standing = [.. Children.Where(Stands)];
         return FathomMonitor
-            .Merge(Children.Select((child, index) => child.Watch(Slot(mine, index, Children.Count))))
+            .Merge(standing.Select((child, index) => child.Watch(Slot(mine, index, standing.Length))))
             .StampedBy(Name, _tier);
     }
+
+    // A view (Where) points at the nodes it was made of, and a device the configuration has since dropped is not of it now.
+    private static bool Stands(IFathomNode node) => node is not FathomContainer { Standing: null };
+
+    /// <summary>Whether a configuration composed this node, by a file or by <c>AddFathom(f =&gt; ...)</c>: its variables say what is polled.</summary>
+    internal bool IsComposed => (Root ?? this as FathomEnvironments)?.Recomposer is not null;
 
     /// <summary>The root this node was composed under, which routes what the configuration polls; <see langword="null"/> for a node used by itself.</summary>
     internal FathomEnvironments? Root { get; private set; }
@@ -121,6 +175,18 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     /// <summary>Whether a route is at this node or beneath it. By place and not by instance, so a node held across a reload still finds its own.</summary>
     private bool Beneath(FathomRoute route)
         => route.Path.StartsWith(_place, StringComparison.Ordinal) && (route.Path.Length == _place.Length || route.Path[_place.Length] == '/');
+
+    /// <summary>The node at a place beneath <paramref name="node"/>, a device or what holds devices.</summary>
+    private protected static FathomContainer? Beneath(FathomContainer node, string place, bool target)
+    {
+        foreach (FathomContainer child in node.Children.OfType<FathomContainer>())
+        {
+            if (string.Equals(child._place, place, StringComparison.Ordinal) && child is FathomTargetNode == target) return child;
+            if (child is not FathomTargetNode && place.StartsWith($"{child._place}/", StringComparison.Ordinal) && Beneath(child, place, target) is { } found) return found;
+        }
+
+        return null;
+    }
 
     /// <summary>Tell every node beneath where it is under <paramref name="root"/>, in the words <see cref="Route"/> uses.</summary>
     private protected void Settle(FathomEnvironments root, string place)
@@ -222,6 +288,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(objects);
+        if (IsRecomposed) return Now.GetAsync(objects, cancellationToken);
         IReadOnlyList<SnmpObjectReference> asked = _mib?.Resolve(objects) ?? objects;
         return GatherAsync(
             [.. Leaves(asked, static (mib, o) => mib.Resolve(o), [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.GetAsync(leaf.Ask, stop), leaf.Ask, leaf.Node, cancellationToken)))],
@@ -238,6 +305,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         FathomQuery query, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(query);
+        if (IsRecomposed) return Now.QueryAsync(query, cancellationToken);
         if (!query.Admits(Name, _tier)) return AsyncEnumerable.Empty<SnmpVariableSample>();
         FathomQuery asked = _mib is null ? query : query.Resolve(_mib);
 
@@ -265,7 +333,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     private IEnumerable<FathomLeaf<TAsk>> Leaves<TAsk>(
         TAsk ask, Func<SnmpMib, TAsk, TAsk> resolve, ImmutableArray<(string Node, FathomTier Tier)> above, Func<FathomContainer, bool> admits)
     {
-        foreach (IFathomNode child in Children)
+        foreach (IFathomNode child in Children.Where(Stands))
         {
             if (child is not FathomContainer container)
             {
@@ -295,6 +363,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     public virtual IAsyncEnumerable<SnmpVariableSample> WalkAsync(
         SnmpObjectReference root, CancellationToken cancellationToken = default)
     {
+        if (IsRecomposed) return Now.WalkAsync(root, cancellationToken);
         SnmpObjectReference asked = _mib?.Resolve(root) ?? root;
         return GatherAsync(
             [.. Leaves(asked, static (mib, r) => mib.Resolve(r), [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.WalkAsync(leaf.Ask, stop), [leaf.Ask], leaf.Node, cancellationToken)))],
@@ -310,6 +379,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
+        if (IsRecomposed) return Now.SetAsync(values, cancellationToken);
         SnmpObjectReference[] written = [.. values.Select(value => new SnmpObjectReference(value.Oid))];
         return GatherAsync(
             [.. Leaves(values, static (_, v) => v, [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.SetAsync(leaf.Ask, stop), written, leaf.Node, cancellationToken)))],
@@ -379,6 +449,13 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         foreach (SnmpObjectReference @object in asked) yield return SnmpVariableSample.FromFailure(@object, failure, at) with { AnsweredBy = target?.Target };
     }
 
+    // How many devices one read asks at a time: what the configuration's exchange has slots for, and every one when nothing says.
+    // A view (Where) has no root of its own, and is as wide as the tree its devices are in.
+    private int Width => (Root ?? this as FathomEnvironments ?? Leaves(true, static (_, v) => v, [], static _ => true).Select(leaf => (leaf.Node as FathomContainer)?.Root).FirstOrDefault())
+        is { LastOptions: { } options }
+            ? options.Environments.Values.Select(environment => environment.Exchange).Prepend(options.Exchange ?? new SnmpExchangeOptions()).OfType<SnmpExchangeOptions>().Min(exchange => exchange.ResolveInFlight()) ?? int.MaxValue
+            : int.MaxValue;
+
     /// <summary>
     /// Ask every child the same question at once, merge what comes back as it arrives, and stamp it. The
     /// merge is a <see cref="Channel{T}"/>: one writer per child, one reader — the BCL's own N-way merge,
@@ -394,7 +471,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         Channel<SnmpVariableSample> merged = Channel.CreateBounded<SnmpVariableSample>(
             new BoundedChannelOptions(answers.Count) { SingleReader = true });
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        Task answering = AnswerAsync([.. answers], merged.Writer, stop.Token);
+        Task answering = AnswerAsync([.. answers], merged.Writer, Width, stop.Token);
         try
         {
             await foreach (SnmpVariableSample sample in merged.Reader.ReadAllAsync(cancellationToken).ConfigureAwait(false))
@@ -409,11 +486,15 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
 
     /// <summary>Every child's answer copied into one writer; the writer completes when the last child has answered.</summary>
     private static async Task AnswerAsync(
-        IAsyncEnumerable<SnmpVariableSample>[] answers, ChannelWriter<SnmpVariableSample> writer, CancellationToken stop)
+        IAsyncEnumerable<SnmpVariableSample>[] answers, ChannelWriter<SnmpVariableSample> writer, int width, CancellationToken stop)
     {
         try
         {
-            await Task.WhenAll(answers.Select(answer => CopyAsync(answer, writer, stop))).ConfigureAwait(false);
+            // No wider than the exchange has slots: past them a device was refused here and never asked, and its answer was
+            // missing as a silent device's is (beta BRK-009).
+            if (answers.Length > width)
+                await Parallel.ForEachAsync(answers, new ParallelOptions { MaxDegreeOfParallelism = width, CancellationToken = stop }, async (answer, token) => await CopyAsync(answer, writer, token).ConfigureAwait(false)).ConfigureAwait(false);
+            else await Task.WhenAll(answers.Select(answer => CopyAsync(answer, writer, stop))).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
@@ -444,7 +525,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     /// <inheritdoc/>
     public virtual async ValueTask DisposeAsync()
     {
-        foreach (IFathomNode child in Children) await child.DisposeAsync().ConfigureAwait(false);
+        foreach (IFathomNode child in Own) await child.DisposeAsync().ConfigureAwait(false);
         GC.SuppressFinalize(this);
     }
 }

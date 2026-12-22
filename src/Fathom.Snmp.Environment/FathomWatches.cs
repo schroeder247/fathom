@@ -203,14 +203,21 @@ public static class FathomWatches
                 // One channel is one device, and its poll is kept by the channel: a second watch of it, through the channel or a
                 // client made over it, is the same poll.
                 ISnmpQueryable wire = source is MibClient client ? client.Channel : source;
+                (wire as ISnmpChannel)?.EnsureCovers(asked);
                 FathomMonitor monitor = FathomPoll.Start(plan, wire.Knowing(source.NamesWith()), TimeProvider.System, node: Name(source), of: wire is ISnmpChannel named ? named.Unnamed() : wire, mib: source.NamesWith());
                 return wire is ISnmpChannel channel ? monitor.StampedBy(channel.Target) : monitor;
         }
     }
 
-    // Composed from a section, or a view of nodes that were.
-    private static bool Configured(IFathomNode node)
-        => node.Configuration.GetChildren().Any() || (node is IFathomScope scope and not IFathomTargetNode && scope.Any(target => target.Configuration.GetChildren().Any()));
+    // Composed from a configuration, or a view of nodes that were. Asked of the tree, not of the section: AddFathom(f => ...) says
+    // the same graph in code, and its nodes have no section (beta DEV-006).
+    private static bool Configured(IFathomNode node) => node switch
+    {
+        FathomContainer { IsComposed: true } => true,
+        FathomDecoratedTargetNode decorated => Configured(decorated.Undecorated),
+        SnmpVariableScope { Owner: { } owner } => Configured(owner),
+        _ => node.Configuration.GetChildren().Any() || (node is IFathomScope scope and not IFathomTargetNode && scope.Any(Configured)),
+    };
 
     private static bool Leaves(IFathomNode node, SnmpObjectReference asked)
         => node is IFathomScope scope && scope.Targets.Any(target => target.Pulls.Any(pull => FathomPollPlan.DeclaredOf(asked).Asks(pull.Objects)));

@@ -67,21 +67,40 @@ public static class MibClients
             node = decorated.Undecorated;
         }
 
-        ISnmpChannel wire = (node as FathomTargetNode)?.Wire
-            ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend");
-        return decorations.Aggregate((ISnmpChannel)new Lent(wire), static (channel, decorate) => decorate(channel));
+        if (node is not FathomTargetNode { WireNow: not null } device)
+            throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend");
+        return decorations.Aggregate((ISnmpChannel)new Lent(device), static (channel, decorate) => decorate(channel));
     }
 
-    // A channel the client reads through and leaves to its owner to close.
-    private sealed class Lent(ISnmpChannel owned) : SnmpChannelDecorator(owned)
+    // A channel the client reads through and leaves to its owner to close: the node's own as each call is made, so a client
+    // held across a reload asks the device the configuration has now, as the keyed channel does.
+    private sealed class Lent(FathomTargetNode node) : ISnmpChannel, IFathomCircuit, IMibNaming
     {
-        [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2215:Dispose methods should call base class dispose",
-            Justification = "the base disposes the inner channel, which is exactly what a lent channel must not do: its owner, the node, closes it")]
-        public override ValueTask DisposeAsync()
-        {
-            GC.SuppressFinalize(this);
-            return ValueTask.CompletedTask;
-        }
+        private ISnmpChannel Now => node.WireNow ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel now");
+
+        public SnmpTarget Target => Now.Target;
+
+        SnmpMib? IMibNaming.NamingMib => Now.NamesWith();
+
+        public FathomCircuit Circuit => (Now as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
+
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => Now.GetAsync(objects, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
+            => Now.WalkAsync(root, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+            => Now.SetAsync(values, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> GetNextAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => Now.GetNextAsync(objects, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> GetBulkAsync(
+            IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
+            => Now.GetBulkAsync(objects, nonRepeaters, maxRepetitions, cancellationToken);
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     /// <summary>

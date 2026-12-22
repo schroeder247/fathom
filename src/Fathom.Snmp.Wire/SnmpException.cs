@@ -239,10 +239,10 @@ public sealed class SnmpOverloadedException : SnmpException
     /// <inheritdoc/>
     public override bool IsTransient => true;
 
-    /// <summary>The <see cref="Limit"/> value for the process-wide in-flight bound (<c>transport: limits: inFlight:</c>).</summary>
+    /// <summary>The <see cref="Limit"/> value for the process-wide in-flight bound (<c>Exchange: InFlight:</c>).</summary>
     public const string InFlightLimit = "inFlight";
 
-    /// <summary>The <see cref="Limit"/> value for a target's own bound (<c>transport: limits: perTarget:</c>).</summary>
+    /// <summary>The <see cref="Limit"/> value for a target's own bound (<c>InFlight:</c> on the target or a level above it).</summary>
     public const string PerTargetLimit = "perTarget";
 
     // The message names the key that raises it, because "overloaded" without the knob is a dead end for
@@ -250,9 +250,9 @@ public sealed class SnmpOverloadedException : SnmpException
     private static string Describe(string limit, System.Net.IPEndPoint? endPoint) => limit switch
     {
         PerTargetLimit => $"too many SNMP exchanges already outstanding to {endPoint?.ToString() ?? "this target"}"
-            + " — raise transport.limits.perTarget, or slow the caller",
+            + "; raise InFlight on the target or a level above it, or slow the caller",
         _ => "too many SNMP exchanges already outstanding in this process"
-            + " — raise transport.limits.inFlight, or slow the caller",
+            + "; raise Exchange:InFlight or Exchange:Queue, or slow the caller",
     };
 }
 

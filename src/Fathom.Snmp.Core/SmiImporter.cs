@@ -206,37 +206,13 @@ public static class SmiImporter
         return nodes.Values.ToList();
     }
 
-    // Every definition that never resolved, said once per missing anchor (beta MIB-009): a module whose root is missing
-    // loses every node beneath it, and one line per descendant (201 for HP-SN-AGENT-MIB) buried the one cause. Each lost
-    // definition is followed up its own chain of lost anchors to the anchor nothing defines; that anchor is said, with
-    // how many definitions hang beneath it and the first few of them.
+    // Every definition that never resolved, said once per missing anchor, in the words the build says it with.
     private static void Unresolved(IReadOnlyList<SmiRawDefinition> definitions, Dictionary<(string Module, string Name), (Oid Oid, MibNodeKind Kind)> resolved, ILogger logger, ICollection<SmiDiagnostic>? diagnostics)
     {
-        var lost = new Dictionary<(string Module, string Name), SmiRawDefinition>();
-        foreach (SmiRawDefinition d in definitions)
-            if (!resolved.ContainsKey((d.Module, d.Name))) lost.TryAdd((d.Module, d.Name), d);
-        if (lost.Count == 0) return;
-
-        var beneath = new Dictionary<(string Module, string Anchor), List<string>>();
-        foreach (SmiRawDefinition d in lost.Values)
+        foreach (SmiMissingAnchor missing in SmiMissingAnchor.Of(definitions.Where(d => !resolved.ContainsKey((d.Module, d.Name)))))
         {
-            SmiRawDefinition root = d;
-            var seen = new HashSet<(string, string)> { (d.Module, d.Name) };
-            while (lost.TryGetValue((root.Module, root.Anchor), out SmiRawDefinition? up) && seen.Add((up.Module, up.Name))) root = up;
-            (string Module, string Anchor) cause = (root.Module, root.Anchor);
-            if (!beneath.TryGetValue(cause, out List<string>? names)) beneath[cause] = names = [];
-            if (!names.Contains(d.Name, StringComparer.Ordinal)) names.Add(d.Name);
-        }
-
-        foreach (((string module, string anchor), List<string> names) in beneath)
-        {
-            if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(names[0], module, anchor, names.Count);
-            diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, module,
-                names.Count == 1
-                    ? $"unresolved OID: anchor '{anchor}' is not defined in this import or the base corpus; import the module that defines it"
-                    : $"unresolved OID: anchor '{anchor}' is not defined in this import or the base corpus, so the {names.Count} definitions "
-                      + $"beneath it were skipped ({string.Join(", ", names.Take(5))}{(names.Count > 5 ? ", ..." : "")}); import the module that defines it",
-                names.Count == 1 ? names[0] : anchor));
+            if (logger.IsEnabled(LogLevel.Warning)) logger.DefinitionUnresolved(missing.Beneath[0], missing.Module, missing.Anchor, missing.Beneath.Count);
+            diagnostics?.Add(missing.Diagnostic);
         }
     }
 

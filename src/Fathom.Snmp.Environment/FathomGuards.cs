@@ -162,13 +162,14 @@ public static class FathomGuards
             return base.SetAsync(values, cancellationToken);
         }
 
-        // What a plan names is refused outside. What the configuration polls is not this caller's to refuse, so of that
-        // the confined view passes on what is inside.
+        // What a plan names is refused outside, an object asked for by a watch included: passed on and filtered, that watch
+        // yielded nothing, for ever (beta BRK-012, DEV-007). Everything the configuration polls names nothing, and is not this
+        // caller's to refuse, so of that the confined view passes on what is inside.
         public override FathomMonitor Watch(FathomPollPlan plan)
         {
             ArgumentNullException.ThrowIfNull(plan);
-            if (!plan.IsDeclared) return base.Watch(plan with { Objects = [.. plan.Objects.Select(Checked)] });
-            return base.Watch(plan).Within(polled => confinement.Covers(confinement.Mib.Resolve(polled)));
+            plan = plan with { Objects = [.. plan.Objects.Select(Checked)] };
+            return !plan.IsDeclared ? base.Watch(plan) : base.Watch(plan).Within(polled => confinement.Covers(confinement.Mib.Resolve(polled)));
         }
     }
 }
