@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
+  policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
   platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes
@@ -553,6 +556,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **Predicate text is bounded before it is parsed** (CFG-S05). A `where` on `GET /plane`, a watch's or rule's predicate
+  and a policy's `When` are refused past 2,048 characters or 32 nested brackets, so the text's author does not choose
+  how deep the parser's stack goes.
 
 - **A walk the agent never ends no longer grows until the manager runs out of memory.** The walk checked that object
   identifiers increased, which stops a loop and not a climb. It now stops at `MaxWalkRows` with an
@@ -1200,6 +1207,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A user needs a write grant to change its own USM keys** (design review V3-01). The engine applied a
+  `usmUserOwnAuthKeyChange` / `usmUserOwnPrivKeyChange` SET before the security floor, VACM or the agent's write grants
+  were asked, so any holder of a shared read-only user could lock the others out. The SET now passes every layer a
+  SET passes: the user must be one of the agent's `WriteUsers`, or hold a VACM write view that includes those columns.
+- **`PUT /configuration/{key}` writes `Environments` and `Watches` only, unless the plan names more** (CFG-S03).
+  `Api:WritableSections` lists the sections a write may reach; a key in any other is `403`. One policy used to reach
+  every key of the graph: the users, an agent's write community, the MIB assemblies the host loads.
 
 - **LDAP support is removed.** The `Fathom.Snmp.Ldap` package is gone, with `AddFathomDirectory`,
   `AddSnmpDirectoryUsers`, `AddDirectoryVacm`, its schema files and events 1700 to 1704. Describe the environment in

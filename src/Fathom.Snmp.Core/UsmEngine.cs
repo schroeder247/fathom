@@ -282,14 +282,16 @@ public sealed class UsmEngine
                     }),
                 BelowLevel);
 
-        // RFC 3414 §5: a SET of usmUserTable is the engine's to answer, since the keys are the engine's. The answer is
-        // signed with the keys the request came under; the new keys are in force from the next message.
-        if (scoped.Pdu.Type == PduType.SetRequest && scoped.Pdu.Varbinds.Any(binding => binding.Oid.StartsWith(UsmKeyChange.UserEntry)))
-            return new(Answer(request, user, snapshot, scoped, ChangeKeys(user, snapshot, scoped.Pdu)), null);
+        // RFC 3414 §5: a SET of usmUserTable changes keys that are the engine's, but whether this requester may
+        // write them is not the engine's to say (RFC 3415 §3.2 asks for every SET binding). So the change is lent to
+        // the responder in the context and applied by it, behind the floor, the view and the grants; a responder
+        // that is not an SnmpAgent answers the SET as it answers any other. The answer is signed with the keys the
+        // request came under; the new keys are in force from the next message.
+        SnmpRequestContext context = Context(request, user, scoped) with { UsmKeyChange = set => ChangeKeys(user, snapshot, set) };
 
         // The snmpEngine group (RFC 3411 §5) is this engine's to answer where the agent has none: it is how a manager
         // discovers the context engine (RFC 5343), and every value in it is already in this engine's message headers.
-        SnmpMessage? response = await agent.HandleAsync(Inner(scoped), Context(request, user, scoped), cancellationToken).ConfigureAwait(false);
+        SnmpMessage? response = await agent.HandleAsync(Inner(scoped), context, cancellationToken).ConfigureAwait(false);
         return new(response is null ? null : Answer(request, user, snapshot, scoped,
             SnmpEngineAgent.Answered(scoped.Pdu, response.Pdu, _identity, SnmpEngineGroup.UdpMaxMessageSize)), null);
     }
@@ -302,8 +304,14 @@ public sealed class UsmEngine
     /// else in the PDU <c>notWritable</c>.
     /// </summary>
     /// <remarks>
+    /// <para>
     /// The change holds for this engine's life, or until its store hands back a new snapshot, whose keys then win:
     /// a change made over SNMP is not written back to the store.
+    /// </para>
+    /// <para>
+    /// Reached only through the responder (<see cref="SnmpRequestContext.UsmKeyChange"/>), which has asked the
+    /// requester's write view about every instance first.
+    /// </para>
     /// </remarks>
     private Pdu ChangeKeys(UsmUser requester, Snapshot snapshot, Pdu set)
     {
