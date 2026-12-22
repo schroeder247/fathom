@@ -28,6 +28,7 @@ internal sealed class SnmpAgentHostFactory(
     IServiceProvider provider,
     IOptionsMonitor<FathomConfiguration> options,
     ISnmpCodec codec,
+    FathomSecretReader secrets,
     ILoggerFactory? loggers = null) : ISnmpAgentHostFactory
 {
     private readonly ConcurrentDictionary<string, ISnmpListener> _bound = new(StringComparer.OrdinalIgnoreCase);
@@ -175,20 +176,21 @@ internal sealed class SnmpAgentHostFactory(
         if (options.SecurityLevel is { } least and not SnmpSecurityLevel.NoAuthNoPriv)
             agent = new SnmpSecurityFloor(agent, least);
 
+        string here = $"Fathom:Agents:{name}";
         if (options.Communities.Count > 0 || options.Community is not null)
             agent = new SnmpNetworkCommunities(
                 agent,
-                new Dictionary<string, string>(options.Communities, StringComparer.Ordinal),
-                options.Community);
+                secrets.Read(options.Communities, $"{here}:Communities"),
+                secrets.Read(options.Community, $"{here}:Community")?.Reveal());
 
         // The write grants sit outermost: a request carrying the write community, or from a write user, is
         // granted the write view and vetted, so the read-community check beneath hands it on.
         if (options.WriteCommunity is not null || options.WriteCommunities.Count > 0 || options.WriteUsers.Count > 0)
             agent = new SnmpWriteGrants(
                 agent,
-                options.WriteCommunity,
+                secrets.Read(options.WriteCommunity, $"{here}:WriteCommunity")?.Reveal(),
                 options.WriteUsers,
-                new Dictionary<string, string>(options.WriteCommunities, StringComparer.Ordinal),
+                secrets.Read(options.WriteCommunities, $"{here}:WriteCommunities"),
                 [.. options.Communities.Keys]);
 
         return new UdpSnmpListener(

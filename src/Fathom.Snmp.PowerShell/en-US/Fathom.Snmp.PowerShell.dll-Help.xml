@@ -11018,11 +11018,13 @@ core-2 lab         dc-a  127.0.0.1:1162</maml:para>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Get-SnmpTarget -Name core-* -Scope dc-a | Get-SnmpValue -Object sysName | Format-Table -Property Target, Object, Value</dev:code>
+        <dev:code>Get-SnmpTarget -Name core-* -Scope dc-a | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table -Property Target, Object, Value</dev:code>
         <dev:remarks>
-          <maml:para>Get-SnmpValue: Cannot validate argument on parameter 'Retries'. The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.
-Get-SnmpValue: Cannot validate argument on parameter 'Retries'. The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.</maml:para>
-          <maml:para>A target pipes into a read by its name.</maml:para>
+          <maml:para>Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+core-2 sysName.0 core-2</maml:para>
+          <maml:para>A target pipes into a read by its name, each read with the words the context gives it.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -14307,7 +14309,7 @@ $failed.Exception.Message</dev:code>
       <command:noun>SnmpAgent</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpAgent lists the agents in the context's `Agents` section: each one's words as the context holds them, its communities withheld, and the EndPoint it answers at now. Names take wildcards.
+      <maml:para>Get-SnmpAgent lists the agents in the context's `Agents` section: each one's words as the context holds them, its communities withheld, and the EndPoint it answers at now. An agent that cannot bind (its port taken, its recording unreadable) is listed with no EndPoint and with Refused saying why. Names take wildcards.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -14431,7 +14433,7 @@ True</maml:para>
       <command:noun>SnmpAgent</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Add-SnmpAgent puts an agent in the context's `Agents` section, and the context binds it at once: a running context follows its configuration, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers.
+      <maml:para>Add-SnmpAgent puts an agent in the context's `Agents` section, and the context binds it at once: a running context follows its configuration, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers. An agent that cannot bind, its port taken or its recording unreadable, is an error, and the context is left as it was.
 
 It serves v3 to the context's users (Add-SnmpUser) once it has an engine identity: -EngineIdFile mints one and keeps its count of starts, as RFC 3414 requires. -SecurityLevel is the least level it answers at, so an agent meant for v3 only says `AuthPriv` and v1 and v2c go unanswered.
 

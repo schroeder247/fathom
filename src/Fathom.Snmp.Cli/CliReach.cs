@@ -8,7 +8,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Console;
-using Microsoft.Extensions.Options;
 
 namespace Fathom.Cli;
 
@@ -439,10 +438,9 @@ internal sealed class CliReach : IAsyncDisposable
         return user;
     }
 
-    // The credentials themselves, deliberately -- what the module reads too: the options monitor withholds them.
+    // The credentials themselves, deliberately -- the store an agent and a receiver read, which opens an encrypted one.
     private UsmUser? Declared(string name)
-        => Context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Security?.ToUsers()
-            .GetValueOrDefault(name);
+        => Context.Services.GetRequiredService<IUsmUserStore>().GetUsers().GetValueOrDefault(name);
 
     private async ValueTask<string> PassphraseAsync(string variable, string what, CancellationToken cancellationToken)
     {
