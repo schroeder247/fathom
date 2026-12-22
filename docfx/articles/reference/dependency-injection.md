@@ -68,7 +68,6 @@ service.
 | `AddFathomStore(database)` | `Fathom.Snmp.Store` | the `store` sink over an EF Core database |
 | `AddFathomAnalysis()` | `Fathom.Snmp.Analysis` | the `spikes` sink |
 | `AddSnmpAgentX`, `AddSnmpAgentXMaster`, `AddSnmpAgentXSubagent` | `Fathom.Snmp.AgentX` | AgentX from the `AgentX:` section, a master, or a subagent |
-| `AddSnmpDirectoryUsers`, `AddDirectoryVacm` | `Fathom.Snmp.Ldap` | USM users and VACM from an LDAP directory |
 | `services.AddHealthChecks().AddFathom(...)` | `Fathom.Snmp.Environment` | the `fathom` check with your tags, failure status or timeout |
 | `endpoints.MapFathom(path)` | `Fathom.Snmp.AspNetCore` | the HTTP routes over the context |
 
@@ -80,7 +79,6 @@ These go on an `IConfigurationBuilder`, before the services are built.
 | --- | --- | --- |
 | `AddFathomConfiguration(path)` | `Fathom.Snmp.Configuration` | a `fathom.yaml`, reloaded when it changes |
 | `AddYamlFile(path)`, `AddYamlStream(stream)` | `Fathom.Snmp.Configuration` | any YAML as configuration |
-| `AddFathomDirectory(options)` | `Fathom.Snmp.Ldap` | the estate from an LDAP directory |
 
 ## Replace a default
 
