@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+using Fathom.Mibs;
 using Microsoft.Extensions.Configuration;
 
 namespace Snippets;
@@ -14,8 +15,13 @@ internal static class Readme
         IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
         await using FathomContext context = FathomContext.From(file);
 
-        SnmpVariableSet system = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName", "sysUpTime"]);
-        Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
+        IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+        string name = await core1.GetAsync(SnmpV2Mib.SysName);                                  // SNMPv2-MIB's sysName: a string
+        TimeSpan up = await core1.GetAsync(SnmpV2Mib.SysUpTime);
+        Console.WriteLine($"{name} up {up}");
+
+        foreach ((string device, var ports) in await context.Environments["lab"].GetAsync(IfMib.IfTable))   // the same verb, every device
+            Console.WriteLine($"{device}: {ports[1].IfDescr} is {ports[1].IfOperStatus}");
         #endregion
     }
 

@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **More ways to a module's client.** `site.GetClients<IfMib.Client>()` is one per device beneath a scope or an environment, by
+  name; `factory.Create<IfMib.Client>("core-1")` takes a name known at run time; and with one device declared with its client,
+  the client is injected by its type alone. `mib[oid]` is the object an OID is, or is an instance of.
 - **Ask whether a v3 device is known, without asking the device.** `UsmEngineCache.TryGetValue(endPoint, user, out var engine)` says
   what discovery learned, and `engine.IsAuthenticated` whether the device took the user's key: what the CLI says after a timeout.
 - **Traps are MIB types.** `IfMib.LinkDown` is the notification and `IfMib.LinkDownNotification` a record of the objects it
