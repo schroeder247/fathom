@@ -110,7 +110,7 @@ internal sealed class SnmpAgentHostFactory(
         return said.ToString();
     }
 
-    private static void Flatten(object? value, string at, System.Text.StringBuilder said)
+    internal static void Flatten(object? value, string at, System.Text.StringBuilder said)
     {
         switch (value)
         {

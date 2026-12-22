@@ -636,6 +636,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A device's breaker survives a change that is not about it.** A target that names a `Resilience` pipeline got a
+  new pipeline, and so a closed breaker and a fresh rate limiter, on every reload of anything in the configuration, and
+  the old one was kept for the life of the process. A pipeline is now rebuilt only when the words of the target or of a
+  pipeline it names change, and the ones a device's earlier words built are let go.
+
 - **An agent and a trap receiver injected by name are the ones running now.** After a reload changed an agent's words,
   `[FromKeyedServices("sim")] ISnmpListener` was the closed listener, and a receiver's changed words (`Bind`, `Buffer`)
   were never taken at all. Both are now views that follow the name, and receivers follow the configuration as agents do:
