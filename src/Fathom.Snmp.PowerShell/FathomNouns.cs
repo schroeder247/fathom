@@ -628,7 +628,15 @@ public sealed class RemoveFathomScopeCommand : FathomNounCmdlet
         if (!configuration.Environments.TryGetValue(Environment, out FathomEnvironmentOptions? root)) { Present(false, "scope", $"{Environment}/{path}"); return; }
         var found = FathomLevels.Beneath(root).FirstOrDefault(scope => string.Equals(scope.Path, path, StringComparison.OrdinalIgnoreCase));
         if (!Present(found.Scope is not null, "scope", $"{Environment}/{path}")) return;
-        if (ShouldProcess($"{Environment}/{path}", "Remove the scope and everything beneath it")) found.Parent.Scopes.Remove(found.Key);
+        if (ShouldProcess($"{Environment}/{path}", "Remove the scope and everything beneath it"))
+        {
+            // Everything beneath it, however it is written: dc-a/rack-4 is a key beside dc-a, and is the scope rack-4 inside
+            // it. Left behind, its targets were polled with another level's credentials (beta PSX-020).
+            foreach (var gone in FathomLevels.Beneath(root).Where(scope => Within(scope.Path, path)).ToList()) gone.Parent.Scopes.Remove(gone.Key);
+        }
+
+        static bool Within(string scope, string of)
+            => scope.StartsWith(of, StringComparison.OrdinalIgnoreCase) && (scope.Length == of.Length || scope[of.Length] == '/');
     }
 }
 

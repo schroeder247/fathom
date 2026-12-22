@@ -285,4 +285,79 @@ public sealed class EffectiveConfigurationTests
 
         Assert.DoesNotContain(seen, value => Secrets.Any(secret => value?.Contains(secret, StringComparison.Ordinal) == true));
     }
+
+    /// <summary>
+    /// <b>What another source supplies is not saved into the file</b> (beta PSX-003): a secret the environment hands the
+    /// process stays there, an overlay's word stays in the overlay, and the file keeps its own of both. A list written in
+    /// place is written whole, and the secret copied with it is still the environment's.
+    /// </summary>
+    [Fact]
+    public async Task What_is_saved_is_the_files_own_and_what_was_written_in_place()
+    {
+        string folder = Directory.CreateTempSubdirectory("fathom-save-").FullName;
+        try
+        {
+            System.IO.File.WriteAllText(Path.Combine(folder, "fathom.json"), """
+                { "Fathom": {
+                    "Security": { "Users": [ { "Name": "ops", "Auth": "HmacSha256" } ] },
+                    "Environments": { "lab": { "Retries": 1, "Targets": { "core-1": { "Address": "10.0.0.1" }, "core-2": { "Address": "10.0.0.2" } } } } } }
+                """);
+            System.IO.File.WriteAllText(Path.Combine(folder, "fathom.Production.json"), """{ "Fathom": { "Environments": { "lab": { "Retries": 0, "Timeout": "00:00:03" } } } }""");
+            IConfigurationRoot root = new ConfigurationBuilder().SetBasePath(folder).AddJsonFile("fathom.json").AddJsonFile("fathom.Production.json")
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["Fathom:Environments:lab:Targets:core-1:Community"] = "from-the-environment",
+                    ["Fathom:Security:Users:0:AuthPassword"] = "a-passphrase-from-the-environment",
+                }).Build();
+            await using FathomContext context = FathomContext.From(root);
+            context.Set(new Dictionary<string, object?>
+            {
+                ["Environments:lab:Targets:core-2:Community"] = "written-here",
+                ["Environments:lab:Interval"] = "00:00:30",
+                ["Security:Users:1:Name"] = "second",
+            });
+
+            FathomConfiguration view = context.GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere);
+            string saved = FathomConfiguration.ToJson(view);
+
+            Assert.DoesNotContain("from-the-environment", saved, StringComparison.Ordinal);
+            Assert.Contains("written-here", saved, StringComparison.Ordinal);
+            FathomEnvironmentOptions lab = view.Environments["lab"];
+            Assert.Equal((1, null, TimeSpan.FromSeconds(30)), (lab.Retries, lab.Timeout, lab.Interval!.Value));
+            Assert.Equal("***", lab.Targets["core-2"].Community);                          // a view: it shows no secret
+            Assert.Equal(["ops", "second"], view.Security!.Users.Select(user => user.Name));
+            Assert.Equal(
+                [("Environments:lab:Targets:core-1:Community", "***", "memory"), ("Environments:lab:Timeout", "00:00:03", $"file {Path.Combine(folder, "fathom.Production.json")}"), ("Security:Users:0:AuthPassword", "***", "memory")],
+                elsewhere.Select(left => (left.Key, left.Value!, left.Source)).Order());
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    /// <summary>A context made from code follows nothing: it is its own source, and saves whole.</summary>
+    [Fact]
+    public async Task A_context_that_follows_nothing_saves_whole()
+    {
+        await using FathomContext context = FathomContext.From(new Dictionary<string, object?>
+        {
+            ["Targets"] = new Dictionary<string, object?> { ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1", ["Community"] = "mine" } },
+        });
+
+        Assert.Contains("\"mine\"", FathomConfiguration.ToJson(context.GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)), StringComparison.Ordinal);
+        Assert.Empty(elsewhere);
+    }
+
+    /// <summary>A whole number leaves as one: as a double it was written 1.0, which no integer key reads back (beta PSX-004).</summary>
+    [Fact]
+    public void A_whole_number_is_a_whole_number_in_the_dictionary()
+    {
+        var configuration = new FathomConfiguration();
+        configuration.Environments["lab"] = new FathomEnvironmentOptions { Retries = 1 };
+
+        var lab = (IReadOnlyDictionary<string, object?>)((IReadOnlyDictionary<string, object?>)FathomConfiguration.ToDictionary(configuration)["Environments"]!)["lab"]!;
+
+        Assert.Equal(1L, Assert.IsType<long>(lab["Retries"]));
+    }
 }

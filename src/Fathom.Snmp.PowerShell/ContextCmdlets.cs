@@ -316,9 +316,18 @@ public sealed class SaveFathomContextCommand : FathomCmdlet
         }
 
         if (!ShouldProcess(path, "Write the context's configuration, credentials included")) return;
+        // What the environment, a credentials directory or an overlay supplies is theirs: writing it here would move a secret
+        // into the very file it was kept out of (beta PSX-003).
+        FathomConfiguration saved = context.GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere);
+        foreach (FathomEffectiveValue left in elsewhere) WriteVerbose($"{left.Key} is not written: it comes from {left.Source}");
+        // The file it follows is read with them again. Another file is not, so what it lacks is said.
+        if (!over && elsewhere.Count > 0)
+            WriteWarning($"{elsewhere.Count} key(s) are not in '{path}', because another source supplies them: "
+                + string.Join(", ", elsewhere.Take(3).Select(left => $"{left.Key} ({left.Source})")) + (elsewhere.Count > 3 ? $" and {elsewhere.Count - 3} more (-Verbose names each)" : "")
+                + ". Export-FathomConfiguration -IncludeSecret writes everything in force");
         try
         {
-            FathomConfigurationFiles.Write(context.Options, path, FathomConfigurationFiles.FormatOf(path), includeSecret: true);
+            FathomConfigurationFiles.Write(saved, path, FathomConfigurationFiles.FormatOf(path), includeSecret: true);
         }
         catch (Exception refused) when (refused is ArgumentException or IOException or UnauthorizedAccessException or FormatException or NotSupportedException)
         {

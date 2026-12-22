@@ -333,7 +333,7 @@ public sealed partial class FathomConfiguration
         JsonValue v => v.GetValueKind() switch
         {
             JsonValueKind.String => v.GetValue<string>(),
-            JsonValueKind.Number => v.TryGetValue(out long whole) ? whole : v.GetValue<double>(),
+            JsonValueKind.Number => v.TryGetValue(out long whole) ? (object)whole : v.GetValue<double>(),   // boxed apart: together they are both a double (beta PSX-004)
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             _ => null,

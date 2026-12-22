@@ -85,6 +85,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         if (configuration is IConfigurationRoot root && root.GetSection(FathomConfiguration.Section) is { } fathom && fathom.Exists()
             && root.Providers.All(provider => provider is not FathomConfigurationProvider))
         {
+            if (FathomConfigurationKeys.Valued(fathom) is { } valued) throw new InvalidOperationException(valued);
             origin = root;
             configuration = fathom;
         }
