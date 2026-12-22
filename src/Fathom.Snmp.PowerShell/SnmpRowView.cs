@@ -84,7 +84,7 @@ internal static class SnmpRowView
             [new PSPropertySet("DefaultDisplayPropertySet", new Collection<string>(shown))]));
         view.TypeNames.Insert(0, $"{TypeName}#{row.Table}");
         view.TypeNames.Insert(1, TypeName);
-        return view;
+        return SnmpShownText.Safe(view);
     }
 
     /// <summary>The names in the table's INDEX clause, from its row's definition.</summary>

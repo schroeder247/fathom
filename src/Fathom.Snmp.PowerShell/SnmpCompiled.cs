@@ -104,7 +104,7 @@ internal static class SnmpCompiled
         view.Properties.Add(new PSNoteProperty("Target", target));
         if (table is not null)
             view.Members.Add(new PSMemberSet("PSStandardMembers", [new PSPropertySet("DefaultDisplayPropertySet", Shown(record.GetType(), table))]));
-        return view;
+        return SnmpShownText.Safe(view);
     }
 
     private static readonly ConcurrentDictionary<Type, Collection<string>> ShownOf = new();

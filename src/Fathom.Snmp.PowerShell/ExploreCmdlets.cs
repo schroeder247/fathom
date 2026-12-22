@@ -66,7 +66,7 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
         view.Properties.Add(new PSNoteProperty("Description", who?.Description));
         view.Properties.Add(new PSNoteProperty("ObjectId", who?.ObjectId.ToString()));
         view.TypeNames.Insert(0, "Fathom.SnmpIdentityView");
-        return view;
+        return SnmpShownText.Safe(view);
     }
 }
 
@@ -83,7 +83,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
         // Non-terminating, like every read: one dark switch in a piped list must not end the walk of the rest.
         CancellationToken stopping = StoppingToken;
         if (!TryRun(async () => await device.NeighborsAsync(stopping).ConfigureAwait(false), out IReadOnlyList<SnmpNeighbor>? neighbors)) return;
-        foreach (SnmpNeighbor neighbor in neighbors) WriteObject(neighbor);
+        foreach (SnmpNeighbor neighbor in neighbors) WriteObject(SnmpShownText.Safe(new PSObject(neighbor)));
     }
 }
 
