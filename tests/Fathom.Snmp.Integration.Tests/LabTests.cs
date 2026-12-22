@@ -21,10 +21,10 @@ public sealed class LabTests(ITestOutputHelper output)
         FathomConfiguration configuration = new FathomConfiguration()
             .Environment("lab", lab => lab
                 .WithInterval(TimeSpan.FromSeconds(3)).WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(0)
-                .Variable("system")                                                        // what every agent watches
+                .Variable("system")                                                        // what every agent is asked
+                .Assign("lab-net")                                                         // a policy holds only where it is assigned
                 .Scope("net", scope => scope.Discover(Lab.Network)))                       // the Discover block names no community
-            .Policy("lab-net", p => p.Where($"In(\"{Lab.Network}\")").Modify(set => { set.Community = Lab.Community; set.Retries = 1; }))
-            .Environment("lab", e => e.Variable("sysName.0"));
+            .Policy("lab-net", p => p.Where($"In(\"{Lab.Network}\")").Modify(set => { set.Community = Lab.Community; set.Retries = 1; }));
         using FathomContext context = FathomContext.From(configuration);
         await context.StartAsync();
 

@@ -67,6 +67,12 @@ public static class Lab
     /// <summary>The snmp_exporter compose.yaml starts with the golden module, built by snmp_exporter's own generator (<c>FATHOM_LAB_SNMP_EXPORTER</c>).</summary>
     public static Uri SnmpExporter { get; } = new(Env("FATHOM_LAB_SNMP_EXPORTER", "http://10.99.7.20:9116"));
 
+    /// <summary>The HashiCorp Vault server compose.yaml starts in development mode (<c>FATHOM_LAB_VAULT</c>).</summary>
+    public static Uri Vault { get; } = new(Env("FATHOM_LAB_VAULT", "http://10.99.7.30:8200"));
+
+    /// <summary>Its root token (<c>FATHOM_LAB_VAULT_TOKEN</c>).</summary>
+    public static string VaultToken { get; } = Env("FATHOM_LAB_VAULT_TOKEN", "fathom-lab");
+
     /// <summary>The address this process has on the lab's network, where an agent can send a trap to (<c>FATHOM_LAB_SELF</c>).</summary>
     public static string Self { get; } = Env("FATHOM_LAB_SELF", "10.99.7.2");
 
