@@ -263,6 +263,10 @@ public static class SnmpServiceCollectionExtensions
             provider.GetService<FathomMetrics>(),
             provider.GetService<FathomRateLimits>(),
             () => provider.GetService<Polly.ResiliencePipelineBuilder>() ?? new Polly.ResiliencePipelineBuilder()));
+        // What makes the configuration: the last one that validated stays in force when a change does not (event
+        // 1027), so every reader of the options monitor -- injected channels and clients first -- keeps working.
+        services.TryAddSingleton<FathomOptionsFactory>();
+        services.TryAddSingleton<IOptionsFactory<FathomConfiguration>>(provider => provider.GetRequiredService<FathomOptionsFactory>());
         services.TryAddSingleton<ISnmpChannelFactory, SnmpChannelFactory>();
         services.TryAddSingleton<ISnmpNotificationReceiverFactory, SnmpNotificationReceiverFactory>();
         services.TryAddSingleton<ISnmpAgentHostFactory, SnmpAgentHostFactory>();

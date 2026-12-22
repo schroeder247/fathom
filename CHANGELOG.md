@@ -636,6 +636,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A reload that does not validate no longer stops what was injected.** With `services.AddSnmp(...)` or
+  `services.AddFathom(...)` over a configuration that reloads, one typo in the file used to make every injected channel,
+  client, agent and receiver throw from every call until the file was fixed. The last configuration that validated now
+  stays in force for every reader of `IOptionsMonitor<FathomConfiguration>`: the refusal is said once (event 1027), the
+  change that validates again is taken (1028), and the health check is `Degraded` with the reason in between. A host that
+  starts on an invalid configuration is still refused at once.
+
 - **A reload binds the configuration once.** Hearing whether the options refuse a change made the whole configuration a second
   time, on every reload of a host composed with `AddFathom()`. With 2,000 targets a reload is about a fifth faster.
 - **A target or variable built by hand over a plain channel names and walks as the channel does.** Given no MIB, it asked for a watched
