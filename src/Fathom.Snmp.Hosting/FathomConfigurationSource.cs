@@ -254,6 +254,9 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     /// <summary>The sections parts beyond the core claim in the context this layer is under: left to them when a change is checked.</summary>
     public IReadOnlyCollection<string> Claimed { get; set; } = [];
 
+    /// <summary>What opens an encrypted secret in the context this layer is under: a change holding one it cannot open is refused.</summary>
+    public FathomSecretReader? Secrets { get; set; }
+
     /// <inheritdoc/>
     public bool TryGet(string key, out string? value)
     {
@@ -384,7 +387,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         using var root = new ConfigurationRoot([probe, new FathomConfigurationProvider(_over)]);
         try
         {
-            _ = FathomConfiguration.Bind(root, Claimed);
+            _ = FathomConfiguration.Bind(root, Claimed, Secrets);
             return null;
         }
         catch (Exception failure) when (failure is InvalidOperationException or FormatException or ArgumentException)

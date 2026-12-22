@@ -175,6 +175,7 @@ internal sealed record FathomPolicy(
     TimeSpan Holds,
     FathomPolicyEffect Effect,
     SnmpReach Set,
+    ProtectedSecret? Community,
     UsmUser? User,
     FathomPollOverrides? Cadence,
     IReadOnlyDictionary<string, string> Tags,
@@ -210,7 +211,7 @@ internal sealed record FathomShaping(
 
 /// <summary>
 /// <b>Policies, read and applied.</b> The one place a policy meets a target, so the composed tree and
-/// <see cref="FathomConfiguration.Declared(FathomConfiguration)"/> cannot disagree about what a configuration says.
+/// <see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/> cannot disagree about what a configuration says.
 /// </summary>
 public static class FathomPolicies
 {
@@ -226,22 +227,22 @@ public static class FathomPolicies
     /// </summary>
     /// <param name="configuration">The graph.</param>
     /// <param name="users">The USM users the security section declares, for a policy that names one.</param>
+    /// <param name="secrets">What reads the community a policy sets.</param>
     /// <exception cref="InvalidOperationException">A policy's condition, user or payload cannot be read; the message names the policy.</exception>
     [RequiresDynamicCode("A policy's When is compiled from text at run time, which Native AOT cannot compile ahead of time. A configuration with no When compiles nothing.")]
     [RequiresUnreferencedCode("A policy's When binds members of SnmpTarget by name, which a trimmer cannot see.")]
     internal static IReadOnlyDictionary<string, FathomPolicy> Compile(
-        FathomConfiguration configuration, IReadOnlyDictionary<string, UsmUser>? users = null)
+        FathomConfiguration configuration, IReadOnlyDictionary<string, UsmUser> users, FathomSecretReader secrets)
     {
         ArgumentNullException.ThrowIfNull(configuration);
-        users ??= new Dictionary<string, UsmUser>(StringComparer.Ordinal);
         var compiled = new Dictionary<string, FathomPolicy>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, FathomPolicyOptions policy) in configuration.Policies) compiled[name] = Compile(name, policy, users);
+        foreach ((string name, FathomPolicyOptions policy) in configuration.Policies) compiled[name] = Compile(name, policy, users, secrets);
         return compiled;
     }
 
     [RequiresDynamicCode("A policy's When is compiled from text at run time.")]
     [RequiresUnreferencedCode("A policy's When binds members of SnmpTarget by name.")]
-    private static FathomPolicy Compile(string name, FathomPolicyOptions policy, IReadOnlyDictionary<string, UsmUser> users)
+    private static FathomPolicy Compile(string name, FathomPolicyOptions policy, IReadOnlyDictionary<string, UsmUser> users, FathomSecretReader secrets)
     {
         string here = $"Fathom:Policies:{name}";
         Func<SnmpTarget, bool>? condition = policy.When is { Length: > 0 } text ? Predicate(text, here) : null;
@@ -310,6 +311,7 @@ public static class FathomPolicies
             policy.Holds ?? TimeSpan.Zero,
             policy.Effect,
             SnmpReach.Of(set, $"policy {name}") with { Version = set.Version ?? (user is not null ? SnmpVersion.V3 : null) },
+            secrets.Read(set.Community, $"{here}:Set:Community"),
             user,
             set.Interval is null && set.Stagger is null ? null : new FathomPollOverrides(set.Interval, set.Stagger),
             policy.Add?.Tags.ToDictionary(pair => pair.Key, pair => pair.Value ?? string.Empty, StringComparer.Ordinal) ?? new Dictionary<string, string>(StringComparer.Ordinal),
@@ -468,7 +470,7 @@ public static class FathomPolicies
         SnmpReach set = policy.Set;
         return (target with
         {
-            Community = set.Community is { } community ? community : target.Community,
+            Community = policy.Community ?? target.Community,
             Version = set.Version ?? target.Version,
             User = policy.User ?? target.User,
             Timeout = set.Timeout ?? target.Timeout,
