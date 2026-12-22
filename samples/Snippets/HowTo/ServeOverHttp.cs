@@ -64,7 +64,7 @@ internal static class ServeOverHttp
     public static void AuthorizeEverything(WebApplication app)
     {
         #region serve-over-http-require-authorization
-        app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the operating ones still need theirs too
+        app.MapFathom().RequireAuthorization("snmp-readers");   // every route, on top of the configuration's policy
         #endregion
     }
 

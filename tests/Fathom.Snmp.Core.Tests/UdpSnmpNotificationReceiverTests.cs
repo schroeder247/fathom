@@ -169,6 +169,40 @@ public sealed class UdpSnmpNotificationReceiverTests
     }
 
     /// <summary>The first notification the receiver hands on; a stream that ends first has lost its receive loop.</summary>
+    /// <summary>
+    /// <b>Only a notification is a notification</b> (design review DOS-07). A GET, a SET or a Response sent to the
+    /// trap port is no trap or inform (RFC 3413 §3.3), and the receiver once handed it to every reader as one: a
+    /// stranger's datagram in the stream an alerting rule reads. It is dropped and said (1502), and the trap behind
+    /// it still arrives.
+    /// </summary>
+    [Theory]
+    [InlineData(PduType.GetRequest)]
+    [InlineData(PduType.SetRequest)]
+    [InlineData(PduType.Response)]
+    [InlineData(PduType.GetBulkRequest)]
+    public async Task A_pdu_that_is_not_a_notification_is_dropped(PduType type)
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0), logger: logger);
+        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
+        var stranger = new ArrayBufferWriter<byte>();
+        new BerSnmpCodec().Encode(
+            new SnmpMessage
+            {
+                Version = SnmpVersion.V2c,
+                Community = "public",
+                Pdu = new Pdu { Type = type, RequestId = 1, Varbinds = [new Varbind(Sequence, SnmpValue.Integer(666))] },
+            },
+            stranger);
+
+        await socket.SendToAsync(stranger.WrittenMemory, SocketFlags.None, receiver.EndPoint);
+        await socket.SendToAsync(Trap(SnmpValue.TimeTicks(100), sequence: 7), SocketFlags.None, receiver.EndPoint);
+        SnmpNotification first = await FirstAsync(receiver);
+
+        Assert.Equal(7, Assert.Single(first.Varbinds).Value.As<int>());
+        Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1502 && r.Message.Contains("is not a notification", StringComparison.Ordinal));
+    }
+
     private static async Task<SnmpNotification> FirstAsync(ISnmpNotificationReceiver receiver)
     {
         using var patience = new CancellationTokenSource(Eventually.Patience);

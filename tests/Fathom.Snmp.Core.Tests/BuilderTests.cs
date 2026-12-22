@@ -89,6 +89,29 @@ public sealed class BuilderTests
         Assert.Contains(provider.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1602);   // and it says how to serve v3
     }
 
+    /// <summary>
+    /// With an engine identity the same agent serves v3, and then a community left unset no longer means "anyone":
+    /// it answers no v1 or v2c request, and says which key opens it (1607). Design review V3-02.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_that_serves_v3_and_names_no_community_says_that_it_answers_none()
+    {
+        var services = new ServiceCollection();
+        services.AddLogging(logging => logging.AddFakeLogging());
+        services.AddFathom(snmp => snmp.AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-passphrase"));
+        services.AddSnmpAgent("sim", _ => new SnmpAgent(Served), agent =>
+        {
+            agent.Bind = "127.0.0.1:0";
+            agent.EngineId = "80001F88046F7073";
+        });
+        await using ServiceProvider provider = services.BuildValidated();
+
+        ISnmpListener listener = provider.GetRequiredService<ISnmpAgentHostFactory>().Create("sim");
+
+        await Assert.ThrowsAsync<SnmpUnreachableException>(() => ReadAsync(listener, "public", TimeSpan.FromSeconds(1), "sysName.0"));
+        Assert.Contains(provider.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1607);
+    }
+
     [Fact]
     public void A_name_registered_again_with_something_else_to_serve_is_refused_where_it_is_written()
     {

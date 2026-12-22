@@ -274,7 +274,7 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     private static string? Named(X509Certificate2 certificate, SnmpTlsCertificateRule rule)
     {
         X509SubjectAlternativeNameExtension? san = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().FirstOrDefault();
-        string? Email() => certificate.GetNameInfo(X509NameType.EmailName, forIssuer: false) is { Length: > 0 } email && san is not null ? email : null;
+        string? Email() => san is null ? null : SnmpTlsNames.Rfc822Name(san);
 #pragma warning disable CA1308 // RFC 6353 snmpTlstmCertSANDNSName: "the DNS name ... converted to lowercase" -- the RFC's rule, not a normalisation choice
         string? Dns() => san?.EnumerateDnsNames().FirstOrDefault()?.ToLowerInvariant();
 #pragma warning restore CA1308
@@ -288,9 +288,52 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
             SnmpTlsMapping.SanDnsName => Dns(),
             SnmpTlsMapping.SanIpAddress => Ip(),
             SnmpTlsMapping.SanAny => Email() ?? Dns() ?? Ip(),
-            SnmpTlsMapping.CommonName => certificate.GetNameInfo(X509NameType.SimpleName, forIssuer: false),
+            SnmpTlsMapping.CommonName => SnmpTlsNames.CommonName(certificate),
             _ => null,
         };
+    }
+}
+
+/// <summary>
+/// <b>The names a certificate itself states, and no other.</b> <see cref="X509Certificate2.GetNameInfo"/> answers a
+/// question with the nearest thing it finds: asked for an e-mail name it reads the subject's <c>emailAddress</c> when
+/// the subjectAltName has none, and asked for the simple name it falls back from the common name to the organizational
+/// unit, the organization and the e-mail. RFC 6353's snmpTlstmCertToTSN rules name one field each, and a rule that
+/// reads a neighbouring field lets whoever chose that field choose the securityName (design review TLS-02).
+/// </summary>
+internal static class SnmpTlsNames
+{
+    private static readonly System.Formats.Asn1.Asn1Tag Rfc822 = new(System.Formats.Asn1.TagClass.ContextSpecific, 1);
+
+    /// <summary>The first rfc822Name the subjectAltName carries (RFC 5280 §4.2.1.6, GeneralName [1]), or <see langword="null"/>.</summary>
+    public static string? Rfc822Name(X509SubjectAlternativeNameExtension san)
+    {
+        try
+        {
+            var names = new System.Formats.Asn1.AsnReader(san.RawData, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence();
+            while (names.HasData)
+            {
+                if (names.PeekTag().HasSameClassAndValue(Rfc822))
+                    return names.ReadCharacterString(System.Formats.Asn1.UniversalTagNumber.IA5String, Rfc822) is { Length: > 0 } name ? name : null;
+                names.ReadEncodedValue();
+            }
+        }
+        catch (System.Formats.Asn1.AsnContentException)
+        {
+            // An extension that is not a GeneralNames names nobody.
+        }
+
+        return null;
+    }
+
+    /// <summary>The subject's own common name (the most specific CN attribute, OID 2.5.4.3), or <see langword="null"/> when it has none.</summary>
+    public static string? CommonName(X509Certificate2 certificate)
+    {
+        string? found = null;
+        foreach (X500RelativeDistinguishedName name in certificate.SubjectName.EnumerateRelativeDistinguishedNames(reversed: false))
+            if (!name.HasMultipleElements && name.GetSingleElementType().Value == "2.5.4.3" && name.GetSingleElementValue() is { Length: > 0 } value)
+                found = value;
+        return found;
     }
 }
 

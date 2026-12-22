@@ -13,7 +13,7 @@ namespace Fathom;
 /// the TLS transport takes: its first client certificate is presented, and its validation callback judges the agent's
 /// certificate (<see cref="SnmpTls.Expect(string)"/> pins it), with the platform's chain verdict when there is none.
 /// </summary>
-internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOptions options, SnmpTlstmStatistics statistics) : DefaultTlsClient(crypto)
+internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOptions options, SnmpTlstmStatistics statistics, System.Net.IPEndPoint target) : DefaultTlsClient(crypto)
 {
     /// <summary>How long a handshake may take before it is given up, in milliseconds.</summary>
     public const int HandshakeTimeout = 10_000;
@@ -32,6 +32,10 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
             using (leaf)
             using (chain)
             {
+                // The name too, as SslStream judges it for the TLS transport: a chain the platform trusts says who
+                // issued the certificate, not that it is this agent's (design review TLS-01). A callback that pins
+                // the certificate or names its identity is handed the mismatch and may overlook it, as with TLS.
+                errors |= DtlsCertificates.Named(leaf, owner.Options.TargetHost is { Length: > 0 } host ? host : owner.Target.Address.ToString());
                 bool trusted = owner.Statistics.Judging(owner.Options.RemoteCertificateValidationCallback)(owner, leaf, chain, errors);
                 if (!trusted) throw new TlsFatalAlert(AlertDescription.bad_certificate);
             }
@@ -44,6 +48,8 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
     }
 
     private SslClientAuthenticationOptions Options => options;
+
+    private System.Net.IPEndPoint Target => target;
 
     private SnmpTlstmStatistics Statistics => statistics;
 }

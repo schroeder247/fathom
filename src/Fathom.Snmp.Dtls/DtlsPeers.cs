@@ -66,6 +66,14 @@ internal static class DtlsCertificates
         return (leaf, chain, valid ? SslPolicyErrors.None : SslPolicyErrors.RemoteCertificateChainErrors);
     }
 
+    /// <summary>
+    /// Whether a certificate is <paramref name="host"/>'s: <see cref="SslPolicyErrors.RemoteCertificateNameMismatch"/>
+    /// unless one of its subjectAltName entries (a DNS name, or an address for an address) matches, by the platform's
+    /// own rules (<see cref="X509Certificate2.MatchesHostname"/>).
+    /// </summary>
+    public static SslPolicyErrors Named(X509Certificate2 leaf, string host)
+        => leaf.MatchesHostname(host, allowWildcards: true, allowCommonName: false) ? SslPolicyErrors.None : SslPolicyErrors.RemoteCertificateNameMismatch;
+
     /// <summary>A signer over a .NET key: BouncyCastle hashes the handshake, and the key signs the hash.</summary>
     private sealed class KeySigner(ECDsa? ecdsa, RSA? rsa) : TlsSigner
     {

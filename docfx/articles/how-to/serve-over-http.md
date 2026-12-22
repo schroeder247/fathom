@@ -59,15 +59,16 @@ No user is `401` and nothing is sent; a user the policy refuses is `403`. A host
 cannot mount these routes by accident: `MapFathom()` throws at startup, naming `AddAuthorization` and the way
 out below.
 
-## 2. Authorize everything, if the tree is sensitive too
+## 2. The reads are authorized too
 
-The other routes read what the context already holds — the configuration (always with its secrets redacted), the
-tree, the plane — and send nothing. They follow the host's posture, and `MapFathom()` returns the
-`RouteGroupBuilder`, so the native conventions apply to the whole API at once:
+The other routes read what the context already holds: the configuration (always with its secrets redacted), the
+tree, the plane. They send nothing, but they are the estate's inventory and a live stream of its data, so they
+require the same authorization as the routes above. `MapFathom()` returns the `RouteGroupBuilder`, so the native
+conventions apply to the whole API at once, a further policy among them:
 
 <!-- snippet: serve-over-http-require-authorization -->
 ```csharp
-app.MapFathom().RequireAuthorization("snmp-readers");   // every route; the operating ones still need theirs too
+app.MapFathom().RequireAuthorization("snmp-readers");   // every route, on top of the configuration's policy
 ```
 
 `RequireCors`, `RequireRateLimiting`, `WithTags` and the rest compose the same way.

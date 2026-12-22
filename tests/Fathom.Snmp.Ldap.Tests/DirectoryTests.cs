@@ -791,11 +791,49 @@ public sealed class DirectoryTests
         finally { File.Delete(file); }
     }
 
+    /// <summary>
+    /// <b>The named authority vouches for the issuer; the name vouches for the server</b> (design review TLS-03).
+    /// A chain to the named CA was the whole test, so any certificate that CA ever issued (a printer's, a laptop's)
+    /// could stand in for the directory that supplies USM credentials and receives the bind password.
+    /// </summary>
+    [Fact]
+    public void A_named_authority_does_not_vouch_for_another_hosts_certificate()
+    {
+        using var caKey = System.Security.Cryptography.RSA.Create(2048);
+        var caRequest = new CertificateRequest("CN=fathom-test-ca", caKey, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(certificateAuthority: true, hasPathLengthConstraint: false, 0, critical: true));
+        using X509Certificate2 authority = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+
+        X509Certificate2 Issued(string host, byte serial)
+        {
+            using var key = System.Security.Cryptography.RSA.Create(2048);
+            var request = new CertificateRequest($"CN={host}", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            var names = new SubjectAlternativeNameBuilder();
+            names.AddDnsName(host);
+            request.CertificateExtensions.Add(names.Build());
+            return request.Create(authority, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(12), [serial]);
+        }
+
+        string file = Path.Combine(Path.GetTempPath(), $"fathom-ca-{Guid.NewGuid():N}.cer");
+        File.WriteAllBytes(file, authority.Export(X509ContentType.Cert));
+        try
+        {
+            Func<X509Certificate2, bool> judge = Assert.IsType<Func<X509Certificate2, bool>>(
+                Judgement(new LdapDirectoryOptions { CaCertificateFile = file }));
+            using X509Certificate2 directory = Issued("adlds.example", 1);
+            using X509Certificate2 printer = Issued("printer-3.example", 2);
+
+            Assert.True(judge(directory));
+            Assert.False(judge(printer));
+        }
+        finally { File.Delete(file); }
+    }
+
     /// <summary>The private judgement the connection wires, reached the way the connection reaches it.</summary>
-    private static object? Judgement(LdapDirectoryOptions options)
+    private static object? Judgement(LdapDirectoryOptions options, string host = "adlds.example")
         => typeof(LdapConnectionDirectory)
             .GetMethod("Judge", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!
-            .Invoke(null, [options]);
+            .Invoke(null, [options, host]);
 
     private static X509Certificate2 SelfSigned(string subject = "CN=adlds.example")
     {

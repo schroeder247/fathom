@@ -141,7 +141,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange
         {
             socket.Connect(target);
             var transport = new DtlsSocketTransport(socket);
-            DtlsTransport dtls = new DtlsClientProtocol().Connect(new SnmpDtlsClient(DtlsCertificates.Crypto, _options(target), Statistics), transport);
+            DtlsTransport dtls = new DtlsClientProtocol().Connect(new SnmpDtlsClient(DtlsCertificates.Crypto, _options(target), Statistics, target), transport);
             var session = new Session(socket, transport, dtls);
             socket = null!;                                                    // the session owns it now
             Log.SessionOpened(_logger, target);

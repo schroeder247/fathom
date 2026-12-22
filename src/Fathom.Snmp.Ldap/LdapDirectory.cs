@@ -234,7 +234,7 @@ public sealed class LdapConnectionDirectory : ILdapDirectory
         // because StartTLS performs the handshake on the spot and an unwired callback would be too late.
         // The callback hands out the base type; every judgement below asks a question only the v3 one answers,
         // so it is widened once here rather than in each of them.
-        if (Judge(options) is { } judge)
+        if (Judge(options, host) is { } judge)
             _connection.SessionOptions.VerifyServerCertificate =
                 (_, certificate) => judge(System.Security.Cryptography.X509Certificates.X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()));
 
@@ -273,9 +273,9 @@ public sealed class LdapConnectionDirectory : ILdapDirectory
     /// What says whether the server's certificate is acceptable, or <see langword="null"/> to leave the
     /// platform's own answer alone — which is the default, and the only one that consults the host's trust
     /// store. A caller's delegate wins; then a named CA, which replaces the trust store rather than adding
-    /// to it; then the blanket accept, which is a lab's word and says so where it is written.
+    /// to it and still holds the certificate to the server's name; then the blanket accept, which is a lab's word and says so where it is written.
     /// </summary>
-    private static Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool>? Judge(LdapDirectoryOptions options)
+    private static Func<System.Security.Cryptography.X509Certificates.X509Certificate2, bool>? Judge(LdapDirectoryOptions options, string host)
     {
         if (options.ValidateServerCertificate is { } caller) return caller;
 
@@ -290,7 +290,9 @@ public sealed class LdapConnectionDirectory : ILdapDirectory
                 chain.ChainPolicy.TrustMode = System.Security.Cryptography.X509Certificates.X509ChainTrustMode.CustomRootTrust;
                 chain.ChainPolicy.CustomTrustStore.Add(authority);
                 chain.ChainPolicy.RevocationMode = System.Security.Cryptography.X509Certificates.X509RevocationMode.NoCheck;
-                return chain.Build(certificate);
+                // The CA says who issued it; the name says it is this server's. Without the second, any certificate
+                // the CA ever issued could stand in for the directory that supplies the credentials (design review TLS-03).
+                return chain.Build(certificate) && certificate.MatchesHostname(host);
             };
         }
 

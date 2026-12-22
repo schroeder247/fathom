@@ -262,6 +262,15 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         try
         {
             message = _codec.Parse(received.Datagram);
+            // A notification receiver receives notifications (RFC 3413 §3.3): a trap (a v1 Trap arrives translated
+            // to one, RFC 3584 §3.1) or an inform. A request, a response or a report sent to this port is none, and
+            // delivering it put a stranger's GET in the notification stream (design review DOS-07).
+            if (message.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest))
+            {
+                _logger?.NotificationUndecodable(received.From.ToString(), $"a {message.Pdu.Type} is not a notification");
+                return;
+            }
+
             // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
             // place reception time is read -- rather than anywhere downstream.
             notification = SnmpNotification.From(message, received.From, _time);
