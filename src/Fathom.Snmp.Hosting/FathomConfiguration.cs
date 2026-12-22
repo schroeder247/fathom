@@ -158,6 +158,24 @@ public sealed class FathomApiOptions
     /// <summary>Whether <c>PUT /configuration/{key}</c> writes the configuration; off by default, so a plan is read-only over the wire unless it says otherwise.</summary>
     public bool Writable { get; set; }
 
+    /// <summary>
+    /// The sections <c>PUT /configuration/{key}</c> may write, by the key's first word; <c>Environments</c> and
+    /// <c>Watches</c> when none is named. A key in any other section is refused (403, event 1047): the sections
+    /// that hold credentials, agents' write communities, sinks, the MIB assemblies a host loads and this API's own
+    /// words are written only where the plan names them here.
+    /// </summary>
+    public IList<string> WritableSections { get; } = [];
+
+    /// <summary>
+    /// The ASP.NET Core authorization policy <c>PUT /configuration/{key}</c> requires as well as
+    /// <see cref="AuthorizationPolicy"/>, so that who may change the configuration is not whoever may read a table.
+    /// None when unset.
+    /// </summary>
+    public string? WritePolicy { get; set; }
+
+    /// <summary>The sections a write may reach when <see cref="WritableSections"/> names none.</summary>
+    public static IReadOnlyList<string> DefaultWritableSections { get; } = ["Environments", "Watches"];
+
     /// <summary>Whether <c>GET /plane</c> streams the data plane and <c>GET /plane/status</c> reports it; on by default.</summary>
     public bool Plane { get; set; } = true;
 

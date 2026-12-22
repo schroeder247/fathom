@@ -83,9 +83,12 @@ public sealed class UsmKeyChangeTests
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
-    private static Engine Agent(params UsmUser[] users) => new(
+    private static Engine Agent(params UsmUser[] users) => Agent(users, [.. users.Select(user => user.UserName)]);
+
+    // The users the engine knows, and those of them the agent lets write: a key change is a SET like any other.
+    private static Engine Agent(UsmUser[] users, string[] writers) => new(
         new UsmEngine(EngineId, users),
-        new SnmpAgent(SnmpVariableSet.From([new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default)));
+        new SnmpAgent(SnmpVariableSet.From([new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default), writeUsers: writers));
 
     private static V3SnmpChannel Channel(Engine engine, UsmUser user) => new(
         engine, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
@@ -106,6 +109,51 @@ public sealed class UsmKeyChangeTests
         Assert.Equal("a switch", (await renewed.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
         await using V3SnmpChannel stale = Channel(agent, before);
         await Assert.ThrowsAnyAsync<SnmpException>(async () => await stale.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>
+    /// A key change is asked of the responder like any SET (RFC 3415 §3.2): a user no layer granted writes is refused
+    /// <c>authorizationError</c> and its keys stand. The engine used to apply the change before anything was asked,
+    /// so any holder of a shared read-only user could lock the others out.
+    /// </summary>
+    [Fact]
+    public async Task A_user_no_layer_lets_write_cannot_change_even_its_own_keys()
+    {
+        UsmUser reader = User("audit", "auth-pass-aaaa", "priv-pass-aaaa");
+        Engine agent = Agent([reader], writers: []);
+        await using V3SnmpChannel channel = Channel(agent, reader);
+
+        SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
+            () => channel.ChangeKeysAsync(User("audit", "auth-pass-bbbb", "priv-pass-bbbb"), cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
+        await using V3SnmpChannel still = Channel(agent, reader);
+        Assert.Equal("a switch", (await still.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+    }
+
+    /// <summary>A write view that leaves the key columns out refuses the change <c>noAccess</c>; one that holds them allows it.</summary>
+    [Fact]
+    public async Task A_write_view_decides_whether_the_key_columns_may_be_written()
+    {
+        UsmUser ops = User("ops", "auth-pass-1234", "priv-pass-1234");
+        var served = new SnmpAgent(SnmpVariableSet.From([new Varbind(SysDescr, SnmpValue.OctetString("a switch"u8.ToArray()))], SnmpMib.Default));
+        bool admits = false;
+        var engine = new Engine(new UsmEngine(EngineId, [ops]), new Viewed(served, _ => admits));
+        await using V3SnmpChannel channel = Channel(engine, ops);
+
+        SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
+            () => channel.ChangeKeysAsync(User("ops", "auth-pass-5678", "priv-pass-5678"), cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(SnmpErrorStatus.NoAccess, refused.ErrorStatus);
+
+        admits = true;
+        await channel.ChangeKeysAsync(User("ops", "auth-pass-5678", "priv-pass-5678"), cancellationToken: TestContext.Current.CancellationToken);
+    }
+
+    // What an access-control layer above the agent does: it resolves the requester's write view and passes the request on.
+    private sealed class Viewed(ISnmpAgent inner, Func<Oid, bool> writeView) : ISnmpAgent
+    {
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+            => inner.HandleAsync(request, context with { WriteView = writeView }, cancellationToken);
     }
 
     /// <summary>Another user's row is not this user's to change: <c>noAccess</c>, and that user's keys stand.</summary>
