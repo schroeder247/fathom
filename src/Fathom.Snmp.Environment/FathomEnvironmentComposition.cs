@@ -221,8 +221,8 @@ public static class FathomEnvironmentComposition
                 // place in a tree of things this process reads. ISnmpAgentHostFactory binds them.
                 FathomConfigurationSection.Agents => BoundSeparately,
 
-                // A watch is not a node: it is a plan the root observes over the targets it is in force at,
-                // and the plane that observes it is registered beside the root (AddFathom) so every consumer
+                // A watch is not a node: it is a plan the root watches over the targets it is in force at,
+                // and the plane that watches it is registered beside the root (AddFathom) so every consumer
                 // shares one poll. Which targets it is in force at is decided per target, in the walk.
                 FathomConfigurationSection.Watches => ObservedNotComposed,
 

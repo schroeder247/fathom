@@ -181,7 +181,7 @@ public sealed class InstanceNamingTests
             List<SnmpVariableSample> read = await node.GetAsync(["sysName", "ifDescr"], cancellationToken).ToListAsync(cancellationToken);
             Assert.Equal(["sysName.0 = core-1", "ifDescr.1 = eth0", "ifDescr.2 = eth1"], read.Select(sample => $"{sample.Object.Name} = {sample.Value}"));
 
-            await using FathomMonitor watch = node.Observe(new FathomPollPlan(["sysName"], TimeSpan.FromMilliseconds(50)));
+            await using FathomMonitor watch = node.Watch(new FathomPollPlan(["sysName"], TimeSpan.FromMilliseconds(50)));
             SnmpVariableSample polled = await watch.FirstAsync(cancellationToken);
             Assert.Equal("sysName.0 = core-1", $"{polled.Object.Name} = {polled.Value}");
         }

@@ -84,10 +84,20 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
 
     /// <inheritdoc/>
     /// <remarks>The plan is refined here and nowhere else; the children never learn who refined it.</remarks>
-    public virtual FathomMonitor Observe(FathomPollPlan plan)
+    public virtual FathomMonitor Watch(FathomPollPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
         if (_mib is not null) plan = plan with { Objects = _mib.Resolve(plan.Objects) };
+        if (plan.IsDeclared)
+        {
+            // What the configuration polls is the root's to route: it knows the cadence and the slot every level above
+            // gave each device, so what is watched here is the poll already running and not a second one beside it.
+            if (Root is { } root) return root.Watch(plan, Beneath);
+            // A view of a rooted tree (Where) asks each of its own, and what comes back is stamped to the root already.
+            if (Children.Count > 0 && Children.All(static child => child is FathomContainer { Rooted: true }))
+                return FathomMonitor.Merge(Children.Select(child => child.Watch(plan)));
+        }
+
         FathomPollPlan mine = plan.With(PollOverrides);
 
         // Spreading happens HERE and can happen nowhere else: this is the only point that knows both the
@@ -96,8 +106,31 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         // Stamped on the way back up, exactly as Gather stamps the query path. Both directions carry the
         // same samples to the same readers, so both owe the same provenance.
         return FathomMonitor
-            .Merge(Children.Select((child, index) => child.Observe(Slot(mine, index, Children.Count))))
+            .Merge(Children.Select((child, index) => child.Watch(Slot(mine, index, Children.Count))))
             .StampedBy(Name, _tier);
+    }
+
+    /// <summary>The root this node was composed under, which routes what the configuration polls; <see langword="null"/> for a node used by itself.</summary>
+    internal FathomEnvironments? Root { get; private set; }
+
+    /// <summary>Whether a declared watch of this node is its root's to route: under one, or a view of nodes that are.</summary>
+    private bool Rooted => Root is not null || (Children.Count > 0 && Children.All(static child => child is FathomContainer { Rooted: true }));
+
+    private string _place = string.Empty;
+
+    /// <summary>Whether a route is at this node or beneath it. By place and not by instance, so a node held across a reload still finds its own.</summary>
+    private bool Beneath(FathomRoute route)
+        => route.Path.StartsWith(_place, StringComparison.Ordinal) && (route.Path.Length == _place.Length || route.Path[_place.Length] == '/');
+
+    /// <summary>Tell every node beneath where it is under <paramref name="root"/>, in the words <see cref="Route"/> uses.</summary>
+    private protected void Settle(FathomEnvironments root, string place)
+    {
+        foreach (FathomContainer child in Children.OfType<FathomContainer>())
+        {
+            child.Root = root;
+            child._place = $"{place}/{child.Name}";
+            child.Settle(root, child._place);
+        }
     }
 
     /// <summary>Put other children beneath this node: what a changed configuration composed. The node keeps its name, tier and words.</summary>
@@ -117,7 +150,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
 
     /// <summary>
     /// The leaves a plan reaches beneath this node, each with the plan as every level refined it on the way
-    /// down and the stamps of the levels it passed — the same walk <see cref="Observe"/> makes, laid flat, so
+    /// down and the stamps of the levels it passed — the same walk <see cref="Watch"/> makes, laid flat, so
     /// a live merge can key what it holds by where it is and start or stop one leaf without the rest.
     /// </summary>
     /// <param name="plan">What to poll.</param>
@@ -148,7 +181,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
                 // observed policy appends or releases starts or stops that poll alone.
                 if (slot.IsDeclared)
                 {
-                    foreach (FathomPollPlan pulled in target.Declared(slot))
+                    foreach (FathomPollPlan pulled in target.Declared(slot).Where(pulled => slot.Asks(pulled.Objects)))
                         yield return new FathomRoute(where, child, pulled.Enforce(target.Enforced), stamps);
                     continue;
                 }
@@ -208,7 +241,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         if (!query.Admits(Name, _tier)) return AsyncEnumerable.Empty<SnmpVariableSample>();
         FathomQuery asked = _mib is null ? query : query.Resolve(_mib);
 
-        // Flattened first, exactly as Observe flattens through Route(): the admitted leaves beneath this
+        // Flattened first, exactly as Watch flattens through Route(): the admitted leaves beneath this
         // node, each with the stamps of the levels between here and it, merged ONCE. Descending instead --
         // each container merging its children's merges -- was watched under a debugger costing a bounded
         // channel, a pump task, a linked cancellation source and thirteen async frames per level, and a
@@ -450,7 +483,7 @@ internal readonly record struct FathomLeaf<TAsk>(IFathomNode Node, TAsk Ask, Imm
 
 /// <summary>One leaf a plan reaches: where it is, what it is, the plan as refined on the way, and the stamps of the levels above.</summary>
 /// <param name="Path">Where in the tree, root first, names joined by <c>/</c>.</param>
-/// <param name="Node">The leaf — a target, or a node that observes for itself.</param>
+/// <param name="Node">The leaf — a target, or a node that watches for itself.</param>
 /// <param name="Plan">The plan as every level above refined it.</param>
 /// <param name="Stamps">The nodes above, root first, each with the stamp it sets.</param>
 internal readonly record struct FathomRoute(string Path, IFathomNode Node, FathomPollPlan Plan, ImmutableArray<(string Node, FathomTier Tier)> Stamps)
@@ -458,10 +491,10 @@ internal readonly record struct FathomRoute(string Path, IFathomNode Node, Fatho
     /// <summary>What identifies this leaf's poll: its place and its plan. A different plan at the same place is a different poll.</summary>
     public string Key => $"{Path}|{Plan.Signature}";
 
-    /// <summary>Start it: the leaf observes its plan, and the samples are stamped by every level above, nearest first.</summary>
-    public FathomMonitor Observe()
+    /// <summary>Start it: the leaf watches its plan, and the samples are stamped by every level above, nearest first.</summary>
+    public FathomMonitor Watch()
     {
-        FathomMonitor monitor = Node.Observe(Plan);
+        FathomMonitor monitor = Node.Watch(Plan);
         for (int i = Stamps.Length - 1; i >= 0; i--) monitor = monitor.StampedBy(Stamps[i].Node, Stamps[i].Tier);
         return monitor;
     }

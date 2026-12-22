@@ -183,6 +183,17 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         return new SnmpMib(merged);
     }
 
+    /// <summary>
+    /// A corpus with these compiled modules folded in: <c>mib.With(CompiledMibs.All)</c> is every module the program was
+    /// built with, the list the generator writes.
+    /// </summary>
+    /// <param name="modules">The modules.</param>
+    public SnmpMib With(IReadOnlyList<MibModuleReference> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        return With(modules.SelectMany(static module => module));
+    }
+
     // Field by field: what the newcomer says, or what was already known where it says nothing. Kind and
     // Access are enums with no "unset", so the newcomer's word stands -- it read the module, the index only
     // ever read a row of a table.

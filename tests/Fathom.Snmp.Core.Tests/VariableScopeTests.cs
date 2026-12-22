@@ -91,7 +91,7 @@ public class VariableScopeTests
         Assert.Empty(routing.Refine(plan).Objects);                  // routing was asked and declined
 
         await using var target = new FathomContainer("core-1", [system, interfaces, routing], FathomTier.Target);
-        await using FathomMonitor monitor = target.Observe(plan);
+        await using FathomMonitor monitor = target.Watch(plan);
         Assert.Equal(2, monitor.Leaves);                             // and the empty branch vanished
     }
 
@@ -126,7 +126,7 @@ public class VariableScopeTests
     {
         var system = new SnmpVariableScope("1.3.6.1.2.1.1", new Wire());
 
-        Assert.True(system.Observe(new FathomPollPlan(["1.3.6.1.2.1.2.2"], TimeSpan.FromSeconds(30))).IsEmpty);
+        Assert.True(system.Watch(new FathomPollPlan(["1.3.6.1.2.1.2.2"], TimeSpan.FromSeconds(30))).IsEmpty);
     }
 
     [Theory]

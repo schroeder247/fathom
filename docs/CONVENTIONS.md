@@ -18,7 +18,7 @@ already understood by every C# developer. Examples we should reach for by defaul
   **`System.Threading.Channels`**; a consumer that wants push brings its own Rx bridge — *not* a bespoke callback list, a hand-rolled multicast, a Subject hub or a dual-interface
   type. (We learned this three times: `OnChange`/`OnCollect` callbacks, then a hand-rolled `IObservable`
   multicast, then a Subject-backed `IConnectableObservable` watcher with a `Connect()` ceremony — all replaced
-  by `FathomMonitor : IAsyncEnumerable<SnmpVariableSample>`, running from `Observe`, every reader on its own
+  by `FathomMonitor : IAsyncEnumerable<SnmpVariableSample>`, running from `Watch`, every reader on its own
   bounded channel. Reactions are ordinary `Where`/`Select`/`GroupBy`/`Take` — and a consumer that wants Rx's
   `DistinctUntilChanged`/`Throttle` bridges to it itself.)
 - Intervals → **`PeriodicTimer`**; time → **`TimeProvider`**; background work → **`BackgroundService`**;
@@ -113,7 +113,7 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
   primary handler at the bottom (does the I/O), and each exchange passes *down* through the handler chain and
   the response bubbles *back up* — so a handler sees the call **out and in**. Handlers are therefore a
   **channel** concern; provide them on the channel (decorators today; a full out/in pipeline is the same seam).
-- **Events come after, above the channel.** The monitor (`node.Observe(plan)` → `FathomMonitor`, and the
+- **Events come after, above the channel.** The monitor (`node.Watch(plan)` → `FathomMonitor`, and the
   configuration's `Variables:` as the `FathomDataPlane`, its `Watches:` named views of it) sits on top and turns the results the handlers let
   through into a **stream of samples** that merges up the tree; a consumer reads it with `await foreach` and
   the BCL's async LINQ (`Where`/`GroupBy`) and `Windows`, bridging to Rx itself if it wants push. An event can't
@@ -185,7 +185,7 @@ wires the resolver in (the variable branch, for a plan; for views, `AddVacm` on 
 and a standalone `Vacm` takes `ResolveSubtreesWith(...)`); the base default parses dotted OIDs. Result:
 
 ```csharp
-await using FathomMonitor monitor = env.Observe(new FathomPollPlan(
+await using FathomMonitor monitor = env.Watch(new FathomPollPlan(
     ["sysUpTime.0", mib["ifInOctets"], .. mib.Where(n => n.Name.StartsWith("if")).ToRefs()], TimeSpan.FromSeconds(30)));
 services.AddSnmpAgent("sim", _ => agent).AddVacm(v => v.AddView("ops", mib.Where(n => n.Name.StartsWith("system")).ToRefs()));
 ```
@@ -441,7 +441,7 @@ collection is wrong.
   Never route a reply as a message through a bounded Dataflow block — it deadlocks. The transport is a
   correlation circuit (TCS keyed by request-id).
 - **A stream** (traps, walks, polling) is an `IAsyncEnumerable<T>`; a query over it is the BCL's async LINQ;
-  push is the consumer's own bridge. `node.Observe(plan)` is a running `FathomMonitor`, the configuration's
+  push is the consumer's own bridge. `node.Watch(plan)` is a running `FathomMonitor`, the configuration's
   `Variables:` are the `FathomDataPlane` (its `Watches:` views of it), and the notification receiver (`ISnmpNotificationReceiver`) *is* an
   `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
   `System.Threading.Channels` channel: a monitor's reader holds 1024 samples, `DropOldest`; a receiver's is
@@ -507,18 +507,19 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   - `As*` = a **lazy, cheap view** — nothing happens until consumed (`AsReadOnly`, `SnmpValue.AsBytes`; BCL:
     `AsSpan`, `AsEnumerable`, `AsParallel`). Never name an eager or side-effectful operation `As*`.
   - `To*` = **materialize now**, and the noun is the type returned (`ToNameDictionary`, `ToSnmpObjectReference`; BCL: `ToList`, `ToDictionary`).
-  - **Domain verbs start ongoing work** (`Serve`, `Observe`, `Start`) — anything that binds a
+  - **Domain verbs start ongoing work** (`Serve`, `Watch`, `Start`) — anything that binds a
     socket, spawns a pump, or begins a loop gets a verb that says so, never a conversion prefix.
   - **A continuous producer is named for the verb that starts it and the noun it produces, not a one-shot
-    gather verb.** A node's `Observe(plan)` (`IFathomPollable`) returns a running `FathomMonitor :
+    gather verb.** A node's `Watch(plan)` (`IFathomPollable`) returns a running `FathomMonitor :
     IAsyncEnumerable<SnmpVariableSample>` — it was once `Collect`/`Collector`, which was wrong (*collect* is terminal —
     "collect a batch once" is what `GetAsync` already does — but the thing keeps polling forever), then
     briefly `StreamAsync`/`ISnmpResultStream`, then an `IConnectableObservable` of batches, then
-    `Observe`/`FathomMonitor`, then `Watch`/`SnmpWatcher` in the archive, and is `Observe`/`FathomMonitor` again.
+    `Observe`, which the vocabulary rejected and the rebuild brought back, and is `Watch` now, everywhere.
     The final shape is the **conventional** one: the element that flows is a `SnmpVariableSample`, the shape of
-    "a thing that arrives over time" is the language's async stream, and `Observe` returns it running.
-    **`Observe`/`FathomMonitor` is the one word for continuous observation in C#.** The shell and the file say
-    *watch*: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
+    "a thing that arrives over time" is the language's async stream, and `Watch` returns it running.
+    **`Watch` is the one word for a continuous read, at every level**: `site.Watch(IfMib.IfTable)` joins the poll the
+    configuration's `Variables:` declare, `channel.Watch(IfMib.IfTable, every)` says the cadence itself because nothing else
+    does, and watchers of the same objects share one poll. The shell and the file say it too: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
     resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, named views of the
     `FathomDataPlane` its `Variables:` pull; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
     BCL's, untouched. **Reach for the BCL name before minting your own** — a filter is `Where`, a per-key feed is

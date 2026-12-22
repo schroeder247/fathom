@@ -36,7 +36,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | `.Current` is live state, maintained with or without a reader | State that only exists while someone is enumerating is not state | `PollingTests` |
 | Each reader has its own `DropOldest` buffer, attached when it starts | The schedule must be authoritative; a slow reader must never pace it, nor another reader | `PollingTests`, `FathomMonitor.Readers` |
 | One failing target does not end a cadence (`Defer` + `Catch`); reads never overlap | A source may throw *before* returning a sequence, and `Catch` alone never sees it; a slow target stretches the loop rather than piling requests | `PollingTests` |
-| An unoffset poll creates its timer synchronously in `Observe`; `FathomMonitor.Readers` says when a reader is attached | A fake clock advanced before a timer or a reader exists silently loses the tick; both are observable rather than settled for | `ClockProbeTests`, `PollingTests` |
+| An unoffset poll creates its timer synchronously in `Watch`; `FathomMonitor.Readers` says when a reader is attached | A fake clock advanced before a timer or a reader exists silently loses the tick; both are observable rather than settled for | `ClockProbeTests`, `PollingTests` |
 
 ## The wire
 
@@ -113,7 +113,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | A predicate written as text filters the stream at the plane: `plane.Where("Target == \"core-1\" && Value.ToInt64() > 1000")` | The hub parses once for every presentation layer — a cmdlet parameter, a query string, an alert rule — instead of each parsing its own | `DataPlaneTests.A_predicate_written_as_text_filters_the_stream_at_the_plane` |
 | Everything done with the data is from the plane up: it is the stream, `Current`, and `Windows(width)` → `SnmpVariableSampleBatch` by the samples' own clock; the root stamps `Environment` so the record is flat | Acquisition below the plane stays dumb and stateless; the state analytics needs lives in one place | `DataPlaneTests` |
 | Deserialization happens once, at the channel: a sample leaves it named, SMI-typed and defined by the MIB | Everything above works with the record, never with bytes, bare positions or a second lookup; `sample.Value.As<T>()`, `sample.ToString()` through the display hint | `MibChannelExtensions.WithMib`, `SnmpVariableSample.Definition`, `ConfigurationTests`, `VariableSetTests` |
-| All the way down: `target.Variables["ifInOctets.1"]` is the branch covering it, and observing it polls that branch alone | Navigating to the leaf triggers the smallest exchange the protocol has, through the same pipeline as a read of the whole environment | `ConfigurationTests.A_targets_branches_are_indexed_by_what_they_cover` |
+| All the way down: `target.Variables["ifInOctets.1"]` is the branch covering it, and watching it polls that branch alone | Navigating to the leaf triggers the smallest exchange the protocol has, through the same pipeline as a read of the whole environment | `ConfigurationTests.A_targets_branches_are_indexed_by_what_they_cover` |
 | Structure is a contract beside behaviour: `IFathomScope`, `IFathomTargetNode`, `IFathomEnvironment` over `IFathomNode` | An aggregator navigates by abstraction; a decorator keeps the tier it wraps and follows navigation | `ScopeTests.A_decorated_environment_keeps_its_tier_and_the_decoration_follows_navigation` |
 | The environment is a type of its own, and the root (`FathomEnvironments`) is the top of the tree | `GetRequiredService<FathomEnvironments>()` reads as what it is; a root that is "a scope named environment" has no place to hang what only the root owns | `FathomEnvironment`, `FathomEnvironments`, `ScopeTests` |
 | Variables add up: every level adds what it pulls to the levels above, an object named twice is still pulled once at the nearest level's words | "What should this device be asked" is set-valued — a device is a switch *and* PoE-capable *and* an edge device — so no level should have to know what the others said | `ConfigurationTests.A_levels_branches_are_added_to_the_ones_above_and_a_repeated_prefix_is_still_one_branch`, `The_environments_own_branches_reach_every_target_beneath_it` |
@@ -183,6 +183,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | Capability | The field problem | Evidence |
 |---|---|---|
 | The receiver **is** the stream; a query over it is LINQ | No Open, no Start, no rule engine | `NotificationTests` |
+| A `NOTIFICATION-TYPE` is a class, sent and received | The MIB already says what a trap carries; an OID and a varbind position in the caller's code is the MIB copied by hand | `TypedNotificationTests` |
 | A second reader is refused, not served | Splitting traps between two readers is a wrong answer that looks like a working one | `NotificationTests` |
 | Stamped at the socket, not at the reader | A burst that waited in the buffer must keep the times it arrived at | `NotificationTests` (fake clock advanced an hour) |
 | A malformed datagram does not stop the listener | Otherwise anyone who can reach the port can silence every trap in the environment | `NotificationTests` |
@@ -236,7 +237,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | The environment's monitor is a live merge: a cadence written into the configuration re-paces the running poll, a new target polls into the stream a reader already holds, a removed one stops while the rest keep their poll | A reader on the data plane is never restarted by a change | `ReloadTests.A_cadence_written_into_the_configuration_re_paces_the_running_poll`, `A_target_removed_from_the_configuration_stops_and_the_rest_keep_their_poll` |
 | A write to the context reaches its tree, and a target written in place reads through the tree at once | The shell's `Add-SnmpTarget` is the tree changing under the operator's hands | `ReloadTests.A_write_to_the_context_reaches_its_tree`, `CmdletTests.A_target_written_in_place_is_in_the_tree_at_once` |
 | The host is the context: `AddFathom()` with no arguments binds the host's own `Fathom` section, strict, validated on start, followed as the host reloads | An application never needs a context of its own; its configuration is the configuration | `HostingTests.A_host_binds_the_configuration_from_its_own_configuration` |
-| What the configuration declares runs with the host: the plane observes, agents bind, receivers open at `StartAsync` | Polling is autonomous — it begins with the host, never with the first consumer | `HostingTests.What_the_configuration_declares_starts_with_the_host` |
+| What the configuration declares runs with the host: the plane watches, agents bind, receivers open at `StartAsync` | Polling is autonomous — it begins with the host, never with the first consumer | `HostingTests.What_the_configuration_declares_starts_with_the_host` |
 | A variable written into a running configuration polls from the write, not from the first consumer's look | Found from the prompt: a watch written in place (then the pull) on a started context, ten seconds, zero ticks | `HostingTests.A_variable_written_into_a_running_configuration_polls_from_then_on` |
 | Named things are keyed services: `[FromKeyedServices("uplink")] ISnmpChannel`, `[FromKeyedServices("core-1")] IFathomTargetNode`, agents and receivers by name, the configuration as `IConfiguration` keyed `Fathom` | The container's own way of saying "the one called X", from the live configuration | `HostingTests.Named_things_are_keyed_services` |
 | Every node holds its own section of the configuration, live (`IFathomNode.Configuration`) | A node's words are read the way any configuration is read, typed on demand | `HostingTests.A_node_holds_its_section_of_the_configuration` |
@@ -322,5 +323,5 @@ polled — was deferred deliberately and is the one thing from the original desi
 
 There is deliberately **no fan-out and no ambient `Samples` stream**. The archive had both because its
 watcher was one hot stream many readers shared. Here, *Fan-out* is a row in the must-never-be-written table
-and the SDK is a faucet: a second consumer calls `Observe` again and gets its own poll with its own buffer
-(`FaucetTests`); two dashboards wanting one stream share it above the SDK, with their own `Publish()`.
+and the SDK is a faucet: a second consumer calls `Watch` again and gets its own buffer over the one poll of those
+objects (`FaucetTests`, `EveryLevelTests.Watchers_of_one_object_share_one_poll`).

@@ -8,7 +8,7 @@ Every recipe below is a `#region` in [`Program.cs`](Program.cs) — the usage, n
 from a run of `dotnet run --project samples/Cookbook` against three agents the program serves in-process over
 loopback UDP. The words are the SDK's: an **environment** (`FathomEnvironment`, the top of the tree) holds **scopes** holding
 **targets** (`FathomTargetNode`) holding **variable branches** (`SnmpVariableScope`); every node answers the same
-two interfaces, `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `IFathomPollable` (`Observe`). A read is one verb at
+two interfaces, `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `IFathomPollable` (`Watch`). A read is one verb at
 any depth; a plan travels down and is refined by every level it passes; samples travel up, merged, stamped with
 the scope and target they came from. There is no scheduler: each leaf polls on its own `PeriodicTimer`.
 
@@ -46,12 +46,12 @@ using Microsoft.Extensions.Logging;
 - [8. A table is rows; a row type binds itself](#8-a-table-is-rows-a-row-type-binds-itself)
 - [9. Snapshot every target at once, indexed by name](#9-snapshot-every-target-at-once-indexed-by-name)
 
-**Observe**
+**Watch**
 
-- [10. Observe: the plan refines through scope, target and branch](#10-observe-the-plan-refines-through-scope-target-and-branch)
+- [10. Watch: the plan refines through scope, target and branch](#10-watch-the-plan-refines-through-scope-target-and-branch)
 - [11. Current is the latest sample of every object](#11-current-is-the-latest-sample-of-every-object)
 - [12. Async LINQ over the live stream](#12-async-linq-over-the-live-stream)
-- [13. Two consumers of one node are two polls](#13-two-consumers-of-one-node-are-two-polls)
+- [13. Two watchers of one object share one poll](#13-two-watchers-of-one-object-share-one-poll)
 - [14. All the way down: a target's branches by what they cover](#14-all-the-way-down-a-targets-branches-by-what-they-cover)
 
 **Compose behaviour**
@@ -67,7 +67,7 @@ using Microsoft.Extensions.Logging;
 
 **Above the environment**
 
-- [20. A plane over any observation: windows, and a detector as a Select](#20-a-plane-over-any-observation-windows-and-a-detector-as-a-select)
+- [20. A plane over any watch: windows, and a detector as a Select](#20-a-plane-over-any-watch-windows-and-a-detector-as-a-select)
 - [21. The integration point: the data plane over the configuration's watch](#21-the-integration-point-the-data-plane-over-the-configurations-watch)
 - [22. The proxy: the plane served](#22-the-proxy-the-plane-served)
 - [23. The simulator: history pushed into a twin](#23-the-simulator-history-pushed-into-a-twin)
@@ -288,14 +288,14 @@ Output:
    3 sets; core-2 sysName.0 = core-2
 ```
 
-### 10. Observe: the plan refines through scope, target and branch
+### 10. Watch: the plan refines through scope, target and branch
 
 Each leaf polls on its own heartbeat.
 
-<!-- snippet: observe -->
+<!-- snippet: watch -->
 ```csharp
 var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(2));
-await using FathomMonitor monitor = environment.Observe(plan);
+await using FathomMonitor monitor = environment.Watch(plan);
 
 Print($"{monitor.Leaves} leaves polling");
 await foreach (SnmpVariableSample sample in monitor.Take(8))
@@ -357,14 +357,14 @@ Output:
    core-1: ifInOctets.1 = 18161
 ```
 
-### 13. Two consumers of one node are two polls
+### 13. Two watchers of one object share one poll
 
 Each gets the whole stream.
 
 <!-- snippet: two-consumers -->
 ```csharp
-await using FathomMonitor first = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
-await using FathomMonitor second = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor first = core.Watch(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor second = core.Watch(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
 
 int seenByFirst = await first.Take(2).CountAsync();
 int seenBySecond = await second.Take(2).CountAsync();
@@ -378,14 +378,14 @@ Output:
 
 ### 14. All the way down: a target's branches by what they cover
 
-Observing one branch polls it alone.
+Watching one branch polls it alone.
 
 <!-- snippet: variables -->
 ```csharp
 ISnmpVariableScope counters = core.Variables["ifInOctets.1"];                     // the ifTable branch: it covers that object
 Print($"{counters.Branch.Name} covers ifInOctets.1; core-1 pulls {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
 
-await using FathomMonitor onlyCounters = counters.Observe(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor onlyCounters = counters.Watch(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
 Print($"{onlyCounters.Leaves} leaf; the plan's sysName is outside the branch and is not asked for");
 await foreach (SnmpVariableSample sample in onlyCounters.Take(2))
     Print($"{sample.Object.Name} = {sample.Value}");
@@ -517,7 +517,7 @@ Output:
    through the proxy: sysName.0 = core-1
 ```
 
-### 20. A plane over any observation: windows, and a detector as a Select
+### 20. A plane over any watch: windows, and a detector as a Select
 
 <!-- snippet: data-plane -->
 ```csharp

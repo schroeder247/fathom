@@ -3,6 +3,7 @@
 using System.Net;
 using System.Threading.Channels;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -18,18 +19,20 @@ internal static class TrapsAndInforms
         ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-        Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
-        await SnmpNotifications.Trap(linkDown, sender)
-            .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))         // ifIndex.7
-            .SendAsync();
-
-        await foreach (SnmpNotification trap in receiver)
+        await sender.Trap(new IfMib.LinkDownNotification
         {
-            Console.WriteLine($"{context.Mib.Describe(trap.TrapOid)} from {trap.Source}: {string.Join(", ", trap.Varbinds.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
+            IfIndex = 7,                                                          // also says which row the other two are of
+            IfAdminStatus = IfMib.IfAdminStatusValue.Up,
+            IfOperStatus = IfMib.IfOperStatusValue.Down,
+        }).SendAsync();
+
+        await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiver.OfType(IfMib.LinkDown))
+        {
+            Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}: admin {down.Value.IfAdminStatus}, oper {down.Value.IfOperStatus}");
             break;
         }
         #endregion
-        return (sender, linkDown);
+        return (sender, IfMib.LinkDown.Oid);
     }
 
     [ConfigurationExample("traps-and-informs-receiver-configuration")]
@@ -51,13 +54,15 @@ internal static class TrapsAndInforms
         #endregion
     }
 
-    public static async Task ConsumeAsync(ISnmpNotificationReceiver traps, Oid linkDown)
+    public static async Task ConsumeAsync(ISnmpNotificationReceiver traps, FathomContext context)
     {
         #region traps-and-informs-consume
-        await foreach (SnmpNotification down in traps.Where(n => n.TrapOid == linkDown))
+        await foreach (SnmpNotification notification in traps)
         {
-            int ifIndex = down.Varbinds[0].Value.As<int>();
-            Console.WriteLine($"port {ifIndex} on {down.Source} went down at {down.ReceivedAt:HH:mm:ss}");
+            if (notification.As(IfMib.LinkDown) is { } down)
+                Console.WriteLine($"port {down.IfIndex} on {notification.Source} went down at {notification.ReceivedAt:HH:mm:ss}");
+            else
+                Console.WriteLine($"{context.Mib.Describe(notification.TrapOid)}: {string.Join(", ", notification.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
         }
         #endregion
     }

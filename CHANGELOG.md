@@ -6,12 +6,24 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Ask whether a v3 device is known, without asking the device.** `UsmEngineCache.TryGetValue(endPoint, user, out var engine)` says
+  what discovery learned, and `engine.IsAuthenticated` whether the device took the user's key: what the CLI says after a timeout.
+- **Traps are MIB types.** `IfMib.LinkDown` is the notification and `IfMib.LinkDownNotification` a record of the objects it
+  carries. `sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3 }).SendAsync()` sends one, `receiver.OfType(IfMib.LinkDown)`
+  streams them typed with who sent it, and `notification.As(IfMib.LinkDown)` reads one. A project's own `.mib` files give the
+  same, and `Trap(oid).Add(...)` still sends anything.
+- **`CompiledMibs.All`: every MIB module your project was built with, in one list.** `services.AddSnmpMib(mib => mib.With(CompiledMibs.All))`
+  lets a configuration, a shell and a channel asked by string say `acmeFanTable`. The generator writes it, and includes the
+  modules of the projects yours references. Typed reads, writes and watches need no MIB.
+- **`Watch`, at every level.** `await foreach (var port in site.Watch(IfMib.IfTable))` joins the poll the configuration's
+  `Variables` declare, on an environment, a scope, a target or a branch, typed by the MIB and stamped with the device. A channel,
+  a module client or a tree composed by hand says how often itself: `channel.Watch(SnmpV2Mib.SysUpTime, TimeSpan.FromSeconds(10))`.
+  A scalar or a cell is a `SnmpValueSample<T>`. Watching what nothing polls is an error that names the variable to add.
 - **The loader audits what it loads.** The check the MIB compiler makes before it signs an assembly (nothing in
   `System.IO`, sockets, HTTP, the loader, a process or native code) is asked again of the bytes about to be loaded, and
   now also refuses reflection by name (`Type.GetType`, `GetMethod`, `InvokeMember`, `Delegate.DynamicInvoke` and the
   rest of `System.Reflection` beyond attributes). A correctly signed assembly that reaches for any of them is refused
   (event 2012). The rules are public as `MibAssemblyRules`.
-
 - **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
   a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
   answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
@@ -594,6 +606,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A reload binds the configuration once.** Hearing whether the options refuse a change made the whole configuration a second
+  time, on every reload of a host composed with `AddFathom()`. With 2,000 targets a reload is about a fifth faster.
+- **A target or variable built by hand over a plain channel names and walks as the channel does.** Given no MIB, it asked for a watched
+  table as if it were one instance and never answered; it now uses the names its channel has, the standard modules at least.
+- **A channel injected by a device's name speaks the container's MIB.** `[FromKeyedServices("fan-1")] ISnmpChannel` resolved names
+  against the standard modules alone, so a module the configuration or `AddSnmpMib` added was unknown to it and known everywhere else.
 - **A secret store's refresh no longer stops the host on a configuration that does not bind.** A followed change with a value the binder cannot convert (an interval of `banana`) is refused and said once (1027), and the refresh waits for the next change instead of failing the host.
 - **YamlDotNet 18.1.2.** 18.1.1 has a high-severity advisory (GHSA-r5w3-c3gf-w53h), which failed every restore with warnings as errors.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
@@ -1269,6 +1287,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`Observe` is `Watch`**, everywhere, with no alias: `IFathomPollable.Watch(plan)`. The typed table form with an interval is for a
+  node composed by hand; a node the configuration composed refuses an interval, because its `Variables` say it.
+- **Watchers of the same objects, as often, on one node share one poll.** Each used to start its own, so a device answered once
+  for every watcher. Each still gets every sample, and the poll ends with the last of them.
 - **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `Mibs:Assemblies`, `fathom mib key`,
   `fathom mib build` and `MibAssemblyCompiler.Build` are removed. A configuration names MIB text and nothing else
   (`Import-SnmpMib` writes only `Mibs:Modules` or `Mibs:Directories`; a tool that lists cache entries uses
@@ -1278,7 +1300,6 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   still there; any other is refused (event 2012) and the refusal says to name the `.mib` file instead. Ship the MIB
   text: each host compiles it for itself on first start, and a new container or a replaced machine does the same.
   MIBs compiled into your application at build time are unaffected.
-
 - **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
   `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes
   back. The names that take strings say what they return: `ReadAsync(names)` is `GetVariablesAsync`, `TableAsync("ifTable")`
