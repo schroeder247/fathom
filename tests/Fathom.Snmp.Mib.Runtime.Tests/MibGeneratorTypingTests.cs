@@ -96,9 +96,7 @@ public sealed class MibGeneratorTypingTests
         File.WriteAllText(source, Module);
 
         MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(source);
-        var options = new SnmpMibOptions();
-        options.Assemblies.Add(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source));
-        using MibTypes types = MibTypes.Compose(options);
+        using MibTypes types = MibTypes.FromEntries([MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source)]);
 
         Type row = types["ACME-TYPED-MIB"].Class.Assembly.GetExportedTypes().Single(type => type.Name == "AcmeTypedEntry");
         Assert.Equal(["ACME-TYPED-MIB"], manifest.Modules);

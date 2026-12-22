@@ -178,45 +178,4 @@ internal sealed partial class CliApp
 
         return CliExit.Done;
     }
-
-    /// <summary><c>mib key</c>: a P-256 key pair for building MIB assemblies to ship.</summary>
-    internal async Task<int> MibKeyAsync(ParseResult parse, CancellationToken cancellationToken)
-    {
-        string path = Path.GetFullPath(parse.GetValue(_syntax.KeyOut)!);
-        if (File.Exists(path)) throw new ArgumentException($"{path} exists, and a signing key is never overwritten: choose another --out");
-
-        // Made owner-only, not made and then narrowed: between the two another account on the machine could open it.
-        var owned = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows()) owned.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        await using (var file = new FileStream(path, owned))
-        await using (var writer = new StreamWriter(file))
-            await writer.WriteAsync(key.ExportPkcs8PrivateKeyPem()).ConfigureAwait(false);
-
-        // The public half is what a machine trusts: printed, ready for Mibs:TrustedKeys. The private half stays in the file.
-        await _out.WriteAsync(key.ExportSubjectPublicKeyInfoPem()).ConfigureAwait(false);
-        await _out.WriteLineAsync().ConfigureAwait(false);
-        await NoteAsync(parse, $"the private key is in {path}: keep it secret (a CI secret); the public key above goes in Mibs:TrustedKeys").ConfigureAwait(false);
-        return CliExit.Done;
-    }
-
-    /// <summary><c>mib build</c>: a MIB built into a folder to ship, signed with the given key.</summary>
-    internal async Task<int> MibBuildAsync(ParseResult parse, CancellationToken cancellationToken)
-    {
-        string source = parse.GetValue(_syntax.MibFile)!;
-        string output = parse.GetValue(_syntax.BuildOut)!;
-        string keyPath = parse.GetValue(_syntax.SigningKey)!;
-        if (!File.Exists(keyPath)) throw new FileNotFoundException($"Cannot find path '{Path.GetFullPath(keyPath)}' because it does not exist.");
-
-        using var key = ECDsa.Create();
-        try { key.ImportFromPem(await File.ReadAllTextAsync(keyPath, cancellationToken).ConfigureAwait(false)); }
-        catch (ArgumentException bad) { throw new FormatException($"{keyPath} is not a PEM private key, as fathom mib key writes: {bad.Message}", bad); }
-
-        var said = new List<SmiDiagnostic>();
-        MibAssemblyManifest manifest = MibAssemblyCompiler.Build(source, output, key, diagnostics: said, cancellationToken: cancellationToken);
-        await WarnAsync(parse, source, said).ConfigureAwait(false);
-        await _out.WriteLineAsync($"{string.Join(", ", manifest.Modules)}\t{Path.Combine(Path.GetFullPath(output), manifest.Assembly)}").ConfigureAwait(false);
-        await NoteAsync(parse, $"name {Path.GetFullPath(output)} in Mibs:Assemblies, and trust the key's public half in Mibs:TrustedKeys").ConfigureAwait(false);
-        return CliExit.Done;
-    }
 }

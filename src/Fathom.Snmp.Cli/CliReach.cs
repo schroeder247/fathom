@@ -215,9 +215,7 @@ internal sealed class CliReach : IAsyncDisposable
     // The names compiled modules define: their own nodes, so nothing is parsed again; the SDK's own modules are the corpus already.
     private static MibNode[] Names(IEnumerable<string> entries)
     {
-        var cached = new SnmpMibOptions();
-        foreach (string entry in entries) cached.Assemblies.Add(entry);
-        using MibTypes types = MibTypes.Compose(cached);
+        using MibTypes types = MibTypes.FromEntries(entries);
         return [.. types.Values.Where(module => module.Class.Assembly != typeof(MibTypes).Assembly).SelectMany(module => module.Module)];
     }
 

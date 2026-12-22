@@ -747,9 +747,8 @@ verify); `mib verify` exits `0` when every entry holds and `1` with each that do
 deletes a module's entry, asking first on a terminal (`--yes`, `--what-if` as for `set`). A configuration whose
 `Mibs` names MIB text is compiled the same way when a command opens it.
 
-To build once and ship — in CI, signed with your own key — see
-[typed MIBs](typed-mibs.md#build-once-ship-trust-the-key): `fathom mib key --out ci-signing.pem`, then
-`fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem`.
+An assembly is never shipped: a machine runs only the MIB code it compiled itself, so what you give another machine
+is the MIB text ([typed MIBs](typed-mibs.md#only-what-was-compiled-here-runs)).
 
 ## What a configuration logs
 
