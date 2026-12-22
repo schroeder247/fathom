@@ -20,7 +20,7 @@ Add-SnmpAgent [-Name] <String> [-Bind <String>] [-Serves <String>] [-SecurityLev
 
 ## DESCRIPTION
 
-Add-SnmpAgent puts an agent in the context's `Agents` section, and the context binds it at once: a running context follows its configuration, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers.
+Add-SnmpAgent puts an agent in the context's `Agents` section, and the context binds it at once: a running context follows its configuration, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers. An agent that cannot bind, its port taken or its recording unreadable, is an error, and the context is left as it was.
 
 It serves v3 to the context's users (Add-SnmpUser) once it has an engine identity: -EngineIdFile mints one and keeps its count of starts, as RFC 3414 requires. -SecurityLevel is the least level it answers at, so an agent meant for v3 only says `AuthPriv` and v1 and v2c go unanswered.
 
