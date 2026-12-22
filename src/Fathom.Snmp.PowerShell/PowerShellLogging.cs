@@ -135,6 +135,8 @@ internal static class PowerShellLog
     {
         // The session compiles its configuration's MIB text into types, as Import-SnmpMib does.
         services.AddSnmpMibCompiler();
+        // The session's own vaults, as Get-Secret reads them, are a place a configuration's secrets may be.
+        services.AddFathomSecretStore(PowerShellSecretStore.Kind, PowerShellSecretStore.Add);
         services.AddSingleton<PowerShellLoggerProvider>();
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());
         // Every level reaches the provider for these, and the provider is what keeps them quiet outside -Verbose:

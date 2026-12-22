@@ -3,6 +3,7 @@
 using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Fathom;
 
@@ -64,7 +65,8 @@ public sealed record FathomSecretStoreKind(string Kind, Action<IConfigurationBui
 {
     // The two the framework reads by itself. A path segment is a section, so core-routers/auth is the file
     // core-routers__auth, as Docker, Kubernetes and systemd secrets laid over a configuration are named already.
-    internal static IReadOnlyList<FathomSecretStoreKind> BuiltIn { get; } =
+    /// <summary>The kinds every configuration has: <c>files</c> and <c>environment</c>.</summary>
+    public static IReadOnlyList<FathomSecretStoreKind> BuiltIn { get; } =
     [
         new("files", static (builder, store) => builder.AddKeyPerFile(Path.GetFullPath(store.Required("Path")), optional: false, reloadOnChange: false)),
         new("environment", static (builder, store) => builder.AddEnvironmentVariables(store.Settings.GetValueOrDefault("Prefix") ?? string.Empty)),
@@ -89,5 +91,18 @@ public static class FathomSecretStoreServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(add);
         services.AddSnmpOptionsGraph();                                                      // a configuration naming a store is validated like any other
         return services.AddSingleton(new FathomSecretStoreKind(kind, add));
+    }
+
+    /// <summary>
+    /// Compose without reading a secret: a reference, or an <c>enc.v1.</c> token, is checked for its form and its store and
+    /// left as it is, and no store is asked. For a check of a configuration where its vaults are not reachable, such as a
+    /// build; what is composed this way cannot speak to a device whose secret it left unread.
+    /// </summary>
+    /// <param name="services">The services.</param>
+    public static IServiceCollection AddUnreadFathomSecrets(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        services.AddSnmpOptionsGraph();
+        return services.Replace(ServiceDescriptor.Singleton(FathomSecretReader.Unopened));
     }
 }

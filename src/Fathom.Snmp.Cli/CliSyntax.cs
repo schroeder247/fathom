@@ -122,6 +122,11 @@ internal sealed class CliSyntax
         HelpName = "file",
     };
 
+    public Option<bool> Resolve { get; } = new("--resolve")
+    {
+        Description = "Also read every secret the configuration refers to (secret://store/path), from the stores it names: files and environment here.",
+    };
+
     public Option<string?> ShowTarget { get; } = new("--target")
     {
         Description = "One target's settled words, each with the level of the tree or the policy that settled it: a name or a path (lab/dc-a/core-1).",
@@ -376,8 +381,9 @@ internal sealed class CliSyntax
             "fathom config show --target core-1 --config fathom.yaml",
             "fathom config show --output json --config fathom.yaml");
         Command validate = Define("validate", "Whether a configuration composes: exit 0, or 2 with what is wrong and where.", verbs.ConfigValidateAsync,
-            [], [Config, Mibs],
-            "fathom config validate --config fathom.yaml");
+            [], [Resolve, Config, Mibs],
+            "fathom config validate --config fathom.yaml",
+            "fathom config validate --config fathom.yaml --resolve");
         Command config = new("config", "Read a Fathom configuration back: what is in force and where it came from, and whether it composes.") { show, validate };
 
         Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a configuration that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,

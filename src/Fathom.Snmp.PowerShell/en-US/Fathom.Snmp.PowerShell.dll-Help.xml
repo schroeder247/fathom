@@ -975,6 +975,208 @@ Environments:lab:Scopes:edge:Discover:Service = 10.40.0.0/30</maml:para>
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Add-FathomSecretStore</command:name>
+      <maml:description>
+        <maml:para>Put a secret store in the context: where the secrets the configuration refers to are kept.</maml:para>
+      </maml:description>
+      <command:verb>Add</command:verb>
+      <command:noun>FathomSecretStore</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Add-FathomSecretStore names a place secrets are kept. Anywhere the configuration takes a secret, a community or a user's passphrase or key, it then takes a reference to one instead, `secret://store/path`: `-Community secret://ops/lab`, `-AuthPassword secret://ops/core-routers/auth`. The configuration holds the reference, which is what Get-FathomConfiguration shows and Save-FathomContext writes, and the secret is read from the store when a target, a user or an agent is made from it. A secret that is not there refuses the change, naming the key and the store.
+
+The `powershell` kind reads with `Get-Secret`, so any vault Microsoft.PowerShell.SecretManagement has registered holds the configuration's secrets, unlocked as the session has it.
+
+A store the context already has is an error: Set-FathomSecretStore changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Add-FathomSecretStore</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Kind</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Settings</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Hashtable</command:parameterValue>
+          <dev:type>
+            <maml:name>Hashtable</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Refresh</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Allow</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Allow</maml:name>
+        <maml:description>
+          <maml:para>The only secrets the configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Kind</maml:name>
+        <maml:description>
+          <maml:para>The kind of store: `powershell`, whatever `Get-Secret` reads in the session; `files`, a directory of one file per secret; `environment`, the process's variables; or one the host registered. Required for a new store.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The store's name: its key under `Secrets:`, and what a reference says first.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Refresh</maml:name>
+        <maml:description>
+          <maml:para>How often the store is read again while the context runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the configuration refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Settings</maml:name>
+        <maml:description>
+          <maml:para>The kind's own words, as a hashtable: `Vault` for `powershell` (the default vault when not given), `Path` for `files`, `Prefix` for `environment`. Where the store is, never how to sign in to it: a value that is itself a reference is refused.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
+        <dev:type>
+          <maml:name>Hashtable</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomSecretStoreOptions
+The store as the context holds it, with its Name and Context.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>$folder = Join-Path -Path ([System.IO.Path]::GetTempPath()) -ChildPath 'fathom-secrets'
+$null = New-Item -Path $folder -ItemType Directory -Force
+Set-Content -Path (Join-Path -Path $folder -ChildPath 'lab') -Value 'public'
+Add-FathomSecretStore -Name ops -Kind files -Settings @{ Path = $folder } | Out-Null
+Add-FathomEnvironment -Name vaulted -Community secret://ops/lab | Out-Null
+Add-SnmpTarget -Environment vaulted -Name edge-1 -Address 127.0.0.1:1161 | Out-Null
+(Get-FathomEnvironment -Name vaulted).Community
+Get-SnmpValue -Target edge-1 -Object sysName.0 | Select-Object -ExpandProperty Value</dev:code>
+        <dev:remarks>
+          <maml:para>secret://ops/lab
+core-1</maml:para>
+          <maml:para>The environment's community is in the store: the configuration shows where, and the target is read with it.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Add-FathomSecretStore.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-FathomSecretStore</maml:linkText>
+        <maml:uri>Get-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomSecretStore</maml:linkText>
+        <maml:uri>Set-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Remove-FathomSecretStore</maml:linkText>
+        <maml:uri>Remove-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Add-SnmpUser</maml:linkText>
+        <maml:uri>Add-SnmpUser.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Add-FathomSink</command:name>
       <maml:description>
         <maml:para>Put a sink in the context: where the samples the watches feed it go.</maml:para>
@@ -1735,7 +1937,7 @@ $refused[0].Exception.Message</dev:code>
       <command:noun>SnmpUser</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Add-SnmpUser puts a user in the context's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it.
+      <maml:para>Add-SnmpUser puts a user in the context's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it. A reference to one in a secret store (`secret://ops/core-routers/auth`, Add-FathomSecretStore) is not a secret and is given as text.
 
 A user the context already has is an error: Set-SnmpUser says it again. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
 
@@ -13116,6 +13318,123 @@ WARNING: Fathom:Policies:off: is assigned nowhere, so it is in force nowhere; na
   </command:command>
   <command:command>
     <command:details>
+      <command:name>Get-FathomSecretStore</command:name>
+      <maml:description>
+        <maml:para>The secret stores the context names.</maml:para>
+      </maml:description>
+      <command:verb>Get</command:verb>
+      <command:noun>FathomSecretStore</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Get-FathomSecretStore lists the secret stores the context names, every one or those whose names match -Name (wildcards allowed): where each is, never what it holds, each with its Name and its Context. Pipe one into Set-FathomSecretStore or Remove-FathomSecretStore to change it.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Get-FathomSecretStore</maml:name>
+        <command:parameter required="false" variableLength="false" globbing="true" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="true" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The names or patterns (`core-*`). Every one when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String
+A name, by property name.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomSecretStoreOptions</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Add-FathomSecretStore -Name ops -Kind environment -Settings @{ Prefix = 'SNMP_' } | Out-Null
+Get-FathomSecretStore | Format-Table -Property Name, Kind, Settings</dev:code>
+        <dev:remarks>
+          <maml:para>Name Kind        Settings
+---- ----        --------
+ops  environment {[Prefix, SNMP_]}</maml:para>
+          <maml:para>The one store.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-FathomSecretStore.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Add-FathomSecretStore</maml:linkText>
+        <maml:uri>Add-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomSecretStore</maml:linkText>
+        <maml:uri>Set-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Remove-FathomSecretStore</maml:linkText>
+        <maml:uri>Remove-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
       <command:name>Get-FathomSink</command:name>
       <maml:description>
         <maml:para>The sinks the context holds.</maml:para>
@@ -13230,6 +13549,198 @@ WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it 
       <maml:navigationLink>
         <maml:linkText>Remove-FathomSink</maml:linkText>
         <maml:uri>Remove-FathomSink.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Set-FathomSecretStore</command:name>
+      <maml:description>
+        <maml:para>Change a secret store the context names.</maml:para>
+      </maml:description>
+      <command:verb>Set</command:verb>
+      <command:noun>FathomSecretStore</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Set-FathomSecretStore says the words given on a store the context has; a word not given is left as it was, and -Settings or -Allow given is the whole of it. A store that moves to another place gives everything that refers to it the secrets that are there. A store the context does not have is an error.
+
+Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Set-FathomSecretStore</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Kind</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Settings</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Hashtable</command:parameterValue>
+          <dev:type>
+            <maml:name>Hashtable</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Refresh</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Allow</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Allow</maml:name>
+        <maml:description>
+          <maml:para>The only secrets the configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Kind</maml:name>
+        <maml:description>
+          <maml:para>The kind of store: `powershell`, whatever `Get-Secret` reads in the session; `files`, a directory of one file per secret; `environment`, the process's variables; or one the host registered.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The name. An item Get- handed back binds it by property name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Refresh</maml:name>
+        <maml:description>
+          <maml:para>How often the store is read again while the context runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the configuration refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Settings</maml:name>
+        <maml:description>
+          <maml:para>The kind's own words, as a hashtable: `Vault` for `powershell` (the default vault when not given), `Path` for `files`, `Prefix` for `environment`. Where the store is, never how to sign in to it: a value that is itself a reference is refused.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
+        <dev:type>
+          <maml:name>Hashtable</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String
+A name, by property name.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.FathomSecretStoreOptions</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Add-FathomSecretStore -Name ops -Kind environment | Out-Null
+Set-FathomSecretStore -Name ops -Settings @{ Prefix = 'SNMP_' } -Refresh 5m | Format-List -Property Name, Kind, Settings, Refresh</dev:code>
+        <dev:remarks>
+          <maml:para>Name     : ops
+Kind     : environment
+Settings : {[Prefix, SNMP_]}
+Refresh  : 00:05:00</maml:para>
+          <maml:para>The store now reads the variables that start with `SNMP_`, again every five minutes.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Set-FathomSecretStore.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Add-FathomSecretStore</maml:linkText>
+        <maml:uri>Add-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-FathomSecretStore</maml:linkText>
+        <maml:uri>Get-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Remove-FathomSecretStore</maml:linkText>
+        <maml:uri>Remove-FathomSecretStore.md</maml:uri>
       </maml:navigationLink>
     </command:relatedLinks>
   </command:command>
@@ -13405,6 +13916,158 @@ WARNING: Fathom:Sinks:audit: no watch feeds it, so it receives nothing; name it 
       <maml:navigationLink>
         <maml:linkText>Remove-FathomSink</maml:linkText>
         <maml:uri>Remove-FathomSink.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Remove-FathomSecretStore</command:name>
+      <maml:description>
+        <maml:para>Take a secret store out of the context.</maml:para>
+      </maml:description>
+      <command:verb>Remove</command:verb>
+      <command:noun>FathomSecretStore</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Remove-FathomSecretStore takes a store out of the context. The secrets in it are untouched. A store something still refers to is refused, naming each key that does: change those first. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there.
+
+The lab the examples below run against is described in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Remove-FathomSecretStore</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+          <maml:name>Name</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="named" aliases="none">
+          <maml:name>Context</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomContext</command:parameterValue>
+          <dev:type>
+            <maml:name>FathomContext</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="cf">
+          <maml:name>Confirm</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="wi">
+          <maml:name>WhatIf</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">SwitchParameter</command:parameterValue>
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="cf">
+        <maml:name>Confirm</maml:name>
+        <maml:description>
+          <maml:para>Prompts you for confirmation before running the cmdlet.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
+        <maml:name>Context</maml:name>
+        <maml:description>
+          <maml:para>The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">FathomContext</command:parameterValue>
+        <dev:type>
+          <maml:name>FathomContext</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="0" aliases="none">
+        <maml:name>Name</maml:name>
+        <maml:description>
+          <maml:para>The name. An item Get- handed back binds it by property name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="wi">
+        <maml:name>WhatIf</maml:name>
+        <maml:description>
+          <maml:para>Shows what would happen if the cmdlet runs. The cmdlet is not run.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String
+A name, by property name.</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>None</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para />
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para />
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Add-FathomSecretStore -Name ops -Kind environment | Out-Null
+Remove-FathomSecretStore -Name ops
+@(Get-FathomSecretStore).Count</dev:code>
+        <dev:remarks>
+          <maml:para>0</maml:para>
+          <maml:para>Nothing referred to the store, so it goes.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Remove-FathomSecretStore.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Add-FathomSecretStore</maml:linkText>
+        <maml:uri>Add-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-FathomSecretStore</maml:linkText>
+        <maml:uri>Get-FathomSecretStore.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Set-FathomSecretStore</maml:linkText>
+        <maml:uri>Set-FathomSecretStore.md</maml:uri>
       </maml:navigationLink>
     </command:relatedLinks>
   </command:command>

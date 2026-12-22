@@ -21,6 +21,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Secrets from the shell and the command line.** The PowerShell module has a `powershell` secret store kind, any vault
+  `Get-Secret` reads, and `Get-`, `Add-`, `Set-` and `Remove-FathomSecretStore`; the passphrase parameters of the
+  `SnmpUser` cmdlets take a `secret://` reference as text. `fathom config validate` checks references without asking a
+  store, and `--resolve` reads them; a host composes the same way with `AddUnreadFathomSecrets()`.
+
 - **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
   changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
   that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check

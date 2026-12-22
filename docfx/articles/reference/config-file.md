@@ -330,6 +330,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | --- | --- | --- | --- |
 | `files` | a directory of one file per secret, as Docker, Kubernetes and systemd mount them | `Path`, required | the file `core-routers__auth` |
 | `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
+| `powershell` | whatever `Get-Secret` reads, in the PowerShell module only | `Vault`; the default vault when unset | the secret named `core-routers/auth` |
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
 store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
