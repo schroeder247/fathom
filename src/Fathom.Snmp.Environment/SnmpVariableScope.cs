@@ -54,7 +54,7 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
         // A branch that knows its MIB reads names by it, over whatever channel it was given: a poll of sysName or ifTable
         // means what a read of it means, a twin's node included.
         ArgumentNullException.ThrowIfNull(channel);
-        _channel = mib is null ? channel : channel.Knowing(mib);
+        _channel = channel.Knowing(mib ?? channel.NamesWith());
         _writes = channel as ISnmpWritable;
         PollOverrides = overrides;
         _clock = clock ?? TimeProvider.System;
@@ -65,6 +65,9 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
 
     /// <inheritdoc/>
     public Microsoft.Extensions.Configuration.IConfiguration Configuration { get; }
+
+    /// <summary>The target this branch is one of, whose variables are what a declared watch of it reads.</summary>
+    internal FathomTargetNode? Owner { get; set; }
 
     /// <summary>The subtree this node owns.</summary>
     public SnmpObjectReference Branch { get; }
@@ -97,8 +100,16 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
     }
 
     /// <inheritdoc/>
-    public FathomMonitor Observe(FathomPollPlan plan)
+    public FathomMonitor Watch(FathomPollPlan plan)
     {
+        ArgumentNullException.ThrowIfNull(plan);
+        if (plan.IsDeclared)
+        {
+            // What the configuration polls is the target's, and a poll of several objects may read more than this branch covers.
+            IReadOnlyList<SnmpObjectReference> asked = plan.Objects.Count == 0 ? [Branch] : Mine(_mib?.Resolve(plan.Objects) ?? plan.Objects);
+            return asked.Count == 0 || Owner is null ? FathomMonitor.Empty : Owner.Watch(plan with { Objects = asked }).Within(Branch.Covers);
+        }
+
         FathomPollPlan refined = Refine(plan);
         return refined.Objects.Count == 0 ? FathomMonitor.Empty : FathomPoll.Start(refined, _channel, _clock);
     }

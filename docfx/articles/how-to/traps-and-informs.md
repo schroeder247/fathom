@@ -16,7 +16,9 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 ## 1. Send a trap and receive it
 
-The receiver is an `IAsyncEnumerable<SnmpNotification>`; the sender is minted for the manager to tell.
+A MIB's `NOTIFICATION-TYPE` is a C# type: `IfMib.LinkDown` names it, and `IfMib.LinkDownNotification` is a record of the
+objects it carries. A project's own `.mib` files give the same (see [MIBs as types](../reference/mibs-as-types.md)).
+The sender is minted for the manager to tell; the receiver is an `IAsyncEnumerable<SnmpNotification>`, and `OfType` keeps one kind, typed.
 
 <!-- snippet: traps-and-informs-trap -->
 ```csharp
@@ -24,14 +26,16 @@ await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddr
 ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
-Oid linkDown = Oid.Parse("1.3.6.1.6.3.1.1.5.3");
-await SnmpNotifications.Trap(linkDown, sender)
-    .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))         // ifIndex.7
-    .SendAsync();
-
-await foreach (SnmpNotification trap in receiver)
+await sender.Trap(new IfMib.LinkDownNotification
 {
-    Console.WriteLine($"{context.Mib.Describe(trap.TrapOid)} from {trap.Source}: {string.Join(", ", trap.Varbinds.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
+    IfIndex = 7,                                                          // also says which row the other two are of
+    IfAdminStatus = IfMib.IfAdminStatusValue.Up,
+    IfOperStatus = IfMib.IfOperStatusValue.Down,
+}).SendAsync();
+
+await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiver.OfType(IfMib.LinkDown))
+{
+    Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}: admin {down.Value.IfAdminStatus}, oper {down.Value.IfOperStatus}");
     break;
 }
 ```
@@ -39,10 +43,14 @@ await foreach (SnmpNotification trap in receiver)
 Output:
 
 ```text
-linkDown from 127.0.0.1:58491: ifIndex.7 = 7
+port 7 on 127.0.0.1:58491: admin Up, oper Down
 ```
 
-`SnmpNotifications.Trap(oid)` without a sender builds an `SnmpNotification` to send later, through any
+A column goes with the INDEX of its row. `linkDown` carries `ifIndex`, so its record already says the row; for a notification
+that doesn't, set it: `Index = AcmeFanMib.AcmeFanEntry.Key(2, 5).Index`. For a notification no MIB of yours defines,
+`sender.Trap(oid).Add(oid, value)` sends any OID with any varbinds.
+
+`SnmpNotifications.Trap(...)` without a sender builds an `SnmpNotification` to send later, through any
 sender, with `.Build()` or `.SendAsync(sender)`. `WithUptime`, `WithCommunity` and `WithVersion` set the
 three things a notification carries beyond its varbinds; the defaults are the process's uptime (how long
 this process has been running when the notification is built — `SnmpNotifications.ProcessUptime`), the
@@ -97,14 +105,16 @@ A received notification is an `SnmpNotification`: `Kind` (`PduType.TrapV2` or `P
 `TrapOid`, `Uptime`, `Varbinds`, `Source`, `Version`, `Community`, `ReceivedAt`, and `IsInform`. `Uptime`
 and `TrapOid` are the preamble RFC 3416 §4.2.6 puts in the first two bindings, by position; a `sysUpTime.0` or
 `snmpTrapOID.0` later in the list is the sender's payload and stays in `Varbinds`. It is also
-`IReadOnlyList<Varbind>`, so a reaction is async LINQ:
+`IReadOnlyList<Varbind>`, so one loop can take the kinds it knows as types and describe the rest:
 
 <!-- snippet: traps-and-informs-consume -->
 ```csharp
-await foreach (SnmpNotification down in traps.Where(n => n.TrapOid == linkDown))
+await foreach (SnmpNotification notification in traps)
 {
-    int ifIndex = down.Varbinds[0].Value.As<int>();
-    Console.WriteLine($"port {ifIndex} on {down.Source} went down at {down.ReceivedAt:HH:mm:ss}");
+    if (notification.As(IfMib.LinkDown) is { } down)
+        Console.WriteLine($"port {down.IfIndex} on {notification.Source} went down at {notification.ReceivedAt:HH:mm:ss}");
+    else
+        Console.WriteLine($"{context.Mib.Describe(notification.TrapOid)}: {string.Join(", ", notification.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
 }
 ```
 

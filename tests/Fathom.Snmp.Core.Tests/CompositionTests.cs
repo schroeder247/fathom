@@ -31,7 +31,7 @@ public class CompositionTests
             }
         }
 
-        public FathomMonitor Observe(FathomPollPlan plan)
+        public FathomMonitor Watch(FathomPollPlan plan)
         {
             Observed = plan.With(PollOverrides);
             return FathomMonitor.Over(Yield());
@@ -59,7 +59,7 @@ public class CompositionTests
         await using var environment = new FathomContainer("env", [scope]);
 
         List<SnmpVariableSample> read = await DrainAsync(environment.GetAsync(["sysDescr"]));
-        await using FathomMonitor monitor = environment.Observe(Plan());
+        await using FathomMonitor monitor = environment.Watch(Plan());
         List<SnmpVariableSample> polled = await DrainAsync(monitor);
 
         Assert.Equal("core-1", Assert.Single(read).Target);
@@ -127,7 +127,7 @@ public class CompositionTests
         await using var target = new FathomContainer("core-1", [leaf], FathomTier.Target);
         await using var scope = new FathomContainer("dc-a", [target], FathomTier.Scope);
 
-        await using FathomMonitor monitor = scope.Observe(Plan());
+        await using FathomMonitor monitor = scope.Watch(Plan());
         await DrainAsync(monitor);
 
         // The Leaf keeps no live state of its own, so Current is empty -- but whatever it does report must
@@ -146,7 +146,7 @@ public class CompositionTests
             "core-1", [new Leaf("a", "sysDescr"), new Leaf("b", "sysName")], FathomTier.Target);
         await using var scope = new FathomContainer("dc-a", [target], FathomTier.Scope);
 
-        await using FathomMonitor monitor = scope.Observe(Plan());
+        await using FathomMonitor monitor = scope.Watch(Plan());
 
         Assert.Equal(2, monitor.Leaves);
         Assert.False(monitor.IsEmpty);
@@ -199,7 +199,7 @@ public class CompositionTests
         var left = new Leaf("core-1", "sysDescr", "sysName");
         var right = new Leaf("core-2", "sysDescr");
 
-        FathomMonitor merged = FathomMonitor.Merge(left.Observe(Plan()), right.Observe(Plan()));
+        FathomMonitor merged = FathomMonitor.Merge(left.Watch(Plan()), right.Watch(Plan()));
         List<SnmpVariableSample> got = await DrainAsync(merged);
 
         Assert.Equal(3, got.Count);
@@ -253,7 +253,7 @@ public class CompositionTests
             new FathomPollOverrides(Interval: TimeSpan.FromSeconds(30)));
         var environment = new FathomContainer("env", [rack]);
 
-        environment.Observe(Plan(seconds: 60));
+        environment.Watch(Plan(seconds: 60));
 
         Assert.Equal(TimeSpan.FromSeconds(30), quiet.Observed!.Interval);   // inherited the scope's word
         Assert.Equal(TimeSpan.FromSeconds(5), loud.Observed!.Interval);     // its own word is deeper
@@ -264,7 +264,7 @@ public class CompositionTests
     {
         var leaf = new Leaf("leaf") { PollOverrides = new FathomPollOverrides(Stagger: TimeSpan.FromSeconds(4)) };
         new FathomContainer("env", [leaf], FathomTier.None, new FathomPollOverrides(Interval: TimeSpan.FromSeconds(9)))
-            .Observe(Plan(seconds: 60));
+            .Watch(Plan(seconds: 60));
 
         Assert.Equal(TimeSpan.FromSeconds(4), leaf.Observed!.Stagger);      // its own
         Assert.Equal(TimeSpan.FromSeconds(9), leaf.Observed.Interval);      // the container's
@@ -281,7 +281,7 @@ public class CompositionTests
         var leaf = new Leaf("leaf") { PollOverrides = new FathomPollOverrides(Interval: TimeSpan.FromSeconds(5)) };
         var rack = new FathomContainer("rack-a", [leaf], FathomTier.Scope, new FathomPollOverrides(Interval: TimeSpan.FromSeconds(30)));
 
-        rack.Observe(Plan(seconds: 60) with { IntervalFixed = true });
+        rack.Watch(Plan(seconds: 60) with { IntervalFixed = true });
         Assert.Equal(TimeSpan.FromSeconds(60), leaf.Observed!.Interval);   // the watch's word, at every level
 
         FathomPollPlan enforced = (Plan(seconds: 60) with { IntervalFixed = true }).Enforce(new FathomPollOverrides(Interval: TimeSpan.FromSeconds(7)));
@@ -299,7 +299,7 @@ public class CompositionTests
     {
         Leaf[] targets = [new("a"), new("b"), new("c"), new("d")];
         new FathomContainer("rack-a", targets, FathomTier.Scope, new FathomPollOverrides(Stagger: TimeSpan.FromSeconds(8)))
-            .Observe(Plan());
+            .Watch(Plan());
 
         Assert.Equal(
             [TimeSpan.Zero, TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(6)],
@@ -321,7 +321,7 @@ public class CompositionTests
             FathomTier.None,
             new FathomPollOverrides(Stagger: TimeSpan.FromSeconds(60)));
 
-        racks.Observe(Plan());
+        racks.Watch(Plan());
 
         Assert.Equal(TimeSpan.Zero, first[0].Observed!.Offset);              // rack 0, slot 0
         Assert.Equal(TimeSpan.FromSeconds(2), first[1].Observed!.Offset);    // rack 0, slot 1
@@ -335,7 +335,7 @@ public class CompositionTests
     {
         var leaf = new Leaf("only");
         new FathomContainer("rack-a", [leaf], FathomTier.Scope, new FathomPollOverrides(Stagger: TimeSpan.FromSeconds(8)))
-            .Observe(Plan());
+            .Watch(Plan());
 
         Assert.Equal(TimeSpan.Zero, leaf.Observed!.Offset);
     }

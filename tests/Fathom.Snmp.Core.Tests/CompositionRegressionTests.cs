@@ -95,12 +95,12 @@ public sealed class CompositionRegressionTests
     }
 
     [Fact]
-    public async Task A_typed_observation_stops_the_polls_it_started_when_the_reader_stops()
+    public async Task A_typed_watch_stops_the_polls_it_started_when_the_reader_stops()
     {
         var polls = new Disposal();
         var source = new OnePollable(FathomMonitor.Over(AsyncEnumerable.Empty<SnmpVariableSample>(), polls));
 
-        await foreach (SnmpRowSample<IfMib.IfEntry> _ in source.Observe(IfMib.IfTable, TimeSpan.FromSeconds(10)))
+        await foreach (SnmpRowSample<IfMib.IfEntry> _ in source.Watch(IfMib.IfTable, TimeSpan.FromSeconds(10)))
         {
         }
 
@@ -118,8 +118,14 @@ public sealed class CompositionRegressionTests
         }
     }
 
-    private sealed class OnePollable(FathomMonitor monitor) : IFathomPollable
+    private sealed class OnePollable(FathomMonitor monitor) : IFathomPollable, ISnmpQueryable
     {
-        public FathomMonitor Observe(FathomPollPlan plan) => monitor;
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+            => AsyncEnumerable.Empty<SnmpVariableSample>();
+
+        public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
+            => AsyncEnumerable.Empty<SnmpVariableSample>();
+
+        public FathomMonitor Watch(FathomPollPlan plan) => monitor;
     }
 }

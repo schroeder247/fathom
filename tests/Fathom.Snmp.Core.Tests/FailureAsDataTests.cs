@@ -88,7 +88,7 @@ public sealed class FailureAsDataTests
     {
         var clock = new FakeTimeProvider();
         await using FathomTargetNode down = Target("down-1", failing: true, clock, 162);
-        await using FathomMonitor monitor = down.Observe(new FathomPollPlan([SysName, SysUpTime], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = down.Watch(new FathomPollPlan([SysName, SysUpTime], TimeSpan.FromSeconds(5)));
         await using IAsyncEnumerator<SnmpVariableSample> reading = monitor.GetAsyncEnumerator(TestContext.Current.CancellationToken);
 
         foreach (int tick in (int[])[1, 2])

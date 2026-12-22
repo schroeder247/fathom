@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,7 +29,8 @@ internal static class Composition
         ]);
         await using var environment = new FathomEnvironment([dcA], mib: mib, name: "lab");
 
-        await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(10)));
+        await foreach (SnmpValueSample<TimeSpan> up in environment.Watch(SnmpV2Mib.SysUpTime, TimeSpan.FromSeconds(10)))
+            Console.WriteLine($"{up.Target} has been up {up.Value}");
         #endregion
 #pragma warning restore CA2000
     }

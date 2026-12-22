@@ -90,7 +90,7 @@ public sealed class ReloadTests
             Configuration = configuration;
             Root = new ConfigurationBuilder().Add(new FathomConfigurationSource(configuration)).Build();
             Environment = FathomEnvironments.Build(Root, channels: target => Wires.GetOrAdd(target.Name, _ => new Wire()), clock: Clock);
-            Monitor = Environment.Observe(new FathomPollPlan(["sysUpTime.0"], TimeSpan.FromMinutes(1)));
+            Monitor = Environment.Watch(new FathomPollPlan(["sysUpTime.0"], TimeSpan.FromMinutes(1)));
             _reading = Task.Run(async () =>
             {
                 await foreach (SnmpVariableSample sample in Monitor.WithCancellation(_stop.Token))

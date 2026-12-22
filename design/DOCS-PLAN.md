@@ -51,7 +51,7 @@ docfx/
       02-the-environment.md             FathomEnvironment · IFathomScope · IFathomTargetNode · SnmpVariableSetCollection · Where · Scopes · AddFathom
       03-your-mibs.md                   SnmpMib (`context.Mib`) · Reference · Describe · Mibs: (configure, import) · [MibModule] (compile at build) · AddSnmpMibCompiler (compile at run time)
       04-walk-and-tables.md             WalkAsync · GetTableAsync · typed rows (Fathom.Mibs) · IMibRowBound<T> · diff
-      05-watch.md                       FathomPollPlan · Observe · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
+      05-watch.md                       FathomPollPlan · Watch · FathomMonitor · await foreach · Current · Status · FathomDataPlane · Windows · Watches:
       06-configure-from-a-file.md       YAML → the same environment · discovery
       07-serve-and-proxy.md             SnmpVariableSet.Serve · a proxy · plane.Serve() → SnmpServedTwins · SnmpTwin · traps and informs
       08-export-a-template.md           Zabbix / Prometheus from a variable set; verified against a real Zabbix
@@ -72,7 +72,7 @@ docfx/
       where-a-fact-is-said.md           cardinality decides the source; the tree vs policies; branches union; selection is not assignment
       mib-and-names.md                  what `mib` is, where it comes from, the null-default rule, context.Mib
       channels-and-decorators.md        handlers vs observers; the decorator ordering rule; policies
-      watching.md                       the plan, Observe at each tier, the tick, Current/Status, the sample's stamps, the plane, lifetime
+      watching.md                       the plan, Watch at each tier, the tick, Current/Status, the sample's stamps, the plane, lifetime
       streams-and-queries.md            a stream is IAsyncEnumerable; pull and push as equals; hot; back-pressure; streaming vs non-streaming operators
       composition.md                    by hand and through DI: the same graph two ways
       security.md                       v1/v2c communities, v3 USM, VACM, engine identity — the concepts only
@@ -155,7 +155,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **environment** | `FathomEnvironment` (`IFathomEnvironment`) | — | `Environment` | one address space beneath the root (`FathomEnvironments`, `context.Environments` — every environment as one scope), holding the scopes and targets the configuration declares under `Environments:<name>`; `env["core-1"]` (a target by name), `env.Scopes["dc-a"]`, `env.Targets`, `env.Where(...)`; it follows its configuration, discovery and the corpus, composing again what changed |
 | **scope** | `IFathomScope` (`FathomScope`) | — | `Scope` (`IServiceScope`) | a named group of targets and the words every target beneath inherits; a scope may `Discover` its targets instead of listing them. Scopes may nest, but nesting is grouping, never the way to give a class of device a shared fact — that is a **policy**. Say *a scope holds*, never *a scope decides what is true of* |
 | **policy** | `FathomPolicyOptions` (`policies:`) | — | — | the configuration's **second axis**: `When` selects targets by predicate (name, tag, network `In(...)`), wherever the tree put them; `Observed` and `Holds` condition it on what the samples say; the `Effect` (`Modify`, `Append`, `Deny`, `Audit`) states what holds — `Set` the connection facts, `Add` tags, watches and branches, `Log` a message. Applied over the target the tree settled, the nearest assignment last, so a policy **overrides** the row. Use it for any fact that cuts across the nesting. Never call a scope's inherited words "the scope's policy" — the words cascade, the policy selects |
-| **node** | `IFathomNode` (`FathomContainer`) | — | `Node` | anything in the tree: environment, scope, target node, variable branch — every node answers `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `IFathomPollable` (`Observe`), holds its `Configuration` section and its `PollOverrides`, and stamps samples with its tier |
+| **node** | `IFathomNode` (`FathomContainer`) | — | `Node` | anything in the tree: environment, scope, target node, variable branch — every node answers `ISnmpQueryable` (`GetAsync`, `WalkAsync`) and `IFathomPollable` (`Watch`), holds its `Configuration` section and its `PollOverrides`, and stamps samples with its tier |
 | **target node** | `IFathomTargetNode` (`FathomTargetNode`) | management target (RFC 3413 §2) | `Node` | one device in the tree: its `Target`, its `Variables` (the branches), its `Circuit` (the breaker's state); its branches share one channel, so what is due at one cadence is one PDU |
 | **target** | `SnmpTarget` | management target (RFC 3413 §2) | — | where and how to reach one device: endpoint (a literal or a name, resolved through discovery), version, community or USM user, and its wire words `Timeout`, `Retries`, `Breaker`, `Deadline`, `InFlight`, `Rate`; a value record — the same words are the same target |
 | **branches union** | `FathomSettlement.Branches` | — | — | every level's `Variables` are ADDED to the levels above; a prefix named twice is one branch taking the nearest level's words. Say *added to*, *unioned*; never *replaces*, *overrides* or *wins whole* for branches — that language belongs to the scalar words |
@@ -173,7 +173,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **variable set** | `SnmpVariableSet` | variable (RFC 3416 §2.1) | `Set` | one device's variables, keyed by OID and typed by the MIB: what `GetVariablesAsync` and `GetSubtreeAsync` return, what an agent serves (`Serve`), what you diff (`SnmpVariableDiff`) and export |
 | **table** / **row** | `SnmpTable`, `SnmpRow` | conceptual table / row (RFC 2578 §7.1.12) | `Table`/`Row` | `SnmpTable.Shape(mib, "ifTable", walk)`, `GetTableAsync`; a row is its index and its columns; a typed row binds itself (`IMibRowBound<T>`) |
 | **sample** | `SnmpVariableSample` | variable (RFC 3416 §2.1) | `Sample` | one measurement of one object at a moment, stamped with the environment, scope and target it came from |
-| **monitor** | `FathomMonitor` | — | `Monitor` | what `Observe(plan)` hands back at any depth: a live merge of every poll beneath, an `IAsyncEnumerable<SnmpVariableSample>` for as many readers as attach, with `Current` (the latest sample of every object), `Status` (the polls' own counters, folded), `Windows(width)` |
+| **monitor** | `FathomMonitor` | — | `Monitor` | what `Watch(plan)` hands back at any depth: a live merge of every poll beneath, an `IAsyncEnumerable<SnmpVariableSample>` for as many readers as attach, with `Current` (the latest sample of every object), `Status` (the polls' own counters, folded), `Windows(width)` |
 | **plan** | `FathomPollPlan` (`FathomPollOverrides`) | — | `Plan` | **what** to poll and how often, as data: objects, interval, timeout, retries, stagger, offset; refined by every level it passes; a node's `PollOverrides` is its word on a plan |
 | **plane** | `FathomDataPlane` | — | `Plane` | the one observation the configuration's `Watches:` declare, started with the host and shared by every consumer: `Where(string)`, `Select(string)`, `Windows`, `Serve`, `Status` |
 | **status** | `FathomPollStatus` | — | `Status` | what the polls know about themselves, folded up the tree: polls, answering, broken, ticks, failures, last tick, last failure — `monitor.Status`, `plane.Status`, `context.Status` |
@@ -203,7 +203,7 @@ a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is 
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 
 One verb per action in teaching pages: a read by name = `GetVariablesAsync`; a snapshot = `GetSubtreeAsync`; a wide read
-= `env.GetAsync`; a poll = `Observe(plan)`; the configuration's poll = the plane; a trap = `SnmpNotifications.Trap`.
+= `env.GetAsync`; a poll = `Watch(plan)`; the configuration's poll = the plane; a trap = `SnmpNotifications.Trap`.
 
 Variable names in every example, always the same: `mib` (an `SnmpMib`), `target`, `channel`, `factory`
 (`ISnmpChannelFactory`), `services` (an `IServiceCollection` until built; `provider` once built), `configuration` (a `FathomConfiguration`; `$configuration` in PowerShell), `context`

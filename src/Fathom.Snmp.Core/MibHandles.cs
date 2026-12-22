@@ -97,7 +97,7 @@ public sealed record MibColumn<TRow, T>(string Name, Oid Oid, string Module, Smi
     public static implicit operator SnmpObjectReference(MibColumn<TRow, T> column)
     {
         ArgumentNullException.ThrowIfNull(column);
-        return new SnmpObjectReference(column.Name, column.Oid);
+        return new SnmpObjectReference(column.Name, column.Oid) { IsBranch = true };
     }
 
     /// <summary>This column as an object reference.</summary>
@@ -136,7 +136,7 @@ public record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Entry)
     public static implicit operator SnmpObjectReference(MibTable<TRow> table)
     {
         ArgumentNullException.ThrowIfNull(table);
-        return new SnmpObjectReference(table.Name, table.Oid);
+        return new SnmpObjectReference(table.Name, table.Oid) { IsBranch = true };
     }
 
     /// <summary>This table as an object reference.</summary>
@@ -180,7 +180,7 @@ public sealed record MibGroup<TGroup>(string Name, Oid Oid, string Module)
     public static implicit operator SnmpObjectReference(MibGroup<TGroup> group)
     {
         ArgumentNullException.ThrowIfNull(group);
-        return new SnmpObjectReference(group.Name, group.Oid);
+        return new SnmpObjectReference(group.Name, group.Oid) { IsBranch = true };
     }
 
     /// <summary>This group as an object reference.</summary>

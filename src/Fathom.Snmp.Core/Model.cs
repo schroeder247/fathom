@@ -59,6 +59,9 @@ public readonly record struct SnmpObjectReference
     /// <summary>Whether this reference knows its OID, and can therefore be compared as a position in the tree.</summary>
     public bool IsResolved => Oid.Length > 0;
 
+    /// <summary>Whether a handle said it names everything beneath its OID: a table, a column, a group. Not part of equality: it is the same object.</summary>
+    internal bool IsBranch { get; init; }
+
     /// <summary>The name as written, or the dotted OID when it was never named.</summary>
     public string Name => _name ?? Oid.ToString();
 

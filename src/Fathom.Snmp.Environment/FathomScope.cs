@@ -265,7 +265,8 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         // device does. The source itself stays what the node closes and whose breaker it reports.
         // And what it answers is noted as it passes, so what the device implements is learned from the reads the node
         // already makes (MibClients.Implements<T>), also when its sysORTable says nothing.
-        _reads = mib is null ? channel : Answered.Over(channel.Knowing(mib));
+        // Given none, it names with what its source does, so a table is walked and watched here as it is on the channel.
+        _reads = mib is null ? channel.Knowing(channel.NamesWith()) : Answered.Over(channel.Knowing(mib));
         Wire = channel as ISnmpChannel;
         _writes = channel as ISnmpWritable;
         _clock = clock ?? TimeProvider.System;
@@ -273,6 +274,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         // Its loggers are named by where it is in the tree, so a policy at any level above reaches it by prefix.
         string where = path ?? target.Name;
         Path = where;
+        foreach (SnmpVariableScope branch in Children.OfType<SnmpVariableScope>()) branch.Owner ??= this;
         _polls = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, where));
         _metrics = metrics;
     }
@@ -550,7 +552,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// <inheritdoc/>
     /// <remarks>
     /// <b>One PDU for the read, as for the poll.</b> Each branch keeps the objects it covers and the branches
-    /// share one channel, so the slices are unioned and asked for together -- what <see cref="Observe"/> has
+    /// share one channel, so the slices are unioned and asked for together -- what <see cref="Watch"/> has
     /// always done per cadence, and what a read did not: three objects across three branches were three
     /// datagrams to one device, each with its own round trip. A branch carries words, not a fence: an object no
     /// branch covers is asked in the same PDU. A child that is not a branch answers for itself.
@@ -612,13 +614,18 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// one channel, so the branches due at one cadence become one poll carrying the union of their slices —
     /// every due object in one PDU per tick, by composition. Nothing coalesces requests afterwards. Each object
     /// is the nearest branch's that covers it, taking that branch's words; an object no branch covers is polled
-    /// with the target's own. A child that is not a branch observes on its own.
+    /// with the target's own. A child that is not a branch watches on its own.
     /// <see cref="FathomPollPlan.Declared"/> is answered with this device's variables (<see cref="Pulls"/>).
     /// </remarks>
-    public override FathomMonitor Observe(FathomPollPlan plan)
+    public override FathomMonitor Watch(FathomPollPlan plan)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        if (plan.IsDeclared) return FathomMonitor.Merge([.. Declared(plan).Select(Observe)]);
+        if (plan.IsDeclared)
+        {
+            if (Mib is not null) plan = plan with { Objects = Mib.Resolve(plan.Objects) };
+            return Root is not null ? base.Watch(plan) : FathomMonitor.Merge([.. Declared(plan).Where(pulled => plan.Asks(pulled.Objects)).Select(Watch)]);
+        }
+
         if (Mib is not null) plan = plan with { Objects = Mib.Resolve(plan.Objects) };
         plan = Implemented(plan);
         // The tree's word, then enforcement over it: a policy's cadence beats the variable's own and the tree's.
@@ -633,7 +640,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
             FathomPollPlan slot = Slot(mine, index, Children.Count);
             if (Children[index] is not ISnmpVariableScope branch)
             {
-                monitors.Add(Children[index].Observe(slot));
+                monitors.Add(Children[index].Watch(slot));
                 continue;
             }
 

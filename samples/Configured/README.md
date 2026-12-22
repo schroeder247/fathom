@@ -312,7 +312,7 @@ The tree's shape is the configuration's shape: the context (`FathomEnvironments`
    fathom/default/lab-core-1/1            every   10s  offset    0s  objects 4
 ```
 
-`plan.With(overrides)` at each container is the same call the tree makes inside `Observe`; `SnmpVariableScope.Refine` is the branch's last word and keeps only the objects under its prefix (the enterprise branch covers none of the four, so it polls nothing). The wire words (timeout, retries) are not on the plan any more: they are the target's, settled once when the tree composed (layer 5).
+`plan.With(overrides)` at each container is the same call the tree makes inside `Watch`; `SnmpVariableScope.Refine` is the branch's last word and keeps only the objects under its prefix (the enterprise branch covers none of the four, so it polls nothing). The wire words (timeout, retries) are not on the plan any more: they are the target's, settled once when the tree composed (layer 5).
 
 ### 7. The same, observed: each leaf's first tick shows the stagger each container assigned (four seconds of stream)
 

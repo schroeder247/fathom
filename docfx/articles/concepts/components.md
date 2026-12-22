@@ -17,7 +17,7 @@ flowchart LR
     C -->|WalkAsync| W["a walk: IAsyncEnumerable of SnmpVariableSample"]
     W -->|SnmpTable.Shape| TB["SnmpTable"]
     T -->|Target / Scope / Discover| E["FathomEnvironment"]
-    E -->|Observe plan| MO["FathomMonitor"]
+    E -->|Watch plan| MO["FathomMonitor"]
     E -->|Watch| P["FathomDataPlane"]
     MO -->|await foreach| ST["a stream"]
     S -->|Serve| A["ISnmpListener (an agent)"]
@@ -161,16 +161,16 @@ Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   
 ```
 
 **Composes into** a read at any depth (`environment.GetAsync`, `environment.Targets["core-1"].GetAsync`), a poll
-(`Observe(plan)`), a narrowed scope (`Where`), and the plane.
+(`Watch(plan)`), a narrowed scope (`Where`), and the plane.
 
 ## 8. `FathomMonitor`: a poll, from now on
 
-**Alone.** `node.Observe(plan)` starts the poll and returns the monitor: a stream, and the latest sample per
+**Alone.** `node.Watch(plan)` starts the poll and returns the monitor: a stream, and the latest sample per
 object (`Current`), the folded `Status`, `Readers`, `Leaves`.
 
 <!-- snippet: components-monitor -->
 ```csharp
-await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
+await using FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
 await foreach (SnmpVariableSample sample in monitor)
     Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
 ```

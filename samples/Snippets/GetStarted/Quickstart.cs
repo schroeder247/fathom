@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -29,7 +30,9 @@ internal static class Quickstart
     {
         #region quickstart-configuration
         FathomConfiguration configuration = new FathomConfiguration()
-            .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+            .Environment("lab", lab => lab
+                .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(2)))
+                .Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
         #endregion
         return configuration;
     }
@@ -55,10 +58,8 @@ internal static class Quickstart
     public static async Task WatchAsync(FathomContext context)
     {
         #region quickstart-watch
-        await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
-        await foreach (SnmpVariableSample sample in monitor.Take(2))
-            Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
-        Console.WriteLine(monitor.Status);
+        await foreach (SnmpValueSample<TimeSpan> up in context.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
+            Console.WriteLine($"{up.Environment}/{up.Target} has been up {up.Value}");
         #endregion
     }
 

@@ -10,7 +10,7 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// Immutable, so a node applying its overrides makes a copy for its own subtree and cannot disturb a sibling
-/// branch. That is what allows one <c>Observe</c> at the root to mean four different cadences in four
+/// branch. That is what allows one <c>Watch</c> at the root to mean four different cadences in four
 /// different racks without anything resolving a precedence table.
 /// </remarks>
 /// <param name="Objects">What to read on each tick.</param>
@@ -23,13 +23,28 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
     /// <summary>
     /// <b>The plan that asks every device to poll what its variables declare.</b> It names no objects: each level it
     /// passes refines its cadence as any plan's, and each target answers it with its own variables — the pull bound to
-    /// its channel, each object at the cadence of the variable that declared it. What the data plane observes at the
+    /// its channel, each object at the cadence of the variable that declared it. What the data plane watches at the
     /// root; observed at one target, it polls that target's variables alone.
     /// </summary>
     public static FathomPollPlan Declared { get; } = new(NoObjects, TimeSpan.FromMinutes(1)) { IsDeclared = true };
 
     /// <summary>Whether this is <see cref="Declared"/>, refined: the objects are each target's own, not the plan's.</summary>
     public bool IsDeclared { get; init; }
+
+    /// <summary>
+    /// <see cref="Declared"/>, of these objects alone: the polls the configuration's variables already declare that read any
+    /// of them. It never adds a poll, so a device that polls none of them contributes nothing.
+    /// </summary>
+    /// <param name="objects">What to watch.</param>
+    public static FathomPollPlan DeclaredOf(params IReadOnlyList<SnmpObjectReference> objects)
+    {
+        ArgumentNullException.ThrowIfNull(objects);
+        return Declared with { Objects = objects };
+    }
+
+    /// <summary>Whether a poll of <paramref name="polled"/> reads anything a declared plan asks for; everything, when it names no objects.</summary>
+    internal bool Asks(IReadOnlyList<SnmpObjectReference> polled)
+        => Objects.Count == 0 || polled.Any(one => Objects.Any(asked => asked.Covers(one) || one.Covers(asked)));
 
     /// <summary>
     /// Whether <see cref="Interval"/> is the variable's own word, which the tree's cadence words do not override:

@@ -98,6 +98,32 @@ public sealed class ContextEngineDiscoveryTests
         Assert.Equal(EngineId, discovered);
     }
 
+    /// <summary>
+    /// After a silence the cache says which it was, with no traffic: a device nobody discovered, one that is alive and did not
+    /// take the user, or one that did.
+    /// </summary>
+    [Theory]
+    [InlineData("auth-pass-1234", true)]
+    [InlineData("the-wrong-one", false)]
+    public async Task What_is_known_of_an_engine_is_asked_without_asking_it(string passphrase, bool accepted)
+    {
+        UsmUser ops = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234"));
+        UsmUser mine = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, passphrase));
+        var at = new IPEndPoint(IPAddress.Loopback, 161);
+        using var engines = new UsmEngineCache();
+        await using var channel = new V3SnmpChannel(
+            new Engine(new UsmEngine(EngineId, [ops]), Data()), RandomRequestIds.Shared, new CounterSaltSource(), engines,
+            new SnmpTarget { Name = "core-1", EndPoint = at, User = mine, Retries = 0 });
+        Assert.False(engines.TryGetValue(at, mine, out _));
+
+        Exception? refused = await Record.ExceptionAsync(async () => await channel.GetVariablesAsync(["sysDescr.0"], cancellationToken: TestContext.Current.CancellationToken));
+
+        Assert.Equal(accepted, refused is null);
+        Assert.True(engines.TryGetValue(at, mine, out EngineEntry? engine));
+        Assert.Equal(EngineId, engine.EngineId.ToArray());
+        Assert.Equal(accepted, engine.IsAuthenticated);
+    }
+
     private static X509Certificate2 Certificate(string subject)
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

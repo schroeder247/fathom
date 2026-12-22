@@ -51,7 +51,7 @@ internal static class InjectDevices
     #region inject-devices-node
     public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
     {
-        public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+        public IAsyncEnumerable<SnmpRowSample<AcmeFanMib.AcmeFanEntry>> Speeds() => fan.Watch(AcmeFanMib.AcmeFanTable);   // what its Variables poll
     }
     #endregion
 

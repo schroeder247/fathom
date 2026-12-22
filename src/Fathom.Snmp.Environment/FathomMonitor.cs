@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace Fathom;
 
 /// <summary>
-/// <b>What <see cref="IFathomPollable.Observe"/> hands back.</b> A monitor is a live view of everything beneath
+/// <b>What <see cref="IFathomPollable.Watch"/> hands back.</b> A monitor is a live view of everything beneath
 /// the node that produced it — and it composes, which is the whole point: a scope's monitor <i>is</i> its
 /// targets' monitors merged, so no level ever writes a fan-out.
 /// </summary>
@@ -36,7 +36,7 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// A merged monitor <b>owns</b> what it merged. Disposing the environment's monitor tears the whole subtree
-/// down, because the parent created the children by asking them to observe.
+/// down, because the parent created the children by asking them to watch.
 /// </para>
 /// </remarks>
 public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDisposable
@@ -45,7 +45,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     internal const int Buffer = 1024;
 
     private IReadOnlyList<FathomMonitor> _children;
-    private readonly FathomPoll? _poll;
+    private readonly FathomPollShare? _poll;
     private readonly IAsyncEnumerable<SnmpVariableSample>? _source;
     private readonly IAsyncDisposable? _owned;
     private readonly Func<IEnumerable<SnmpVariableSample>>? _current;
@@ -58,7 +58,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
 
     private FathomMonitor(
         IReadOnlyList<FathomMonitor> children,
-        FathomPoll? poll,
+        FathomPollShare? poll,
         IAsyncEnumerable<SnmpVariableSample>? source,
         IAsyncDisposable? owned,
         Func<IEnumerable<SnmpVariableSample>>? current = null,
@@ -116,7 +116,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     private IEnumerable<SnmpVariableSample> Stamped(IEnumerable<SnmpVariableSample> samples)
         => _stamp is { } stamp ? samples.Select(stamp) : samples;
 
-    /// <summary>The identity: observes nothing, ends at once, vanishes in a merge.</summary>
+    /// <summary>The identity: watches nothing, ends at once, vanishes in a merge.</summary>
     public static FathomMonitor Empty { get; } = new([], null, null, null);
 
     /// <summary>Whether this monitor has nothing beneath it and never will.</summary>
@@ -132,7 +132,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     /// <summary>How many polls or sources are beneath this monitor.</summary>
     public int Leaves => _poll is not null || _source is not null ? 1 : _children.Sum(child => child.Leaves);
 
-    internal static FathomMonitor Over(FathomPoll poll) => new([], poll, null, poll, () => poll.Latest.Values);
+    internal static FathomMonitor Over(FathomPollShare poll) => new([], poll, null, poll, () => poll.Latest.Values);
 
     /// <summary>A monitor over any sequence of samples — what a decorator, a store or a replay hands in.</summary>
     /// <param name="source">The samples.</param>
@@ -146,6 +146,11 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         ArgumentNullException.ThrowIfNull(source);
         return new FathomMonitor([], null, source, owned, current);
     }
+
+    /// <summary>This monitor, passing on only the samples of the objects <paramref name="covers"/> admits.</summary>
+    /// <param name="covers">Which objects.</param>
+    internal FathomMonitor Within(Func<SnmpObjectReference, bool> covers)
+        => IsEmpty ? this : Over(((IAsyncEnumerable<SnmpVariableSample>)this).Where(sample => covers(sample.Object)), this, () => Current.Where(sample => covers(sample.Object)));
 
     /// <summary>A merge whose children can be replaced while readers are attached; see the remarks on this type.</summary>
     /// <param name="children">What it holds to begin with.</param>
@@ -410,7 +415,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
                 foreach (FathomLiveChild child in wanted.Values)
                 {
                     if (_children.ContainsKey(child.Key)) continue;
-                    FathomMonitor monitor = child.Observe();
+                    FathomMonitor monitor = child.Watch();
                     _children[child.Key] = (child.Identity, monitor);
                     foreach (LiveReader reader in _readers) reader.Attach(child.Key, monitor);
                     added++;
@@ -503,8 +508,8 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
     }
 }
 
-/// <summary>One child of a live merge: what it is keyed by, whose it is, and how to observe it.</summary>
+/// <summary>One child of a live merge: what it is keyed by, whose it is, and how to watch it.</summary>
 /// <param name="Key">The key: where in the tree, and with what plan.</param>
 /// <param name="Identity">The node itself; a different instance under the same key is a different child.</param>
-/// <param name="Observe">How to start it.</param>
-internal readonly record struct FathomLiveChild(string Key, object Identity, Func<FathomMonitor> Observe);
+/// <param name="Watch">How to start it.</param>
+internal readonly record struct FathomLiveChild(string Key, object Identity, Func<FathomMonitor> Watch);

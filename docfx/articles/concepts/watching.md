@@ -1,14 +1,15 @@
 # How watching works
 
-Watching is polling that the tree does for you. You hand a node a plan, and from then on the node reads on a
-cadence and every reader sees the samples. This page explains what happens at each tick, how a plan
+Watching is subscribing to a poll. In a configured tree the `Variables` say what is polled and how often, and
+`site.Watch(IfMib.IfTable)` joins that poll at any level. Beneath it, a node holds a plan, reads on a
+cadence, and every reader sees the samples. This page explains what happens at each tick, how a plan
 cascades through the tiers, what a monitor keeps, and how the data plane makes one poll serve everybody.
 
 ## Where this sits
 
 ```mermaid
 flowchart LR
-    PL["FathomPollPlan (Objects, Interval)"] -->|Observe| E["FathomEnvironment"]
+    PL["FathomPollPlan (Objects, Interval)"] -->|Watch| E["FathomEnvironment"]
     E -->|Slot: one plan per child| S["FathomScope"]
     S -->|Refine: the branch's objects| V["SnmpVariableScope"]
     S -->|one FathomPoll per shape| T["FathomTargetNode"]
@@ -17,6 +18,23 @@ flowchart LR
     M -->|one shared monitor| P["FathomDataPlane"]
 ```
 
+## Two ways to watch
+
+| You have | You write | How often |
+| --- | --- | --- |
+| a node the configuration composed: an environment, a scope, a target, a branch | `site.Watch(IfMib.IfTable)` | what its `Variables` say |
+| a part used by itself: a channel, a module client, a tree composed by hand | `channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30))` | what the call says |
+
+A scalar or a cell yields `SnmpValueSample<T>`, a table `SnmpRowSample<TRow>`, a name or an OID `SnmpVariableSample`,
+each stamped with where it came from. Leaving the loop leaves the poll.
+
+Watching what no variable polls is an `InvalidOperationException` that names the variable to add, and so is giving
+an interval to a configured node, because its variables already say it. A device that fails to answer yields
+nothing to a typed watch; watched by name, its failure is a sample with `Failure` set.
+
+However many watch the same objects of one device as often, the device is asked once: the first starts the poll
+and the last to leave ends it.
+
 ## The plan
 
 `FathomPollPlan(Objects, Interval)` says what and how often. Its other words have defaults:
@@ -24,25 +42,25 @@ flowchart LR
 | Word | Default | Meaning |
 | --- | --- | --- |
 | `Stagger` | 0 | how far apart the children of a scope start, so an environment does not fire in one burst |
-| `Offset` | 0 | how long after `Observe` the first tick fires |
+| `Offset` | 0 | how long after `Watch` the first tick fires |
 
 `plan.With(overrides)` applies an `FathomPollOverrides` (interval, stagger; each optional).
 Every node has `PollOverrides`, written by `Interval` and `Stagger` in the configuration (`Timeout` and `Retries` are the wire's words and reach the channel, not the plan), and the
 plan cascades: the environment's overrides first, then the scope's, then the target's, then the variable
 scope's. The nearest word wins, and a node that says nothing passes the plan through.
 
-## What `Observe` does at each tier
+## What `Watch` does at each tier
 
-`IFathomPollable.Observe(plan)` returns an `FathomMonitor` and starts the poll; disposing the monitor stops it.
+`IFathomPollable.Watch(plan)` returns an `FathomMonitor` and starts the poll; disposing the last monitor over it stops it.
 
 - **A scope** applies its overrides, gives each child a slot (its `Offset` advanced by its share of `Stagger`: the index over the
-  count, so the children spread evenly across the window and a restart lands on the same spread), calls `Observe` on each child, and merges the monitors it gets back into one stamped with the
+  count, so the children spread evenly across the window and a restart lands on the same spread), calls `Watch` on each child, and merges the monitors it gets back into one stamped with the
   scope's name.
 - **A target node** is where the wire is. Its children are variable scopes; each `Refine`s the plan to the
   objects under its `Branch` and applies its own overrides. Refined plans with the same shape (interval,
   stagger, offset) are batched into one `FathomPoll` on the target's channel, so a target with five variable
   scopes at one interval sends one GET per tick, and the objects are distinct.
-- **A variable scope** observed directly narrows the plan to its branch and observes the target's channel
+- **A variable scope** watched directly narrows the plan to its branch and watches the target's channel
   with it.
 
 Names are resolved at the scope that has a corpus, so a plan written as names reaches the wire as OIDs.
@@ -91,8 +109,9 @@ through which scope. That is what `SnmpVariableSampleBatch.For(target)` groups b
 An environment has one thing worth polling and many consumers who want it. `FathomDataPlane` is one monitor shared:
 constructed over a pollable and a plan (`new FathomDataPlane(environment, plan)`), or over any stream
 (`FathomDataPlane.Over(samples)`) for a replay. In a container, the configuration's variables declare it — the plane is
-`root.Observe(FathomPollPlan.Declared)`, every target pulling what the levels above it say — and
-`FathomContext.Plane` hands it out; `IFathomTargetNode.Observe` still works beside it for a one-off poll.
+`root.Watch(FathomPollPlan.Declared)`, every target pulling what the levels above it say — and
+`FathomContext.Plane` hands it out; `IFathomPollable.Watch(plan)` on any node still
+starts a poll of its own beside it, for a plan the configuration does not declare.
 
 The plane adds the operators an environment needs and nothing else: `Where(predicate)` and `Select(selector)`
 take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value == 2`), `Windows(width)` batches
@@ -103,7 +122,7 @@ written as text. A watch polls nothing; reading one does not add a poll.
 
 ## Lifetime
 
-A poll starts at `Observe` and stops when the monitor is disposed. In a container the plane observes when the
+A poll starts at `Watch` and stops when the last monitor over it is disposed. In a container the plane watches when the
 host starts (`FathomHostedConfiguration`) and stops when it stops. A reload that adds a target adds a leaf to the
 running monitor; one that removes a target retires its poll; readers stay attached throughout. The health
 check `fathom` reads the environment: unhealthy when the configuration is invalid, degraded while some targets have

@@ -83,10 +83,10 @@ public static class SnmpNaming
             IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
             => SnmpWrites.Through(inner, mib, "node", values, cancellationToken);
 
-        public FathomMonitor Observe(FathomPollPlan plan)
+        public FathomMonitor Watch(FathomPollPlan plan)
         {
             ArgumentNullException.ThrowIfNull(plan);
-            return inner.Observe(plan with { Objects = mib.Resolve(plan.Objects) });
+            return inner.Watch(plan with { Objects = mib.Resolve(plan.Objects) });
         }
 
         public ValueTask DisposeAsync() => inner.DisposeAsync();

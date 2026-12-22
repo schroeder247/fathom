@@ -123,6 +123,22 @@ public sealed class UsmEngineCache : IDisposable
         }
     }
 
+    /// <summary>
+    /// What is known of an engine right now, without asking it: <see langword="false"/> when it was never discovered, is
+    /// being discovered, or was last used longer ago than the retention. After a read that timed out, it says whether the
+    /// device is alive (it answered discovery, unless the user names its engine ID), and <see cref="EngineEntry.IsAuthenticated"/> whether it took the user's key.
+    /// </summary>
+    /// <param name="endpoint">Which agent.</param>
+    /// <param name="user">Whose localized keys.</param>
+    /// <param name="engine">What is known.</param>
+    public bool TryGetValue(IPEndPoint endpoint, UsmUser? user, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out EngineEntry? engine)
+    {
+        engine = _entries.TryGetValue((endpoint, user), out Lazy<Task<EngineEntry>>? held) && held is { IsValueCreated: true, Value: { IsCompletedSuccessfully: true } known }
+            ? known.Result
+            : null;
+        return engine is not null;
+    }
+
     /// <summary>Record engine state learned outside a discovery probe.</summary>
     /// <param name="endpoint">Which agent.</param>
     /// <param name="user">Whose localized keys.</param>
@@ -164,6 +180,12 @@ public sealed record EngineEntry(ReadOnlyMemory<byte> EngineId, int Boots, int T
     /// forged one can only make the manager ask in smaller parts, never accept anything it would not.
     /// </summary>
     public int MaxMessageSize { get; init; } = SnmpRequestBudget.Datagram;
+
+    /// <summary>
+    /// Whether a message the engine signed with this user's key has been accepted (RFC 3414 §3.2). An engine that answered
+    /// discovery and is not this did not accept the user, or has not been asked; for a user without authentication it never is.
+    /// </summary>
+    public bool IsAuthenticated { get; init; }
 
     // RFC 3412 §6.2's floor: 484, the RFC 3417 §3.1 size every SNMP entity must accept.
     internal const int MinMessageSize = 484;
@@ -554,7 +576,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             // stranger's boots and time became the cached clock of the real engine, and every genuine reply
             // after it read as a replay. A Report naming another engine is still read below; its clock is not.
             if ((authenticated || !authRequired) && reply.Security.EngineId.Span.SequenceEqual(engine.EngineId.Span))
-                engine = AdoptClock(engine, reply.Security);
+                engine = AdoptClock(engine, reply.Security, signed: authenticated && authRequired);
 
             if (payload.Pdu.Type == PduType.Report)
             {
@@ -912,12 +934,15 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     // our estimate — a reboot, or simply the engine's own second count outrunning our elapsed-time guess —
     // updates it; one behind leaves it alone (it already passed the window). Keys are unchanged (same
     // engine ID), so this is the record's `with`, not a rediscovery.
-    private EngineEntry AdoptClock(EngineEntry current, UsmSecurityParameters authoritative)
+    private EngineEntry AdoptClock(EngineEntry current, UsmSecurityParameters authoritative, bool signed)
     {
         bool ahead = authoritative.EngineBoots > current.Boots
                      || (authoritative.EngineBoots == current.Boots && authoritative.EngineTime > current.CurrentTime(_time));
-        if (!ahead) return current;
-        EngineEntry updated = current with { Boots = authoritative.EngineBoots, Time = authoritative.EngineTime, DiscoveredTimestamp = _time.GetTimestamp() };
+        signed |= current.IsAuthenticated;
+        if (!ahead && signed == current.IsAuthenticated) return current;
+        EngineEntry updated = ahead
+            ? current with { Boots = authoritative.EngineBoots, Time = authoritative.EngineTime, DiscoveredTimestamp = _time.GetTimestamp(), IsAuthenticated = signed }
+            : current with { IsAuthenticated = signed };
         _engines.Set(Target.ResolvedEndPoint, Target.User, updated);
         return updated;
     }

@@ -10,7 +10,7 @@ namespace Fathom;
 /// <summary>
 /// <b>What the configuration declares runs with the host: the tree's half.</b> Registered by <c>AddFathom</c>, after
 /// the devices' half (<see cref="SnmpHostedConfiguration"/>) has resolved discovery and bound the agents and receivers:
-/// when the host starts, the tree is composed, the data plane the <c>watches</c> section declares begins observing,
+/// when the host starts, the tree is composed, the data plane the <c>watches</c> section declares begins watching,
 /// the sinks the watches name are fed and identification runs on its cadence — without anyone resolving them first.
 /// When the host stops, the plane ends its polls gracefully, within the host's shutdown timeout. Polling is
 /// autonomous: it begins with the host, never with the first consumer.

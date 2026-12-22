@@ -100,15 +100,15 @@ foreach (LoggerFilterRule rule in services.GetRequiredService<IOptions<LoggerFil
 Layer("6. The cascade: what one plan becomes at every leaf (environment -> scope -> target -> branch)");
 var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
 Print($"asked: every {plan.Interval.TotalSeconds}s, {plan.Objects.Count} objects (the wire words are the target's, settled once: see layer 5)");
-// Names resolve once, at the top, exactly as Observe does; below that every level compares positions.
+// Names resolve once, at the top, exactly as Watch does; below that every level compares positions.
 FathomPollPlan resolved = plan with { Objects = SnmpMib.Default.Resolve(plan.Objects) };
 foreach ((string path, FathomPollPlan effective) in Cascade(environment, resolved, [], environment.Name))
     Print($"{path,-38} every {effective.Interval.TotalSeconds,4}s  offset {effective.Offset.TotalSeconds,4}s  objects {effective.Objects.Count}");
 
-Layer("7. The same, observed: each leaf's first tick shows the stagger each container assigned (four seconds of stream)");
+Layer("7. The same, watched: each leaf's first tick shows the stagger each container assigned (four seconds of stream)");
 DateTimeOffset started = DateTimeOffset.UtcNow;
 var firstTick = new Dictionary<string, DateTimeOffset>();
-await using (FathomMonitor monitor = environment.Where(t => t.Name != "vault-1").Observe(plan))
+await using (FathomMonitor monitor = environment.Where(t => t.Name != "vault-1").Watch(plan))
 {
     Print($"{monitor.Leaves} leaves polling");
     using var window = new CancellationTokenSource(TimeSpan.FromSeconds(4));

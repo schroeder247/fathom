@@ -136,15 +136,37 @@ public sealed class MibGeneratorTypingTests
         Assert.Contains("class IfMib", Generate("[assembly: Fathom.MibModules(Namespace = \"Mine\")]", ("IF-MIB.mib", standard)), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// The modules a program was built with are one list: a project's own, and those a referenced project compiled, which
+    /// declares them on its assembly.
+    /// </summary>
+    [Fact]
+    public void Compiled_modules_are_one_list_a_references_included()
+    {
+        CSharpCompilation library = Compilation("vendor", "[assembly: Fathom.MibCompiled(typeof(Vendor.DoorMib))] namespace Vendor { public static class DoorMib { public static Fathom.MibModuleReference Module { get; } = null!; } }");
+
+        string generated = Generate(Compilation("app", "", library.ToMetadataReference()), ("ACME-TYPED-MIB.mib", Module));
+
+        Assert.Contains("[assembly: global::Fathom.MibCompiled(typeof(global::Fathom.Mibs.AcmeTypedMib))]", generated, StringComparison.Ordinal);
+        Assert.Contains("global::Fathom.Mibs.AcmeTypedMib.Module,", generated, StringComparison.Ordinal);
+        Assert.Contains("global::Vendor.DoorMib.Module,", generated, StringComparison.Ordinal);
+        Assert.DoesNotContain("typeof(global::Vendor.DoorMib)", generated, StringComparison.Ordinal);       // the library's to declare
+        Assert.DoesNotContain("CompiledMibs", Generate(Compilation("plain", "")), StringComparison.Ordinal);
+    }
+
     private static string Generate(params (string Path, string Text)[] files) => Generate("[assembly: Fathom.MibModules(Namespace = \"Vendor\")]", files);
 
-    private static string Generate(string source, params (string Path, string Text)[] files)
-    {
-        CSharpCompilation compilation = CSharpCompilation.Create("probe",
+    private static string Generate(string source, params (string Path, string Text)[] files) => Generate(Compilation("probe", source), files);
+
+    private static CSharpCompilation Compilation(string name, string source, params MetadataReference[] references)
+        => CSharpCompilation.Create(name,
             [CSharpSyntaxTree.ParseText(source, cancellationToken: TestContext.Current.CancellationToken)],
             // The facade too: Fathom's attributes derive from System.Runtime's Attribute, and unbound they carry no arguments.
             [.. new[] { typeof(object).Assembly, System.Reflection.Assembly.Load("System.Runtime"), typeof(MibModulesAttribute).Assembly }
-                .Select(assembly => MetadataReference.CreateFromFile(assembly.Location))]);
+                .Select(assembly => MetadataReference.CreateFromFile(assembly.Location)), .. references]);
+
+    private static string Generate(CSharpCompilation compilation, params (string Path, string Text)[] files)
+    {
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new MibSourceGenerator().AsSourceGenerator()],
             additionalTexts: [.. files.Select(file => (AdditionalText)new MibText(file.Path, file.Text))]);

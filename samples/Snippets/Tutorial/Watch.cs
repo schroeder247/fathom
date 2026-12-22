@@ -8,11 +8,11 @@ namespace Snippets.Tutorial;
 // docfx/articles/tutorial/05-watch.md: the environment polled on a plan, the stream queried, the plane shared.
 internal static class Watch
 {
-    public static async Task ObserveAsync(FathomEnvironment environment, Func<FathomMonitor, Task> steps)
+    public static async Task WatchAsync(FathomEnvironment environment, Func<FathomMonitor, Task> steps)
     {
-        #region tutorial-watch-observe
+        #region tutorial-watch-watch
         var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
-        await using FathomMonitor monitor = environment.Observe(plan);
+        await using FathomMonitor monitor = environment.Watch(plan);
         Console.WriteLine($"{monitor.Leaves} leaves polling");
 
         await foreach (SnmpVariableSample sample in monitor.Take(4))

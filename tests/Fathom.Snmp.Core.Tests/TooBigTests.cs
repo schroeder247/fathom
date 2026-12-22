@@ -126,7 +126,7 @@ public sealed class TooBigTests
         await using var channel = new SnmpChannel(Target, agent, Codec);
         await using var node = new FathomTargetNode(Target, channel, clock: TimeProvider.System);
 
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(Objects(5), TimeSpan.FromMilliseconds(50)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(Objects(5), TimeSpan.FromMilliseconds(50)));
         Assert.True(await Eventually.TrueAsync(() => monitor.Status.Ticks >= 1 && monitor.Current.Count() == 5), monitor.Status.ToString());
 
         Assert.Equal(0, monitor.Status.Failures);

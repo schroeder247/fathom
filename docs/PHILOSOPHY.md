@@ -66,7 +66,7 @@ case (`JsonSerializerOptions.Default` pattern); the parameter stays for the unco
 always-followed-by patterns. Anything ≥ ~80% identical is a finding; 100% is a defect.
 
 **Fix pattern.** Ambient default (`SnmpMib.Default`), optional parameter (`SnmpMib? mib = null`),
-fluent return (`Observe(plan)` returns the running monitor), or a collapsed overload for the dominant case
+fluent return (`Watch(plan)` returns the running monitor), or a collapsed overload for the dominant case
 (`new FathomPollPlan(objects, interval)`, everything else defaulted).
 
 **Ours:** 47 sites built the same provider, 44 passed it to `new SnmpVariableSet(...)`, 19/19 watchers
@@ -78,7 +78,7 @@ called `Start()` — one sweep removed all three.
 
 **Principle.** RFC first, C# on top — and the C# layer's verb families carry semantics the BCL has
 already promised: `As*` is a **lazy view** (`AsSpan`, `AsParallel`); `To*` **materializes now**
-(`ToList`); **domain verbs start ongoing work** (`Serve`, `Observe`, `Start`); `TryX` never
+(`ToList`); **domain verbs start ongoing work** (`Serve`, `Watch`, `Start`); `TryX` never
 throws; indexers throw with `TryGet` alongside. One Fathom-local idiom is sanctioned: `As<T>()` /
 `As(converter)` on values and sets is the established *conversion* verb — internal consistency
 governs there. Sugar lives on the natural receiver; a serializer facade may name the same operation

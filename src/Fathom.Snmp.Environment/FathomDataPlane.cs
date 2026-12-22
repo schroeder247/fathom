@@ -7,10 +7,10 @@ namespace Fathom;
 
 /// <summary>
 /// <b>The data plane: the integration point, and where processing begins.</b> Everything from the
-/// environment down is acquisition — a stateless pipe that, told to observe, yields
+/// environment down is acquisition — a stateless pipe that, told to watch, yields
 /// <see cref="SnmpVariableSample"/>s named, typed and stamped. Everything done <i>with</i> the data starts
 /// here. The plane owns the one poll the configuration's variables declare (<see cref="FathomPollPlan.Declared"/>,
-/// observed at the root), or any observation it is given, and multiplexes it; the configuration's watches are named
+/// observed at the root), or any watch it is given, and multiplexes it; the configuration's watches are named
 /// views of it (<see cref="Watch"/>): a cmdlet, a store, a detector and an exporter all enumerate this same instance,
 /// each on its own bounded channel, and the tree is read once.
 /// </summary>
@@ -26,26 +26,26 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     private readonly List<(CancellationTokenSource Stop, Task Reading)> _readers = [];
     private readonly Lock _reading = new();
 
-    /// <summary>A plane over one observation: what <paramref name="source"/> yields for <paramref name="plan"/>, polled from now on.</summary>
+    /// <summary>A plane over one watch: what <paramref name="source"/> yields for <paramref name="plan"/>, polled from now on.</summary>
     /// <param name="source">The environment — or any node; the plane does not care how deep.</param>
     /// <param name="plan">What to poll, and how often by default; the tree's levels have their word.</param>
     public FathomDataPlane(IFathomPollable source, FathomPollPlan plan)
-        : this((source ?? throw new ArgumentNullException(nameof(source))).Observe(plan ?? throw new ArgumentNullException(nameof(plan))))
+        : this((source ?? throw new ArgumentNullException(nameof(source))).Watch(plan ?? throw new ArgumentNullException(nameof(plan))))
     {
     }
 
-    /// <summary>A plane over one observation of several sources — environments, scopes, anything pollable — merged.</summary>
+    /// <summary>A plane over one watch of several sources — environments, scopes, anything pollable — merged.</summary>
     /// <param name="plan">What to poll.</param>
-    /// <param name="sources">What to observe.</param>
+    /// <param name="sources">What to watch.</param>
     public static FathomDataPlane Over(FathomPollPlan plan, params IEnumerable<IFathomPollable> sources)
     {
         ArgumentNullException.ThrowIfNull(plan);
         ArgumentNullException.ThrowIfNull(sources);
-        return new FathomDataPlane(FathomMonitor.Merge(sources.Select(source => source.Observe(plan))));
+        return new FathomDataPlane(FathomMonitor.Merge(sources.Select(source => source.Watch(plan))));
     }
 
     /// <summary>A plane over a poll already running.</summary>
-    /// <param name="monitor">The observation.</param>
+    /// <param name="monitor">The watch.</param>
     /// <param name="logger">
     /// Where a reader says it fell behind (1032) and, once it has caught up, how many samples it dropped (1033);
     /// silent when <see langword="null"/>, and counted in <see cref="DroppedCount"/> either way.

@@ -40,7 +40,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1002 | Warning | `FathomLog.ReadFailed` | `{Node}: {Verb} {What} failed after {Samples} sample(s)` |
 | Fathom.Snmp.Hosting | 1003 | Debug | `FathomLog.ReadCancelled` | `{Node}: {Verb} cancelled after {Samples} sample(s)` |
 | Fathom.Snmp.Hosting | 1004 | Trace | `FathomLog.Sample` | `{Node}: {ObjectName} = {Value}` |
-| Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Observing` | `{Node}: observing {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
+| Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Watching` | `{Node}: watching {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |

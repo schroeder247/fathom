@@ -78,7 +78,7 @@ public sealed class MetricsTests
         using var duration = new MetricCollector<double>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.PollDuration);
         var target = new SnmpTarget { Name = "core-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
         await using var node = new FathomTargetNode(target, new Wire { Silent = silent }, clock: clock, metrics: new FathomEnvironmentMetrics(meters) { PerDevice = perDevice });
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
 
         clock.Advance(TimeSpan.FromSeconds(5));
         await duration.WaitForMeasurementsAsync(1, TimeSpan.FromSeconds(10));

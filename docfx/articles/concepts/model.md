@@ -79,7 +79,7 @@ configuration's `Variables` are one per target (`FathomPollPlan.Declared`); `Zab
 
 ## The tree
 
-`IFathomNode` is every node: `GetAsync` and `WalkAsync` now, `Observe(plan)` from now on, `Children`,
+`IFathomNode` is every node: `GetAsync` and `WalkAsync` now, `Watch(plan)` from now on, `Children`,
 `Configuration`. `IFathomScope` adds names (`this[name]`, `Where`, `Scopes`, `Targets`); `IFathomTargetNode` adds the
 `Target` and its `Variables`; `IFathomEnvironment` is the root with its `Mib`. See
 [Composition](composition.md) and [Components](components.md).

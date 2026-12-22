@@ -26,7 +26,7 @@ public static class FathomLogging
         return new LoggedNode(inner, logger, name ?? Describe(inner));
     }
 
-    /// <summary>This scope, logging every read and observation on it and on every scope and target reached through it.</summary>
+    /// <summary>This scope, logging every read and watch on it and on every scope and target reached through it.</summary>
     /// <param name="inner">The scope to wrap.</param>
     /// <param name="logger">Where the events go.</param>
     public static IFathomScope Logged(this IFathomScope inner, ILogger logger)
@@ -213,14 +213,14 @@ public static class FathomLogging
             IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
             => _queries.SetAsync(values, cancellationToken);
 
-        public FathomMonitor Observe(FathomPollPlan plan)
+        public FathomMonitor Watch(FathomPollPlan plan)
         {
             ArgumentNullException.ThrowIfNull(plan);
-            FathomLog.Observing(logger, name, plan.Objects.Count, plan.Interval.TotalSeconds, plan.Offset.TotalSeconds);
+            FathomLog.Watching(logger, name, plan.Objects.Count, plan.Interval.TotalSeconds, plan.Offset.TotalSeconds);
 
             // The monitor's stream is the merge of what is beneath; logging it means logging that merge, which
             // is the same decorator again — the polling path gets instrumented without a second mechanism.
-            FathomMonitor monitor = inner.Observe(plan);
+            FathomMonitor monitor = inner.Watch(plan);
             return FathomMonitor.Over(
                 ObservedAsync(monitor, logger, name, "poll", $"{plan.Objects.Count} objects", CancellationToken.None),
                 monitor,

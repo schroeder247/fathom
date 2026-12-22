@@ -49,8 +49,9 @@ Four sources, all producing `MibNode` values that `With` folds into the corpus:
    or `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` in DI) is read by `SnmpMibSource`, which holds the
    `Current` corpus and, when `Follow` is on, watches the directories and publishes a new generation when a
    file changes. The environment's `Mib` and every channel the factory mints follow it.
-4. **Compiled.** A `[MibModule]` class's `Module` is the nodes the build placed, so `SnmpMib.Default.With(AcmeFanMib.Module)`
-   names that module's objects with no file at run time, and its generated client (`AcmeFanMib.Client`, minted by a
+4. **Compiled.** Every module the project was built with is in `Fathom.Mibs.CompiledMibs.All`, so
+   `services.AddSnmpMib(mib => mib.With(CompiledMibs.All))` names them all with no file at run time. One module's
+   nodes are `AcmeFanMib.Module`, and its generated client (`AcmeFanMib.Client`, minted by a
    target with `GetClient<T>()` or injected after `AddSnmpClient<T>()`) does so for its own channel and the container's MIB
    ([MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client)).
 

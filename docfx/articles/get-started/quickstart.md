@@ -47,7 +47,9 @@ The configuration names the target — in code, or as the YAML a file says for t
 <!-- snippet: quickstart-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+    .Environment("lab", lab => lab
+        .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(2)))
+        .Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -57,6 +59,9 @@ FathomConfiguration configuration = new FathomConfiguration()
 Fathom:
   Environments:
     lab:
+      Variables:
+        - Objects: [sysUpTime]
+          Interval: 2s
       Targets:
         core-1:
           Address: 127.0.0.1:16161
@@ -96,23 +101,20 @@ Output:
 
 ## 4. Watch it
 
-A plan is what to poll and how often; every level of the tree may refine it. `Observe` starts the polls;
-the monitor is the stream.
+The configuration's `Variables` say what is polled and how often. `Watch` subscribes to it, at any level: an
+environment's watch is every device beneath it, and watchers of one object share the one poll.
 
 <!-- snippet: quickstart-watch -->
 ```csharp
-await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
-await foreach (SnmpVariableSample sample in monitor.Take(2))
-    Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
-Console.WriteLine(monitor.Status);
+await foreach (SnmpValueSample<TimeSpan> up in context.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
+    Console.WriteLine($"{up.Environment}/{up.Target} has been up {up.Value}");
 ```
 
 Output:
 
 ```text
-lab/core-1 sysName.0 = core-1
-lab/core-1 ifInOctets.1 = 18161
-FathomPollStatus { Polls = 1, Answering = 1, Broken = 0, Ticks = 1, Failures = 0, LastTickAt = 11/30/2026 16:01:15 +00:00, LastDuration = 00:00:00.0014340, LastFailureAt = , LastFailure =  }
+lab/core-1 has been up 00:20:34.5600000
+lab/core-1 has been up 00:20:34.5600000
 ```
 
 ## 5. The same, in a host

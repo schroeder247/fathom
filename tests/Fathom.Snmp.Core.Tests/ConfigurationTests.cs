@@ -439,7 +439,7 @@ public class ConfigurationTests
         Assert.Throws<KeyNotFoundException>(() => core1.Variables["1.3.6.1.5"]);
 
         // Reached directly, the leaf is the top: a name resolves there, and the branch polls alone.
-        await using FathomMonitor alone = core1.Variables["mib-2"].Observe(new FathomPollPlan(["sysName.0", "1.3.6.1.4.1.9.1"], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor alone = core1.Variables["mib-2"].Watch(new FathomPollPlan(["sysName.0", "1.3.6.1.4.1.9.1"], TimeSpan.FromSeconds(10)));
         Assert.Equal(1, alone.Leaves);
     }
 
@@ -608,7 +608,7 @@ public class ConfigurationTests
         Assert.Empty(await environment.GetAsync(["1.3.6.1.2.1.1.1.0"]).ToListAsync());
         // The root's monitor is live -- it follows the configuration, so a target added later polls into it -- which is
         // why it is not Empty: it has nothing beneath it NOW.
-        await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["1.3.6.1.2.1.1.1.0"], TimeSpan.FromSeconds(1)));
+        await using FathomMonitor monitor = environment.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.1.0"], TimeSpan.FromSeconds(1)));
         Assert.Equal(0, monitor.Leaves);
         Assert.Empty(monitor.Current);
     }

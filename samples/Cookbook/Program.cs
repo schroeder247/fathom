@@ -116,10 +116,10 @@ SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");
 #endregion
 Print($"{systems.Count} sets; core-2 sysName.0 = {systems["core-2"].Get<string>("sysName")}");
 
-Recipe("10. Observe: the plan refines through scope, target and branch; each leaf polls on its own heartbeat");
-#region observe
+Recipe("10. Watch: the plan refines through scope, target and branch; each leaf polls on its own heartbeat");
+#region watch
 var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(2));
-await using FathomMonitor monitor = environment.Observe(plan);
+await using FathomMonitor monitor = environment.Watch(plan);
 
 Print($"{monitor.Leaves} leaves polling");
 await foreach (SnmpVariableSample sample in monitor.Take(8))
@@ -140,22 +140,22 @@ await foreach (SnmpVariableSample sample in monitor
     Print($"{sample.Target}: {sample.Object.Name} = {sample.Value}");
 #endregion
 
-Recipe("13. Two consumers of one node are two polls: each gets the whole stream");
+Recipe("13. Two watchers of one object share one poll: each gets the whole stream");
 #region two-consumers
-await using FathomMonitor first = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
-await using FathomMonitor second = core.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor first = core.Watch(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor second = core.Watch(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(1)));
 
 int seenByFirst = await first.Take(2).CountAsync();
 int seenBySecond = await second.Take(2).CountAsync();
 #endregion
 Print($"first saw {seenByFirst}, second saw {seenBySecond}");
 
-Recipe("14. All the way down: a target's branches by what they cover; observing one polls it alone");
+Recipe("14. All the way down: a target's branches by what they cover; watching one polls it alone");
 #region variables
 ISnmpVariableScope counters = core.Variables["ifInOctets.1"];                     // the ifTable branch: it covers that object
 Print($"{counters.Branch.Name} covers ifInOctets.1; core-1 pulls {string.Join(", ", core.Variables.Select(b => b.Branch.Name))}");
 
-await using FathomMonitor onlyCounters = counters.Observe(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
+await using FathomMonitor onlyCounters = counters.Watch(new FathomPollPlan(["ifInOctets.1", "sysName"], TimeSpan.FromSeconds(1)));
 Print($"{onlyCounters.Leaves} leaf; the plan's sysName is outside the branch and is not asked for");
 await foreach (SnmpVariableSample sample in onlyCounters.Take(2))
     Print($"{sample.Object.Name} = {sample.Value}");

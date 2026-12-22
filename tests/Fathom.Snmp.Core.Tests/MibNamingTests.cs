@@ -85,7 +85,7 @@ public class MibNamingTests
             [new FathomContainer("core-1", [new SnmpVariableScope(new SnmpObjectReference(Oid.Parse("1.3")), wire)], FathomTier.Target)])
             .WithNames(SnmpMib.Default);
 
-        await using FathomMonitor monitor = env.Observe(new FathomPollPlan(["ifInOctets.3"], TimeSpan.FromSeconds(30)));
+        await using FathomMonitor monitor = env.Watch(new FathomPollPlan(["ifInOctets.3"], TimeSpan.FromSeconds(30)));
 
         // The branch only accepts objects its OID covers, which cannot happen at all unless the plan was
         // resolved before it got there.

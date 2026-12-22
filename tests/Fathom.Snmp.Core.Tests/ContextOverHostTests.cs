@@ -218,4 +218,27 @@ public sealed class ContextOverHostTests
         Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1028);
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// A changed configuration is made once: binding is what a large configuration's reload costs, so hearing whether
+    /// the options took it must not make it again.
+    /// </summary>
+    [Fact]
+    public async Task A_change_is_bound_once()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["Fathom:Environments:lab:Targets:core-1:Address"] = "10.0.0.1" });
+        builder.Services.AddFathom();
+        int made = 0;
+        builder.Services.PostConfigure<FathomConfiguration>(_ => Interlocked.Increment(ref made));
+        using IHost host = builder.Build();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        _ = host.Services.GetRequiredService<FathomEnvironments>();                                 // the tree follows the configuration from here
+        int before = made;
+
+        ((IConfigurationRoot)builder.Configuration).Reload();
+
+        Assert.Equal(1, made - before);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
 }

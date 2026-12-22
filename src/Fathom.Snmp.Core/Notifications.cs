@@ -49,6 +49,21 @@ public static class SnmpNotifications
     /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
     public static SnmpNotificationBuilder Inform(Oid trapOid) => new(PduType.InformRequest, trapOid, null);
 
+    /// <summary>Begin a fluent trap from a MIB's own type: <c>SnmpNotifications.Trap(new IfMib.LinkDownNotification { IfIndex = 3 })</c>.</summary>
+    /// <typeparam name="TNotification">The generated record.</typeparam>
+    /// <param name="notification">What happened: its identity and its payload.</param>
+    public static SnmpNotificationBuilder Trap<TNotification>(TNotification notification) where TNotification : IMibNotification<TNotification>
+        => Trap(TNotification.Definition.Oid).Add(Payload(notification));
+
+    /// <summary>Begin a fluent inform from a MIB's own type.</summary>
+    /// <typeparam name="TNotification">The generated record.</typeparam>
+    /// <param name="notification">What happened: its identity and its payload.</param>
+    public static SnmpNotificationBuilder Inform<TNotification>(TNotification notification) where TNotification : IMibNotification<TNotification>
+        => Inform(TNotification.Definition.Oid).Add(Payload(notification));
+
+    internal static IEnumerable<Varbind> Payload<TNotification>(TNotification notification) where TNotification : IMibNotification<TNotification>
+        => (notification ?? throw new ArgumentNullException(nameof(notification))).ToVarbinds();
+
     /// <summary>
     /// Begin a fluent trap <b>bound to</b> <paramref name="sender"/>, so the builder can send itself.
     /// <para>
@@ -209,6 +224,18 @@ public static class SnmpNotificationSenderExtensions
         /// <summary>Begin a fluent inform to this destination — a builder already bound to this sender.</summary>
         /// <param name="trapOid">The notification's identity (<c>snmpTrapOID.0</c>).</param>
         public SnmpNotificationBuilder Inform(Oid trapOid) => SnmpNotifications.Inform(trapOid, sender);
+
+        /// <summary>Begin a fluent trap from a MIB's own type: <c>sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3 }).SendAsync()</c>.</summary>
+        /// <typeparam name="TNotification">The generated record.</typeparam>
+        /// <param name="notification">What happened: its identity and its payload.</param>
+        public SnmpNotificationBuilder Trap<TNotification>(TNotification notification) where TNotification : IMibNotification<TNotification>
+            => SnmpNotifications.Trap(TNotification.Definition.Oid, sender).Add(SnmpNotifications.Payload(notification));
+
+        /// <summary>Begin a fluent inform from a MIB's own type.</summary>
+        /// <typeparam name="TNotification">The generated record.</typeparam>
+        /// <param name="notification">What happened: its identity and its payload.</param>
+        public SnmpNotificationBuilder Inform<TNotification>(TNotification notification) where TNotification : IMibNotification<TNotification>
+            => SnmpNotifications.Inform(TNotification.Definition.Oid, sender).Add(SnmpNotifications.Payload(notification));
     }
 }
 

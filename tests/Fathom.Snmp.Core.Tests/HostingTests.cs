@@ -56,7 +56,7 @@ public sealed class HostingTests
         await host.StopAsync();
     }
 
-    /// <summary>What the configuration declares runs with the host: the agent is bound and the plane observes when the host starts.</summary>
+    /// <summary>What the configuration declares runs with the host: the agent is bound and the plane watches when the host starts.</summary>
     [Fact]
     public async Task What_the_configuration_declares_starts_with_the_host()
     {
@@ -68,7 +68,7 @@ public sealed class HostingTests
 
         ISnmpListener sim = host.Services.GetRequiredKeyedService<ISnmpListener>("sim");
         Assert.NotEqual(0, sim.EndPoint.Port);                                             // bound by the host, not by the first caller
-        Assert.Equal(1, host.Services.GetRequiredService<FathomDataPlane>().Leaves);         // observing
+        Assert.Equal(1, host.Services.GetRequiredService<FathomDataPlane>().Leaves);         // watching
         await host.StopAsync();
     }
 

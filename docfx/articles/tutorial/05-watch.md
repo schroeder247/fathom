@@ -1,6 +1,6 @@
 # 5. Watch the environment
 
-A plan is what to poll and how often. `Observe` sends it down the tree, every level refines it, every
+A plan is what to poll and how often. `Watch` sends it down the tree, every level refines it, every
 branch polls on its own timer, and the samples come up as one stream. Nothing schedules; the tree is the
 schedule.
 
@@ -9,12 +9,12 @@ schedule.
 [Step 2](02-the-environment.md): `environment`, with dc-a every 5 s, its ifTable branch every 2 s, dc-b
 inheriting 10 s.
 
-## Observe
+## Watch
 
-<!-- snippet: tutorial-watch-observe -->
+<!-- snippet: tutorial-watch-watch -->
 ```csharp
 var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
-await using FathomMonitor monitor = environment.Observe(plan);
+await using FathomMonitor monitor = environment.Watch(plan);
 Console.WriteLine($"{monitor.Leaves} leaves polling");
 
 await foreach (SnmpVariableSample sample in monitor.Take(4))
@@ -66,7 +66,8 @@ dc-a/core-2 ifInOctets.1 = 18162
 FathomPollStatus { Polls = 5, Answering = 3, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = 11/29/2026 18:14:05 +00:00, LastDuration = 00:00:00.0011827, LastFailureAt = , LastFailure =  }
 ```
 
-Two consumers of one node are two polls; each gets the whole stream. A branch observed alone polls alone.
+Two watchers of the same objects, as often, share one poll, and each gets the whole stream. A branch watched
+alone polls alone.
 
 ## The plane
 

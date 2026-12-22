@@ -26,7 +26,7 @@ namespace Fathom;
 /// singleton and a module client over it be one too.
 /// </para>
 /// </remarks>
-internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
+internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNaming
 {
     private readonly string _name;
     private readonly IServiceProvider _provider;
@@ -61,6 +61,9 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit
 
     /// <inheritdoc/>
     public SnmpTarget Target => Current.Target;
+
+    /// <summary>What the device's channel names with now: the container's MIB, the modules its configuration loads included.</summary>
+    SnmpMib? IMibNaming.NamingMib => Current.NamesWith();
 
     /// <inheritdoc/>
     public FathomCircuit Circuit => (Current as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
