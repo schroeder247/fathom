@@ -332,8 +332,9 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
 store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
-and what was running stays. A reference at a key that is not a secret is refused too. Everything that shows the
-configuration (an export, a log, `GET /configuration`) shows the reference and never the value.
+and what was running stays. A line end after a secret is not part of it. A reference at a key that is not a
+secret is refused too. Everything that shows the configuration (an export, a log, `GET /configuration`) shows the
+reference and never the value.
 
 ## `Security`
 

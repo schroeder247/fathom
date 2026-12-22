@@ -58,8 +58,12 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
         private ConfigurationRoot? _root;
 
         /// <summary>The secret at a key, or <see langword="null"/> when what was read holds none there.</summary>
+        /// <remarks>
+        /// Without the line end an editor or a shell left after it: the file provider takes off this machine's own, and a
+        /// file written on Linux and mounted on Windows ends in the other, which would be sent as part of the passphrase.
+        /// </remarks>
         /// <param name="key">The key.</param>
-        public string? this[string key] => Volatile.Read(ref _root)?[key];
+        public string? this[string key] => Volatile.Read(ref _root)?[key]?.TrimEnd('\r', '\n');
 
         /// <summary>
         /// Have these keys read, together with every one read before. Asks the store only when one of them is not held yet:

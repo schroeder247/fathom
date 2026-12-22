@@ -222,6 +222,19 @@ public sealed class SecretStoreTests
         Assert.True(await Eventually.TrueAsync(() => context.Environments.Targets["own"].Target.Community.Reveal() == "new-secret"));
     }
 
+    /// <summary>A file ends its line as whoever wrote it does, whatever this machine is, and the end is not the secret's.</summary>
+    [Theory]
+    [InlineData("\n")]
+    [InlineData("\r\n")]
+    public async Task A_line_end_after_a_secret_is_not_part_of_it(string end)
+    {
+        using var folder = new Folder(("core__auth", "a-secret" + end));
+        await using FathomContext context = FathomContext.From(Built(Lab(
+            ("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", folder.Path), ("Environments:lab:Targets:own:Community", "secret://ops/core/auth"))));
+
+        Assert.Equal("a-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+    }
+
     /// <summary>A store that moves to another place is another store, though every reference to it reads the same.</summary>
     [Fact]
     public async Task A_store_that_moves_gives_its_targets_the_secret_that_is_there()
