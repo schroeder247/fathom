@@ -72,6 +72,8 @@
       href: concepts/security.md
     - name: Components, used alone
       href: concepts/components.md
+    - name: Reliability
+      href: concepts/reliability.md
     - name: Channels, handlers and decorators
       href: concepts/channels-and-decorators.md
 - name: How-to guides
@@ -94,12 +96,10 @@
           href: how-to/cli.md
         - name: Coming from Net-SNMP
           href: how-to/coming-from-net-snmp.md
-        - name: Troubleshoot
-          href: how-to/troubleshoot.md
-    - name: Applications and services
+    - name: Build applications
       items:
-        - name: Run as a service
-          href: how-to/run-as-a-service.md
+        - name: Alert on a condition
+          href: how-to/alert-on-a-condition.md
         - name: Inject devices into an app
           href: how-to/inject-devices.md
         - name: Serve the context over HTTP
@@ -108,6 +108,24 @@
           href: how-to/durability.md
         - name: Verify a template in Zabbix
           href: how-to/verify-in-zabbix.md
+    - name: Operate
+      items:
+        - name: Run as a service
+          href: how-to/run-as-a-service.md
+        - name: Deploy Fathom
+          href: how-to/deploy.md
+        - name: Monitor Fathom
+          href: how-to/monitor-fathom.md
+        - name: Harden a deployment
+          href: how-to/harden-a-deployment.md
+        - name: Troubleshoot
+          href: how-to/troubleshoot.md
+        - name: Scale an environment
+          href: how-to/scale-an-environment.md
+        - name: Add resilience
+          href: how-to/resilience.md
+        - name: Scale, buffer and back-pressure
+          href: how-to/scale-and-buffering.md
     - name: Serving agents
       items:
         - name: Serve an agent
@@ -116,14 +134,6 @@
           href: how-to/access-control.md
         - name: Extend an agent with AgentX
           href: how-to/agentx.md
-    - name: At scale
-      items:
-        - name: Scale an environment
-          href: how-to/scale-an-environment.md
-        - name: Add resilience
-          href: how-to/resilience.md
-        - name: Scale, buffer and back-pressure
-          href: how-to/scale-and-buffering.md
     - name: Advanced and extending
       items:
         - name: Use and author typed MIBs
@@ -184,11 +194,15 @@
       href: reference/analysis.md
     - name: The estate, from a directory
       href: reference/directory.md
+    - name: Network requirements
+      href: reference/network-requirements.md
     - name: Errors and exceptions
       href: reference/errors.md
     - name: Diagnostics and log events
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
+    - name: Limits and known issues
+      href: reference/limits-and-known-issues.md
     - name: Glossary
       href: reference/glossary.md
