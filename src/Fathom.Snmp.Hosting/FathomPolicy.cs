@@ -512,6 +512,27 @@ public static class FathomPolicies
     /// <param name="predicate">The expression.</param>
     /// <param name="here">The configuration key the expression sits at, for the failure.</param>
     /// <exception cref="InvalidOperationException">The expression is not a predicate over a target; the message names the key and quotes it.</exception>
+    // The grammar's members, kept through trimming: Dynamic LINQ finds them by reflection, and a member the trimmer took
+    // reads as a type name it cannot find ("Type 'Object.Name' not found") only in a native binary (beta PERF-001).
+    [DynamicDependency(FathomPredicates.Grammar, typeof(SnmpVariableSample))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(SnmpObjectReference))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(SnmpValue))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(MibNode))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(Oid))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(SmiType))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(SnmpTarget))]
+    [DynamicDependency(FathomPredicates.Grammar, typeof(string))]
+    // Dynamic LINQ types its operators by reflecting over interfaces of its own; a trimmed binary had lost them, and refused
+    // '&&' between two Booleans.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IAddSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IArithmeticSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IEqualitySignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ILogicalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INegationSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INotSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IRelationalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IShiftSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ISubtractSignatures", "System.Linq.Dynamic.Core")]
     [RequiresDynamicCode("Dynamic LINQ compiles the expression tree it parses.")]
     [RequiresUnreferencedCode("Dynamic LINQ binds members by name.")]
     public static Func<SnmpTarget, bool> Predicate(string predicate, string here = "a policy")
