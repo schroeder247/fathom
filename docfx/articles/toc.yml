@@ -76,6 +76,8 @@
       href: concepts/components.md
     - name: Reliability
       href: concepts/reliability.md
+    - name: Lifetime and thread safety
+      href: concepts/lifetime-and-thread-safety.md
     - name: Channels, handlers and decorators
       href: concepts/channels-and-decorators.md
 - name: How-to guides

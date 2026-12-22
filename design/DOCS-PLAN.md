@@ -78,6 +78,7 @@ docfx/
       composition.md                    by hand and through DI: the same graph two ways
       security.md                       v1/v2c communities, v3 USM, VACM, engine identity — the concepts only
       reliability.md                    where state lives, what a restart keeps, what to persist, two copies of one configuration
+      lifetime-and-thread-safety.md     what is safe to share, who disposes what, what disposing ends: each type's "Threads and ownership" remarks
     how-to/                             one task per page, no theory, links to concepts
       compose-a-request.md
       walk-and-tables.md

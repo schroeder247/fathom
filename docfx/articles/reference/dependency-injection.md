@@ -47,14 +47,14 @@ All of these are singletons, built when the host starts and disposed by the cont
 | `[FromKeyedServices("core-1")] IFathomTargetNode` | a target's name | `AddFathom` |
 | `[FromKeyedServices("lab")] IFathomEnvironment` or `FathomEnvironment` | an environment's name | `AddFathom` |
 
-A keyed channel, client or node is **borrowed**: the container, the engine or the tree owns it. Do not dispose one
-you resolved, and do not wrap it in `await using`. A name the configuration does not declare fails when it is
-resolved, with a message naming the configuration; the container cannot check a key before then.
+A keyed channel, listener, receiver, client or node is the container's: it follows the configuration across a
+reload, and disposing one you resolved ends nothing, so an `await using` on it is harmless. A name the configuration
+does not declare fails when it is resolved, with a message naming the configuration; the container cannot check a key
+before then.
 
-A tree node and an environment are resolved fresh on each request, so they follow a reload. For an agent's listener
-or a receiver in a service whose configuration reloads, prefer the factory (`Create(name)`) over the keyed
-service. The channel factory does the same for a client: `factory.Create<IfMib.Client>(name)`, whose `Channel` is yours to
-dispose.
+What a factory's `Create(name)` returns is yours to dispose instead, and so is the `Channel` of
+`factory.Create<IfMib.Client>(name)`. Who owns what, type by type, is
+[Lifetime and thread safety](../concepts/lifetime-and-thread-safety.md).
 
 ## What each add-on registers
 
