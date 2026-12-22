@@ -25,8 +25,14 @@ internal sealed class SnmpChannelFactory(
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
     SnmpMib? mib = null,
+    SnmpMibSource? corpus = null,
     FathomSecretReader? secrets = null) : ISnmpChannelFactory, IAsyncDisposable
 {
+    // The container's MIB: the source's, followed, unless the host registered a MIB of its own, which is that one always.
+    private readonly SnmpMib? _registered = mib is null || corpus is not null && ReferenceEquals(mib, corpus.Current) ? null : mib;
+
+    private SnmpMib Mib => _registered ?? corpus?.Current ?? SnmpMib.Default;
+
     // The device the configuration declares by that name, settled exactly as the tree settles it: its reach words
     // cascaded, its policies applied, its resilience words beside it. A name held twice is refused naming both places.
     public ISnmpChannel Create(string name)
@@ -34,7 +40,7 @@ internal sealed class SnmpChannelFactory(
         ArgumentNullException.ThrowIfNull(name);
 
         IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all =
-            FathomSettlement.Settled(options.CurrentValue, mib ?? SnmpMib.Default, secrets ?? FathomSecretReader.Plain);
+            FathomSettlement.Settled(options.CurrentValue, Mib, secrets ?? FathomSecretReader.Plain);
         (string Path, FathomSettlement.SnmpSettled Settled)[] named =
             [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
         if (named.Length > 1)
@@ -108,7 +114,8 @@ internal sealed class SnmpChannelFactory(
     {
         // The MIB is the innermost decoration: deserialization happens on reception, before any other
         // decorator sees a sample, so a logger logs names and a subtree guard compares positions.
-        channel = channel.WithMib(mib ?? SnmpMib.Default);
+        // It is the container's MIB as it is at each request: a channel outlives a module added to a followed directory.
+        channel = channel.Following(() => Mib);
         foreach (Func<ISnmpChannel, ISnmpChannel> decorate in options.CurrentValue.ChannelDecorators)
             channel = decorate(channel);
 

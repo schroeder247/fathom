@@ -1,5 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Core.Tests.Compiled;
+using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -70,6 +72,41 @@ public sealed class MibFollowTests : IDisposable
         Assert.NotSame(first, source.Current);
         Assert.True(await Until(() => ReferenceEquals(environment.Mib, source.Current)), "the tree should compose over the new corpus");
         Assert.Same(source.Current, host.Services.GetRequiredService<SnmpMib>());       // a fresh ask gets the new value
+    }
+
+    /// <summary>
+    /// An injected client lives as long as the container, and names with what the container's MIB is now, not with what it
+    /// was when the client was made (design review DI-02).
+    /// </summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task An_injected_client_names_with_a_module_written_after_it(bool tree)
+    {
+        await using ISnmpListener device = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.4.1.9902.1.0"), SnmpValue.Integer(7))], SnmpMib.Default).Serve();
+        await File.WriteAllTextAsync(Path.Combine(_directory, "ALPHA-MIB.mib"), AlphaMib);
+        IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Mibs:Directories:0"] = _directory,
+            ["Fathom:Mibs:Settle"] = "00:00:00.200",
+            ["Fathom:Environments:lab:Targets:fan-1:Address"] = device.EndPoint.ToString(),
+        }).Build();
+        var services = new ServiceCollection();
+        if (tree) services.AddFathom(configuration);
+        else services.AddSnmp(configuration);
+        services.AddSnmpClient<AcmeFanMib.Client>();
+        await using ServiceProvider provider = services.BuildServiceProvider();
+        AcmeFanMib.Client fan = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
+        Assert.NotEqual("betaThing.0", await NameAsync());
+
+        await File.WriteAllTextAsync(Path.Combine(_directory, "BETA-MIB.mib"), BetaMib);
+
+        SnmpMibSource source = provider.GetRequiredService<SnmpMibSource>();
+        Assert.True(await Until(() => source.Generation == 1), "the corpus should be imported again once the files settle");
+        Assert.Equal("betaThing.0", await NameAsync());
+
+        async Task<string> NameAsync()
+            => (await fan.GetAsync([new SnmpObjectReference(Oid.Parse("1.3.6.1.4.1.9902.1.0"))], TestContext.Current.CancellationToken).SingleAsync(TestContext.Current.CancellationToken)).Object.Name;
     }
 
     [Fact]

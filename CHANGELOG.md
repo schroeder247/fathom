@@ -636,6 +636,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An injected channel or client names with the MIBs loaded now.** The channel factory kept the MIB it was built with, so a module
+  added to a followed `Mibs:Directories` folder was known to the container and unknown to every channel and client already injected,
+  and to every one made after it.
 - **A reload binds the configuration once.** Hearing whether the options refuse a change made the whole configuration a second
   time, on every reload of a host composed with `AddFathom()`. With 2,000 targets a reload is about a fifth faster.
 - **A target or variable built by hand over a plain channel names and walks as the channel does.** Given no MIB, it asked for a watched
