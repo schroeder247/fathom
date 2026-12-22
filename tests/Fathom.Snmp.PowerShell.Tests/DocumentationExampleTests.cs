@@ -55,6 +55,7 @@ public sealed class DocumentationExampleTests
 
     private static readonly Regex Duration = new(@"\b\d{2}:\d{2}:\d{2}\.\d{1,7}\b", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
     private static readonly Regex ClockTime = new(@"\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}[ T]\d{1,2}:\d{2}:\d{2}(?:\.\d+)?(?: ?[AP]M)?(?: ?(?:Z|[+-]\d{2}:\d{2}))?", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
+    private static readonly Regex Fired = new(@" at \d{4}-\d\d-\d\dT[\d:.]+[+-]\d\d:\d\d$", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
     private static readonly Regex Spaces = new(@"[ \t]+", RegexOptions.Compiled, TimeSpan.FromSeconds(5));
 
     // A path as PowerShell prints it on Windows: .\folder\file, or a drive's (C:\..., Fathom:\...). Only these tokens.
@@ -275,7 +276,9 @@ public sealed class DocumentationExampleTests
             text.Append('\n').Append(Concise(e.ErrorRecord));
         }
         text.Insert(0, host.Take());
-        foreach (WarningRecord warning in shell.Streams.Warning) text.Append("\nWARNING: ").Append(warning.Message);
+        // A rule that fired is said by whichever cmdlet runs next, at the instant it fired: when that is depends on when
+        // the lab was polled, so it is never part of what an example prints (page 12 tells the reader to expect it).
+        foreach (WarningRecord warning in shell.Streams.Warning.Where(said => !Fired.IsMatch(said.Message))) text.Append("\nWARNING: ").Append(warning.Message);
         foreach (ErrorRecord error in shell.Streams.Error) text.Append('\n').Append(Concise(error));
         return string.Join('\n', text.ToString().ReplaceLineEndings("\n").Split('\n').Select(l => l.TrimEnd())).Trim('\n');
     }
