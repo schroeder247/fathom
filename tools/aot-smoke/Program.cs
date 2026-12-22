@@ -9,7 +9,7 @@ await using FathomContext context = FathomContext.From(new FathomConfiguration()
     .Environment("lab", lab => lab.WithInterval(TimeSpan.FromSeconds(1)).Variable("sysName").Target("core-1", agent.EndPoint.ToString()))
     // A configured Where is parsed when the configuration binds: the grammar's members must survive trimming (beta PERF-001).
     .Watch("named", watch => watch.Where("Object.Name.StartsWith(\"sysName\") && Target.StartsWith(\"core\")")));
-string name = await context.Environments["lab"].Targets["core-1"].GetValueAsync(SnmpV2Mib.SysName);
+string name = await context.Environments["lab"].Targets["core-1"].GetAsync(SnmpV2Mib.SysName);
 Console.WriteLine($"native AOT read sysName.0 = {name}");
 
 using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(10));

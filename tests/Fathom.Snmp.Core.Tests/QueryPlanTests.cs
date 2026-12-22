@@ -74,6 +74,7 @@ public sealed class QueryPlanTests
         }
 
         public FathomMonitor Observe(FathomPollPlan plan) => FathomMonitor.Over(Yield(objects));
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 

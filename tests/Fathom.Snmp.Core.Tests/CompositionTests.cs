@@ -39,6 +39,7 @@ public class CompositionTests
 
         public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> o, CancellationToken ct = default) => Yield();
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken ct = default) => Yield();
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken ct = default) => throw new NotSupportedException();
         public ValueTask DisposeAsync() { Disposals++; return ValueTask.CompletedTask; }
     }
 

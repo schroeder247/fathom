@@ -49,7 +49,7 @@ public sealed class TlsTargetMapTests
         await using var channel = new SnmpChannel(target, exchange, new TsmCodec());
         try
         {
-            SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()]);
+            SnmpVariableSet read = await channel.GetVariablesAsync([SysDescr.ToString()]);
             return (read.Get<string>(SysDescr.ToString()) == "a switch", tls);
         }
         catch (SnmpUnreachableException)

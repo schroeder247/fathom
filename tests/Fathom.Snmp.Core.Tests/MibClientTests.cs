@@ -119,7 +119,7 @@ public sealed class MibClientTests
         IFathomScope dallas = context.Environments["lab"]["dallas"];
 
         Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());
-        IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.TableAsync(AcmeFanMib.AcmeFanTable);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);
 
         Assert.Equal(["fan-1", "fan-2"], fans.Keys.Order());
         Assert.Equal(4200u, (await fans["fan-2"].GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
@@ -236,9 +236,9 @@ public sealed class MibClientTests
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
 
         Assert.Equal(4200u, (await provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1").GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
-        Assert.Equal("core-1", (await provider.GetRequiredKeyedService<ISnmpChannel>("core-1").ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        Assert.Equal("core-1", (await provider.GetRequiredKeyedService<ISnmpChannel>("core-1").GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         Assert.Equal("fan-2", provider.GetRequiredKeyedService<IFathomTargetNode>("fan-2").Target.Name);
-        Assert.Equal(["fan-1", "fan-2"], (await provider.GetRequiredKeyedService<IFathomEnvironment>("lab")["dallas"].TableAsync(AcmeFanMib.AcmeFanTable)).Keys.Order());
+        Assert.Equal(["fan-1", "fan-2"], (await provider.GetRequiredKeyedService<IFathomEnvironment>("lab")["dallas"].GetAsync(AcmeFanMib.AcmeFanTable)).Keys.Order());
         Assert.Equal(2, provider.GetRequiredService<FathomEnvironments>()["lab"]["dallas"].Count);
         Assert.Equal("chassis-7", await provider.GetRequiredKeyedService<AcmeFanMib.Client>("bench").GetAcmeFanChassisAsync());
     }
@@ -315,8 +315,8 @@ public sealed class MibClientTests
         await using var channel = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = tray.EndPoint }, exchange, new BerSnmpCodec());
         var fans = new AcmeFanMib.Client(channel);
 
-        SnmpTable table = await fans.TableAsync("acmeFanTable");
-        SnmpVariableSet read = await fans.ReadAsync(["acmeFanChassis.0"]);
+        SnmpTable table = await fans.GetTableAsync("acmeFanTable");
+        SnmpVariableSet read = await fans.GetVariablesAsync(["acmeFanChassis.0"]);
 
         Assert.Equal(4200u, Assert.Single(table).Get<uint>("acmeFanSpeed"));
         Assert.Equal("chassis-7", read.Get<string>("acmeFanChassis.0"));

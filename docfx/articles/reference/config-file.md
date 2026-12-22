@@ -962,7 +962,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ---
 
-**The saved variable set.** `set.ToJson()` writes a variable set — a capture from `SnapshotAsync`, a set built
+**The saved variable set.** `set.ToJson()` writes a variable set — a capture from `GetSubtreeAsync`, a set built
 by hand — and `SnmpVariableSet.FromJson(json)` reads it back; `Serves` is the second, done for you. One entry
 per variable: the OID, the MIB's name for it (for a reader; ignored when read), the SMI syntax, and the value
 as invariant text — a number in digits (a `TimeTicks` in hundredths of a second), an address or OID dotted, an

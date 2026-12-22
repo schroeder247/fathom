@@ -474,7 +474,7 @@ public sealed class V3ServerTests(ITestOutputHelper output) : IDisposable
                 Timeout = TimeSpan.FromSeconds(10),
             });
 
-        SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        SnmpVariableSet read = await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
 
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
     }
@@ -510,7 +510,7 @@ public sealed class V3ServerTests(ITestOutputHelper output) : IDisposable
                     Timeout = TimeSpan.FromSeconds(10),
                 });
 
-            SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+            SnmpVariableSet read = await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
 
             Assert.Equal("core-1", read.Get<string>("sysName.0"));
         }
@@ -584,7 +584,7 @@ public sealed class V3ServerTests(ITestOutputHelper output) : IDisposable
             exchange,
             new BerSnmpCodec());
 
-        SnmpVariableSet read = await v2c.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        SnmpVariableSet read = await v2c.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
 
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
     }
@@ -613,7 +613,7 @@ public sealed class V3ServerTests(ITestOutputHelper output) : IDisposable
         await grantedChannel.SetAsync([renamed]).ToListAsync();
 
         Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
-        Assert.Equal("core-1", (await refusedChannel.ReadAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
-        Assert.Equal("renamed", (await grantedChannel.ReadAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
+        Assert.Equal("core-1", (await refusedChannel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
+        Assert.Equal("renamed", (await grantedChannel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
     }
 }

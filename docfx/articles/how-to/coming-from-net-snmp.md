@@ -6,11 +6,11 @@ address or, with a configuration, a name.
 
 | Net-SNMP | `fathom` CLI | PowerShell | C# |
 | --- | --- | --- | --- |
-| `snmpget -v2c -c public host sysName.0` | `fathom get host sysName --community public` | `Get-SnmpValue -Target host -Object sysName -Community public` | `ReadAsync(["sysName"])` |
+| `snmpget -v2c -c public host sysName.0` | `fathom get host sysName --community public` | `Get-SnmpValue -Target host -Object sysName -Community public` | `GetVariablesAsync(["sysName"])` |
 | `snmpbulkget -Cn1 -Cr10` | | `Get-SnmpValue -Target host -Object sysUpTime, ifDescr -NonRepeaters 1 -MaxRepetitions 10` | a walk and a table read use GETBULK for you |
 | `snmpgetnext` | `fathom get host ifIndex --next` | `Get-SnmpValue -Target host -Object ifIndex -Next` | `GetNextAsync` |
 | `snmpwalk`, `snmpbulkwalk` | `fathom walk host system` | `Invoke-SnmpWalk -Target host -Subtree system` | `WalkAsync("system")` |
-| `snmptable` | `fathom table host ifTable` | `Get-SnmpTable -Target host -Table ifTable` | `TableAsync("ifTable")` |
+| `snmptable` | `fathom table host ifTable` | `Get-SnmpTable -Target host -Table ifTable` | `GetTableAsync("ifTable")` |
 | `snmpset` | `fathom set host sysLocation "rack 9"` | `Set-SnmpValue -Target host -Object sysLocation -Value 'rack 9'` | `SetAsync` |
 | `snmpstatus`, a ping | `fathom probe host` | `Test-SnmpTarget -Target host` | `SnmpProbe` |
 | `snmptranslate -On sysName` | `fathom resolve sysName` | `Resolve-SnmpName -Name sysName` | `mib.TryResolve("sysName", out Oid oid)`, `mib.Describe(oid)` |
@@ -18,7 +18,7 @@ address or, with a configuration, a name.
 | `snmptrapd` | | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
 | `snmptrap`, `snmpinform` | | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | `SnmpNotifications.Trap(...)`, `Inform(...)` |
 | `snmpd` serving a recording | `fathom serve edge-1.snmprec` | | `SnmpVariableSet.Serve(...)` |
-| a recording for snmpsim | `fathom snapshot host --out edge-1.snmprec` | `Export-SnmpSnapshot -Target host -Path edge-1.snmprec` | `SnapshotAsync` |
+| a recording for snmpsim | `fathom snapshot host --out edge-1.snmprec` | `Export-SnmpSnapshot -Target host -Path edge-1.snmprec` | `GetSubtreeAsync` |
 
 An empty cell means that face does not do the task yet.
 

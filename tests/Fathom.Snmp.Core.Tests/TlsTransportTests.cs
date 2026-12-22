@@ -212,8 +212,8 @@ public sealed class TlsTransportTests
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
-        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()]);
-        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()]);   // the same session, kept
+        SnmpVariableSet read = await channel.GetVariablesAsync([SysDescr.ToString()]);
+        SnmpVariableSet again = await channel.GetVariablesAsync([SysDescr.ToString()]);   // the same session, kept
 
         Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
@@ -232,7 +232,7 @@ public sealed class TlsTransportTests
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()]));
         Assert.True(await Eventually.TrueAsync(() => log.Collector.GetSnapshot().Any(record => record.Id.Id == 1615)));
     }
 
@@ -250,7 +250,7 @@ public sealed class TlsTransportTests
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(pinned))), log);
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()]));
         Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
     }
 
@@ -269,7 +269,7 @@ public sealed class TlsTransportTests
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(expired, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()]));
         Assert.True(await Eventually.TrueAsync(() => listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates) >= 1));
     }
 
@@ -286,7 +286,7 @@ public sealed class TlsTransportTests
         await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))), log);
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()]));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()]));
         Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
     }
 
@@ -324,7 +324,7 @@ public sealed class TlsTransportTests
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
         try
         {
-            return (await channel.ReadAsync([SysDescr.ToString()])).Get<string>(SysDescr.ToString()) == "a switch";
+            return (await channel.GetVariablesAsync([SysDescr.ToString()])).Get<string>(SysDescr.ToString()) == "a switch";
         }
         catch (SnmpUnreachableException)
         {
@@ -364,13 +364,16 @@ public sealed class TlsTransportTests
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows sends a client's chain from its certificate stores, not from the options");
         using X509Certificate2 root = Authority("CN=root-ca");
         using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
-        using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
+        // Two leaves, one per client: Windows caches a TLS credential by its certificate, so the same leaf offered first
+        // without its chain and then with it could go out as the first did, alone.
+        using X509Certificate2 alone = IssuedBy(issuing, "CN=ops");
+        using X509Certificate2 chained = IssuedBy(issuing, "CN=ops");
         SnmpTlsCertificateMap Map() => new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
 
         // Without the chain first: Windows keeps every intermediate it has seen in the process, so once the chain has been
         // sent the leaf alone would build to the issuing CA from that cache -- still a valid chain to the CA the rule names.
-        Assert.False(await ReadsAsync(Map(), ops));
-        Assert.True(await ReadsAsync(Map(), ops, [issuing, root]));
+        Assert.False(await ReadsAsync(Map(), alone));
+        Assert.True(await ReadsAsync(Map(), chained, [issuing, root]));
     }
 
     private sealed class Faulting : ISnmpAgent

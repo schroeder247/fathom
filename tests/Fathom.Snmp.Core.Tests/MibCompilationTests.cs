@@ -39,7 +39,7 @@ public sealed class MibCompilationTests
         ], SnmpMib.Default).Serve();
         using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", agent.EndPoint.ToString())));
 
-        AcmeFanMib.Snapshot fans = await context.Environments.Targets["fan-1"].SnapshotAsync<AcmeFanMib.Snapshot>();
+        AcmeFanMib.Snapshot fans = await context.Environments.Targets["fan-1"].GetAsync<AcmeFanMib.Snapshot>();
 
         Assert.Equal("chassis-7", fans.AcmeFanChassis);
         Assert.Equal(4200u, fans.AcmeFanTable[(2, 5)].AcmeFanSpeed);

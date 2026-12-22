@@ -38,7 +38,7 @@ internal static class HandlersAndDecorators
     {
         #region handlers-and-decorators-counting-read
         await using var counting = new Counting(factory.Create(target));
-        await counting.ReadAsync(["sysName"]);
+        await counting.GetVariablesAsync(["sysName"]);
         Console.WriteLine(counting.Reads);              // prints: 1
         #endregion
     }

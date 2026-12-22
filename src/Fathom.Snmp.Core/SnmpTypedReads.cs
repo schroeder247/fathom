@@ -38,7 +38,7 @@ public static class SnmpTypedReads
     /// <param name="oid">The instance to read; a scalar's is <c>Instance()</c>, a column's <c>Instance(index)</c>.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     /// <exception cref="SnmpException">The object was not answered, or was answered as another syntax.</exception>
-    public static async ValueTask<T> GetValueAsync<T>(
+    public static async ValueTask<T> GetAsync<T>(
         this ISnmpQueryable source,
         Oid<T> oid,
         CancellationToken cancellationToken = default)
@@ -49,7 +49,7 @@ public static class SnmpTypedReads
         // device replied first, so every answer is needed to know there was only one.
         List<SnmpVariableSample> samples = await source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(GetValueAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetAsync));
 
         foreach (SnmpVariableSample sample in samples)
         {
@@ -74,7 +74,7 @@ public static class SnmpTypedReads
     /// <param name="oid">The instance to read.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     /// <returns>The value, or <see langword="null"/> when the agent has no such instance.</returns>
-    public static async ValueTask<T?> GetValueOrDefaultAsync<T>(
+    public static async ValueTask<T?> GetOrDefaultAsync<T>(
         this ISnmpQueryable source,
         Oid<T> oid,
         CancellationToken cancellationToken = default)
@@ -84,7 +84,7 @@ public static class SnmpTypedReads
 
         List<SnmpVariableSample> samples = await source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken)
             .ToListAsync(cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure(samples, nameof(GetValueOrDefaultAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetOrDefaultAsync));
 
         return samples is [var sample, ..] && !sample.Value.IsException ? sample.Value.As<T>() : null;
     }
