@@ -297,6 +297,17 @@ public sealed class UsmCryptoTests
         user.Validate("user", WithoutMd5OrDes());
     }
 
+    /// <summary>A passphrase no protocol uses was dropped without a word, and the user spoken to in clear (beta PSA-006).</summary>
+    [Theory]
+    [InlineData(AuthProtocol.None, "Auth is None")]
+    [InlineData(AuthProtocol.HmacSha256, "Priv is None")]
+    public void A_passphrase_without_the_protocol_that_would_use_it_is_refused(AuthProtocol auth, string said)
+    {
+        var user = new UsmUser { UserName = "ops", Auth = auth, AuthPassword = "auth-pass-2026", PrivPassword = "priv-pass-2026" };
+
+        Assert.Contains(said, Assert.Throws<ArgumentException>(() => user.Validate("user")).Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// <b>What this host is said to offer is what it derives a key with.</b> The probe is the operation itself,
     /// so on whichever host runs this — one with every primitive, or one without MD5 — the answer and the

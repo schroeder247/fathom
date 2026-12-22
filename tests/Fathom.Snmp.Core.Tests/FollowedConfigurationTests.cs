@@ -73,6 +73,38 @@ public sealed class FollowedConfigurationTests
         Assert.Contains("Environments:lab:Interval", said.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>What binds can still name a user nobody declares: taken, the tree stopped following anything (beta PSX-019).</summary>
+    [Fact]
+    public async Task An_edit_the_tree_could_not_follow_is_refused_and_so_is_the_same_write()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+        Dictionary<string, object?> edited = Lab("00:00:07");
+        ((Dictionary<string, object?>)((Dictionary<string, object?>)edited["Environments"]!)["lab"]!)["User"] = "nobody";
+
+        followed.Save(edited);
+
+        Assert.Contains("nobody", followed.Context.ConfigurationError?.Message, StringComparison.Ordinal);
+        Assert.Equal(TimeSpan.FromSeconds(5), followed.Context.Options.Environments["lab"].Interval);
+        Assert.Contains("nobody", Assert.Throws<InvalidOperationException>(() => followed.Context.Set("Environments:lab:User", "nobody")).Message, StringComparison.Ordinal);
+        Assert.False(followed.Context.IsModified);
+    }
+
+    /// <summary>A key written in place that the file has changed too since is a conflict; what only one side changed is not (beta PSX-002).</summary>
+    [Fact]
+    public async Task A_key_both_sides_changed_is_a_conflict()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+        followed.Context.Set("Environments:lab:Retries", 4);
+        Assert.Empty(followed.Context.GetConflicts());
+        followed.Context.Set("Environments:lab:Interval", "00:00:06");
+
+        followed.Save(Lab("00:00:07"));
+        Assert.Equal(["Environments:lab:Interval"], followed.Context.GetConflicts());
+
+        followed.Save(Lab("00:00:06"));                                                           // the two agree again
+        Assert.Empty(followed.Context.GetConflicts());
+    }
+
     [Fact]
     public async Task A_good_save_after_a_bad_one_is_taken_and_the_error_clears()
     {

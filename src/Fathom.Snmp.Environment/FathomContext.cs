@@ -248,6 +248,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         if (_base is not { } followed) return;
         followed.Claimed = _claimed;
         followed.Secrets = Secrets;
+        followed.Composes = Composes;
         ILogger logger = _host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Configuration");
         followed.Reported = refusal =>
         {
@@ -275,6 +276,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         lock (_writable.Commit)
         {
             object? before = _writable.Snapshot();
+            List<string> remembered = [];
             try
             {
                 foreach (System.Collections.DictionaryEntry entry in keys)
@@ -282,16 +284,22 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                     string key = Convert.ToString(entry.Key, System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
                     // Into one item of a base's list: the layer takes that list as it stands first, so it owns it
                     // whole and the one key changes in place -- no item is lost, and none mixes with another.
-                    if (_base is { } layered) layered.Adopt(key, _writable);
+                    if (_base is { } layered)
+                    {
+                        if (layered.Remember(key) is { } path) remembered.Add(path);
+                        layered.Adopt(key, _writable);
+                    }
+
                     // Removed over a live base: the layer hides the base's key, so a followed file's target can be removed
                     // too. An item of a list is the layer's own list by now (Adopt), and is simply taken out of it.
                     bool item = int.TryParse(key[(key.LastIndexOf(ConfigurationPath.KeyDelimiter, StringComparison.Ordinal) + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
                     _writable.Write(key, entry.Value ?? (_base is not null && !item ? FathomConfigurationProvider.Removed : null));
                 }
-                FathomConfiguration.Bind(_configuration, _claimed, Secrets);               // the whole configuration, as it would stand
+                Composes(FathomConfiguration.Bind(_configuration, _claimed, Secrets));     // the whole configuration, as it would stand
             }
             catch
             {
+                foreach (string path in remembered) _base!.Forget(path);
                 _writable.Restore(before);                                               // a refused write changes nothing
                 throw;
             }
@@ -316,7 +324,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
             {
                 _origin?.Reload();                                                       // the files, read now: the base follows them at once
                 _writable.Restore(null);
-                FathomConfiguration.Bind(_configuration, _claimed, Secrets);
+                Composes(FathomConfiguration.Bind(_configuration, _claimed, Secrets));
             }
             catch
             {
@@ -324,12 +332,44 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                 throw;
             }
 
+            _base.Forget();
             _writable.Announce();
         }
     }
 
     /// <summary>Whether keys have been written in place over the configuration it follows since it was read: what <see cref="Reload"/> would drop.</summary>
     public bool IsModified => _base is not null && _writable.Tree.Count > 0;
+
+    /// <summary>
+    /// Read the files it follows again, now, and name every key written in place that the files have changed as well since
+    /// it was written, the two saying different things: what saving this context into the file would undo. Empty when a save
+    /// loses nothing -- a change in the file to anything else is in the context already, beside what was written. A file that
+    /// no longer validates is not taken, and <see cref="ConfigurationError"/> says why.
+    /// </summary>
+    /// <returns>The keys, <c>Environments:lab:Targets:core-1:Timeout</c>.</returns>
+    /// <exception cref="InvalidDataException">A followed file does not parse.</exception>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "it reads the files")]
+    public IReadOnlyList<string> GetConflicts()
+    {
+        if (_base is null) return [];
+        lock (_writable.Commit)
+        {
+            _origin?.Reload();                                                           // the base follows it at once
+            // A followed file that does not parse is passed over by its provider, which keeps what it last read.
+            if (_base.Unparsed() is { } unparsed) throw new InvalidDataException(unparsed);
+            return _base.Conflicts(_writable);
+        }
+    }
+
+    // Refuse a configuration that binds and that the tree could not follow -- a USM user nobody declares, an object no MIB
+    // has -- before it is taken: taken, it would leave the tree as it was, answering for a configuration no longer there.
+    private void Composes(FathomConfiguration next)
+        => FathomSettlement.Check(
+            next,
+            Services.GetRequiredService<SnmpMibSource>().For(next.Mibs),
+            Secrets,
+            // The graph's own store answers for the configuration in force, not for the one asked about, which says its users itself.
+            Services.GetService<Fathom.Snmp.IUsmUserStore>() is { } identities and not SnmpGraphUsmUserStore ? identities.GetUsers : null);
 
     // ── what the configuration made ─────────────────────────────────────────────────────────────────────
 

@@ -77,6 +77,21 @@ public sealed class SnmpMibSource : IDisposable
         }
     }
 
+    /// <summary>
+    /// The corpus a configuration's words would fold to: the one that stands when they say the same, a new one when they
+    /// say something else. One that would not import is the one that stands, as when the change is taken.
+    /// </summary>
+    /// <param name="mibs">The configuration's <c>Mibs</c> words.</param>
+    internal SnmpMib For(SnmpMibOptions? mibs)
+    {
+        SnmpMib current = Current;
+        if (Words(mibs) == _words) return current;
+        try { return Build(mibs); }
+#pragma warning disable CA1031 // what Rebuild does with the same words, which says so
+        catch { return current; }
+#pragma warning restore CA1031
+    }
+
     /// <summary>How many times the corpus has been folded; one more each time it follows a change.</summary>
     public int Generation => Volatile.Read(ref _generation);
 

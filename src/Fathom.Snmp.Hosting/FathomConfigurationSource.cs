@@ -20,8 +20,11 @@ namespace Fathom;
 /// <param name="configuration">The tree; an empty one when <see langword="null"/>. Nested dictionaries are sections, lists are indexed, everything else is a value.</param>
 public sealed class FathomConfigurationSource(IDictionary? configuration = null) : IConfigurationSource
 {
-    /// <summary>The tree, live: what the provider projects and what a write changes.</summary>
-    public IDictionary Tree { get; } = configuration ?? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+    /// <summary>
+    /// The tree, live: what the provider projects and what a write changes. Not public: it holds credentials as they were
+    /// written, and a context's sources are reachable from every item a shell hands on, so a serializer would write them.
+    /// </summary>
+    internal IDictionary Tree { get; } = configuration ?? new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
 
     /// <inheritdoc/>
     public IConfigurationProvider Build(IConfigurationBuilder builder) => new FathomConfigurationProvider(this);
@@ -40,7 +43,7 @@ public sealed class FathomConfigurationSource(IDictionary? configuration = null)
 internal sealed class FathomConfigurationProvider(FathomConfigurationSource source) : ConfigurationProvider
 {
     /// <summary>The tree this provider projects.</summary>
-    public IDictionary Tree => source.Tree;
+    internal IDictionary Tree => source.Tree;
 
     /// <summary>
     /// What the layer holds for a key removed over a live configuration beneath it: the base's value at that key is
@@ -262,6 +265,9 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     /// <summary>What opens an encrypted secret in the context this layer is under: a change holding one it cannot open is refused.</summary>
     public FathomSecretReader? Secrets { get; set; }
 
+    /// <summary>What refuses a configuration the tree could not follow, in the context this layer is under.</summary>
+    public Action<FathomConfiguration>? Composes { get; set; }
+
     /// <inheritdoc/>
     public bool TryGet(string key, out string? value)
     {
@@ -362,7 +368,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
 
     // A followed file saved so that it does not parse reloads to nothing, and the framework keeps why to itself; read it
     // again, with a provider of its own, for the parser's reason and where (beta PS-005: it was said to be "now empty").
-    private string? Unparsed()
+    internal string? Unparsed()
     {
         foreach (FileConfigurationProvider file in _files)
         {
@@ -393,7 +399,8 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         using var root = new ConfigurationRoot([probe, new FathomConfigurationProvider(_over)]);
         try
         {
-            _ = FathomConfiguration.Bind(root, Claimed, Secrets);
+            FathomConfiguration bound = FathomConfiguration.Bind(root, Claimed, Secrets);
+            Composes?.Invoke(bound);
             return null;
         }
         catch (Exception failure) when (failure is InvalidOperationException or FormatException or ArgumentException)
@@ -427,6 +434,51 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
             return;
         }
     }
+
+    // What this configuration said beneath each key as the layer above first wrote it: what the write was made over.
+    private readonly Dictionary<string, Dictionary<string, string?>> _written = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Before a key is written over this configuration, keep what it says there, so <see cref="Conflicts"/> can tell whether
+    /// it has said something else since. A key into a list is the list: the layer owns it whole (<see cref="Adopt"/>).
+    /// </summary>
+    /// <param name="key">The key about to be written.</param>
+    /// <returns>The key kept, or <see langword="null"/> when it already was: what <see cref="Forget(string)"/> takes back if the write is refused.</returns>
+    public string? Remember(string key)
+    {
+        string[] segments = key.Split(ConfigurationPath.KeyDelimiter);
+        int item = Array.FindIndex(segments, 1, segment => int.TryParse(segment, NumberStyles.None, CultureInfo.InvariantCulture, out _));
+        string path = item < 0 ? key : string.Join(ConfigurationPath.KeyDelimiter, segments[..item]);
+        return _written.TryAdd(path, Beneath(path)) ? path : null;
+    }
+
+    /// <summary>Forget one key a refused write remembered.</summary>
+    /// <param name="path">What <see cref="Remember"/> gave.</param>
+    public void Forget(string path) => _written.Remove(path);
+
+    /// <summary>Forget every key: the layer above holds nothing written over this configuration any more.</summary>
+    public void Forget() => _written.Clear();
+
+    /// <summary>
+    /// The keys the layer above holds that this configuration has changed too since they were written, each side saying
+    /// something else: what writing the layered whole back would undo.
+    /// </summary>
+    /// <param name="writable">The writable layer.</param>
+    public IReadOnlyList<string> Conflicts(FathomConfigurationProvider writable)
+        => [.. _written
+            .SelectMany(entry =>
+            {
+                Dictionary<string, string?> now = Beneath(entry.Key);
+                return entry.Value.Keys.Union(now.Keys, StringComparer.OrdinalIgnoreCase)
+                    .Where(key => !string.Equals(entry.Value.GetValueOrDefault(key), now.GetValueOrDefault(key), StringComparison.Ordinal))
+                    .Where(key => writable.TryGet(key, out string? over) ? !string.Equals(over, now.GetValueOrDefault(key), StringComparison.Ordinal) : now.ContainsKey(key) && Owned(key));
+            })
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(ConfigurationKeyComparer.Instance)];
+
+    // Every value this configuration has at a key and beneath it.
+    private Dictionary<string, string?> Beneath(string path)
+        => new(_view.GetSection(path).AsEnumerable().Where(pair => pair.Value is not null), StringComparer.OrdinalIgnoreCase);
 
     // The configuration as flat keys relative to it, the shape every provider stores.
     private static Dictionary<string, string?> Flat(IConfiguration configuration)
