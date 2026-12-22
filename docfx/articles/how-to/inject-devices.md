@@ -91,13 +91,13 @@ public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
 }
 ```
 
-Its node in the tree — the device as the tree settled it (reach, policies, branches), to observe:
+Its node in the tree — the device as the tree settled it (reach, policies, branches), to watch what the configuration polls:
 
 <!-- snippet: inject-devices-node -->
 ```csharp
 public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
 {
-    public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+    public IAsyncEnumerable<SnmpRowSample<AcmeFanMib.AcmeFanEntry>> Speeds() => fan.Watch(AcmeFanMib.AcmeFanTable);   // what its Variables poll
 }
 ```
 

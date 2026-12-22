@@ -122,7 +122,7 @@ public static class FathomGuards
         public virtual IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
             => inner.SetAsync(values, cancellationToken);
 
-        public virtual FathomMonitor Observe(FathomPollPlan plan) => inner.Observe(plan);
+        public virtual FathomMonitor Watch(FathomPollPlan plan) => inner.Watch(plan);
 
         public ValueTask DisposeAsync() => inner.DisposeAsync();
     }
@@ -164,12 +164,11 @@ public static class FathomGuards
 
         // What a plan names is refused outside. What the configuration polls is not this caller's to refuse, so of that
         // the confined view passes on what is inside.
-        public override FathomMonitor Observe(FathomPollPlan plan)
+        public override FathomMonitor Watch(FathomPollPlan plan)
         {
             ArgumentNullException.ThrowIfNull(plan);
-            if (!plan.IsDeclared) return base.Observe(plan with { Objects = [.. plan.Objects.Select(Checked)] });
-            FathomMonitor monitor = base.Observe(plan);
-            return FathomMonitor.Over(((IAsyncEnumerable<SnmpVariableSample>)monitor).Where(sample => confinement.Covers(confinement.Mib.Resolve(sample.Object))), monitor, () => monitor.Current);
+            if (!plan.IsDeclared) return base.Watch(plan with { Objects = [.. plan.Objects.Select(Checked)] });
+            return base.Watch(plan).Within(polled => confinement.Covers(confinement.Mib.Resolve(polled)));
         }
     }
 }

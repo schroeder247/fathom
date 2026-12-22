@@ -67,7 +67,7 @@ public static class MibChannelExtensions
     /// beneath it, walked; an instance -- including one a module names, as DISMAN-EVENT-MIB names sysUpTime.0
     /// sysUpTimeInstance -- or an OID the MIB does not define, exactly as written. The one rule every MIB-aware read
     /// goes through: the naming channel, the tree's naming layer, and a target or branch built over a channel that does
-    /// not name.
+    /// not name. A table, column or group handle says it is walked, whether or not the MIB knows its module.
     /// </summary>
     internal static IAsyncEnumerable<SnmpVariableSample> AskAsync(
         this ISnmpQueryable source, SnmpMib mib, IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken)
@@ -87,7 +87,11 @@ public static class MibChannelExtensions
         foreach (SnmpObjectReference reference in mib.Resolve(objects))
         {
             if (mib.Find(reference.Oid) is not { } named || named.Oid != reference.Oid)
-                instances.Add(reference);                                                  // an instance, or not the MIB's
+            {
+                // Not the MIB's: an instance, unless a handle said it names what is beneath it. A typed read needs no MIB.
+                if (reference.IsBranch) (walked ??= []).Add(reference);
+                else instances.Add(reference);
+            }
             else if (named.Kind is MibNodeKind.Scalar)
                 instances.Add(new SnmpObjectReference($"{named.Name}.0", reference.Oid.Append(0)));
             else if (named.Kind is MibNodeKind.Column or MibNodeKind.Row or MibNodeKind.Table
@@ -134,9 +138,16 @@ public static class MibChannelExtensions
     private static SnmpMib? Nearest(ISnmpChannel channel)
     {
         for (ISnmpChannel? link = channel; link is not null; link = (link as SnmpChannelDecorator)?.Beneath)
+        {
             if (link is MibChannel named) return named.Mib;
+            if (link is IMibNaming { NamingMib: { } own }) return own;                       // a channel that follows another, as a keyed one does
+        }
+
         return null;
     }
+
+    /// <summary>The channel beneath the naming alone: the same reads of the same device, whatever they are called. Any other decorator stays, because it changes what is read.</summary>
+    internal static ISnmpChannel Unnamed(this ISnmpChannel channel) => channel is MibChannel named ? named.Beneath.Unnamed() : channel;
 
     // Every node the module registers is already the node this MIB has at that OID, under that name.
     private static bool Knows(SnmpMib mib, MibModuleReference module)

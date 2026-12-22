@@ -166,7 +166,7 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Receiver | Chainable verbs | Read |
 | --- | --- | --- |
-| `IFathomScope` (`FathomEnvironments`, `FathomEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `SetAsync` · `WalkAsync` · `Observe(plan)` · `AsReadOnly()` · `WithinSubtree(subtrees)` | [Composition](../concepts/composition.md) |
+| `IFathomScope` (`FathomEnvironments`, `FathomEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `SetAsync` · `WalkAsync` · `Watch(plan)` · `AsReadOnly()` · `WithinSubtree(subtrees)` | [Composition](../concepts/composition.md) |
 | `IFathomNode` and every tier | `Logged(logger)` · `WithNames(mib)` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpChannel` | `AsReadOnly()` · `WithinSubtree(subtrees)` · `GetAsync` · `WalkAsync` · `SetAsync` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpQueryable` (a channel, a node) | `GetVariablesAsync(names)` · `GetSubtreeAsync(...)` — a set, or one set per target on a scope · `GetTableAsync(...)` | [The model](../concepts/model.md) |
@@ -177,7 +177,7 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 | `SnmpVariableSet` | `Subtree(branch)` · `Diff(later)` · `Get<T>` · `TryGet<T>` · `ToNameDictionary()` · `Serve(...)` | [The model](../concepts/model.md) |
 | `SnmpTable` / `SnmpRow` | `this[index]` · `TryGetRow` · `As<TRow>()` · `Get<T>(column)` | [The model](../concepts/model.md) |
 | `SnmpMib` → `MibSubtree` → `MibModule` → `MibNode` | `Reference` · `Find` · `Describe` · `Subtree` · `With(nodes)` · `Modules[name]` · `Identity` | [The MIB and names](../concepts/mib-and-names.md) |
-| `SnmpNotificationBuilder` (`SnmpNotifications.Trap(oid)` / `Inform(oid)`) | `Add` · `WithUptime` · `WithCommunity` · `WithVersion` · `Build` · `SendAsync` | [Traps and informs](../how-to/traps-and-informs.md) |
+| `SnmpNotificationBuilder` (`SnmpNotifications.Trap(new IfMib.LinkDownNotification { … })`, `Trap(oid)`, and `Inform` the same) | `Add` · `WithUptime` · `WithCommunity` · `WithVersion` · `Build` · `SendAsync` | [Traps and informs](../how-to/traps-and-informs.md) |
 | `ISnmpAgent` | `WithVacm(vacm)` · `Serve(bind, ...)` | [Serve an agent](../how-to/serve-an-agent.md) |
 | `ISnmpNotificationSender` / `SnmpNotificationSenderCollection` | `WithVacm(vacm)` | [Control access](../how-to/access-control.md) |
 | `Vacm` / `VacmView` | `AddCommunity` · `AddUser` · `AddView` · `AddContext` · `Exclude` · `Grant` · `ResolveSubtreesWith` · `Include` · `Exclude` | [Control access](../how-to/access-control.md) |

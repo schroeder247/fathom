@@ -70,7 +70,7 @@ internal static class TestSnmpCode
         #region test-snmp-code-control-time
         var clock = new FakeTimeProvider();
         await using var node = new FathomTargetNode(target, new Wire(), clock: clock, mib: mib);
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["sysName"], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["sysName"], TimeSpan.FromSeconds(5)));
 
         ValueTask<SnmpVariableSample> next = monitor.FirstAsync();     // attached before the tick: a monitor is hot
         clock.Advance(TimeSpan.FromSeconds(5));

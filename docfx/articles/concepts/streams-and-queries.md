@@ -9,7 +9,7 @@ all three, what "hot" means, where back-pressure lives, and where the SDK's oper
 ```mermaid
 flowchart LR
     Q["ISnmpQueryable: GetAsync · WalkAsync"] -->|a stream that ends| S["IAsyncEnumerable of SnmpVariableSample"]
-    P["IFathomPollable: Observe"] -->|a stream that does not| S
+    P["IFathomPollable: Watch"] -->|a stream that does not| S
     S -->|GetVariablesAsync · GetSubtreeAsync · GetTableAsync| V["SnmpVariableSet · SnmpTable"]
     S -->|Windows · Paced| B["SnmpVariableSampleBatch"]
     S -->|await foreach · BCL async LINQ| Y["your code"]
@@ -19,7 +19,7 @@ flowchart LR
 ## Two interfaces, one element
 
 `ISnmpQueryable` has two verbs, `GetAsync(objects)` and `WalkAsync(root)`, and both return a stream that
-ends when the device has answered. `IFathomPollable` has one, `Observe(plan)`, and returns an `FathomMonitor`,
+ends when the device has answered. `IFathomPollable` has one, `Watch(plan)`, and returns an `FathomMonitor`,
 a stream that ends when you dispose it. Every tier of the tree implements both, and so does a channel for the
 first, so the code that consumes a read and the code that consumes a poll is the same `await foreach`.
 
@@ -46,7 +46,7 @@ use the set when you compare, diff or serve a moment.
 
 ## Hot, and attaching cannot race the first tick
 
-A monitor is hot. `Observe` starts the poll; `Current` fills on the first tick whether anyone enumerates or
+A monitor is hot. `Watch` starts the poll; `Current` fills on the first tick whether anyone enumerates or
 not; a reader who attaches later gets the next sample, not a replay. This is deliberate: the environment's state is
 `Current`, the stream is what changed, and a reader that needs both reads `Current` first and then attaches,
 in that order, with nothing lost in between because the poll is one writer and the buffer is per reader.

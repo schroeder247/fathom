@@ -13,7 +13,7 @@ flowchart LR
     D -->|AddFathom| S["IServiceCollection"]
     S -->|FathomEnvironmentComposition.Compose| E["FathomEnvironment"]
     H["new FathomTargetNode / FathomScope.Of"] --> E
-    E -->|Observe| P["FathomDataPlane"]
+    E -->|Watch| P["FathomDataPlane"]
 ```
 
 ## The same graph, two ways
@@ -34,7 +34,8 @@ FathomScope dcA = FathomScope.Of("dc-a",
 ]);
 await using var environment = new FathomEnvironment([dcA], mib: mib, name: "lab");
 
-await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["sysUpTime"], TimeSpan.FromSeconds(10)));
+await foreach (SnmpValueSample<TimeSpan> up in environment.Watch(SnmpV2Mib.SysUpTime, TimeSpan.FromSeconds(10)))
+    Console.WriteLine($"{up.Target} has been up {up.Value}");
 ```
 
 **Through the configuration.** The same words, once, as data. The configuration is `FathomConfiguration`, written
@@ -71,7 +72,7 @@ Fathom:
 ---
 
 The context realises either one — `FathomContext.From(configuration)` for the code, `FathomContext.From(section)` for
-the file's `Fathom` section — and its plane is the watch, observed:
+the file's `Fathom` section — and its plane is the watch, running:
 
 <!-- snippet: composition-context -->
 ```csharp
@@ -109,7 +110,7 @@ By hand you own the lifetime and the wiring. The container adds five things you 
    `Rate` and `InFlight`, one `ISnmpChannelFactory` that applies the target's `Retries`, `Breaker` and
    `Deadline` at its exchange and wraps every channel with the MIB and the registered decorators.
 5. **Hosting.** What the configuration declares runs with the host: the agents bind and the receivers open
-   (registered by `AddSnmp`), then the tree composes and the plane observes (registered by `AddFathom`), when the
+   (registered by `AddSnmp`), then the tree composes and the plane watches (registered by `AddFathom`), when the
    host starts, never when the first consumer asks. The health check `fathom` reports
    the fold of every poll's `FathomPollStatus`.
 
