@@ -271,7 +271,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
         }
 
         Assert.Equal("globex-1", Property(Assert.Single(Run("Get-SnmpValue globex/core-1 sysName")), "Text"));
-        Assert.Equal(["core-1", "globex-1"], Run("Get-SnmpTarget core-1 | Get-SnmpValue -Object sysName").Select(read => Property(read, "Text")));
+        Assert.Equal(["core-1", "globex-1"], Run("Get-SnmpTarget core-1 | Get-SnmpValue -Object sysName").Select(read => (string)Property(read, "Text")!).Order(StringComparer.Ordinal));     // the devices are asked at once and answer in any order
     }
 
     [Theory]
