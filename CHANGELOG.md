@@ -547,6 +547,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **YamlDotNet 18.1.2.** 18.1.1 has a high-severity advisory (GHSA-r5w3-c3gf-w53h), which failed every restore with warnings as errors.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
   registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
   v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
