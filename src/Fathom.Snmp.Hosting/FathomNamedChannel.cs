@@ -22,8 +22,10 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// The view owns nothing a caller must release: what the factory minted for it is closed with the container, and a
-/// lent channel stays its node's. Disposing it early is harmless, which is what lets the container hold it as a
-/// singleton and a module client over it be one too.
+/// lent channel stays its node's. Disposing it is harmless and ends nothing, <c>await using</c> included, as disposing
+/// a factory's <c>HttpClient</c> never ends its handler: that is what lets the container hold it as a singleton
+/// and a module client over it be one too. A channel from <see cref="ISnmpChannelFactory.Create(string)"/> is the
+/// other rule, the caller's own to dispose. Safe to call from any thread.
 /// </para>
 /// </remarks>
 internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNaming
@@ -56,6 +58,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
             ?? throw new InvalidOperationException($"a keyed SNMP channel is keyed by a device's name in the configuration; '{key}' is not a name");
         FathomNamedChannel channel = new(name, provider);
         _ = channel.Current;
+        provider.GetRequiredService<FathomNamedChannels>().Own(channel);
         return channel;
     }
 
@@ -89,8 +92,11 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
         IReadOnlyList<SnmpObjectReference> objects, int nonRepeaters, int maxRepetitions, CancellationToken cancellationToken = default)
         => Current.GetBulkAsync(objects, nonRepeaters, maxRepetitions, cancellationToken);
 
-    /// <inheritdoc/>
-    public ValueTask DisposeAsync()
+    /// <summary>Ends nothing: the view is the container's, and every holder of the name shares it (design review DI-05).</summary>
+    public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+
+    /// <summary>The container's own close, at its end: what the factory minted for this name is released.</summary>
+    internal ValueTask CloseAsync()
     {
         ISnmpChannel? minted;
         lock (_minting)
@@ -117,10 +123,31 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
                 ObjectDisposedException.ThrowIf(_disposed, this);
                 if (_minted is { } kept && ReferenceEquals(kept.Graph, graph)) return kept.Channel;
                 ISnmpChannel channel = _provider.GetRequiredService<ISnmpChannelFactory>().Create(_name);
+                ISnmpChannel? superseded = _minted?.Channel;
                 _minted = (graph, channel);
+                // The graph before this one is no longer in force, so what was minted under it is released; the wire
+                // beneath is the engine's and stays. Its decorators release what they hold, and none of ours blocks.
+                if (superseded is not null) _ = superseded.DisposeAsync().AsTask().ContinueWith(static closed => _ = closed.Exception, TaskScheduler.Default);
                 return channel;
             }
         }
+    }
+}
+
+/// <summary>
+/// <b>Who closes the keyed channels</b>: the container, once, at its end. A view's own <c>DisposeAsync</c> ends
+/// nothing, so a caller's <c>await using</c> cannot take a name away from everyone else who holds it.
+/// </summary>
+internal sealed class FathomNamedChannels : IAsyncDisposable
+{
+    private readonly System.Collections.Concurrent.ConcurrentBag<FathomNamedChannel> _views = [];
+
+    internal void Own(FathomNamedChannel view) => _views.Add(view);
+
+    /// <inheritdoc/>
+    public async ValueTask DisposeAsync()
+    {
+        while (_views.TryTake(out FathomNamedChannel? view)) await view.CloseAsync().ConfigureAwait(false);
     }
 }
 
