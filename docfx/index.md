@@ -57,7 +57,29 @@ cd FirstRead
 dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
 ```
 
-**2. Name a device in a configuration**, in code or as the YAML a file says for the same thing:
+Empty `Program.cs` and start it with these lines; each block below goes under the one before it:
+
+<!-- snippet: index-usings -->
+```csharp
+using System.Net;
+using Fathom;
+using Fathom.Mibs;
+using Fathom.Snmp;
+```
+
+**2. Give it a device.** With no switch to hand, the same SDK serves one on your own machine. Against a real switch, leave
+this block out and use the switch's address and port 161 in the next:
+
+<!-- snippet: index-device -->
+```csharp
+await using ISnmpListener device = SnmpVariableSet.From(
+[
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
+], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
+```
+
+**3. Name the device in a configuration**, in code or as the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
@@ -82,9 +104,9 @@ Fathom:
 
 ---
 
-**3. Open a context and read the device by its name.** `FathomContext` is the front door: it takes the
+**4. Open a context and read the device by its name.** `FathomContext` is the front door: it takes the
 configuration and gives you every device in it. `SnmpV2Mib.SysName` comes from the MIB, compiled to a C# type, so the
-read returns a `string` with no OID and no cast (`using Fathom;` and `using Fathom.Mibs;` at the top of the file):
+read returns a `string` with no OID and no cast:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
@@ -102,7 +124,7 @@ Output:
 core-1: Fathom lab core router
 ```
 
-**4. Ask every device the same thing.** The same `GetAsync` works one level up: on a scope or on the whole
+**5. Ask every device the same thing.** The same `GetAsync` works one level up: on a scope or on the whole
 environment it returns the answer of each device, by name
 ([One set of verbs, at every level](articles/concepts/every-level.md)):
 
@@ -119,7 +141,16 @@ core-1 = core-1
 ```
 
 **In an application that already has a host**, there is no context to open. `AddFathom` reads the same
-configuration from the host's `Fathom` section, and a device is injected by its name:
+configuration from the host's `Fathom` section, and a device is injected by its name. This is a program of its own, with
+the `Microsoft.Extensions.Hosting` package:
+
+<!-- snippet: index-host-usings -->
+```csharp
+using Fathom;
+using Fathom.Mibs;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+```
 
 <!-- snippet: index-in-an-application -->
 ```csharp
@@ -140,30 +171,6 @@ public sealed class Inventory([FromKeyedServices("core-1")] IFathomTargetNode co
 
 From here: the [C# quickstart](articles/get-started/quickstart.md) goes on to tables and watching, and
 [Inject devices into an app](articles/how-to/inject-devices.md) covers the application path.
-
-<details>
-<summary>No switch to hand? The lab device this example reads</summary>
-
-There is no hardware behind `127.0.0.1:16161`. The same SDK serves the device, at the top of `Program.cs`; against a
-real switch you leave this block out and use the switch's address and port 161:
-
-<!-- snippet: index-device -->
-```csharp
-using System.Net;
-using Fathom;
-using Fathom.Mibs;
-using Fathom.Snmp;
-
-await using ISnmpListener device = SnmpVariableSet.From(
-[
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),
-    new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
-], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
-```
-
-</details>
-
-<p></p>
 
 ## Find your way
 

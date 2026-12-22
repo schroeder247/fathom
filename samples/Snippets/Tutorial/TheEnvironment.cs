@@ -1,7 +1,9 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+#region tutorial-the-environment-usings
 using Microsoft.Extensions.DependencyInjection;
+#endregion
 using Microsoft.Extensions.Options;
 
 namespace Snippets.Tutorial;
@@ -81,7 +83,7 @@ internal static class TheEnvironment
                 .Variable("system")
                 .Target("core-1", "127.0.0.1:17161", t => t.WithCommunity("public")))))
             .BuildServiceProvider();
-        FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
+        FathomEnvironment contained = provider.GetRequiredService<FathomEnvironments>()["lab"];
         #endregion
         return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
     }

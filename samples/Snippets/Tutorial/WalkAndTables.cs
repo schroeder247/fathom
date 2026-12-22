@@ -8,6 +8,14 @@ namespace Snippets.Tutorial;
 // docfx/articles/tutorial/04-walk-and-tables.md: a walk is a stream of samples; a table is those samples shaped into rows.
 internal static class WalkAndTables
 {
+    public static IFathomTargetNode Start(FathomEnvironment environment)
+    {
+        #region tutorial-walk-and-tables-start
+        IFathomTargetNode core = environment.Targets["core-1"];
+        #endregion
+        return core;
+    }
+
     public static async Task WalkAsync(IFathomTargetNode core)
     {
         #region tutorial-walk-and-tables-walk
@@ -48,8 +56,8 @@ internal static class WalkAndTables
     public static async Task RowsAsync(IFathomTargetNode core)
     {
         #region tutorial-walk-and-tables-rows
-        IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
-        foreach (Interface port in interfaces) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
+        IReadOnlyList<Interface> ports = await core.GetTableAsync<Interface>();
+        foreach (Interface port in ports) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
         #endregion
     }
 

@@ -1,13 +1,15 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-// docfx/index.md: the landing page's example is this whole program, shown in three parts (the device, the configuration
-// beside its YAML, the read); `dotnet run --project samples/Snippets` prints its output.
-#region index-device
+// docfx/index.md: the landing page's example is this whole program, shown in its parts (the usings, the device, the
+// configuration beside its YAML, the read); `dotnet run --project samples/Snippets` prints its output.
+#region index-usings
 using System.Net;
 using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
+#endregion
 
+#region index-device
 await using ISnmpListener device = SnmpVariableSet.From(
 [
     new Varbind(Oid.Parse("1.3.6.1.2.1.1.1.0"), SnmpValue.OctetString("Fathom lab core router")),

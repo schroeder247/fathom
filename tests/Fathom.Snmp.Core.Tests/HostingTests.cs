@@ -242,6 +242,25 @@ public sealed class HostingTests
         Assert.Throws<ObjectDisposedException>(() => provider.GetRequiredService<ISnmpChannelFactory>());
     }
 
+    /// <summary>
+    /// A short program disposes its host without stopping it. The loops the graph runs end there quietly; one that let its
+    /// cancellation out had the host log a failed BackgroundService, at Critical, as the last thing the program said.
+    /// </summary>
+    [Fact]
+    public async Task A_host_disposed_without_being_stopped_ends_its_loops_quietly()
+    {
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Services.AddFathom();
+        IHost host = builder.Build();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        Task[] loops = [.. host.Services.GetServices<IHostedService>().OfType<BackgroundService>().Select(service => service.ExecuteTask).OfType<Task>()];
+
+        await ((IAsyncDisposable)host).DisposeAsync();
+
+        Assert.NotEmpty(loops);
+        await Task.WhenAll(loops);
+    }
+
     private sealed class Silent : ISnmpExchange
     {
         public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, System.Net.IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)

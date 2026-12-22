@@ -1,12 +1,11 @@
 # 1. Read a device
 
 The first read goes through the front door: a configuration names the device, a context realises it, and the device
-is read by name. Everything after this step adds to these few lines; nothing replaces them.
+is read by name. Every later step opens the same way: a configuration, then a context.
 
 ## Prerequisites
 
-The [Setup](index.md#setup) block: `core-1` served on `127.0.0.1:17161`. The page's code needs `using Fathom;`, and
-`using Fathom.Mibs;` for the typed read.
+A new `Program.cs` with the [Setup](index.md#setup) lines: `core-1` served on `127.0.0.1:17161`.
 
 ## Name the device
 

@@ -7,9 +7,13 @@ then compiles the same MIB into C# types.
 
 ## Prerequisites
 
-[Step 2](02-the-environment.md). The [Setup](index.md#setup) devices also answer one vendor object, `acmeFanSpeed`
-from ACME-FAN-MIB, the vendor module that ships in `samples/Snippets/Mibs`. The page's code needs `using Fathom;`
-and `using Fathom.Snmp;`.
+A new `Program.cs` with the [Setup](index.md#setup) lines, whose devices also answer one vendor object, `acmeFanSpeed`
+from ACME-FAN-MIB. Copy that module into your project, as you would your vendor's:
+
+```bash
+mkdir Mibs
+cp ../fathom/samples/Snippets/Mibs/ACME-FAN-MIB.mib Mibs/
+```
 
 ## The names you already have
 
@@ -101,9 +105,18 @@ Names are strings. Compiled, the same MIB becomes C#: a table is a dictionary of
 column is a typed property, and an enumeration is an `enum`. The standard modules already ship this way in
 `Fathom.Mibs` (`IfMib`, `SnmpV2Mib`, and others); your vendor's MIB gets the same treatment in one of two ways.
 
-**At build time.** Put the `.mib` file anywhere in your project. The `Fathom.Snmp` packages bring the generator, which reads
-every `.mib` file during the build and makes each module a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`. There is
-nothing to declare, and a typo in your code is a compile error.
+**At build time.** The generator reads the project's `.mib` files during the build and makes each module a class:
+`ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`, and a typo in your code is a compile error. The `Fathom.Snmp` packages bring it;
+a project that references a checkout adds these lines to its project file
+([Install: compile your MIBs](../get-started/install.md#compile-your-mibs)):
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../fathom/src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  <AdditionalFiles Include="Mibs/*.mib" />
+</ItemGroup>
+```
 
 Then read through the types. The compiled module carries its own names, so this read works with or without the
 `Mibs` section:
@@ -125,13 +138,17 @@ tray 1, slot 2: 3900 rpm
 `AcmeFanMib.Client` comes with it: the module's objects as methods, minted by a target with
 `core.GetClient<AcmeFanMib.Client>()`.
 
-**At run time.** With no build step, add the `Fathom.Snmp.Mib.Runtime` package and register its compiler. Every MIB
+**At run time.** With no build step, reference `Fathom.Snmp.Mib.Runtime` and register its compiler. Every MIB
 the configuration names is then compiled into a signed assembly when the context starts, cached, and loaded on later
 runs in milliseconds:
 
+```bash
+dotnet add reference ../fathom/src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj
+```
+
 <!-- snippet: tutorial-your-mibs-compile-at-run-time -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+await using FathomContext compiled = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
 ```
 
 The same compile runs from the command line as `fathom mib import ./vendor-mibs`, and from PowerShell as
