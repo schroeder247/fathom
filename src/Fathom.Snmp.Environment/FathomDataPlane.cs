@@ -19,6 +19,12 @@ namespace Fathom;
 /// callback list), the live state (<see cref="Current"/>), and the time axis (<see cref="Windows"/>). A
 /// detector is a <c>Select</c> over it with a predictor — ML.NET's <c>PredictionEngine.Predict</c> is that
 /// delegate, and needs nothing here. Disposing the plane ends the poll; DI does that with the container.
+/// <para>
+/// <b>Threads and ownership.</b> Safe to share: any number of readers may enumerate it at once from any thread, each
+/// on its own bounded channel, so a slow reader holds back nobody else and the tree is still read once. A reader
+/// stops by its cancellation token or by leaving its <c>await foreach</c>. The plane owns its poll; the tree it
+/// watches stays its owner's.
+/// </para>
 /// </remarks>
 public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsyncDisposable
 {

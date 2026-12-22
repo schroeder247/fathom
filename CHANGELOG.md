@@ -606,6 +606,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **Every shared part says what it promises about threads and ownership**, and a test holds each sentence: a channel,
+  the engine, the channel factory, a context, the data plane and a monitor are safe to share; a receiver has one reader;
+  what you minted or opened is yours to dispose, and what a container injected by name is the container's.
+
 - **The documentation has three homes.** The README is a short front door with a quickstart; the
   [docs site](https://schroeder247.github.io/fathom/) is the learning path and reference; the new
   [wiki](https://github.com/schroeder247/fathom/wiki) holds the FAQ, a glossary, a Net-SNMP translation table, the
@@ -637,6 +641,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **What `AddSnmp` leaves no longer depends on the order or the number of calls.** In a plain `ServiceCollection`,
+  `AddSnmp()` before the configuration was registered silently read nothing from it; whether code or the file won for a
+  target, an agent or a receiver depended on which verb came first; and every `AddSnmpTarget`, `AddSnmpAgent` or
+  `AddSnmpChannelDecorator` registered another validator and another copy of a dozen services. The configuration is
+  now read when the options are made, code always speaks after the file, and the registrations are made once.
 
 - **A write to a context is read back at once, even while a followed file is being taken.** `Add-FathomWatch`, or `context.Set(...)`, made
   while a save to the file was still being heard on another thread could return before the configuration showed it.

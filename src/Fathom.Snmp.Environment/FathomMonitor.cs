@@ -38,6 +38,10 @@ namespace Fathom;
 /// A merged monitor <b>owns</b> what it merged. Disposing the environment's monitor tears the whole subtree
 /// down, because the parent created the children by asking them to watch.
 /// </para>
+/// <para>
+/// <b>Threads.</b> Safe to share: readers attach and leave from any thread, each with its own bounded channel, and
+/// a monitor may be disposed while they read, which ends them.
+/// </para>
 /// </remarks>
 public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDisposable
 {

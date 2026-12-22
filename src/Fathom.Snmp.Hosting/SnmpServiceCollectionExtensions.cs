@@ -69,14 +69,15 @@ public static class SnmpServiceCollectionExtensions
         // of them to forget. Strict: a key the graph does not have is refused naming it.
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
         services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
-        Validated(services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
+        services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
         {
             FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph);
             FathomConfigurationKeys.Refuse(section);
-        }));
+        });
         // The configuration itself, by its name, so every node the tree composes holds its own live section --
-        // and [FromKeyedServices("Fathom")] IConfiguration injects it.
-        services.TryAddKeyedSingleton(FathomConfiguration.Section, section);
+        // and [FromKeyedServices("Fathom")] IConfiguration injects it. The section named here is the one, also when a
+        // verb before this call left the host's own under the name.
+        services.Replace(ServiceDescriptor.KeyedSingleton(FathomConfiguration.Section, section));
 
     }
 
@@ -132,24 +133,31 @@ public static class SnmpServiceCollectionExtensions
     {
         ArgumentNullException.ThrowIfNull(services);
 
-        // The library-author pattern: bind from the container's IConfiguration and register the change token
-        // source, so consumers get IOptionsMonitor. Once -- a section bound explicitly already registered its
-        // own token source, and a host registers IConfiguration before any of its services is added.
-        if (services.Any(descriptor => descriptor.ServiceType == typeof(IConfiguration))
-            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
+        // The graph and this call's MIB words are every call's; everything beneath is said once, however many verbs
+        // reach here (each of AddSnmpTarget, AddSnmpAgent, AddSnmpChannelDecorator does), so a thousand targets declared
+        // in code leave one validator, one binding and one of each registration, not a thousand (design review DI-09).
+        services.AddSnmpOptionsGraph();
+        services.AddSnmpMib(mib);
+        if (services.Any(static descriptor => descriptor.ServiceType == typeof(SnmpAdded))) return new SnmpBuilder(services);
+        services.AddSingleton<SnmpAdded>();
+
+        // The library-author pattern: bind from the container's IConfiguration and register the change token source, so
+        // consumers get IOptionsMonitor. The configuration is asked for when the options are made, not looked for among
+        // the registrations now: AddSnmp() before the host's configuration is registered binds it all the same, and
+        // whether the Fathom section is read no longer depends on the order of two calls (design review DI-08). A
+        // section bound explicitly registered its own source, and is the one read.
+        if (!services.Any(static descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
-            Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
+            services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
             {
                 FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph);
                 FathomConfigurationKeys.Refuse(root.GetSection(FathomConfiguration.Section));
-            }));
+            });
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
-        services.AddSnmpOptionsGraph();
-        services.AddSnmpMib(mib);
 
         // The clock, so everything that polls, stamps or breaks reads one it can be handed a fake of; a host
         // that registered its own keeps it.
@@ -188,8 +196,9 @@ public static class SnmpServiceCollectionExtensions
         // platform writes those records, rather than of network estates, where nobody does. Every other source
         // names what it reaches without anything to author: the Services: section is a list, a hostname is a
         // name already in DNS, a network in CIDR notation is a sweep.
-        // A container with no configuration of its own gets an empty one, so the providers that read the
-        // Services: section can be built; the configuration itself was bound above, before this line could matter.
+        // A container with no configuration of its own gets an empty one, so the providers that read the Services:
+        // section can be built (the framework's takes IConfiguration from the container and nowhere else), and the
+        // binding above reads nothing from it. A host's own, registered before or after, is the one resolved.
         services.TryAddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
         services.AddServiceDiscoveryCore(discovery => discovery.AllowAllSchemes = true);
         services.AddConfigurationServiceEndpointProvider();
@@ -292,6 +301,11 @@ public static class SnmpServiceCollectionExtensions
         return new SnmpBuilder(services);
     }
 
+    // Said once: the markers that AddSnmp, and the graph beneath it, have been added to a collection.
+    private sealed class SnmpAdded;
+
+    private sealed class SnmpGraphAdded;
+
     // A keyed service's key, as the name in the configuration it means.
     internal static string Named(object? key) => key as string
         ?? throw new InvalidOperationException($"a keyed SNMP service is keyed by its name in the configuration; '{key}' is not a name");
@@ -325,8 +339,14 @@ public static class SnmpServiceCollectionExtensions
     /// </summary>
     internal static IServiceCollection AddSnmpOptionsGraph(this IServiceCollection services)
     {
-        // Validated at start on every path, the fluent one included; the annotations on the graph are rules.
-        Validated(services.AddOptions<FathomConfiguration>());
+        // Validated at start on every path, the fluent one included; the annotations on the graph are rules. Said once:
+        // each saying adds a validator that runs on every making of the options.
+        if (!services.Any(static descriptor => descriptor.ServiceType == typeof(SnmpGraphAdded)))
+        {
+            services.AddSingleton<SnmpGraphAdded>();
+            Validated(services.AddOptions<FathomConfiguration>());
+        }
+
         // The top-level targets join the default environment once every Configure has written the graph, so every reader
         // of environments -- the validator first -- finds them there.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfiguration>, FathomTargetsFolded>());
@@ -359,8 +379,8 @@ public static class SnmpServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(decorate);
 
+        services.AddSnmp();                                                                 // first, so what code says is said after the file
         services.Configure<FathomConfiguration>(options => options.ChannelDecorators.Add(decorate));
-        services.AddSnmp();
         return services;
     }
 
@@ -411,6 +431,7 @@ public static class SnmpServiceCollectionExtensions
         // A name is one agent: registering it again with a different thing to serve is a mistake made here,
         // so it is reported here -- not as one agent silently replacing the other at start.
         FathomRegisteredNames.In(services).Claim("agent", name, agent);
+        services.AddSnmp();                                                                 // first, so what code says is said after the file
         services.Configure<FathomConfiguration>(options =>
         {
             if (!options.Agents.TryGetValue(name, out SnmpAgentOptions? declared))
@@ -420,7 +441,6 @@ public static class SnmpServiceCollectionExtensions
             configure?.Invoke(declared);
         });
 
-        services.AddSnmp();
         return new SnmpAgentBuilder(name, services);
     }
 
@@ -444,8 +464,8 @@ public static class SnmpServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
         ArgumentException.ThrowIfNullOrEmpty(address);
 
+        services.AddSnmp();                                                                 // first, so what code says is said after the file
         services.Configure<FathomConfiguration>(options => options.Target(name, address, configure));
-        services.AddSnmp();
         return new SnmpTargetBuilder(name, services);
     }
 
@@ -513,6 +533,7 @@ public static class SnmpServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentException.ThrowIfNullOrEmpty(name);
 
+        services.AddSnmp();                                                                 // first, so what code says is said after the file
         services.Configure<FathomConfiguration>(options =>
         {
             if (!options.Receivers.TryGetValue(name, out SnmpReceiverOptions? receiver))
@@ -520,7 +541,6 @@ public static class SnmpServiceCollectionExtensions
             configure?.Invoke(receiver);
         });
 
-        services.AddSnmp();
         return new SnmpNotificationReceiverBuilder(name, services);
     }
 }

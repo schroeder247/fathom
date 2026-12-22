@@ -32,6 +32,12 @@ namespace Fathom;
 /// <b>The dispatcher</b> (RFC 3412 §4.1) is <see cref="CreateChannel"/>: a v1 or v2c target gets the community
 /// channel, a v3 target the USM channel over the shared engine cache, and both sit on the same sockets.
 /// </para>
+/// <para>
+/// <b>Threads and ownership.</b> One for the process, safe to use from any thread: channels are minted concurrently
+/// and two minted for the same target and words share one pipeline. The engine owns what it made (its sockets, its
+/// engine cache) and closes them when it is disposed; sockets or a cache it was handed stay their owner's. Dispose
+/// it after the channels that use it.
+/// </para>
 /// </remarks>
 public sealed class SnmpEngine : IAsyncDisposable
 {

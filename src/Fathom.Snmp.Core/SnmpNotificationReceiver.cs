@@ -14,6 +14,12 @@ namespace Fathom;
 /// subscription object: <c>await foreach</c> over the receiver, and query it with LINQ like anything else
 /// that arrives over time.
 /// </summary>
+/// <remarks>
+/// <b>Threads and ownership.</b> One reader at a time: a second concurrent enumeration is refused, because serving it
+/// would mean duplicating every notification or splitting them. Its counters are safe to read from any thread. A
+/// receiver you opened is yours to dispose, which closes its socket and ends its reader; one a container injected by
+/// name is the container's, follows the configuration, and is not ended by disposing it.
+/// </remarks>
 public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>, IAsyncDisposable
 {
     /// <summary>Where it is listening.</summary>

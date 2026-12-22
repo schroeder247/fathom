@@ -41,6 +41,12 @@ namespace Fathom;
 /// application host, and must not answer Ctrl+C for it. Validation happens before anything starts: a typo
 /// in the configuration stops it here, with the path to the typo.
 /// </para>
+/// <para>
+/// <b>Threads and ownership.</b> Safe to share. Reads go to parts that are themselves safe to share; writes
+/// (<c>Set</c>, <c>Reload</c>) are taken one at a time, each validated whole and in force when its call returns, so
+/// writers on several threads never mix and none is lost. The context owns everything it composed: disposing it
+/// stops the polls, closes the agents, the receivers and the sockets, and ends every stream read from it.
+/// </para>
 /// </remarks>
 public sealed partial class FathomContext : IHost, IConfigurationManager, IAsyncDisposable
 {
