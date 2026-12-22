@@ -255,7 +255,7 @@ public sealed class EveryLevelTests
         IFathomTargetNode core1 = environment.Targets["core-1"];
 
         foreach (IFathomScope level in new[] { environment, environment.Scopes["dallas"] })
-            Assert.Equal(["core-1", "core-2"], await FromAsync(level.Watch(SnmpV2Mib.SysName, Often, Stop), 2));
+            Assert.Equal(["core-1", "core-2"], await DevicesAsync(level.Watch(SnmpV2Mib.SysName, Often, Stop), 2));
         foreach (ISnmpQueryable one in new ISnmpQueryable[] { core1, core1.Variables["1.3.6.1.2.1.1"], core1.GetClient<SnmpV2Mib.Client>(), core1.GetClient<SnmpV2Mib.Client>().Channel })
             Assert.Equal("core-1", (await one.Watch(SnmpV2Mib.SysName, Often, Stop).FirstAsync(Stop)).Value);
         Assert.Equal("core-1", (await core1.GetClient<SnmpV2Mib.Client>().Watch(SnmpV2Mib.SysName, Often, Stop).FirstAsync(Stop)).Target);
@@ -269,7 +269,7 @@ public sealed class EveryLevelTests
         IFathomTargetNode core1 = environment.Targets["core-1"];
 
         foreach (IFathomScope level in new[] { environment, environment.Scopes["dallas"], environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal)), environment.AsReadOnly() })
-            Assert.Equal(["core-1", "core-2"], await FromAsync(level.Watch(SnmpV2Mib.SysName, Stop), 2));
+            Assert.Equal(["core-1", "core-2"], await DevicesAsync(level.Watch(SnmpV2Mib.SysName, Stop), 2));
 
         SnmpValueSample<string> named = await core1.Watch(SnmpV2Mib.SysName, Stop).FirstAsync(Stop);
         Assert.Equal(("core-1", "core-1", "dallas", "lab"), (named.Value, named.Target, named.Scope, named.Environment));
@@ -386,6 +386,10 @@ public sealed class EveryLevelTests
         Assert.All(await Task.WhenAll(next), Assert.True);
         Assert.Equal(1, asked.Gets);
     }
+
+    // The first so many devices heard from: each polls on its own clock, so one may answer twice before another answers once.
+    private static async Task<IReadOnlyList<string>> DevicesAsync(IAsyncEnumerable<SnmpValueSample<string>> samples, int devices)
+        => [.. (await samples.Select(sample => sample.Target!).Distinct().Take(devices).ToListAsync(Stop)).Order(StringComparer.Ordinal)];
 
     private static async Task<IReadOnlyList<string>> FromAsync(IAsyncEnumerable<SnmpValueSample<string>> samples, int first)
         => [.. (await samples.Take(first).ToListAsync(Stop)).Select(sample => sample.Target!).Distinct().Order(StringComparer.Ordinal)];

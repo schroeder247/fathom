@@ -99,8 +99,14 @@ internal sealed class CliReach : IAsyncDisposable
         CliSyntax syntax, ParseResult parse, CliLog log, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
     {
         string? configuration = parse.CommandResult.Command.Options.Contains(syntax.Config) ? parse.GetValue(syntax.Config) : null;
-        return new CliReach(syntax, parse, configuration, Realise(configuration, parse.GetValue(syntax.Mibs) ?? [], log), environment, askSecret, listed);
+        return new CliReach(syntax, parse, configuration, Realise(configuration, parse.GetValue(syntax.Mibs) ?? [], log, Unread(syntax, parse)), environment, askSecret, listed);
     }
+
+    // config show shows a reference and never what it refers to, and config validate asks no store unless it is told to:
+    // a build that checks a file has no way into the vault it names, nor need this command know the vault's kind.
+    private static bool Unread(CliSyntax syntax, ParseResult parse)
+        => parse.CommandResult.Command.Options is var options
+            && (options.Contains(syntax.ShowTarget) || (options.Contains(syntax.Resolve) && !parse.GetValue(syntax.Resolve)));
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -113,9 +119,13 @@ internal sealed class CliReach : IAsyncDisposable
     /// The context a configuration describes -- JSON or YAML, by extension -- or, with no configuration, an empty one: no
     /// tree, but the same channel factory, MIB and resolution a configuration's context has.
     /// </summary>
-    private static FathomContext Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log)
+    private static FathomContext Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log, bool unread)
     {
-        void Composed(IServiceCollection services) => Compose(services, mibs, log);
+        void Composed(IServiceCollection services)
+        {
+            Compose(services, mibs, log);
+            if (unread) services.AddUnreadFathomSecrets();
+        }
 
         if (configuration is null) return FathomContext.From(new FathomConfiguration(), Composed);
         if (!File.Exists(configuration) && !Directory.Exists(configuration))

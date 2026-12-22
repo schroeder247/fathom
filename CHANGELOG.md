@@ -39,6 +39,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Secrets from the shell and the command line.** The PowerShell module has a `powershell` secret store kind, any vault
+  `Get-Secret` reads, and `Get-`, `Add-`, `Set-` and `Remove-FathomSecretStore`; the passphrase parameters of the
+  `SnmpUser` cmdlets take a `secret://` reference as text. `fathom config validate` checks references without asking a
+  store, and `--resolve` reads them; a host composes the same way with `AddUnreadFathomSecrets()`.
+
 - **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
   changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
   that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check
@@ -604,6 +609,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   table as if it were one instance and never answered; it now uses the names its channel has, the standard modules at least.
 - **A channel injected by a device's name speaks the container's MIB.** `[FromKeyedServices("fan-1")] ISnmpChannel` resolved names
   against the standard modules alone, so a module the configuration or `AddSnmpMib` added was unknown to it and known everywhere else.
+- **A secret store's refresh no longer stops the host on a configuration that does not bind.** A followed change with a value the binder cannot convert (an interval of `banana`) is refused and said once (1027), and the refresh waits for the next change instead of failing the host.
+- **YamlDotNet 18.1.2.** 18.1.1 has a high-severity advisory (GHSA-r5w3-c3gf-w53h), which failed every restore with warnings as errors.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
   registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
   v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
@@ -653,6 +660,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **A configured `Where` works in a native AOT binary** (beta PERF-001). A watch's or sink's `Where` and a policy's
+  `When` failed at start under native AOT ("Type 'Object.Name' not found", then "Operator '&&' incompatible"): trimming
+  had taken the members the grammar names and the operator signatures Dynamic LINQ reflects over. They are kept now, and
+  CI's AOT smoke test runs a configured watch.
+
 - **`Get-SnmpTarget | Get-SnmpValue` reads the targets** (beta DOCS-001). A piped target's unset words (`Retries`,
   `Timeout`) bound as null and failed validation, and with them given the read went to the target's address without the
   context's words. A row naming a device the context holds is now that device, with only the words said on the command
