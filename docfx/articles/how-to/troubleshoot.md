@@ -3,9 +3,36 @@
 SNMP gives you one failure signal, silence, for a dozen causes. This page is how to tell them apart: what
 Fathom throws, what it logs, what it measures, and how to reproduce a fault without the device.
 
+## Start here: by symptom
+
+Find what you see in the first column. The first checks need no C#: the `fathom` command line and the cmdlets say
+the same things the SDK throws.
+
+| What you see | Usual cause | Do |
+| --- | --- | --- |
+| A timeout: `SnmpUnreachableException`, `fathom` exit `3` (or `6` when only some targets are silent), event 1300 | wrong address or port, a firewall, a wrong community (most agents answer one with silence), a device that only speaks v3, or the device is down | `fathom probe <host>` or `Test-SnmpTarget` tells a dead host from a silent agent; then [§3](#3-nothing-comes-back-at-all) |
+| Small reads answer, large ones time out | a device that drops what it should answer `tooBig` | [§3](#3-nothing-comes-back-at-all), and [Too big is not unreachable](resilience.md#too-big-is-not-unreachable) |
+| Refused at v3: `SnmpAuthenticationException`, exit `4`, `usmStatsWrongDigests` | wrong passphrase or authentication protocol for that user | [§4](#4-snmpv3-authentication-failures) |
+| v3 authenticates, then values will not decrypt | the other AES-192/256 dialect (`Aes256` against `Aes256Reeder`) | [Security: USM](../concepts/security.md#usm-v3) |
+| Event 1110 on a device's every restart | the device does not keep its boots counter | [§4](#4-snmpv3-authentication-failures) |
+| A name is refused as unknown, exit `2` | the vendor's MIB is not loaded | [Your MIBs](../tutorial/03-your-mibs.md) |
+| A value reads `noSuchObject` or `noSuchInstance` | the device does not implement that object, or not at that index; this is an answer, not a failure | [Errors: what is not an exception](../reference/errors.md#what-is-not-an-exception) |
+| The agent answers with an error-status, exit `5` | the device refused the request: `notWritable`, `wrongType`, `noAccess` | read the status name; for writes, [Write safely](write-safely.md) |
+| A walk never ends, or ends early | a broken agent, or a v1 agent | [§5](#5-walks-that-behave-oddly) |
+| Traps or informs do not arrive | the receiver's address or port, privilege for port 162, a firewall | [§8](#8-notifications-that-do-not-arrive), [Network requirements](../reference/network-requirements.md) |
+| The process stops at start, naming a key | a typo or an invalid value in the configuration | `fathom config validate --config <file>`; [§9](#9-configuration-that-does-not-bind) |
+| Samples go missing; event 1032 | a reader slower than the polls | [Scale, buffer and back-pressure](scale-and-buffering.md) |
+| `Broken` above zero in the status | a circuit breaker is open for a device that stopped answering | [§7](#7-read-the-status), [Add resilience](resilience.md#3-catch-an-open-circuit) |
+| `fathom` exit `1`: another program holds that address and port | a second lab, agent or receiver on the same port | stop the other one, or choose another port |
+| `dotnet --version` fails inside the repository | an older SDK is first on the PATH | [Install: build from source](../get-started/install.md#build-from-source) |
+
+To see what is on the wire from a shell, add `-Verbose` to any cmdlet, or raise the log level in the configuration's
+`Logging` section; [§2](#2-turn-on-the-log) does the same in C#. When you open an issue, include the event IDs you
+saw, the exit code or exception type, the SNMP version, and the output of `fathom config show` (secrets print as `***`).
+
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`,
+The sections below are C#, and use the Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`,
 and from its channel block `factory` and `target`, plus `using Microsoft.Extensions.Logging;`.
 
 - **Minimum:** one target node and a logger.
