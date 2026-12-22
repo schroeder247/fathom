@@ -143,6 +143,7 @@ public static class FathomServiceCollectionExtensions
             FathomDiscovery discovery = provider.GetRequiredService<FathomDiscovery>();
             SnmpMibSource corpus = provider.GetRequiredService<SnmpMibSource>();
             FathomEnvironments root = FathomEnvironmentComposition.Compose(
+                provider.GetRequiredService<FathomSecretReader>(),
                 options.CurrentValue,
                 corpus.Current,
                 // Minted through the factory, so a v3 target gets the USM envelope and every registered

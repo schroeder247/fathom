@@ -560,6 +560,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
+  registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
+  v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
+  authenticate. Communities (levels, targets, discovery, policies, agents) and USM passphrases and keys now all go
+  through one reader, which opens the token or refuses it at start naming the key; a reload or a write that brings in a
+  token nothing can open is refused and the last good configuration stays. `FathomConfiguration.Declared`,
+  `FathomConfiguration.Settled`, `SnmpSecurityOptions.ToUsers` and `FathomEnvironments.Build` take the protector where
+  there is no container.
 - **Predicate text is bounded before it is parsed** (CFG-S05). A `where` on `GET /plane`, a watch's or rule's predicate
   and a policy's `When` are refused past 2,048 characters or 32 nested brackets, so the text's author does not choose
   how deep the parser's stack goes.

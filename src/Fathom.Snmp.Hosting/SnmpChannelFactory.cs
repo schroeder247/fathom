@@ -24,7 +24,8 @@ internal sealed class SnmpChannelFactory(
     IServiceProvider services,
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
-    SnmpMib? mib = null) : ISnmpChannelFactory, IAsyncDisposable
+    SnmpMib? mib = null,
+    FathomSecretReader? secrets = null) : ISnmpChannelFactory, IAsyncDisposable
 {
     // The device the configuration declares by that name, settled exactly as the tree settles it: its reach words
     // cascaded, its policies applied, its resilience words beside it. A name held twice is refused naming both places.
@@ -33,7 +34,7 @@ internal sealed class SnmpChannelFactory(
         ArgumentNullException.ThrowIfNull(name);
 
         IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all =
-            FathomSettlement.Settled(options.CurrentValue, mib ?? SnmpMib.Default);
+            FathomSettlement.Settled(options.CurrentValue, mib ?? SnmpMib.Default, secrets ?? FathomSecretReader.Plain);
         (string Path, FathomSettlement.SnmpSettled Settled)[] named =
             [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
         if (named.Length > 1)
