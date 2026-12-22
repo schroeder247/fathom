@@ -14,9 +14,11 @@ reference is browsed by namespace; the last column is where each package starts.
 | `Fathom.Snmp.Core` | The parts: the engine, channels and their decorators, the MIB and its generated module clients, agents, notifications. | <xref:Fathom.SnmpEngine>, <xref:Fathom.ISnmpChannel> |
 | `Fathom.Snmp.Hosting` | Devices in an application: the configuration graph, `AddSnmp`, keyed channels and clients, discovery, hosted agents and receivers. | <xref:Fathom.SnmpServiceCollectionExtensions>, <xref:Fathom.FathomConfiguration> |
 | `Fathom.Snmp.Environment` | The estate as one tree: the context, environments, monitors, the data plane, watches, policies, sinks. | <xref:Fathom.FathomContext> |
-| Faces and add-ons | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `Analysis` (spikes, change points), `Ldap` (the estate from a directory), `Dtls` (SNMPv3 over DTLS), `AspNetCore` (HTTP endpoints), `PowerShell` (the cmdlets). | |
+| Faces and add-ons | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `Analysis` (spikes, change points), `Ldap` (the estate from a directory), `Dtls` (SNMPv3 over DTLS), `AspNetCore` (HTTP endpoints), `AgentX` (master and subagent), `Configuration` (YAML and the file stack), `Mib.Runtime` (compile MIBs at run time), `Compute` (aggregates over series), `PowerShell` (the cmdlets). | |
 
 Browse the namespaces in the table of contents.
+
+What a registration call adds to a container is in [Dependency injection](../articles/reference/dependency-injection.md).
 
 Looking for how to *use* something rather than what it is? Start with the
 [cookbook](../articles/cookbook.md) — every recipe there is a passing test.

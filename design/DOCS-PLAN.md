@@ -124,6 +124,10 @@ docfx/
       diagnostics.md
       rfc-conformance.md                (generated from docs/)
       feature-catalog.md                every feature → the page that teaches it
+      network-requirements.md           every port, protocol and direction
+      limits-and-known-issues.md        status, what is not built, limits by design
+      dependency-injection.md           every registration call, what it adds, keyed services, replacing a default
+      compatibility-and-support.md      platforms, SNMP versions, AOT, what an alpha may break, where fixes go
       glossary.md                       SNMP's words, then Fathom's (§2), each with its type
                                         (architecture, roadmap and conventions are wiki pages, §0)
     cookbook.md                         recipes; first rungs first; every recipe a usage-only snippet
