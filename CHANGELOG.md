@@ -636,6 +636,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An agent and a trap receiver injected by name are the ones running now.** After a reload changed an agent's words,
+  `[FromKeyedServices("sim")] ISnmpListener` was the closed listener, and a receiver's changed words (`Bind`, `Buffer`)
+  were never taken at all. Both are now views that follow the name, and receivers follow the configuration as agents do:
+  one `await foreach` over an injected receiver reads on across the change and ends when the name is taken out. A
+  receiver a change cannot open is logged by name (event 1509) and the others keep receiving. Disposing either view
+  ends nothing; the factory closes what it opened.
+
 - **Disposing an injected channel ends nothing.** `await using var channel = provider.GetRequiredKeyedService<ISnmpChannel>("core-1")`
   used to make that name throw `ObjectDisposedException` for everyone else in the process when no tree was composed.
   The injected channel is the container's: disposing it is harmless, what was minted for it is released when the

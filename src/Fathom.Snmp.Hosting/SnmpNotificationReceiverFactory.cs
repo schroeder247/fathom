@@ -32,13 +32,14 @@ internal sealed class SnmpNotificationReceiverFactory(
     TimeProvider? time = null,
     IUsmUserStore? users = null,
     SnmpEngine? engine = null,
-    FathomMetrics? metrics = null) : ISnmpNotificationReceiverFactory
+    FathomMetrics? metrics = null) : ISnmpNotificationReceiverFactory, IFathomFollowing
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
     // written into the context in place) describes another socket, and is reopened on it.
     private readonly ConcurrentDictionary<string, (Words Words, UdpSnmpNotificationReceiver Receiver)> _open =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _opening = new();
+    private bool _disposed;
 
     /// <summary>What a receiver was opened from, compared by value.</summary>
     private readonly record struct Words(string Bind, int? Buffer, System.Threading.Channels.BoundedChannelFullMode WhenFull, string? EngineId, string? EngineIdFile, uint? Enterprise)
@@ -66,6 +67,7 @@ internal sealed class SnmpNotificationReceiverFactory(
 
         lock (_opening)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);                                     // never a socket opened behind a closed container
             if (_open.TryGetValue(name, out held))
             {
                 if (held.Words == words && !held.Receiver.IsDisposed) return held.Receiver;
@@ -140,8 +142,37 @@ internal sealed class SnmpNotificationReceiverFactory(
     // The number the documentation's examples use; an organisation with its own says so in Enterprise.
     private const uint DocumentationEnterprise = 99999;
 
+    /// <summary>
+    /// <b>The receivers follow the configuration</b>, as the agents do: one declared now is open; one whose words changed
+    /// is closed and opened again on them; one no longer declared is closed, and its readers see their stream end.
+    /// What cannot be opened is logged (1509) and the rest still receive (design review DI-03).
+    /// </summary>
+    /// <param name="next">The configuration now in force.</param>
+    public void Follow(FathomConfiguration next)
+    {
+        foreach ((string name, (Words words, UdpSnmpNotificationReceiver receiver)) in _open)
+        {
+            if (next.Receivers.TryGetValue(name, out SnmpReceiverOptions? declared) && Words.Of(declared) == words) continue;
+            lock (_opening)
+            {
+                if (_open.TryGetValue(name, out var held) && ReferenceEquals(held.Receiver, receiver) && _open.TryRemove(name, out _))
+                    receiver.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+
+        foreach (string name in next.Receivers.Keys)
+        {
+            try { Create(name); }
+            catch (Exception refused) when (refused is InvalidOperationException or IOException or FormatException or System.Net.Sockets.SocketException or UnauthorizedAccessException)
+            {
+                loggers?.CreateLogger($"Fathom.Notifications.{name}").ReceiverNotOpened(refused, name, refused.Message);
+            }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
+        lock (_opening) _disposed = true;
         foreach ((_, ISnmpNotificationReceiver receiver) in _open.Values)
             await receiver.DisposeAsync().ConfigureAwait(false);
 
