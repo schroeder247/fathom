@@ -565,4 +565,39 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         lock (output) lock (error) return (output.ToString(), error.ToString());
     }
+
+    /// <summary>Two environments' <c>core-1</c> are two devices: each record says whose it is, and the bare name is refused naming both.</summary>
+    [Fact]
+    public async Task Devices_of_one_name_are_told_apart()
+    {
+        await using ISnmpListener acme = Named("acme-core"), globex = Named("globex-core");
+        string config = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-shared-").FullName, "fathom.yaml");
+        await File.WriteAllTextAsync(config, $$"""
+            Fathom:
+              Environments:
+                acme: { Targets: { core-1: { Address: "{{acme.EndPoint}}" } } }
+                globex: { Targets: { core-1: { Address: "{{globex.EndPoint}}" } } }
+            """, TestContext.Current.CancellationToken);
+
+        (int code, string read, _) = await Cli.RunAsync("get", "*", "sysName", "--config", config);
+        (int next, string after, _) = await Cli.RunAsync("get", "*", "sysDescr", "--next", "--config", config);
+        (int tabled, string table, string error) = await Cli.RunAsync("table", "*", "ifTable", "--config", config, "--output", "csv");
+        (int bare, _, string refused) = await Cli.RunAsync("get", "core-1", "sysName", "--config", config);
+        (_, string one, _) = await Cli.RunAsync("get", "globex/core-1", "sysName", "--config", config);
+
+        Assert.Equal((0, 0, 0, ""), (code, next, tabled, error));
+        Assert.Equal(["acme/core-1\tsysName.0 = acme-core", "globex/core-1\tsysName.0 = globex-core"], Cli.Lines(read).Order(StringComparer.Ordinal));
+        Assert.Equal(["acme/core-1\tsysName.0 = acme-core", "globex/core-1\tsysName.0 = globex-core"], Cli.Lines(after));
+        Assert.Contains("acme/core-1,1,acme-core", table, StringComparison.Ordinal);
+        Assert.Contains("globex/core-1,1,globex-core", table, StringComparison.Ordinal);
+        Assert.NotEqual(0, bare);
+        Assert.Contains("acme/core-1, globex/core-1", refused, StringComparison.Ordinal);
+        Assert.Equal("core-1\tsysName.0 = globex-core", one.Trim());
+
+        static ISnmpListener Named(string name) => SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(name))),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString(System.Text.Encoding.UTF8.GetBytes(name))),
+        ], SnmpMib.Default).Serve();
+    }
 }

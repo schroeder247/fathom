@@ -46,7 +46,7 @@ public sealed class SnmpVariableSampleBatch : IReadOnlyList<SnmpVariableSample>
 
     /// <summary>The last sample of each (target, object) in the window — the state at <see cref="End"/>.</summary>
     public IReadOnlyList<SnmpVariableSample> Latest
-        => [.. _samples.GroupBy(sample => (sample.Target, sample.Object.Oid)).Select(group => group.Last())];
+        => [.. _samples.GroupBy(sample => (sample.Environment, sample.Scope, sample.Target, sample.Object.Oid)).Select(group => group.Last())];
 
     /// <summary>
     /// One target's latest state in this window, as a value set: the last value of each object it reported,

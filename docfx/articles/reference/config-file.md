@@ -897,7 +897,8 @@ and says so (warning 1029, naming the seed and the targets the environment holds
 
 A map, keyed by the device's name: `Targets: { core-1: { Address: 10.0.0.1 } }`. The key is unique at its level, it
 is how `environment.Targets["core-1"]` finds the device, and it is the address too when the row states none — so a
-device known by its DNS name is just `core-1.example.net: {}`.
+device known by its DNS name is just `core-1.example.net: {}`. Two environments or scopes may each hold a `core-1`: from
+above them, say which by its path, `acme/core-1`. A name that fits more than one device is refused, never guessed.
 
 | Key | Type | Meaning |
 | --- | --- | --- |

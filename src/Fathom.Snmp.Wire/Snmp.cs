@@ -781,7 +781,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
                 // Stated rather than defaulted: RFC 2578 §7.1.5 gives IpAddress no empty form, so "nothing"
                 // is not an address and silently sending 0.0.0.0 would be a fabricated reading.
                 null => throw new ArgumentNullException(nameof(value), "an IpAddress has no empty form (RFC 2578 §7.1.5)"),
-                _ => System.Net.IPAddress.Parse(value.ToString() ?? string.Empty),
+                _ => Fathom.Snmp.IpAddress.Parse(value.ToString() ?? string.Empty, ic).ToIPAddress(),
             }),
             SmiType.Opaque => Opaque(value is byte[] raw ? raw : Convert.FromHexString(Hexadecimal(value))),
             SmiType.OctetString => Octets(value),
@@ -1186,8 +1186,8 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
                     // A Try* method reports false rather than throwing, so the IPv4 rule is checked here
                     // instead of letting the validating factory raise — "IpAddress: ::1" used to parse
                     // happily into a sixteen-octet IpAddress that no agent could read.
-                    if (IPAddress.Parse(payload) is not { AddressFamily: System.Net.Sockets.AddressFamily.InterNetwork } ip) return false;
-                    value = SnmpValue.IpAddress(ip);
+                    if (!IpAddress.TryParse(payload, CultureInfo.InvariantCulture, out IpAddress ip)) return false;
+                    value = SnmpValue.IpAddress(ip.ToIPAddress());
                     return true;
                 case "OID": value = SnmpValue.ObjectIdentifier(Oid.Parse(payload)); return true;
                 case "OctetString": value = SnmpValue.OctetString(Convert.FromHexString(Strip0x(payload))); return true;

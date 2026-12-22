@@ -70,6 +70,10 @@ await foreach (SnmpRowSample<IfMib.IfEntry> port in site.Watch(IfMib.IfTable))  
 A write is tried on every device at once. One refusal does not stop the others, and it cannot be missed: the call throws,
 with an answer for each device.
 
+A result keyed by name needs one device per name. Two sites may each have a `core-1`, and then a read across both would have
+to choose, so it is refused before anything is sent, naming both paths (`acme/core-1`, `globex/core-1`). Read one scope at a
+time, or stream samples, which say the environment and scope they came from.
+
 ## Composed by hand
 
 <!-- snippet: every-level-by-hand -->

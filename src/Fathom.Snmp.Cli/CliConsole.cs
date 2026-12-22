@@ -71,12 +71,18 @@ internal sealed class CliConsole : IDisposable
         return !OperatingSystem.IsWindows() && failure.HResult == BrokenPipe;
     }
 
-    // Unbuffered, so every line a command writes is a write the system answers: the next one after the reader has
-    // gone fails. Windows gives no handle to open this way without P/Invoke; its console stream is used as it is.
+    // A pipe is written unbuffered through a stream of its own, so every line is a write the system answers and the next
+    // one after the reader has gone fails: the console's stream takes that failure silently. A file is the console's
+    // stream, which writes where the descriptor stands: a FileStream keeps an offset of its own and leaves the shared one
+    // where it was, so the next command in `{ fathom get a x; fathom get b x; } > f` wrote over this one's lines. Windows
+    // gives no handle to open this way without P/Invoke; its console stream is used as it is.
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the handle is the process's standard output: borrowed, never this stream's to close")]
-    private static Stream StandardOutput() => OperatingSystem.IsWindows()
-        ? Console.OpenStandardOutput()
-        : new FileStream(new SafeFileHandle(1, ownsHandle: false), FileAccess.Write, bufferSize: 0);
+    private static Stream StandardOutput()
+    {
+        if (OperatingSystem.IsWindows()) return Console.OpenStandardOutput();
+        var direct = new FileStream(new SafeFileHandle(1, ownsHandle: false), FileAccess.Write, bufferSize: 0);
+        return direct.CanSeek ? Console.OpenStandardOutput() : direct;
+    }
 
     /// <inheritdoc/>
     public void Dispose()

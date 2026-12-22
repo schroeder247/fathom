@@ -213,7 +213,7 @@ public static class FathomWatches
         => node.Configuration.GetChildren().Any() || (node is IFathomScope scope and not IFathomTargetNode && scope.Any(target => target.Configuration.GetChildren().Any()));
 
     private static bool Leaves(IFathomNode node, SnmpObjectReference asked)
-        => node is IFathomScope scope && scope.Any(target => target.Pulls.Any(pull => FathomPollPlan.DeclaredOf(asked).Asks(pull.Objects)));
+        => node is IFathomScope scope && scope.Targets.Any(target => target.Pulls.Any(pull => FathomPollPlan.DeclaredOf(asked).Asks(pull.Objects)));
 
     private static InvalidOperationException NothingPolls(ISnmpQueryable source, SnmpObjectReference? asked)
     {

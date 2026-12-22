@@ -45,6 +45,25 @@ public sealed class SmiValueTests
         Assert.Throws<FormatException>(() => Oid.Parse([0xC3], CultureInfo.InvariantCulture));
     }
 
+    /// <summary>
+    /// <b>An address is the four octets written, or it is refused.</b> <see cref="IPAddress"/> also reads inet_aton's
+    /// shorthand and octal, so a mistyped address was a different one, and a SET wrote it.
+    /// </summary>
+    [Theory]
+    [InlineData("10.0.0")]
+    [InlineData("1.2.3")]
+    [InlineData("10")]
+    [InlineData("010.0.0.1")]
+    [InlineData("0x0a.0.0.1")]
+    public void A_shorthand_address_is_refused_by_every_parser(string mistyped)
+    {
+        Assert.Equal(10, IPAddress.Parse("010.0.0.12").GetAddressBytes()[0] + 2);            // what the BCL makes of a leading zero: 8
+        Assert.False(IpAddress.TryParse(mistyped, CultureInfo.InvariantCulture, out _));
+        Assert.Throws<FormatException>(() => SnmpValue.From(mistyped, SmiType.IpAddress));
+        Assert.False(Varbind.TryParse($"1.3.6.1.2.1.4.20.1.1.1 = IpAddress: {mistyped}", CultureInfo.InvariantCulture, out _));
+        Assert.False(SnmpInetAddress.TryParse(mistyped, CultureInfo.InvariantCulture, out SnmpInetAddress parsed) && parsed.Address is not null);
+    }
+
     /// <summary><see cref="SnmpValue"/> formats only; its octets render as text with non-ASCII characters intact.</summary>
     [Fact]
     public void An_snmp_value_writes_utf8_as_it_does_utf16()

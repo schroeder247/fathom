@@ -133,6 +133,14 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
         _ => noun,
     };
 
+    /// <summary>
+    /// A value of a hashtable as the configuration's text: a configuration is read in the invariant culture, so it is
+    /// written in it, whatever the shell's is — a German shell's 2.5 is <c>2.5</c> and not <c>2,5</c>, which reads as 25.
+    /// </summary>
+    /// <param name="value">What the hashtable holds.</param>
+    private protected static string? InvariantText(object? value)
+        => value is null ? null : Convert.ToString(value is PSObject wrapped ? wrapped.BaseObject : value, CultureInfo.InvariantCulture);
+
     /// <summary>An item as the shell holds it: the options as the context has them, with where they live and the context.</summary>
     private protected PSObject Item(object options, string typeName, params (string Name, object? Value)[] where)
         => FathomItems.Of(options, typeName, Session, where);
@@ -723,7 +731,7 @@ public abstract class SnmpTargetCmdlet : FathomLevelCmdlet
         {
             case null: yield break;
             case IDictionary table:
-                foreach (DictionaryEntry entry in table) yield return (entry.Key.ToString()!, entry.Value?.ToString() ?? string.Empty);
+                foreach (DictionaryEntry entry in table) yield return (entry.Key.ToString()!, InvariantText(entry.Value) ?? string.Empty);
                 break;
             case string one:
                 yield return Label(one);
@@ -1170,7 +1178,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
         {
             var added = new FathomPolicyAddOptions();
             foreach (object? variable in Items(add["Variables"])) added.Variables.Add(FathomVariableArgument.Of(variable));
-            if (add["Tags"] is IDictionary tags) foreach (DictionaryEntry tag in tags) added.Tags[tag.Key.ToString()!] = tag.Value?.ToString() ?? string.Empty;
+            if (add["Tags"] is IDictionary tags) foreach (DictionaryEntry tag in tags) added.Tags[tag.Key.ToString()!] = InvariantText(tag.Value) ?? string.Empty;
             policy.Add = added;
         }
 
@@ -1190,7 +1198,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
 
     private static void Word(FathomPolicySetOptions set, string key, object? value)
     {
-        string? text = (value is PSObject wrapped ? wrapped.BaseObject : value)?.ToString();
+        string? text = InvariantText(value);
         switch (key.ToUpperInvariant())
         {
             case "COMMUNITY": set.Community = text; break;
@@ -1218,7 +1226,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
         var breaker = new FathomBreakerOptions();
         foreach (DictionaryEntry entry in table)
         {
-            string? text = (entry.Value is PSObject inner ? inner.BaseObject : entry.Value)?.ToString();
+            string? text = InvariantText(entry.Value);
             switch (entry.Key.ToString()!.ToUpperInvariant())
             {
                 case "FAILURERATIO": breaker.FailureRatio = double.Parse(text ?? "0", CultureInfo.InvariantCulture); break;
@@ -1232,11 +1240,11 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
         return breaker;
     }
 
+    // As every interval parameter reads one: a bare number is seconds.
     private static TimeSpan Duration(object? value) => (value is PSObject wrapped ? wrapped.BaseObject : value) switch
     {
         TimeSpan span => span,
-        string text => TimeSpan.Parse(IntervalTransformationAttribute.Suffixed(text) ?? text, CultureInfo.InvariantCulture),
-        var other => TimeSpan.Parse(other?.ToString() ?? "0", CultureInfo.InvariantCulture),
+        _ => IntervalTransformationAttribute.Parse(InvariantText(value) ?? string.Empty),
     };
 }
 
@@ -1368,7 +1376,7 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
         if (Settings is not null)
         {
             sink.Settings.Clear();
-            foreach (DictionaryEntry entry in Settings) sink.Settings[entry.Key.ToString()!] = entry.Value?.ToString() ?? string.Empty;
+            foreach (DictionaryEntry entry in Settings) sink.Settings[entry.Key.ToString()!] = InvariantText(entry.Value) ?? string.Empty;
         }
 
         string name = Name;

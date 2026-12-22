@@ -34,8 +34,8 @@ internal static class FathomSettlement
         ILogger? Audit,
         FathomSecretReader Secrets)
     {
-        /// <summary>What a device said it is, when the root has asked it; <see langword="null"/> until then.</summary>
-        public Func<string, string, SnmpDeviceIdentity?> Identify { get; init; } = static (_, _) => null;
+        /// <summary>What the device at a path said it is, when the root has asked it; <see langword="null"/> until then.</summary>
+        public Func<string, SnmpDeviceIdentity?> Identify { get; init; } = static _ => null;
 
         /// <summary>The targets composed so far, by identity: one name on one conversation in one address space is composed once.</summary>
         public HashSet<SnmpIdentity> Composed { get; } = [];
@@ -268,7 +268,7 @@ internal static class FathomSettlement
         SnmpTarget settled = context.Resolve(ToTarget(key, row, context.Secrets, context.Users, reach));
         // What the device said it is, once asked: a fact a policy may select on (Implements, Vendor, Model),
         // carried on the target like a label, and part of what makes the node the node.
-        if (context.Identify(environment, settled.Name) is { } known) settled = settled with { Identity = known };
+        if (context.Identify(Path(parent, settled.Name)) is { } known) settled = settled with { Identity = known };
 
         // The tree settled the device; the policies in force here enforce over it, root first.
         ImmutableList<Level> path = levels.Add(new Level(row.Policies, row.Exempt, here, row.Interval, row.Stagger, SnmpReach.Row));

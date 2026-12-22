@@ -374,8 +374,9 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         }
 
         if (failure is null) yield break;
-        DateTimeOffset at = (leaf is FathomTargetNode target ? target.Clock : TimeProvider.System).GetUtcNow();
-        foreach (SnmpObjectReference @object in asked) yield return SnmpVariableSample.FromFailure(@object, failure, at);
+        var target = leaf as FathomTargetNode;
+        DateTimeOffset at = (target?.Clock ?? TimeProvider.System).GetUtcNow();
+        foreach (SnmpObjectReference @object in asked) yield return SnmpVariableSample.FromFailure(@object, failure, at) with { AnsweredBy = target?.Target };
     }
 
     /// <summary>
