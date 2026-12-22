@@ -47,12 +47,12 @@ int up = await core.WalkAsync(mib.Reference("ifOperStatus")).CountAsync(cell => 
 
 ## 3. Shape the walk into a table
 
-`TableAsync` walks the table and hands back an `SnmpTable`: rows in index order, each an `SnmpRow` keyed by
+`GetTableAsync` walks the table and hands back an `SnmpTable`: rows in index order, each an `SnmpRow` keyed by
 column name.
 
 <!-- snippet: walk-and-tables-table -->
 ```csharp
-SnmpTable table = await core.TableAsync("ifTable");
+SnmpTable table = await core.GetTableAsync("ifTable");
 
 Console.WriteLine($"{table.Name}: {table.Count} rows");
 foreach (SnmpRow row in table)
@@ -88,11 +88,11 @@ private sealed record Interface(int Index, string Description, uint InOctets, bo
 }
 ```
 
-and `TableAsync<TRow>` returns it:
+and `GetTableAsync<TRow>` returns it:
 
 <!-- snippet: walk-and-tables-typed-rows -->
 ```csharp
-IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
+IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
 foreach (Interface iface in interfaces)
     Console.WriteLine($"{iface.Description}: {iface.InOctets} octets in, {(iface.Up ? "up" : "down")}");
 ```

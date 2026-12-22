@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 
 namespace Fathom;
 
@@ -25,6 +26,7 @@ namespace Fathom;
 public sealed class SnmpVariableScope : ISnmpVariableScope
 {
     private readonly ISnmpQueryable _channel;
+    private readonly ISnmpWritable? _writes;
     private readonly TimeProvider _clock;
     private readonly SnmpMib? _mib;
 
@@ -53,6 +55,7 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
         // means what a read of it means, a twin's node included.
         ArgumentNullException.ThrowIfNull(channel);
         _channel = mib is null ? channel : channel.Knowing(mib);
+        _writes = channel as ISnmpWritable;
         PollOverrides = overrides;
         _clock = clock ?? TimeProvider.System;
         Configuration = configuration ?? None.GetSection(branch.ToString());
@@ -122,6 +125,18 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
         return Branch.Covers(asked) || asked.Covers(Branch)
             ? _channel.WalkAsync(Branch.Covers(asked) ? asked : Branch, cancellationToken)
             : AsyncEnumerable.Empty<SnmpVariableSample>();
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>A branch writes what it covers. Anything outside it is refused before a byte is sent, never dropped: a write left out would read as one that was made.</remarks>
+    public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+        IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        foreach (Varbind value in values)
+            if (!Branch.Covers(new SnmpObjectReference(value.Oid)))
+                throw new SnmpRefusedException($"'{Branch.Name}' does not cover {value.Oid}; write it on the target");
+        return SnmpWrites.Through(_writes, _mib, Branch.Name, values, cancellationToken);
     }
 
     /// <inheritdoc/>

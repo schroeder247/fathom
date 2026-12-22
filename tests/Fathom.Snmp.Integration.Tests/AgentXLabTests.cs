@@ -52,7 +52,7 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
 
             await using var exchange = new UdpSnmpExchange();
             await using SnmpChannel snmpd = Channel(new IPEndPoint(IPAddress.Parse(SnmpdMaster), 161), exchange);
-            SnmpVariableSet read = await snmpd.ReadAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
+            SnmpVariableSet read = await snmpd.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
             Assert.Equal("lab-agentx-master", read.Get<string>("sysName.0"));                // snmpd's own
             Assert.Equal("served by Fathom", read.Get<string>("1.3.6.1.4.1.99999.1.0"));     // Fathom's, through snmpd
 
@@ -92,13 +92,13 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
 
             await using var exchange = new UdpSnmpExchange();
             await using SnmpChannel fathom = Channel(agent.EndPoint, exchange);
-            SnmpVariableSet read = await fathom.ReadAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("sysDescr.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
+            SnmpVariableSet read = await fathom.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("sysDescr.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
             Assert.Equal("lab-agentx-subagent", read.Get<string>("sysName.0"));             // net-snmp's, through Fathom
             Assert.StartsWith("Linux", read.Get<string>("sysDescr.0"), StringComparison.Ordinal);
             Assert.Equal("the Fathom master", read.Get<string>("1.3.6.1.4.1.99999.1.0"));     // the master's own
 
             // A table across the subagent: ifTable by GETBULK, every row net-snmp has (lo and the lab's interface at least).
-            SnmpTable interfaces = await fathom.TableAsync("ifTable", SnmpMib.Default);
+            SnmpTable interfaces = await fathom.GetTableAsync("ifTable", SnmpMib.Default);
             Assert.True(interfaces.Count >= 2, $"ifTable had {interfaces.Count} row(s)");
 
             // The whole of mib-2, walked through the master: in order, ending, and net-snmp's capabilities in sysORTable.

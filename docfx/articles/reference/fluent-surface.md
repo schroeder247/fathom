@@ -165,10 +165,10 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Receiver | Chainable verbs | Read |
 | --- | --- | --- |
-| `IFathomScope` (`FathomEnvironments`, `FathomEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `WalkAsync` · `Observe(plan)` | [Composition](../concepts/composition.md) |
+| `IFathomScope` (`FathomEnvironments`, `FathomEnvironment`, a scope, a target node) | `Where(predicate)` · `this[name]` · `TryGet` · `Scopes[name]` · `Targets` · `GetAsync` · `SetAsync` · `WalkAsync` · `Observe(plan)` · `AsReadOnly()` · `WithinSubtree(subtrees)` | [Composition](../concepts/composition.md) |
 | `IFathomNode` and every tier | `Logged(logger)` · `WithNames(mib)` | [Channels and decorators](../concepts/channels-and-decorators.md) |
 | `ISnmpChannel` | `AsReadOnly()` · `WithinSubtree(subtrees)` · `GetAsync` · `WalkAsync` · `SetAsync` | [Channels and decorators](../concepts/channels-and-decorators.md) |
-| `ISnmpQueryable` (a channel, a node) | `ReadAsync(names)` · `SnapshotAsync(...)` — a set, or one set per target on a scope · `TableAsync(...)` | [The model](../concepts/model.md) |
+| `ISnmpQueryable` (a channel, a node) | `GetVariablesAsync(names)` · `GetSubtreeAsync(...)` — a set, or one set per target on a scope · `GetTableAsync(...)` | [The model](../concepts/model.md) |
 | `IAsyncEnumerable<SnmpVariableSample>` (a monitor, the plane, a walk) | the BCL's async LINQ · `Windows(width)` · `Paced()` · `Serve(...)` · `sink.WriteAsync(samples)` | [Streams and queries](../concepts/streams-and-queries.md) |
 | `FathomDataPlane` | `Watch(name)` · `Subscribe(watches)` · `Watches` · `Where(string)` · `Select(string)` · `Log(logger, rules)` · `Windows(width)` · `Serve(...)` · `Current` · `Readers` · `Status` | [How watching works](../concepts/watching.md) |
 | `FathomMonitor` | `Current` · `Status` · `Readers` · `Leaves` · `StampedBy` · `Merge` | [How watching works](../concepts/watching.md) |

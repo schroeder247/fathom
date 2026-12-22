@@ -21,7 +21,7 @@ Get-SnmpModule [-Target] <Object> [-Module] <String> [-ThrottleLimit <Int32>] [-
 
 ## DESCRIPTION
 
-Get-SnmpModule reads every object a MIB module defines from a device — one GET for the module's scalars and one walk per table — into the module's compiled `Snapshot`, the object the SDK's `SnapshotAsync<TSnapshot>` returns in C#: every scalar a typed property, every table a dictionary of its compiled rows keyed by their typed INDEX, in index order. From there it is plain objects: `$m.IfTable[3].IfDescr` is a property read, never a request.
+Get-SnmpModule reads every object a MIB module defines from a device — one GET for the module's scalars and one walk per table — into the module's compiled `Snapshot`, the object the SDK's `GetAsync<TSnapshot>` returns in C#: every scalar a typed property, every table a dictionary of its compiled rows keyed by their typed INDEX, in index order. From there it is plain objects: `$m.IfTable[3].IfDescr` is a property read, never a request.
 
 A module is compiled when the SDK ships it typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) or Import-SnmpMib compiled it. A module has no generic shape — Invoke-SnmpWalk is the explorer for a subtree — so a module the MIB knows only by name is refused with the error `MibModuleNotCompiled`, saying to import its file, and a name no loaded module has is refused with `UnknownMibModule`.
 

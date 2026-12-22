@@ -18,7 +18,7 @@ public static class SnmpSnapshot
     /// <param name="branch">The subtree to walk.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<SnmpVariableSet> SnapshotAsync(
+    public static async ValueTask<SnmpVariableSet> GetSubtreeAsync(
         this ISnmpQueryable source,
         SnmpObjectReference branch,
         SnmpMib? mib = null,
@@ -29,7 +29,7 @@ public static class SnmpSnapshot
 
         List<SnmpVariableSample> samples = await source.WalkAsync(mib.Resolve(branch), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        SnmpSingleTarget.Ensure(samples, nameof(SnapshotAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetSubtreeAsync));
         return SnmpVariableSet.From(samples, mib, (source as ISnmpTargetSource)?.Target);
     }
 
@@ -42,7 +42,7 @@ public static class SnmpSnapshot
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="progress">Where to report; the BCL's <see cref="IProgress{T}"/>, so a UI or a shell bridges it to its own thread.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<SnmpVariableSet> SnapshotAsync(
+    public static async ValueTask<SnmpVariableSet> GetSubtreeAsync(
         this ISnmpQueryable source,
         SnmpObjectReference branch,
         SnmpMib? mib,
@@ -61,7 +61,7 @@ public static class SnmpSnapshot
         }
 
         progress?.Report(new SnmpReadProgress(activity, null, samples.Count, 1, 1));
-        SnmpSingleTarget.Ensure(samples, nameof(SnapshotAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetSubtreeAsync));
         return SnmpVariableSet.From(samples, mib, (source as ISnmpTargetSource)?.Target);
     }
 
@@ -70,7 +70,7 @@ public static class SnmpSnapshot
     /// <param name="objects">What to ask for.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<SnmpVariableSet> ReadAsync(
+    public static async ValueTask<SnmpVariableSet> GetVariablesAsync(
         this ISnmpQueryable source,
         IReadOnlyList<SnmpObjectReference> objects,
         SnmpMib? mib = null,
@@ -81,24 +81,24 @@ public static class SnmpSnapshot
 
         List<SnmpVariableSample> samples = await source.GetAsync(mib.Resolve(objects), cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
 
-        SnmpSingleTarget.Ensure(samples, nameof(ReadAsync));
+        SnmpSingleTarget.Ensure(samples, nameof(GetVariablesAsync));
         return SnmpVariableSet.From(samples, mib, (source as ISnmpTargetSource)?.Target);
     }
 
     /// <summary>
-    /// <b>Read a whole module into its compiled object</b>: <c>IfMib.Snapshot ifMib = await device.SnapshotAsync&lt;IfMib.Snapshot&gt;()</c>,
+    /// <b>Read a whole module into its compiled object</b>: <c>IfMib.Snapshot ifMib = await device.GetAsync&lt;IfMib.Snapshot&gt;()</c>,
     /// then <c>ifMib.IfTable[3].IfDescr</c>. One GET for the scalars and one walk per table; from there it is
     /// plain objects.
     /// </summary>
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
     /// <param name="source">A channel or a target.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<TSnapshot> SnapshotAsync<TSnapshot>(this ISnmpQueryable source, CancellationToken cancellationToken = default)
+    public static async ValueTask<TSnapshot> GetAsync<TSnapshot>(this ISnmpQueryable source, CancellationToken cancellationToken = default)
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
         ArgumentNullException.ThrowIfNull(source);
         (List<SnmpVariableSample> scalars, List<SnmpVariableSample> walked) = await ModuleAsync<TSnapshot>(source, cancellationToken).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure([.. scalars, .. walked], nameof(SnapshotAsync));
+        SnmpSingleTarget.Ensure([.. scalars, .. walked], nameof(GetAsync));
         return TSnapshot.Bind(SnmpVariableSet.From(scalars), walked);
     }
 
@@ -110,12 +110,12 @@ public static class SnmpSnapshot
     /// <param name="source">A channel or a target.</param>
     /// <param name="progress">Where to report.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static async ValueTask<TSnapshot> SnapshotAsync<TSnapshot>(this ISnmpQueryable source, IProgress<SnmpReadProgress>? progress, CancellationToken cancellationToken = default)
+    public static async ValueTask<TSnapshot> GetAsync<TSnapshot>(this ISnmpQueryable source, IProgress<SnmpReadProgress>? progress, CancellationToken cancellationToken = default)
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
         ArgumentNullException.ThrowIfNull(source);
         (List<SnmpVariableSample> scalars, List<SnmpVariableSample> walked) = await ModuleAsync<TSnapshot>(source, cancellationToken, progress).ConfigureAwait(false);
-        SnmpSingleTarget.Ensure([.. scalars, .. walked], nameof(SnapshotAsync));
+        SnmpSingleTarget.Ensure([.. scalars, .. walked], nameof(GetAsync));
         return TSnapshot.Bind(SnmpVariableSet.From(scalars), walked);
     }
 

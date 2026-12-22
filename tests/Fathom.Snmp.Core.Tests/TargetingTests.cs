@@ -50,7 +50,7 @@ public sealed class TargetingTests
 
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
         SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>()
-            .Create(environment.Targets["core-1"].Target).ReadAsync(["sysName.0"]);
+            .Create(environment.Targets["core-1"].Target).GetVariablesAsync(["sysName.0"]);
 
         Assert.Equal("by-number", read.Get<string>("sysName.0"));                          // "wrong" would have been silence
         await host.StopAsync();
@@ -84,7 +84,7 @@ public sealed class TargetingTests
             FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
             Assert.Equal(4, environment.Targets["six-1"].Target.Retries);
             SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>()
-                .Create(environment.Targets["six-1"].Target).ReadAsync(["sysName.0"]);
+                .Create(environment.Targets["six-1"].Target).GetVariablesAsync(["sysName.0"]);
             Assert.Equal("by-six", read.Get<string>("sysName.0"));
             await host.StopAsync();
         }
@@ -118,7 +118,7 @@ public sealed class TargetingTests
         Assert.NotNull(target.Resolved);                                                   // with an address behind it
         Assert.Equal("public", target.Community.Reveal());                                 // and the network matched on that address
 
-        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("by-name", read.Get<string>("sysName.0"));
         await host.StopAsync();
     }
@@ -211,7 +211,7 @@ public sealed class TargetingTests
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
         SnmpTarget resolved = Assert.Single(environment.Targets.Select(node => node.Target));
         Assert.Equal(3, resolved.Retries);
-        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(resolved).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(resolved).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("by-service", read.Get<string>("sysName.0"));
         await host.StopAsync();
     }

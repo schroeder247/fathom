@@ -111,7 +111,7 @@ core-2             ifDescr.1                    Gi1/0/24
 ## Read a table as rows
 
 `Get-SnmpTable` walks the table and shapes the result by the MIB. `ifTable` is a table the SDK ships compiled,
-so each **row** is its compiled record — `Fathom.Mibs.IfMib+IfEntry`, the same object C#'s `TableAsync`
+so each **row** is its compiled record — `Fathom.Mibs.IfMib+IfEntry`, the same object C#'s `GetAsync`
 returns — with a property per column, typed as the MIB declares it, its INDEX column (`IfIndex`) among them,
 and the `Target` it came from. The default view is the target, the INDEX and the first two columns after it:
 

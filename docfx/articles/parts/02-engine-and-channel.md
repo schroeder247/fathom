@@ -16,7 +16,7 @@ The [Setup](index.md#setup) devices, and the `target` from [step 1](01-values-an
 await using var engine = new SnmpEngine();
 await using ISnmpChannel channel = engine.CreateChannel(target);
 
-SnmpVariableSet read = await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]);
+SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
 Console.WriteLine(read.Get<string>("1.3.6.1.2.1.1.5.0"));
 ```
 
@@ -26,7 +26,7 @@ Output:
 core-1
 ```
 
-`CreateChannel` picks the v1, v2c or v3 channel the target asks for. `ReadAsync` sends one GET with every object
+`CreateChannel` picks the v1, v2c or v3 channel the target asks for. `GetVariablesAsync` sends one GET with every object
 asked for. A device that does not answer within the target's `Timeout` is asked again `Retries` times, and then
 `SnmpUnreachableException` is thrown.
 
@@ -38,7 +38,7 @@ A channel reads OIDs. `WithMib` wraps it in one that also reads names, here the 
 ```csharp
 await using ISnmpChannel channel = engine.CreateChannel(target).WithMib(SnmpMib.Default);
 
-SnmpVariableSet system = await channel.ReadAsync(["sysName", "ifNumber"]);
+SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "ifNumber"]);
 Console.WriteLine($"{system.Get<string>("sysName")} has {system.Get<int>("ifNumber")} interfaces");
 ```
 

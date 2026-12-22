@@ -211,7 +211,7 @@ One per entry, with the type name Fathom.SnmpArpEntry: Interface, Address, Physi
 
 ## NOTES
 
-The SDK's side is `node.TableAsync(IpMib.IpNetToPhysicalTable)`, which returns the typed rows this cmdlet renders.
+The SDK's side is `node.GetAsync(IpMib.IpNetToPhysicalTable)`, which returns the typed rows this cmdlet renders.
 
 ## RELATED LINKS
 

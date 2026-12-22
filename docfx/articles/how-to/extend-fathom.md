@@ -147,7 +147,7 @@ Whatever the format, it exports what a channel reads:
 
 <!-- snippet: extend-fathom-export -->
 ```csharp
-string profile = new DatadogProfileExporter("core-1").Export(await channel.SnapshotAsync("1.3.6.1.2.1"), mib);
+string profile = new DatadogProfileExporter("core-1").Export(await channel.GetSubtreeAsync("1.3.6.1.2.1"), mib);
 ```
 
 An exporter covers a walked device (what the device implements) and a schema alone (`mib.Subtree("ifMIB")`

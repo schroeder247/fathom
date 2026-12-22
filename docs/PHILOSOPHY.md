@@ -145,7 +145,7 @@ because every slice IS its collection (Audit 1); the axis verbs exist for what L
 shape preservation, range semantics, wire pushdown.
 
 The loop this closes: definitions describe the tree (`mib.Subtree`), the environment materializes
-it (`env.SnapshotAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
+it (`env.GetSubtreeAsync()`), a `SnmpVariableSet` captures one target's slice, `Diff` compares along time,
 and `Serve()` re-materializes a slice as an environment again (a proxy). No step needs a
 translation layer because every step addresses the same space.
 

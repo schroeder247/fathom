@@ -7,8 +7,8 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>A write is one awaited SET, typed by its handle.</b> <see cref="ISnmpChannel.SetAsync"/> streams its Response
-/// and so sends nothing until enumerated; <see cref="SnmpTypedWrites.SetValueAsync{T}(ISnmpChannel, MibScalar{T}, T, CancellationToken)"/>
+/// <b>A write is one awaited SET, typed by its handle.</b> <see cref="ISnmpWritable.SetAsync"/> streams its Response
+/// and so sends nothing until enumerated; <see cref="SnmpTypedWrites.SetAsync{T}(ISnmpWritable, MibScalar{T}, T, CancellationToken)"/>
 /// is the write a caller means: the value goes out as the object's syntax, and what the agent now holds comes back.
 /// </summary>
 public sealed class TypedWriteTests
@@ -25,10 +25,10 @@ public sealed class TypedWriteTests
         await using var exchange = new UdpSnmpExchange();
         await using SnmpChannel writer = Channel(served, exchange, "private");
 
-        string now = await writer.SetValueAsync(SnmpV2Mib.SysName, "edge-9", TestContext.Current.CancellationToken);
+        string now = await writer.SetAsync(SnmpV2Mib.SysName, "edge-9", TestContext.Current.CancellationToken);
 
         Assert.Equal("edge-9", now);
-        Assert.Equal("edge-9", await writer.GetValueAsync(SnmpV2Mib.SysName, TestContext.Current.CancellationToken));
+        Assert.Equal("edge-9", await writer.GetAsync(SnmpV2Mib.SysName, TestContext.Current.CancellationToken));
     }
 
     /// <summary>A cell goes out as its column types it: an enumerated INTEGER as its number, not its name.</summary>
@@ -40,10 +40,10 @@ public sealed class TypedWriteTests
         await using var exchange = new UdpSnmpExchange();
         await using SnmpChannel writer = Channel(served, exchange, "private");
 
-        IfMib.IfAdminStatusValue now = await writer.SetValueAsync(IfMib.IfAdminStatus, Oid.Parse("1"), IfMib.IfAdminStatusValue.Down, TestContext.Current.CancellationToken);
+        IfMib.IfAdminStatusValue now = await writer.SetAsync(IfMib.IfAdminStatus, Oid.Parse("1"), IfMib.IfAdminStatusValue.Down, TestContext.Current.CancellationToken);
 
         Assert.Equal(IfMib.IfAdminStatusValue.Down, now);
-        Assert.Equal(IfMib.IfAdminStatusValue.Down, await writer.GetValueAsync(IfMib.IfAdminStatus, Oid.Parse("1"), TestContext.Current.CancellationToken));
+        Assert.Equal(IfMib.IfAdminStatusValue.Down, await writer.GetAsync(IfMib.IfAdminStatus, Oid.Parse("1"), TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -54,7 +54,7 @@ public sealed class TypedWriteTests
         await using SnmpChannel reader = Channel(served, exchange, "public");
 
         SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(
-            async () => await reader.SetValueAsync(SnmpV2Mib.SysName, "edge-9", TestContext.Current.CancellationToken));
+            async () => await reader.SetAsync(SnmpV2Mib.SysName, "edge-9", TestContext.Current.CancellationToken));
 
         Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
     }

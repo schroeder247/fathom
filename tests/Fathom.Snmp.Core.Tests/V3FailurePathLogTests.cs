@@ -69,7 +69,7 @@ public sealed class V3FailurePathLogTests
             new LoggerFactory([provider]).CreateLogger("Fathom.Wire"));
 
         SnmpAuthenticationException refused = await Assert.ThrowsAsync<SnmpAuthenticationException>(
-            () => channel.ReadAsync([Mib.Reference("sysName.0")], Mib).AsTask());
+            () => channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib).AsTask());
 
         Assert.Contains("nobody", refused.Message, StringComparison.Ordinal);
         Assert.Contains(provider.Collector.GetSnapshot(), r => r.Id.Id == 1106);
@@ -97,7 +97,7 @@ public sealed class V3FailurePathLogTests
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
             new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = wrong, Retries = 0, Timeout = TimeSpan.FromSeconds(10) });
 
-        await Assert.ThrowsAnyAsync<SnmpException>(async () => await channel.ReadAsync([Mib.Reference("sysName.0")], Mib));
+        await Assert.ThrowsAnyAsync<SnmpException>(async () => await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib));
 
         FakeLogRecord refused = Assert.Single(log.Collector.GetSnapshot(), record => record.Id.Id == 1603);
         Assert.Equal(LogLevel.Warning, refused.Level);
@@ -123,7 +123,7 @@ public sealed class V3FailurePathLogTests
             exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
             new SnmpTarget { Name = "core-1", EndPoint = agent.EndPoint, Version = SnmpVersion.V3, User = Known(), Retries = 0, Timeout = TimeSpan.FromSeconds(10) });
 
-        await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
 
         Assert.DoesNotContain(log.Collector.GetSnapshot(), record => record.Id.Id == 1603 && record.Message.Contains("UnknownEngineIDs", StringComparison.Ordinal));
     }

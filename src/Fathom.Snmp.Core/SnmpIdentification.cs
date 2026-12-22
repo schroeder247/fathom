@@ -39,7 +39,7 @@ public static class SnmpIdentification
         // sysORTable is optional (a v1 agent has none): an empty table is a device that implements what it
         // implements without saying so, not a failure.
         IReadOnlyList<SnmpV2Mib.SysOREntry> capabilities = [];
-        try { capabilities = [.. (await device.TableAsync(SnmpV2Mib.SysORTable, cancellationToken).ConfigureAwait(false)).Values]; }
+        try { capabilities = [.. (await device.GetAsync(SnmpV2Mib.SysORTable, cancellationToken).ConfigureAwait(false)).Values]; }
         catch (SnmpProtocolException) { /* the agent has no such table */ }
 
         return Identity(system, capabilities, mib);

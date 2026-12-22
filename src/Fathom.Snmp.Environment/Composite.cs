@@ -34,7 +34,7 @@ public interface IFathomPollable
 /// A node in the tree: a container that answers both directions. Environment, scope, target, variable branch
 /// and channel are all this — the tier is the only thing that differs.
 /// </summary>
-public interface IFathomNode : ISnmpQueryable, IFathomPollable, IAsyncDisposable
+public interface IFathomNode : ISnmpQueryable, ISnmpWritable, IFathomPollable, IAsyncDisposable
 {
     /// <summary>What this node contains. A leaf contains nothing and does the work itself.</summary>
     IReadOnlyList<IFathomNode> Children { get; }

@@ -26,7 +26,7 @@ internal static class ReadADevice
         await using FathomContext context = FathomContext.From(configuration);
         IFathomTargetNode core = context.Environments.Targets["core-1"];
 
-        SnmpVariableSet system = await core.ReadAsync(["sysName", "sysDescr", "sysUpTime"]);
+        SnmpVariableSet system = await core.GetVariablesAsync(["sysName", "sysDescr", "sysUpTime"]);
         Console.WriteLine($"{system.Get<string>("sysName")}: {system.Get<string>("sysDescr")}, up {system.Get<TimeSpan>("sysUpTime")}");
         #endregion
         await steps(core);
@@ -35,8 +35,8 @@ internal static class ReadADevice
     public static async Task TypedAsync(IFathomTargetNode core)
     {
         #region tutorial-read-a-device-typed
-        string name = await core.GetValueAsync(SnmpV2Mib.SysName);
-        int interfaces = await core.GetValueAsync(IfMib.IfNumber);
+        string name = await core.GetAsync(SnmpV2Mib.SysName);
+        int interfaces = await core.GetAsync(IfMib.IfNumber);
         Console.WriteLine($"{name} has {interfaces} interfaces");
         #endregion
     }

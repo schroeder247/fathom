@@ -6,6 +6,19 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
+  a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
+  answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
+  with why, and the ones that were written. `ISnmpWritable` is the interface.
+- **Guards at every level.** `AsReadOnly()` and `WithinSubtree(...)` work on a module client, a branch, a target, a scope and
+  an environment, and hold for everything reached from there, a client the target mints included.
+- **Your MIB becomes C# types from the packages alone.** The MIB source generator now ships inside `Fathom.Snmp.Core`, and
+  every package above it passes it on. Put `ACME-FAN-MIB.mib` in your project and `Fathom.Mibs.AcmeFanMib` has the vendor's
+  tables, enumerations and client: no project item and no class to declare. `[MibModule]` still gives a module a class of
+  your own, `[assembly: MibModules]` a namespace (`Fathom.Mibs` when it names none, where it was the assembly's name), and
+  `EnableDefaultMibItems=false` leaves the files alone. Before, build-time typing needed the Fathom source beside the project.
+  The generator targets `netstandard2.0`, which every compiler host loads. Each release's packages are proven by a
+  project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
 
@@ -1215,6 +1228,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
+  `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes
+  back. The names that take strings say what they return: `ReadAsync(names)` is `GetVariablesAsync`, `TableAsync("ifTable")`
+  is `GetTableAsync`, and `SnapshotAsync(branch)` is `GetSubtreeAsync`. `GetValueOrDefaultAsync` is `GetOrDefaultAsync` and
+  `SetValueAsync` is `SetAsync`. There are no aliases.
+- **`IFathomNode` can be written.** It is an `ISnmpWritable`, so a node of your own implements `SetAsync(bindings)`;
+  `ISnmpChannel.SetAsync` is now declared there.
 - **A user needs a write grant to change its own USM keys** (design review V3-01). The engine applied a
   `usmUserOwnAuthKeyChange` / `usmUserOwnPrivKeyChange` SET before the security floor, VACM or the agent's write grants
   were asked, so any holder of a shared read-only user could lock the others out. The SET now passes every layer a
