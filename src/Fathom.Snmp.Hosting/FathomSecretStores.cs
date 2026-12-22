@@ -57,6 +57,13 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
     public IEnumerable<(string Name, string Reason)> Stale
         => _open.Values.Where(store => store.Stale is not null).Select(store => (store.Name, store.Stale!));
 
+    /// <summary>
+    /// A provider's failure in one line. A cloud SDK's message goes on with the response, its headers among it, which is
+    /// for the exception carried inside and not for a refusal, a log line or a health check.
+    /// </summary>
+    /// <param name="failed">What the provider threw.</param>
+    public static string Said(Exception failed) => failed.Message.AsSpan().TrimStart().EnumerateLines() is var lines && lines.MoveNext() ? lines.Current.TrimEnd().ToString() : failed.GetType().Name;
+
     /// <summary>What is wrong with a value a store gave, or <see langword="null"/>.</summary>
     /// <param name="value">The value.</param>
     // One step from the configuration to the secret: a store that answers with another reference, or a token, would have
@@ -116,7 +123,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
             string? stale = null;
             // Whatever a provider throws when its vault does not answer is that provider's own; every kind is this store being stale.
             try { read = Read(keys, faults); }
-            catch (Exception failed) when (failed is not OutOfMemoryException) { stale = failed.Message; }
+            catch (Exception failed) when (failed is not OutOfMemoryException) { stale = Said(failed); }
             lock (_loading)
             {
                 ImmutableDictionary<string, ProtectedSecret> held = _held.RemoveRange(_held.Keys.Except(keys, StringComparer.OrdinalIgnoreCase));
