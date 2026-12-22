@@ -601,6 +601,11 @@ Three things made it cheap, and one cost is real:
   `Environment` and `Path` in turn showed RS1035 banning the first two and not the third, so the hand-roll
   was deleted for `Path.GetFileNameWithoutExtension`. **A comment asserting what the framework forbids is a
   claim, and a claim is testable.**
+  *(Superseded 2026-12-22, when the maintainer approved shipping the generator: it targets `netstandard2.0` and is packed
+  inside `Fathom.Snmp.Core` under `analyzers/dotnet/cs`, as System.Text.Json's is inside its library, and the guard is
+  gone with its reason. `[GeneratedRegex]` stays the one statement of each pattern: the runtime builds emit from it, and
+  the generator's `SmiParser.Patterns.cs` reads it by reflection. The generated C# is byte for byte what it was.
+  NuGet leaves a dependency's analyzers out by default, so every package above Core says `PrivateAssets="none"`.)*
 - **"One parser" is a test, not an intention.** A copy of `SmiParser` inside the generator would compile,
   pass everything, and quietly restore the second model — drifting only once someone fixed a parse bug in one
   of the two. So `One_smi_parser_serves_both_compile_time_and_run_time` pins that the type is declared

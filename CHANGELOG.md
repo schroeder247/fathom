@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Your MIB becomes C# types from the packages alone.** The MIB source generator now ships inside `Fathom.Snmp.Core`, and
+  every package above it passes it on, so a project that installs Fathom writes
+  `<AdditionalFiles Include="Mibs/*.mib" />` and `[MibModule("ACME-FAN-MIB")] public static partial class AcmeFanMib;` and
+  has the vendor's tables, enumerations and client. Before, build-time typing needed the Fathom source beside the project.
+  The generator targets `netstandard2.0`, which every compiler host loads. Each release's packages are proven by a
+  project outside the repository (`tools/package-smoke`).
+
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
   platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes

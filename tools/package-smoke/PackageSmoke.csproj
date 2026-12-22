@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A consumer's project, exactly: tools/smoke.ps1 copies this folder out of the repository and builds it from the packages
+       the release holds, so what is proven is what someone installs. Not in Fathom.slnx, and nothing here names the
+       repository: a ProjectReference would hide a generator that never reached the package. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Fathom.Snmp.Configuration" Version="$(FathomVersion)" />
+    <PackageReference Include="Fathom.Snmp.Environment" Version="$(FathomVersion)" />
+    <AdditionalFiles Include="Mibs/*.mib" />
+  </ItemGroup>
+</Project>

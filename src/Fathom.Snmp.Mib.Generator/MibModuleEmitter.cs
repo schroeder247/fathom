@@ -59,7 +59,7 @@ internal static class MibModuleEmitter
     {
         Assembly assembly = typeof(MibModuleEmitter).Assembly;
         string? resource = assembly.GetManifestResourceNames().FirstOrDefault(name => name.EndsWith("mib-index.tsv", StringComparison.Ordinal));
-        if (resource is null) return [];
+        if (resource is null) return ImmutableArray<Entry>.Empty;
         using Stream stream = assembly.GetManifestResourceStream(resource)!;
         using var reader = new StreamReader(stream);
         var entries = ImmutableArray.CreateBuilder<Entry>();
@@ -778,7 +778,7 @@ internal static class MibModuleEmitter
     private static string Readable(string syntax, string tc)
     {
         string flat = syntax.Length == 0 ? "no syntax" : string.Join(" ", syntax.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        if (flat.Length > 48) flat = string.Concat(flat.AsSpan(0, 47), "…");
+        if (flat.Length > 48) flat = flat[..47] + "…";
         return Doc(tc.Length > 0 && !flat.StartsWith(tc, StringComparison.Ordinal) ? $"{tc} ({flat})" : flat);
     }
 

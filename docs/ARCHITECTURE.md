@@ -9,7 +9,7 @@ Fathom.Snmp.Core                    the SNMP parts: the engine, channels, MIBs, 
 Fathom.Snmp.Hosting                 what a process that talks to devices stands on: the options graph, its one walk, AddSnmp, keyed clients
 Fathom.Snmp.Environment             the behaviour on top: the tree, the plane, watches, policies, sinks, AddFathom
 Fathom.Snmp.Configuration.Generator [OptionsSection] types -> the graph's enum; FA1001/FA1002 (build-time only)
-Fathom.Snmp.Mib.Generator           .mib modules -> typed row records + enums (build-time only; shares SmiParser)
+Fathom.Snmp.Mib.Generator           .mib modules -> typed row records + enums (build-time only; shares SmiParser; ships inside Fathom.Snmp.Core)
 
 Fathom.Snmp.Configuration           every source a configuration file is read from: YAML (JSON-compliant), and the one stack every face reads a file with
 Fathom.Snmp.Templates               export what a device implements: Zabbix, Prometheus

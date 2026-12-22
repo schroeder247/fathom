@@ -488,10 +488,29 @@ public sealed partial class DesignConformanceTests
             .Where(file => File.ReadAllText(file).Contains("class SmiParser", StringComparison.Ordinal))
             .Select(file => Path.GetRelativePath(root, file))];
 
-        Assert.Equal(["src/Fathom.Snmp.Core/SmiParser.cs".Replace('/', Path.DirectorySeparatorChar)], declarations);
+        // The generator's half answers the patterns by reading each from the attribute that states it, and states none.
+        string patterns = "src/Fathom.Snmp.Mib.Generator/SmiParser.Patterns.cs".Replace('/', Path.DirectorySeparatorChar);
+        Assert.Equal(["src/Fathom.Snmp.Core/SmiParser.cs".Replace('/', Path.DirectorySeparatorChar), patterns], declarations.Order(StringComparer.Ordinal));
+        Assert.DoesNotContain("[GeneratedRegex(", File.ReadAllText(Path.Combine(root, patterns)), StringComparison.Ordinal);
 
         string project = File.ReadAllText(Path.Combine(root, "src", "Fathom.Snmp.Mib.Generator", "Fathom.Snmp.Mib.Generator.csproj"));
         Assert.Contains("../Fathom.Snmp.Core/SmiParser.cs", project, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <b>The generator reaches whoever installs a package.</b> It targets what every compiler host loads, it is packed
+    /// inside <c>Fathom.Snmp.Core</c>, and a package above Core passes Core's analyzers on, which NuGet does not by
+    /// default. <c>tools/package-smoke</c> proves the same from a built release; this says it before one is built.
+    /// </summary>
+    [Fact]
+    public void The_mib_generator_ships_inside_the_core_package()
+    {
+        string root = Repository.Root;
+        string Read(params string[] path) => File.ReadAllText(Path.Combine([root, .. path]));
+
+        Assert.Contains("<TargetFramework>netstandard2.0</TargetFramework>", Read("src", "Fathom.Snmp.Mib.Generator", "Fathom.Snmp.Mib.Generator.csproj"), StringComparison.Ordinal);
+        Assert.Contains("Fathom.Snmp.Mib.Generator.dll\" Pack=\"true\" PackagePath=\"analyzers/dotnet/cs\"", Read("src", "Fathom.Snmp.Core", "Fathom.Snmp.Core.csproj"), StringComparison.Ordinal);
+        Assert.Contains("<ProjectReference Update=\"@(ProjectReference)\" PrivateAssets=\"none\" />", Read("Directory.Build.targets"), StringComparison.Ordinal);
     }
 
     [Fact]

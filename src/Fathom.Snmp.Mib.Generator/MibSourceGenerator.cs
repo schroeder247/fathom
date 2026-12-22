@@ -109,7 +109,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             => Name == other.Name && Module == other.Module && Anchor == other.Anchor
             && Kind == other.Kind && Syntax == other.Syntax && Arc == other.Arc;
         public override bool Equals(object? obj) => obj is Definition other && Equals(other);
-        public override int GetHashCode() => HashCode.Combine(Name, Anchor);
+        public override int GetHashCode() => (Name, Anchor).GetHashCode();
     }
 
     /// <inheritdoc/>
@@ -256,7 +256,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         // A column typed by a convention the file defines (`SYNTAX AcmeHealth`, an enumerated INTEGER) is that
         // convention's type: the SYNTAX is reduced through the file's own conventions before the type is chosen,
         // as the runtime compiler and the module emitter do, so the column is the enum and not a string.
-        return [.. Reduced(SmiParser.ParseModules(text, Source(file.Path))).Select(static raw => new Definition(raw))];
+        return Reduced(SmiParser.ParseModules(text, Source(file.Path))).Select(static raw => new Definition(raw)).ToImmutableArray();
     }
 
     // Every definition of a file, each SYNTAX reduced through the conventions the file defines.
@@ -287,24 +287,24 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
         var diagnostics = new List<SmiDiagnostic>();
         _ = SmiParser.ParseModules(text, Source(file.Path), diagnostics);
-        return [.. diagnostics.Select(diagnostic => new FileDiagnostic(
+        return diagnostics.Select(diagnostic => new FileDiagnostic(
             diagnostic.Severity,
             diagnostic.Module,
             diagnostic.Symbol is null ? diagnostic.Message : $"{diagnostic.Symbol}: {diagnostic.Message}",
             file.Path,
-            diagnostic.Line is int line ? line - 1 : 0))];
+            diagnostic.Line is int line ? line - 1 : 0)).ToImmutableArray();
     }
 
     private static ImmutableArray<(string Name, string Syntax)> Conventions(AdditionalText file, CancellationToken cancellationToken)
     {
         string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
-        return [.. SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.TextualConventions).Select(static convention => (convention.Name, convention.Syntax))];
+        return SmiParser.ParseModules(text, Source(file.Path)).SelectMany(static module => module.TextualConventions).Select(static convention => (convention.Name, convention.Syntax)).ToImmutableArray();
     }
 
     private static ImmutableArray<SmiRawDefinition> ReadRaw(AdditionalText file, CancellationToken cancellationToken)
     {
         string text = file.GetText(cancellationToken)?.ToString() ?? string.Empty;
-        return [.. Reduced(SmiParser.ParseModules(text, Source(file.Path)))];
+        return Reduced(SmiParser.ParseModules(text, Source(file.Path))).ToImmutableArray();
     }
 
     private static MibModuleEmitter.ModuleHook DeclaredModule(GeneratorAttributeSyntaxContext context)
@@ -347,7 +347,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 
         public bool Equals(Hook other) => Namespace == other.Namespace && Name == other.Name && Modules == other.Modules;
         public override bool Equals(object? obj) => obj is Hook other && Equals(other);
-        public override int GetHashCode() => HashCode.Combine(Namespace, Name, Modules);
+        public override int GetHashCode() => (Namespace, Name, Modules).GetHashCode();
     }
 
     private static Hook Declared(GeneratorAttributeSyntaxContext context)
@@ -359,7 +359,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         var modules = new List<string>();
         foreach (AttributeData attribute in context.Attributes)
             foreach (TypedConstant argument in attribute.ConstructorArguments)
-                foreach (TypedConstant named in argument.Kind == TypedConstantKind.Array ? argument.Values : [argument])
+                foreach (TypedConstant named in argument.Kind == TypedConstantKind.Array ? argument.Values : ImmutableArray.Create(argument))
                     if (named.Value is string module) modules.Add(module);
 
         return new Hook(
@@ -542,7 +542,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
     {
         if (syntax.Length == 0) return "no syntax";
         string flat = string.Join(" ", syntax.Split([' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries));
-        return flat.Length <= 48 ? flat : string.Concat(flat.AsSpan(0, 47), "…");
+        return flat.Length <= 48 ? flat : flat[..47] + "…";
     }
 
 
@@ -568,7 +568,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
         public bool Equals(RowHook other)
             => Namespace == other.Namespace && Name == other.Name && Keyword == other.Keyword && Table == other.Table;
         public override bool Equals(object? obj) => obj is RowHook other && Equals(other);
-        public override int GetHashCode() => HashCode.Combine(Namespace, Name, Keyword, Table);
+        public override int GetHashCode() => (Namespace, Name, Keyword, Table).GetHashCode();
     }
 
     private static RowHook DeclaredRow(GeneratorAttributeSyntaxContext context)
