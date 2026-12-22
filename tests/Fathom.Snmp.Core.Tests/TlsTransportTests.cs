@@ -74,6 +74,30 @@ public sealed class TlsTransportTests
         Assert.Throws<FormatException>(() => TsmCodec.Decode(usm));
     }
 
+    /// <summary>
+    /// <b>A rule reads the field it names, and no neighbour</b> (design review TLS-02). The platform's name lookup
+    /// answers "e-mail name" from the subject's <c>emailAddress</c> when the subjectAltName has none, and "simple
+    /// name" from the organizational unit, the organization or the e-mail when there is no common name. Under a
+    /// rule that trusts a CA, whoever fills those fields in a certificate request chose their securityName.
+    /// </summary>
+    [Fact]
+    public void A_mapping_rule_takes_its_name_from_the_field_it_names_only()
+    {
+        // No rfc822Name in the SAN: the subject's emailAddress is not one, whatever it says.
+        using X509Certificate2 subjectMail = Certificate("E=admin@example.net, CN=router-7", names => names.AddDnsName("router-7.lab.example"));
+        string mailPrint = SnmpTlsCertificateMap.FingerprintOf(subjectMail);
+        Assert.Null(new SnmpTlsCertificateMap().Add(mailPrint, SnmpTlsMapping.SanRfc822Name).NameOf(subjectMail));
+        Assert.Equal("router-7.lab.example", new SnmpTlsCertificateMap().Add(mailPrint, SnmpTlsMapping.SanAny).NameOf(subjectMail));
+
+        // An rfc822Name in the SAN is the name, though the subject says another.
+        using X509Certificate2 sanMail = Certificate("E=admin@example.net, CN=router-7", names => names.AddEmailAddress("ops@example.net"));
+        Assert.Equal("ops@example.net", new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(sanMail), SnmpTlsMapping.SanRfc822Name).NameOf(sanMail));
+
+        // No common name: the organizational unit is not one.
+        using X509Certificate2 unit = Certificate("OU=admin, O=Example");
+        Assert.Null(new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(unit), SnmpTlsMapping.CommonName).NameOf(unit));
+    }
+
     /// <summary>The map names a certificate by the first rule that fingerprints it and yields a name, in RFC 6353's mapping types.</summary>
     [Fact]
     public void The_certificate_map_names_by_the_first_rule_that_yields_a_name()

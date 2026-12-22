@@ -148,6 +148,20 @@ internal sealed class SnmpAgentHostFactory(
         foreach (ISnmpAgentExtension extension in provider.GetServices<ISnmpAgentExtension>())
             agent = extension.Extend(name, agent);
 
+        // An agent that serves v3 and names no community answers no community (design review V3-02). The agent's own
+        // "anyone when unset" is a simulator's word; beside USM users it let a v2c request read what a user was
+        // declared to keep private. Innermost, so a community a VACM decorator above maps (com2sec) arrives vetted
+        // and is handed on.
+        UsmEngine? usm = Usm(name, options);
+        // A floor above noAuthNoPriv already refuses every community-model request, so there is nothing left to say.
+        if (usm is not null && options.SecurityLevel is null or SnmpSecurityLevel.NoAuthNoPriv
+            && options.Community is null && options.Communities.Count == 0
+            && options.WriteCommunity is null && options.WriteCommunities.Count == 0)
+        {
+            agent = new SnmpCommunitiesClosed(agent);
+            loggers?.CreateLogger($"Fathom.Agent.{name}").CommunitiesClosed(name);
+        }
+
         // What the builder added (AddVacm, AddDecorator), in registration order -- inside the community check
         // below, so nothing it adds sees a request the agent's community would have refused.
         foreach (Func<IServiceProvider, ISnmpAgent, ISnmpAgent> decorate in options.Decorators)
@@ -183,7 +197,23 @@ internal sealed class SnmpAgentHostFactory(
             codec,
             new SnmpListenerOptions { Concurrency = options.Concurrency ?? Environment.ProcessorCount },
             loggers?.CreateLogger($"Fathom.Agent.{name}"),
-            Usm(name, options));
+            usm);
+    }
+
+    /// <summary>
+    /// Silence for every community-model request no decorator above has vetted: what an agent that serves v3 and
+    /// names no community answers in v1 and v2c. Silence, as for any wrong community (RFC 1157 §4.1 has no status
+    /// for it).
+    /// </summary>
+    private sealed class SnmpCommunitiesClosed(ISnmpAgent inner) : ISnmpAgent
+    {
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(context);
+            return context.SecurityModel is 1 or 2 && !context.PrincipalVetted
+                ? ValueTask.FromResult<SnmpMessage?>(null)
+                : inner.HandleAsync(request, context, cancellationToken);
+        }
     }
 
     /// <summary>

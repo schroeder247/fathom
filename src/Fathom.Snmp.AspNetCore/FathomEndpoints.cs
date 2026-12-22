@@ -19,13 +19,12 @@ namespace Fathom;
 /// route is a read of the tree or a write to the configuration; nothing here has logic the SDK does not.
 /// </summary>
 /// <remarks>
-/// <b>Secure by default, composed the native way.</b> The routes that send SNMP to a device or write the
-/// configuration — <c>/targets/{name}/get</c>, <c>/targets/{name}/table/{table}</c>, <c>POST /identify</c>,
-/// <c>POST /explore</c>, <c>PUT /configuration</c> — carry <c>RequireAuthorization</c>: the configuration's
-/// <c>Api: { AuthorizationPolicy }</c>, or the host's default policy. A plan for a loopback lab says
-/// <c>Api: { AllowAnonymous: true }</c> to serve them to anyone. The reads of state the context already holds
-/// (the redacted configuration, the tree, the plane) are left to the host: <c>MapFathom</c> returns the group, so
-/// <c>app.MapFathom().RequireAuthorization("…")</c> covers every route, as any endpoint group does.
+/// <b>Secure by default, composed the native way.</b> Every route carries <c>RequireAuthorization</c>: the
+/// configuration's <c>Api: { AuthorizationPolicy }</c>, or the host's default policy. The reads of state the context
+/// already holds (the redacted configuration, the tree, the plane) are an inventory of the estate and a live stream
+/// of its data, so they are authorized like the routes that send SNMP or write. A plan for a loopback lab says
+/// <c>Api: { AllowAnonymous: true }</c> to serve all of it to anyone. <c>MapFathom</c> returns the group, so a host
+/// adds to it as to any endpoint group.
 /// </remarks>
 public static class FathomEndpoints
 {
@@ -40,25 +39,28 @@ public static class FathomEndpoints
         FathomApiOptions api = endpoints.ServiceProvider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Api ?? new FathomApiOptions();
         if (!api.AllowAnonymous && endpoints.ServiceProvider.GetService<IAuthorizationPolicyProvider>() is null)
             throw new InvalidOperationException(
-                "MapFathom's routes that send SNMP or write the configuration (a read through a target, a table, identify, explore, PUT /configuration) require authorization, "
+                "MapFathom's routes (the configuration, the tree, the plane, a read through a target, a table, identify, explore, PUT /configuration) require authorization, "
                 + "and this host has none: add builder.Services.AddAuthentication(...) and builder.Services.AddAuthorization() (naming a policy in Api: { AuthorizationPolicy }), "
                 + "or say Api: { AllowAnonymous: true } to serve them to anyone, as a loopback lab may");
         RouteGroupBuilder group = endpoints.MapGroup(path ?? api.Path);
-        // The routes that cause traffic or write: one group-less convention, so each is authorized the same way.
-        RouteHandlerBuilder Operating(RouteHandlerBuilder route) => api.AllowAnonymous
-            ? route
-            : api.AuthorizationPolicy is { Length: > 0 } policy ? route.RequireAuthorization(policy) : route.RequireAuthorization();
+        // One convention on the group, so every route is authorized the same way -- the reads of held state too
+        // (design review CFG-S02: they were left open, and are the estate's inventory and its data).
+        if (!api.AllowAnonymous)
+        {
+            if (api.AuthorizationPolicy is { Length: > 0 } policy) group.RequireAuthorization(policy);
+            else group.RequireAuthorization();
+        }
 
         // ── the control plane: the configuration ────────────────────────────────────────────────────────
         group.MapGet("/configuration", (IOptionsMonitor<FathomConfiguration> options) => Results.Json(FathomConfiguration.ToRedactedDictionary(options.CurrentValue), Json));
-        Operating(group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
+        group.MapPut("/configuration/{**key}", (string key, JsonElement value, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services) =>
         {
             if (options.CurrentValue.Api?.Writable != true) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
             if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
             try { context.Set(key.Replace('/', ':'), Plain(value)); }
             catch (InvalidOperationException refused) { return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest); }
             return Results.NoContent();
-        }));
+        });
 
         // ── the control plane: the tree ────────────────────────────────────────────────────────────
         group.MapGet("/environments", (FathomEnvironments root) => Results.Json(root.Scopes.OfType<FathomEnvironment>().Select(e => new EnvironmentView(e.Name, e.Targets.Count, [.. e.Scopes.Select(s => s.Name)])), Json));
@@ -67,7 +69,7 @@ public static class FathomEndpoints
         group.MapGet("/targets", (FathomEnvironments root) => Results.Json(root.Targets.Select(node => node.Target).Select(View), Json));
         group.MapGet("/targets/{name}", (string name, FathomEnvironments root)
             => root.TryGet(name, out IFathomTargetNode? node) ? Results.Json(View(node.Target), Json) : Results.NotFound());
-        Operating(group.MapGet("/targets/{name}/get", async (string name, string objects, FathomEnvironments root, CancellationToken cancellationToken) =>
+        group.MapGet("/targets/{name}/get", async (string name, string objects, FathomEnvironments root, CancellationToken cancellationToken) =>
         {
             if (!root.TryGet(name, out IFathomTargetNode? node)) return Results.NotFound();
             SnmpObjectReference[] asked;
@@ -76,8 +78,8 @@ public static class FathomEndpoints
             catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status400BadRequest, title: "Unknown object"); }
             List<SampleView> read = await node.GetAsync(asked, cancellationToken).Select(sample => View(Placed(sample, node), root.Mib)).ToListAsync(cancellationToken).ConfigureAwait(false);
             return Results.Json(read, Json);
-        }));
-        Operating(group.MapGet("/targets/{name}/table/{table}", async (string name, string table, FathomEnvironments root, CancellationToken cancellationToken) =>
+        });
+        group.MapGet("/targets/{name}/table/{table}", async (string name, string table, FathomEnvironments root, CancellationToken cancellationToken) =>
         {
             if (!root.TryGet(name, out IFathomTargetNode? node)) return Results.NotFound();
             SnmpTable rows;
@@ -85,9 +87,9 @@ public static class FathomEndpoints
             try { rows = await node.TableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
             catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status404NotFound, title: "Unknown table"); }
             return Results.Json(rows.Select(row => new RowView(row.Index.ToString(), row.ToDictionary(cell => cell.Key, cell => cell.Value.ToString()))), Json);
-        }));
-        Operating(group.MapPost("/identify", async (FathomEnvironments root, CancellationToken cancellationToken) => Results.Json(new { identified = await root.IdentifyAsync(cancellationToken).ConfigureAwait(false) }, Json)));
-        Operating(group.MapPost("/explore", async (int? hops, FathomEnvironments root, CancellationToken cancellationToken) => Results.Json(new { targets = await root.ExploreAsync(hops ?? 1, cancellationToken).ConfigureAwait(false) }, Json)));
+        });
+        group.MapPost("/identify", async (FathomEnvironments root, CancellationToken cancellationToken) => Results.Json(new { identified = await root.IdentifyAsync(cancellationToken).ConfigureAwait(false) }, Json));
+        group.MapPost("/explore", async (int? hops, FathomEnvironments root, CancellationToken cancellationToken) => Results.Json(new { targets = await root.ExploreAsync(hops ?? 1, cancellationToken).ConfigureAwait(false) }, Json));
 
         // ── the data plane: one stream ─────────────────────────────────────────────────────────────
         group.MapGet("/plane/status", (IOptionsMonitor<FathomConfiguration> options, IServiceProvider services)

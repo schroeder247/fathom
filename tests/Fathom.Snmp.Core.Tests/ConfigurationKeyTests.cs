@@ -324,6 +324,58 @@ public sealed class ConfigurationKeyTests
     }
 
     /// <summary>An engine ID of the test's own, so no other test starts the engine in between.</summary>
+    /// <summary>
+    /// <b>An agent that serves v3 and names no community answers no community</b> (design review V3-02). A community
+    /// left unset means "anyone" to a simulator; beside USM users and an engine identity it meant that whatever a
+    /// user was declared to protect could be read by asking in v2c with any community at all. Silence, as for any
+    /// wrong community, and one warning (1607) that says which key opens it. Naming a community answers it again.
+    /// </summary>
+    [Fact]
+    public async Task An_agent_that_serves_v3_and_names_no_community_answers_no_community()
+    {
+        string path = Saved(Served());
+        try
+        {
+            FathomConfiguration Configured(string? community) => new FathomConfiguration()
+                .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
+                .Agent("sim", a =>
+                {
+                    a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId(OwnEngineId());
+                    a.Community = community;
+                });
+
+            static async Task<string?> AskedInV2cAsync(System.Net.IPEndPoint agent, string community)
+            {
+                await using var exchange = new UdpSnmpExchange();
+                await using var channel = new SnmpChannel(
+                    new SnmpTarget { Name = "sim", EndPoint = agent, Community = community, Retries = 0, Timeout = TimeSpan.FromMilliseconds(600) },
+                    exchange,
+                    new BerSnmpCodec());
+                try { return (await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"); }
+                catch (SnmpUnreachableException) { return null; }
+            }
+
+            await using (FathomContext closed = FathomContext.From(Configured(null)))
+            {
+                System.Net.IPEndPoint agent = closed.Agents.Create("sim").EndPoint;
+                Assert.Null(await AskedInV2cAsync(agent, "public"));
+                Assert.Null(await AskedInV2cAsync(agent, "anything"));
+                Assert.NotNull((await DiscoverAsync(agent)).EngineId.ToArray());        // v3 is served all the while
+            }
+
+            await using (FathomContext named = FathomContext.From(Configured("ro-lab")))
+            {
+                System.Net.IPEndPoint agent = named.Agents.Create("sim").EndPoint;
+                Assert.Equal("sim", await AskedInV2cAsync(agent, "ro-lab"));
+                Assert.Null(await AskedInV2cAsync(agent, "public"));
+            }
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static string OwnEngineId() => Convert.ToHexString(SnmpEngineIdentity.Create(99999).EngineId.Span);
 
     /// <summary>
