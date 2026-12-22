@@ -127,6 +127,23 @@ public sealed class DocumentationExampleTests
         Assert.True(found.Count == 0, "[Fathom.…] type literals, each a cmdlet to write: " + string.Join(", ", found));
     }
 
+    /// <summary>
+    /// No page's output is a parameter the pipeline bound to nothing (beta DOCS-001): a page showed that error as its
+    /// example's output, and the comparison above passed on it. An error a page means to show is the cmdlet's own words.
+    /// </summary>
+    [Fact]
+    public void No_page_shows_a_pipeline_binding_failure_as_its_output()
+    {
+        string root = Root();
+        List<string> found = [.. TestedPages()
+            .SelectMany(page => File.ReadLines(Path.Combine(root, page))
+                .Select((line, index) => (line, number: index + 1))
+                .Where(read => read.line.Contains("The argument is null, empty", StringComparison.Ordinal))
+                .Select(read => $"{page}:{read.number}"))
+            .Order(StringComparer.Ordinal)];
+        Assert.True(found.Count == 0, "a piped parameter bound to nothing, shown as a page's output: " + string.Join(", ", found));
+    }
+
     /// <summary>Run every example on the page against the lab and compare what it printed with the page.</summary>
     /// <param name="page">The page, relative to the repository root.</param>
     [Theory]

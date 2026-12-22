@@ -60,10 +60,11 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
     public string? Blank { get; set; }
 
     /// <inheritdoc/>
-    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
+    public override object? Transform(EngineIntrinsics engineIntrinsics, object inputData)
     {
         object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
-        if (value is string blank && string.IsNullOrWhiteSpace(blank) && Blank is { } unset) return Parse(unset);
+        // Null is blank too: a row piped by property name with the word unset (Get-SnmpTarget's Timeout) says nothing (beta DOCS-001).
+        if ((value is null || value is string blank && string.IsNullOrWhiteSpace(blank)) && Blank is { } unset) return Parse(unset);
         return value switch
         {
             TimeSpan span => span,
@@ -181,7 +182,7 @@ public sealed class SecretTextTransformationAttribute : ArgumentTransformationAt
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
     {
         object value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
-        if (value is string blank && string.IsNullOrWhiteSpace(blank) && Blank is { } unset) return unset;
+        if ((value is null || value is string blank && string.IsNullOrWhiteSpace(blank)) && Blank is { } unset) return unset;
         return Reveal(value) ?? inputData;
     }
 
@@ -210,5 +211,10 @@ public sealed class BlankIsUnsetAttribute(object? unset) : ArgumentTransformatio
 
     /// <inheritdoc/>
     public override object? Transform(EngineIntrinsics engineIntrinsics, object inputData)
-        => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) is string text && string.IsNullOrWhiteSpace(text) ? Unset : inputData;
+        => (inputData is PSObject wrapped ? wrapped.BaseObject : inputData) switch
+        {
+            null => Unset,                                                                     // a row's unset word (beta DOCS-001)
+            string text when string.IsNullOrWhiteSpace(text) => Unset,
+            _ => inputData,
+        };
 }

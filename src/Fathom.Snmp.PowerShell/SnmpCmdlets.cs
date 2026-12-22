@@ -32,12 +32,18 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 
     private IDisposable? _listening;
 
+    // The words said on the command line, bound before the first record: what overrides a device the context holds. A
+    // word bound from a piped row's property is that row's, and a row naming a device the context holds (Get-SnmpTarget's
+    // output) echoes its configuration, unset words and all (beta DOCS-001).
+    private HashSet<string> _said = [];
+
     /// <summary>
     /// With <c>-Verbose</c> (or <c>$VerbosePreference</c> set to show it), this invocation's reads say how they went:
     /// each request, retransmit and error-status, as verbose records — written after each pipeline item and at the end.
     /// </summary>
     protected override void BeginProcessing()
     {
+        _said = [.. MyInvocation.BoundParameters.Keys];
         bool verbose = MyInvocation.BoundParameters.TryGetValue("Verbose", out object? bound)
             ? bound is SwitchParameter { IsPresent: true }
             : GetVariableValue("VerbosePreference") is ActionPreference preference && preference is not (ActionPreference.SilentlyContinue or ActionPreference.Ignore);
@@ -206,9 +212,9 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
         SnmpTarget device => device,
-        IFathomTargetNode node => Override(node.Target),
+        IFathomTargetNode node => Override(node.Target, held: true),
         // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Session.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target),
+        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Session.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target, held: true),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
             Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
@@ -219,7 +225,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         SnmpNeighbor neighbor => throw new UnusableTargetException(
             $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
-        string name when Session.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target),
+        string name when Session.Environments.TryGet(name, out IFathomTargetNode? node) => Override(node.Target, held: true),
         // An endpoint as the SDK hands one out: where a receiver listens ($receiver.EndPoint), where a listener serves.
         System.Net.IPEndPoint endpoint => Override(new SnmpTarget
         {
@@ -249,6 +255,9 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     {
         string? Column(string name) => row.Properties[name]?.Value is { } value && value.ToString() is { Length: > 0 } text ? text.Trim() : null;
 
+        // A row naming a device the context holds is that device, whatever address it also carries: Get-SnmpTarget's
+        // rows carry both, and the device is the configuration's, its words and all (beta DOCS-001).
+        if (Column("Name") is { } held && Session.Environments.TryGet(held, out IFathomTargetNode? known)) return Override(known.Target, held: true);
         string address = AddressColumns.Select(Column).FirstOrDefault(value => value is not null)
             ?? throw new UnusableTargetException(
                 $"'{row}' names no device: give a name in the context, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
@@ -278,14 +287,16 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         }
     }
 
-    // A named target is what the configuration says it is; a word given here beside the name is the operator's override of it.
-    private SnmpTarget Override(SnmpTarget target)
+    // A named target is what the configuration says it is; a word given here beside the name is the operator's override
+    // of it. A device the context holds takes the command line's words only (held); an address takes a row's too.
+    private SnmpTarget Override(SnmpTarget target, bool held = false)
     {
-        if (MyInvocation.BoundParameters.ContainsKey(nameof(Community))) target = target with { Community = Community };
-        if (MyInvocation.BoundParameters.ContainsKey(nameof(Timeout))) target = target with { Timeout = Timeout };
-        if (MyInvocation.BoundParameters.ContainsKey(nameof(Retries))) target = target with { Retries = Retries };
-        if (Version is { } version) target = target with { Version = version };
-        if (User is { Length: > 0 } user)
+        bool Said(string word) => held ? _said.Contains(word) : MyInvocation.BoundParameters.ContainsKey(word);
+        if (Said(nameof(Community))) target = target with { Community = Community };
+        if (Said(nameof(Timeout))) target = target with { Timeout = Timeout };
+        if (Said(nameof(Retries))) target = target with { Retries = Retries };
+        if (Said(nameof(Version)) && Version is { } version) target = target with { Version = version };
+        if (Said(nameof(User)) && User is { Length: > 0 } user)
         {
             IReadOnlyDictionary<string, UsmUser> users = Session.Services.GetRequiredService<IUsmUserStore>().GetUsers();   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))

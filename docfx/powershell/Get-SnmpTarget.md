@@ -43,15 +43,17 @@ Every target the configuration declares, and where.
 
 ### EXAMPLE 2
 ```powershell
-Get-SnmpTarget -Name core-* -Scope dc-a | Get-SnmpValue -Object sysName | Format-Table -Property Target, Object, Value
+Get-SnmpTarget -Name core-* -Scope dc-a | Get-SnmpValue -Object sysName | Sort-Object -Property Target | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
-Get-SnmpValue: Cannot validate argument on parameter 'Retries'. The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.
-Get-SnmpValue: Cannot validate argument on parameter 'Retries'. The argument is null, empty, or an element of the argument collection contains a null value. Supply a collection that does not contain any null values and then try the command again.
+Target Object    Value
+------ ------    -----
+core-1 sysName.0 core-1
+core-2 sysName.0 core-2
 ```
 
-A target pipes into a read by its name.
+A target pipes into a read by its name, each read with the words the context gives it.
 
 ## PARAMETERS
 

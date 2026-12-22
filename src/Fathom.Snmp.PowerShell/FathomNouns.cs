@@ -53,6 +53,13 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
     /// <summary>An item to hand on once the change is in: read from the context as it then stands.</summary>
     private protected void Result(string said, Func<FathomConfiguration, PSObject?> item) => _results.Add((item, said));
 
+    /// <summary>
+    /// Why the context, having taken the change, cannot run it (an agent whose port is taken); <see langword="null"/> when
+    /// it can. A refused change is taken back whole, so an Add that fails leaves the context as it was (beta PS-003).
+    /// </summary>
+    /// <param name="now">The configuration as the context now holds it.</param>
+    private protected virtual Exception? Unrunnable(FathomConfiguration now) => null;
+
     /// <inheritdoc/>
     protected override void EndProcessing()
     {
@@ -68,6 +75,15 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
             catch (Exception refused) when (refused is OptionsValidationException or InvalidOperationException or ArgumentException or FormatException)
             {
                 ThrowTerminatingError(new ErrorRecord(refused, "ConfigurationRefused", ErrorCategory.InvalidData, null));
+            }
+
+            if (Unrunnable(Session.Options) is { } unrunnable)
+            {
+                var undo = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+                FathomConfigurationChanges.Between(FathomConfiguration.ToDictionary(_copy), _before, null, undo);
+                Session.Set(undo);
+                this.WriteLog(Session);
+                ThrowTerminatingError(new ErrorRecord(unrunnable, "ChangeNotRunnable", ErrorCategory.ResourceUnavailable, null));
             }
         }
 
@@ -1495,7 +1511,29 @@ public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
         if (EngineId is not null) agent.EngineId = EngineId;
         if (Concurrency is { } concurrency) agent.Concurrency = concurrency;
         string name = Name;
+        _named.Add(name);
         Result($"the agent '{name}'", now => now.Agents.TryGetValue(name, out SnmpAgentOptions? held) ? SnmpAgentItems.Of(this, held, name) : null);
+    }
+
+    private readonly List<string> _named = [];
+
+    // An agent that cannot bind (its port taken, its recording unreadable) is not kept: the change is taken back.
+    private protected override Exception? Unrunnable(FathomConfiguration now)
+    {
+        foreach (string name in _named)
+        {
+            if (!now.Agents.ContainsKey(name)) continue;
+            try
+            {
+                _ = Session.Agents.Create(name);
+            }
+            catch (Exception refused) when (SnmpAgentItems.Unbound(refused))
+            {
+                return new InvalidOperationException($"agent '{name}' could not be bound, so the change was taken back: {refused.Message}", refused);
+            }
+        }
+
+        return null;
     }
 }
 
@@ -1507,11 +1545,18 @@ internal static class SnmpAgentItems
         PSObject item = FathomItems.Of(agent, "Fathom.SnmpAgent", cmdlet.Session, ("Name", name));
         // Bound as the context started it, or as the edit just bound it: the port a 0 took is what a target addresses.
         System.Net.IPEndPoint? endpoint = null;
+        string? refused = null;
+        // A Get never throws for an agent's bind: one that cannot bind is listed with why (beta PS-003).
         try { endpoint = cmdlet.Session.Agents.Create(name).EndPoint; }
-        catch (InvalidOperationException) { }
+        catch (Exception unbound) when (Unbound(unbound)) { refused = unbound.Message; }
         item.Properties.Add(new PSNoteProperty("EndPoint", endpoint));
+        item.Properties.Add(new PSNoteProperty("Refused", refused));
         return item;
     }
+
+    /// <summary>Whether binding an agent failed for a reason of the host's (its port, its files), not a defect.</summary>
+    public static bool Unbound(Exception failure)
+        => failure is InvalidOperationException or System.IO.IOException or FormatException or System.Net.Sockets.SocketException or UnauthorizedAccessException;
 }
 
 /// <summary>
