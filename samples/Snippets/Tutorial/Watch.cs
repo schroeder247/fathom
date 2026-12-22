@@ -1,7 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+#region tutorial-watch-usings
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+#endregion
 
 namespace Snippets.Tutorial;
 
@@ -57,11 +60,22 @@ internal static class Watch
     public static FathomConfiguration Rules()
     {
         #region tutorial-watch-rules
-        FathomConfiguration configuration = /* step 2 */ new FathomConfiguration()
-            .Environment("lab", lab => lab.Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500))))
+        FathomConfiguration watched = new FathomConfiguration()
+            .Environment("lab", lab => lab.WithCommunity("public")
+                .Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500)))   // port 1: this rule is about one row
+                .Scope("dc-b", dc => dc.Target("edge-1", "127.0.0.1:17163")))
             .Watch("ports", w => w
                 .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 is down"));
         #endregion
-        return configuration;
+        return watched;
+    }
+
+    public static async Task StartAsync(FathomConfiguration watched)
+    {
+        #region tutorial-watch-start
+        await using FathomContext watching = FathomContext.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
+        await watching.StartAsync();                 // the polls begin, and the rules with them
+        await Task.Delay(TimeSpan.FromSeconds(1));   // a service runs until it is stopped; this program, for a second
+        #endregion
     }
 }

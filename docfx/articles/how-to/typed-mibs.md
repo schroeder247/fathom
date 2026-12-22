@@ -75,7 +75,10 @@ Put the MIB in the project. There is no descriptor to write and none to keep in 
 the declaration: the generator reads it with `SmiParser`, the same parser the corpus uses at run time
 (§5), so a module and its types cannot disagree.
 
-The packages bring the generator and give it every `.mib` file in the project. A convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
+The packages bring the generator and give it every `.mib` file in the project. From a checkout, two items in your project file do it
+([Install: compile your MIBs](../get-started/install.md#compile-your-mibs)).
+
+A convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
 `StorageType`), type the column as the wire carries it, as the run-time compiler does.
 
 `Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:

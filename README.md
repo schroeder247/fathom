@@ -13,8 +13,8 @@
 **An SNMP SDK for .NET: the network as ordinary C#**, with a PowerShell module and a command line (`fathom`) built
 on the same engine.
 
-Your MIBs are your types: the standard ones ship compiled, and a vendor's `.mib` file dropped into your project becomes C#
-classes. The same `GetAsync`, `SetAsync` and `Watch` take them on one device's channel, a site, or a whole environment
+Your MIBs are your types: the standard ones ship compiled, and a vendor's `.mib` file
+[in your project](https://schroeder247.github.io/fathom/articles/get-started/install.html#compile-your-mibs) becomes C# classes. The same `GetAsync`, `SetAsync` and `Watch` take them on one device's channel, a site, or a whole environment
 described in one configuration. Manager and agent live in one
 engine, so every example runs on loopback with no hardware.
 

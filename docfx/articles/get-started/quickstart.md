@@ -20,8 +20,17 @@ cd FirstRead
 dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
 ```
 
-Empty `Program.cs` and start it with `using System.Net; using Fathom; using Fathom.Mibs; using Fathom.Snmp;`. Each step below adds its
-block to the end of the file, and `dotnet run` prints the outputs shown. Port `16161` stands in for SNMP's own port,
+Empty `Program.cs` and start it with these lines:
+
+<!-- snippet: quickstart-usings -->
+```csharp
+using System.Net;
+using Fathom;
+using Fathom.Mibs;
+using Fathom.Snmp;
+```
+
+Each step below adds its block to the end of the file, and `dotnet run` prints the outputs shown. Port `16161` stands in for SNMP's own port,
 161, which needs elevation to bind.
 
 ## 1. A device to talk to (lab only)
@@ -32,6 +41,7 @@ Fathom is an agent as well as a manager, so a stand-in switch is one statement. 
 ```csharp
 await using ISnmpListener device = SnmpVariableSet.From(
 [
+    new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(123456)),
     new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1")),
     new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0")),
     new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.1"), SnmpValue.Counter32(18161)),
@@ -102,8 +112,8 @@ Output:
 1 row(s); port 1 is eth0, 18161 octets in
 ```
 
-The standard modules ship as types; drop a vendor's `.mib` file into the project and it has them too
-([MIBs as types](../reference/mibs-as-types.md)). To read by name instead, with no type:
+The standard modules ship as types; a vendor's `.mib` file in your project becomes types too, once the
+project has the generator's lines ([Install: compile your MIBs](install.md#compile-your-mibs)). To read by name instead, with no type:
 `GetVariablesAsync(["sysName"])`.
 
 ## 4. Watch it
@@ -128,9 +138,14 @@ lab/core-1 has been up 00:20:34.5600000
 
 Inside any host the host's configuration is the configuration: `AddFathom()` binds the `Fathom` section of
 `appsettings.json` — step 2's configuration, the keys of its fathom.yaml tab written as JSON — and what the
-configuration declares starts with the host. This step also needs the
-`Microsoft.Extensions.Hosting` package and `using Microsoft.Extensions.DependencyInjection;` and
-`using Microsoft.Extensions.Hosting;`.
+configuration declares starts with the host. This step needs one more package,
+`dotnet add package Microsoft.Extensions.Hosting`, and two more lines at the top of the file:
+
+<!-- snippet: quickstart-host-usings -->
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+```
 
 <!-- snippet: quickstart-host -->
 ```csharp

@@ -225,6 +225,24 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 </ItemGroup>
 ```
 
+#### Compile your MIBs
+
+To make a vendor's `.mib` files C# types, give the compiler the generator and the files. The packages do this for you; a
+project reference does not carry it, so from a checkout your project says it:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../fathom/src/Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj"
+                    OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  <AdditionalFiles Include="Mibs/*.mib" />
+</ItemGroup>
+```
+
+A file `Mibs/ACME-FAN-MIB.mib` is then the class `Fathom.Mibs.AcmeFanMib`
+([MIBs as types](../reference/mibs-as-types.md)). The standard modules need none of this: they ship compiled.
+
+#### The projects
+
 | Project | Take it when you want |
 | --- | --- |
 | `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |

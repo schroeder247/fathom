@@ -56,7 +56,7 @@ internal static class YourMibs
     public static async Task CompileAtRunTimeAsync(FathomConfiguration configuration)
     {
         #region tutorial-your-mibs-compile-at-run-time
-        await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+        await using FathomContext compiled = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
         #endregion
     }
 }

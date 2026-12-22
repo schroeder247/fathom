@@ -6,7 +6,24 @@ a simulator.
 
 ## Prerequisites
 
-[Step 5](05-watch.md): `context`, `core`, `plane`, and `factory` (`context.Channels`).
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
+configuration and context blocks, which make `context` and `environment`. The traps at the end of the
+page need one more line at the top:
+
+<!-- snippet: tutorial-serve-and-proxy-usings -->
+```csharp
+using Microsoft.Extensions.DependencyInjection;
+```
+
+The step serves a device, `core`, and [step 5](05-watch.md#the-plane)'s plane, and reads both back through channels from
+the context's `factory`:
+
+<!-- snippet: tutorial-serve-and-proxy-start -->
+```csharp
+IFathomTargetNode core = environment.Targets["core-1"];
+ISnmpChannelFactory factory = context.Channels;
+await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
+```
 
 ## Serve a snapshot
 
@@ -34,7 +51,7 @@ with `Communities` a community per source network:
 
 <!-- snippet: tutorial-serve-and-proxy-agent -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfiguration agents = new FathomConfiguration()
     .Agent("sim", sim => sim
         .WithBind("0.0.0.0:161")
         .WithCommunity("public")

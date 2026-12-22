@@ -6,6 +6,15 @@ namespace Snippets.Tutorial;
 // docfx/articles/tutorial/08-export-a-template.md: a plan as a Zabbix template, a variable set as a Prometheus module.
 internal static class ExportATemplate
 {
+    public static (SnmpMib Mib, IFathomTargetNode Core) Start(FathomContext context, FathomEnvironment environment)
+    {
+        #region tutorial-export-a-template-start
+        SnmpMib mib = context.Mib;
+        IFathomTargetNode core = environment.Targets["core-1"];
+        #endregion
+        return (mib, core);
+    }
+
     public static string Zabbix(SnmpMib mib)
     {
         #region tutorial-export-a-template-zabbix

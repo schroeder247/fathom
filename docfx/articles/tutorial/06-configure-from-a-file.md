@@ -5,10 +5,24 @@ environment variables, a secrets directory — and the tree follows the file whi
 
 ## Prerequisites
 
-[Step 2](02-the-environment.md). .NET has no YAML provider: add the `Fathom.Snmp.Configuration` package for `AddYamlFile`, which
-reads YAML as JSON is read (YAML 1.2, so any JSON document is a valid file). JSON needs nothing.
+A new `Program.cs` with the [Setup](index.md#setup) lines, then these:
+
+<!-- snippet: tutorial-configure-from-a-file-usings -->
+```csharp
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+```
+
+.NET has no YAML provider, so reference `Fathom.Snmp.Configuration` for `AddYamlFile`, which reads YAML as JSON is read
+(YAML 1.2, so any JSON document is a valid file). JSON needs nothing.
+
+```bash
+dotnet add reference ../fathom/src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj
+```
 
 ## The file
+
+Save the YAML tab as `fathom.yaml` beside `Program.cs`. The C# tab is the same configuration with no file.
 
 # [C#](#tab/csharp)
 
@@ -77,13 +91,21 @@ Fathom:
 
 ## Bind it
 
+The program reads the file from the folder it runs in, so the project copies it there at each build:
+
+```xml
+<ItemGroup>
+  <None Update="fathom.yaml" CopyToOutputDirectory="PreserveNewest" />
+</ItemGroup>
+```
+
 <!-- snippet: tutorial-configure-from-a-file-bind-it -->
 ```csharp
-IConfiguration configuration = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
+IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
-await using FathomContext context = FathomContext.From(configuration);   // a context over its Fathom section
+await using FathomContext context = FathomContext.From(file);   // a context over its Fathom section
 // or, in a container:
-await using ServiceProvider provider = new ServiceCollection().AddFathom(configuration).BuildServiceProvider();
+await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
 FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
 ```
 
@@ -119,7 +141,7 @@ on the stream it already holds. Discovery follows the same way.
 
 <!-- snippet: tutorial-configure-from-a-file-discovery -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfiguration discovered = new FathomConfiguration()
     .Environment("lab", lab => lab
         .Scope("switches", switches => switches
             .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
