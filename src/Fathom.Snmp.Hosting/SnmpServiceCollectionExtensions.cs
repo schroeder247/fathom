@@ -263,6 +263,10 @@ public static class SnmpServiceCollectionExtensions
             provider.GetService<FathomMetrics>(),
             provider.GetService<FathomRateLimits>(),
             () => provider.GetService<Polly.ResiliencePipelineBuilder>() ?? new Polly.ResiliencePipelineBuilder()));
+        // What makes the configuration: the last one that validated stays in force when a change does not (event
+        // 1027), so every reader of the options monitor -- injected channels and clients first -- keeps working.
+        services.TryAddSingleton<FathomOptionsFactory>();
+        services.TryAddSingleton<IOptionsFactory<FathomConfiguration>>(provider => provider.GetRequiredService<FathomOptionsFactory>());
         services.TryAddSingleton<ISnmpChannelFactory, SnmpChannelFactory>();
         services.TryAddSingleton<ISnmpNotificationReceiverFactory, SnmpNotificationReceiverFactory>();
         services.TryAddSingleton<ISnmpAgentHostFactory, SnmpAgentHostFactory>();
@@ -273,9 +277,12 @@ public static class SnmpServiceCollectionExtensions
         // there is one, or a target the graph declares -- as a view that follows it: one per name, owning nothing, so the
         // container keeps no disposable per resolution and a reload that recomposes the device is followed. An unknown
         // name is a clear error at resolution; the container cannot validate a key it has never seen.
+        services.TryAddSingleton<FathomNamedChannels>();
         services.TryAddKeyedSingleton<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => FathomNamedChannel.Following(provider, key));
-        services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpAgentHostFactory>().Create(Named(key)));
-        services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpNotificationReceiverFactory>().Create(Named(key)));
+        // An agent's listener and a receiver by name are views too, for the same reason: the factory closes and opens the
+        // real one as the configuration changes, and a singleton that held the first would be a closed one after a reload.
+        services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => FathomNamedListener.Following(provider.GetRequiredService<ISnmpAgentHostFactory>(), Named(key)));
+        services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => FathomNamedReceiver.Following(provider.GetRequiredService<ISnmpNotificationReceiverFactory>(), Named(key)));
 
         // What the configuration declares runs with the host: the agents bind and the receivers open when it starts.
         services.AddHostedService<SnmpHostedConfiguration>();
