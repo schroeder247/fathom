@@ -521,6 +521,15 @@ public static class FathomPolicies
 
         try
         {
+            FathomPredicates.Bounded(predicate, nameof(predicate));
+        }
+        catch (ArgumentException unbounded)
+        {
+            throw new InvalidOperationException($"{here}:When is not a predicate over a target: {unbounded.Message}", unbounded);
+        }
+
+        try
+        {
             LambdaExpression lambda = DynamicExpressionParser.ParseLambda<SnmpTarget, bool>(
                 FathomPredicates.Config, createParameterCtor: false, predicate);
             Func<SnmpTarget, bool> compiled = ((Expression<Func<SnmpTarget, bool>>)lambda).Compile();
