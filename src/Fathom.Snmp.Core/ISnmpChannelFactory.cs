@@ -28,3 +28,21 @@ public interface ISnmpChannelFactory
     /// <param name="resilience">How hard to try the target beyond retransmits; nothing beyond them when <see langword="null"/>.</param>
     ISnmpChannel Create(SnmpTarget target, string? path = null, FathomTargetResilience? resilience = null);
 }
+
+/// <summary>A module's client from the factory, as <c>GrpcClientFactory.CreateClient&lt;T&gt;(name)</c> gives one.</summary>
+public static class SnmpChannelFactoryExtensions
+{
+    /// <summary>
+    /// The client of the device the configuration declares by <paramref name="name"/>: <c>factory.Create&lt;IfMib.Client&gt;("core-1")</c>,
+    /// for a name known only at run time. The channel beneath was minted for this call, so it is the caller's to close:
+    /// <c>await using ISnmpChannel channel = client.Channel</c>.
+    /// </summary>
+    /// <typeparam name="TClient">The generated client.</typeparam>
+    /// <param name="factory">The factory.</param>
+    /// <param name="name">The target's name.</param>
+    public static TClient Create<TClient>(this ISnmpChannelFactory factory, string name) where TClient : MibClient, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        return TClient.Create(factory.Create(name));
+    }
+}

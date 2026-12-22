@@ -13,8 +13,9 @@
 **An SNMP SDK for .NET: the network as ordinary C#**, with a PowerShell module and a command line (`fathom`) built
 on the same engine.
 
-A device is a channel you read by name. An environment is one tree of scopes, targets and variable branches that you
-read at any depth with one verb, watch as one stream, and describe as one configuration. Manager and agent live in one
+Your MIBs are your types: the standard ones ship compiled, and a vendor's `.mib` file dropped into your project becomes C#
+classes. The same `GetAsync`, `SetAsync` and `Watch` take them on one device's channel, a site, or a whole environment
+described in one configuration. Manager and agent live in one
 engine, so every example runs on loopback with no hardware.
 
 > **Alpha: expect breaking changes.** Open source under the [Mozilla Public License 2.0](LICENSE), provided **as is**,
@@ -64,7 +65,7 @@ Fathom:
 ```
 
 **C#**, from the file, in a project that references `Fathom.Snmp.Environment` and `Fathom.Snmp.Configuration`
-(`using Fathom;` and `using Microsoft.Extensions.Configuration;`; the
+(`using Fathom;`, `using Fathom.Mibs;` and `using Microsoft.Extensions.Configuration;`; the
 [C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html) creates one from nothing):
 
 <!-- snippet: readme-from-the-file -->
@@ -72,12 +73,19 @@ Fathom:
 IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
 await using FathomContext context = FathomContext.From(file);
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName", "sysUpTime"]);
-Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
+IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+string name = await core1.GetAsync(SnmpV2Mib.SysName);                                  // SNMPv2-MIB's sysName: a string
+TimeSpan up = await core1.GetAsync(SnmpV2Mib.SysUpTime);
+Console.WriteLine($"{name} up {up}");
+
+foreach ((string device, var ports) in await context.Environments["lab"].GetAsync(IfMib.IfTable))   // the same verb, every device
+    Console.WriteLine($"{device}: {ports[1].IfDescr} is {ports[1].IfOperStatus}");
 ```
 
 ```text
 core-1 up 3.04:05:06
+core-1: Gi1/0/1 is Up
+core-2: Gi1/0/24 is Up
 ```
 
 Or the same configuration in code, with no file; `FathomContext.From(configuration)` reads it the same way:

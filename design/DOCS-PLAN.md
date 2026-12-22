@@ -69,6 +69,7 @@ docfx/
       layers.md                         one engine, cheap clients, one graph: the four packages and which to reference (opens Concepts)
       components.md                     every component, usable ALONE at the smallest level, then composed — with a diagram per step
       model.md                          the vocabulary; a value is f(target, oid, time); the three axes
+      every-level.md                    where to start (channel, client, scope, context) and the same verbs on each
       where-a-fact-is-said.md           cardinality decides the source; the tree vs policies; branches union; selection is not assignment
       mib-and-names.md                  what `mib` is, where it comes from, the null-default rule, context.Mib
       channels-and-decorators.md        handlers vs observers; the decorator ordering rule; policies

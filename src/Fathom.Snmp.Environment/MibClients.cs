@@ -29,6 +29,25 @@ public static class MibClients
         => TClient.Create(Lend(node));
 
     /// <summary>
+    /// <b>A client per device beneath a scope or an environment</b>, by the device's name:
+    /// <c>foreach (var (name, port) in site.GetClients&lt;IfMib.Client&gt;())</c>. Each is what
+    /// <see cref="GetClient{TClient}(IFathomTargetNode)"/> gives for its target. To ask every device one thing at once, read the
+    /// scope itself: <c>await site.GetAsync(IfMib.IfTable)</c>.
+    /// </summary>
+    /// <typeparam name="TClient">The generated client.</typeparam>
+    /// <param name="scope">The scope.</param>
+    /// <exception cref="NotSupportedException">A target reaches its device through something that is not a channel.</exception>
+    public static IReadOnlyDictionary<string, TClient> GetClients<TClient>(this IFathomScope scope)
+        where TClient : MibClient, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(scope);
+        // By name as the scope's typed reads answer, the last of a name two devices share included.
+        var clients = new Dictionary<string, TClient>(StringComparer.OrdinalIgnoreCase);
+        foreach (IFathomTargetNode target in scope.Targets) clients[target.Target.Name] = target.GetClient<TClient>();
+        return clients;
+    }
+
+    /// <summary>
     /// A target node's own channel, lent: reads go over the node's wire, and disposing what is lent closes nothing. What a
     /// module client minted by the node reads through, and what <c>[FromKeyedServices("core-1")] ISnmpChannel</c> is for a
     /// target in the tree — a container scope disposes what it resolved, and must not close the tree's wire.
