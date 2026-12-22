@@ -495,6 +495,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **The site's front page starts at the front door.** What Fathom is in two sentences, the three ways in (C#,
+  PowerShell, the command line) as cards to their quickstarts, what it does in six lines, then one short example and a
+  shorter "find your way" table. The lab-device block is folded under the example.
 - **The documentation has three homes.** The README is a short front door with a quickstart; the
   [docs site](https://schroeder247.github.io/fathom/) is the learning path and reference; the new
   [wiki](https://github.com/schroeder247/fathom/wiki) holds the FAQ, a glossary, a Net-SNMP translation table, the

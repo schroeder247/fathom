@@ -2,19 +2,52 @@
 _layout: landing
 ---
 
-# Fathom
+<div class="fathom-hero">
+<img src="images/fathom.svg" alt="" class="fathom-hero-mark" />
+<h1>Fathom</h1>
+<p class="fathom-tagline">An SNMP SDK for .NET: the network as ordinary C#</p>
+<p class="fathom-lede">Read, watch and serve network devices over SNMP v1, v2c and v3, by name instead of by number. One engine, three ways to use it: a C# SDK, a PowerShell module and the <code>fathom</code> command line.</p>
+<p>
+<a class="btn btn-primary btn-lg" href="articles/get-started/install.md">Get started</a>
+<a class="btn btn-outline-secondary btn-lg" href="articles/get-started/snmp-primer.md">New to SNMP? Five minutes</a>
+</p>
+</div>
 
-**An SNMP SDK for .NET: the network as ordinary C#**, with a PowerShell module and a command line (`fathom`) on the
-same engine.
+## Pick how you work
 
-*To fathom* — to measure the depth of, and to understand.
+<div class="row row-cols-1 row-cols-md-3 g-3 fathom-cards">
+<div class="col"><div class="card h-100"><div class="card-body">
+<h3 class="card-title">C#</h3>
+<p class="card-text">Reference the SDK, name a device in a configuration, read it. Then inject devices into an app or run a monitoring service.</p>
+<a class="stretched-link" href="articles/get-started/quickstart.md">Quickstart: C#</a>
+</div></div></div>
+<div class="col"><div class="card h-100"><div class="card-body">
+<h3 class="card-title">PowerShell</h3>
+<p class="card-text">Cmdlets that return objects: get a value, walk a table, send a trap, watch a device from a prompt or a script.</p>
+<a class="stretched-link" href="articles/get-started/quickstart-powershell.md">Quickstart: PowerShell</a>
+</div></div></div>
+<div class="col"><div class="card h-100"><div class="card-body">
+<h3 class="card-title">Command line</h3>
+<p class="card-text">One self-contained <code>fathom</code> binary: get, walk, set and watch from any shell, with names from the MIB.</p>
+<a class="stretched-link" href="articles/get-started/quickstart-cli.md">Quickstart: the CLI</a>
+</div></div></div>
+</div>
 
-SNMP libraries hand you bytes and a manual. Fathom hands you the network as ordinary C#: a device is a
-name you read, an environment is one tree you read at any depth with one verb and watch as one
-stream, and the whole of it is one configuration. Manager and agent live in one engine, so every example on this
-site runs on loopback with no hardware.
+Each quickstart takes about five minutes and needs no hardware: Fathom serves its own lab device on loopback.
+Coming from `snmpget` and `snmpwalk`? See [Coming from Net-SNMP](articles/how-to/coming-from-net-snmp.md).
 
-Name a device in a configuration — in code, or as the YAML a file says for the same thing:
+## What you can do with it
+
+- **Read by name**. `sysName`, `ifTable`, a vendor's MIB: names and typed values, not OIDs and bytes. [Read a device](articles/tutorial/01-read-a-device.md)
+- **Describe the network once**. Devices, sites and credentials in one configuration, in code or in a `fathom.yaml`. [The environment](articles/tutorial/02-the-environment.md)
+- **Watch it**. Poll what you name and get every device as one stream you can filter, alert on and store. [Watch the environment](articles/tutorial/05-watch.md)
+- **Receive and send traps**. Traps and informs, v1 to v3. [Traps and informs](articles/how-to/traps-and-informs.md)
+- **Serve an agent**. Answer SNMP from your own program, or stand in for a device in a test. [Serve an agent](articles/how-to/serve-an-agent.md)
+- **Run it as a service**. Deploy, monitor, harden and scale. [Deploy Fathom](articles/how-to/deploy.md)
+
+## A first look
+
+Name a device in a configuration, in code or as the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
@@ -39,7 +72,7 @@ Fathom:
 
 ---
 
-A context realises it, and the device is read by name:
+Then read the device by its name:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
@@ -57,8 +90,13 @@ core-1
 Fathom lab core router
 ```
 
-The device here is served by the same SDK, so the example runs with no hardware; in production `16161` is `161` on
-a switch and this block, which opens `Program.cs`, is not needed:
+The [C# quickstart](articles/get-started/quickstart.md) builds this step by step.
+
+<details>
+<summary>The lab device this example reads</summary>
+
+There is no hardware behind `127.0.0.1:16161`. The same SDK serves the device, at the top of `Program.cs`; against a
+real switch you leave this block out and use the switch's address and port 161:
 
 <!-- snippet: index-device -->
 ```csharp
@@ -73,21 +111,21 @@ await using ISnmpListener device = SnmpVariableSet.From(
 ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
 ```
 
-## Where to go
+</details>
 
-| If you are… | Start at |
+<p></p>
+
+## Find your way
+
+| You want to | Go to |
 | --- | --- |
-| new to SNMP | [SNMP in five minutes](articles/get-started/snmp-primer.md) |
-| new here | [Overview](articles/overview.md), then [Install](articles/get-started/install.md) and a quickstart |
-| coming from Net-SNMP | [Coming from Net-SNMP](articles/how-to/coming-from-net-snmp.md) |
-| in **C#** | [Quickstart: C#](articles/get-started/quickstart.md) → [Tutorial: build a monitored environment](articles/tutorial/index.md) |
-| at a **PowerShell** prompt | [Quickstart: PowerShell](articles/get-started/quickstart-powershell.md) → [Fathom for PowerShell](articles/powershell/index.md) |
-| in a **shell** | [Quickstart: the CLI](articles/get-started/quickstart-cli.md) |
-| running it as a service | [Run as a service](articles/how-to/run-as-a-service.md) · [Scale an estate](articles/how-to/scale-an-environment.md) |
-| here for one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
-| after the ideas | [Concepts: the model](articles/concepts/model.md) |
-| looking something up | [Glossary](articles/reference/glossary.md) · [The fluent surface](articles/reference/fluent-surface.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
-| after a quick answer, or the project itself | the [wiki](https://github.com/schroeder247/fathom/wiki): [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
+| Learn it step by step | [Tutorial: build a monitored environment](articles/tutorial/index.md) · [PowerShell, step by step](articles/powershell/index.md) |
+| Understand the ideas | [Overview](articles/overview.md) · [Concepts: the model](articles/concepts/model.md) |
+| Do one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
+| Run it as a service | [Deploy](articles/how-to/deploy.md) · [Monitor](articles/how-to/monitor-fathom.md) · [Harden](articles/how-to/harden-a-deployment.md) · [Troubleshoot](articles/how-to/troubleshoot.md) |
+| Look something up | [Glossary](articles/reference/glossary.md) · [The configuration file](articles/reference/config-file.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
+| Know what to expect | [Compatibility and support](articles/reference/compatibility-and-support.md) · [Limits and known issues](articles/reference/limits-and-known-issues.md) |
+| Ask, or follow the project | [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
 
 ## Every example here runs
 
