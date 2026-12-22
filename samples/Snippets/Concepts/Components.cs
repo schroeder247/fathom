@@ -94,7 +94,7 @@ internal static class Components
     public static async Task MonitorAsync(FathomContext context, SnmpMib mib)
     {
         #region components-monitor
-        await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
         await foreach (SnmpVariableSample sample in monitor)
             Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
         #endregion

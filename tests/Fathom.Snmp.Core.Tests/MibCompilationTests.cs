@@ -169,6 +169,52 @@ public sealed class MibCompilationTests
         Assert.Equal(["acmeFanHealthy.2.5 = failing"], await channel.WalkAsync(AcmeFanMib.AcmeFanHealthTable).Select(sample => sample.ToString()).ToListAsync());
     }
 
+    /// <summary>A typed watch needs no MIB, as a typed read does not: the handle says it is a table, on a channel and on a tree that know no ACME.</summary>
+    [Fact]
+    public async Task A_compiled_table_is_watched_where_no_mib_knows_it()
+    {
+        Oid fan = AcmeFanMib.AcmeFanEntry.Key(2, 5).Index;
+        await using ISnmpListener agent = SnmpVariableSet.From([new Varbind(AcmeFanMib.AcmeFanSpeed.Oid.Concat(fan), SnmpValue.Gauge32(4200))], SnmpMib.Default).Serve();
+        await using var exchange = new UdpSnmpExchange();
+        await using var raw = new SnmpChannel(new SnmpTarget { Name = "fan-1", EndPoint = agent.EndPoint }, exchange, new BerSnmpCodec());
+        await using FathomScope rack = FathomScope.Of("rack", [new FathomTargetNode(raw.Target, raw)]);
+
+        foreach (ISnmpQueryable level in new ISnmpQueryable[] { raw, rack, rack["fan-1"] })
+            Assert.Equal(4200u, (await level.Watch(AcmeFanMib.AcmeFanTable, TimeSpan.FromMilliseconds(100)).FirstAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Row.AcmeFanSpeed);
+    }
+
+    /// <summary>Every module the project was built with, in one line: the configuration's text then names them all.</summary>
+    [Fact]
+    public async Task One_line_gives_a_context_every_compiled_module()
+    {
+        Assert.Contains(Fathom.Mibs.CompiledMibs.All, module => module.Name == "ACME-FAN-MIB");
+        Assert.Contains(Fathom.Mibs.CompiledMibs.All, module => module.Name == "ACME-CONF-MIB");
+        Oid fan = AcmeFanMib.AcmeFanEntry.Key(2, 5).Index;
+        await using ISnmpListener agent = SnmpVariableSet.From([new Varbind(AcmeFanMib.AcmeFanSpeed.Oid.Concat(fan), SnmpValue.Gauge32(4200))], SnmpMib.Default).Serve();
+        await using FathomContext context = FathomContext.From(
+            new FathomConfiguration().Environment("lab", lab => lab
+                .Variable("acmeFanTable", fans => fans.WithInterval(TimeSpan.FromMilliseconds(100)))
+                .Target("fan-1", agent.EndPoint.ToString())),
+            services => services.AddSnmpMib(mib => mib.With(Fathom.Mibs.CompiledMibs.All)));
+
+        Assert.Equal(4200u, (await context.Environments["lab"].Watch(AcmeFanMib.AcmeFanTable).FirstAsync(TestContext.Current.CancellationToken)).Row.AcmeFanSpeed);
+    }
+
+    /// <summary>A channel injected by a device's name speaks the names the container's MIB was given, as the factory's and the tree's do.</summary>
+    [Fact]
+    public async Task An_injected_channel_names_with_the_containers_mib()
+    {
+        await using ISnmpListener agent = SnmpVariableSet.From([new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("chassis-7"u8.ToArray()))], SnmpMib.Default).Serve();
+        var services = new ServiceCollection();
+        services.AddSnmpMib(mib => mib.With(Fathom.Mibs.CompiledMibs.All));
+        services.AddSnmpTarget("fan-1", agent.EndPoint.ToString());
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        var fan = provider.GetRequiredKeyedService<ISnmpChannel>("fan-1");
+
+        Assert.Equal("chassis-7", (await fan.GetVariablesAsync(["acmeFanChassis"], cancellationToken: TestContext.Current.CancellationToken)).Get<string>("acmeFanChassis"));
+    }
+
     /// <summary>
     /// A container composes a compiled module the way it composes anything else into its MIB: one configure delegate,
     /// and every name resolves both ways — a configuration, a shell or a plane's string predicate says

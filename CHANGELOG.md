@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`CompiledMibs.All`: every MIB module your project was built with, in one list.** `services.AddSnmpMib(mib => mib.With(CompiledMibs.All))`
+  lets a configuration, a shell and a channel asked by string say `acmeFanTable`. The generator writes it, and includes the
+  modules of the projects yours references. Typed reads, writes and watches need no MIB.
+- **`Watch`, at every level.** `await foreach (var port in site.Watch(IfMib.IfTable))` joins the poll the configuration's
+  `Variables` declare, on an environment, a scope, a target or a branch, typed by the MIB and stamped with the device. A channel,
+  a module client or a tree composed by hand says how often itself: `channel.Watch(SnmpV2Mib.SysUpTime, TimeSpan.FromSeconds(10))`.
+  A scalar or a cell is a `SnmpValueSample<T>`. Watching what nothing polls is an error that names the variable to add.
 - **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
   a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
   answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
@@ -560,6 +567,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A target or variable built by hand over a plain channel names and walks as the channel does.** Given no MIB, it asked for a watched
+  table as if it were one instance and never answered; it now uses the names its channel has, the standard modules at least.
+- **A channel injected by a device's name speaks the container's MIB.** `[FromKeyedServices("fan-1")] ISnmpChannel` resolved names
+  against the standard modules alone, so a module the configuration or `AddSnmpMib` added was unknown to it and known everywhere else.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
   registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
   v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
@@ -1228,6 +1239,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **`Observe` is `Watch`**, everywhere, with no alias: `IFathomPollable.Watch(plan)`. The typed table form with an interval is for a
+  node composed by hand; a node the configuration composed refuses an interval, because its `Variables` say it.
+- **Watchers of the same objects, as often, on one node share one poll.** Each used to start its own, so a device answered once
+  for every watcher. Each still gets every sample, and the poll ends with the last of them.
 - **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
   `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes
   back. The names that take strings say what they return: `ReadAsync(names)` is `GetVariablesAsync`, `TableAsync("ifTable")`

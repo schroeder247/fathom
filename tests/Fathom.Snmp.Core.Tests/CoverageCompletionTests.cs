@@ -86,10 +86,10 @@ public class CoverageCompletionTests
         await using var held = new SnmpVariableScope("1.3.6.1.2.1.1", heldWire, null, clock);
 
         FathomPollPlan plan = new(["1.3.6.1.2.1.1.1"], TimeSpan.FromSeconds(10));
-        await using FathomMonitor promptly = prompt.Observe(plan);
-        await using FathomMonitor later = held.Observe(plan with { Offset = TimeSpan.FromSeconds(30) });
+        await using FathomMonitor promptly = prompt.Watch(plan);
+        await using FathomMonitor later = held.Watch(plan with { Offset = TimeSpan.FromSeconds(30) });
 
-        // An unoffset poll creates its timer synchronously in Observe, so the clock may move at once.
+        // An unoffset poll creates its timer synchronously in Watch, so the clock may move at once.
         clock.Advance(TimeSpan.FromSeconds(10));
 
         Assert.True(await Until(() => promptWire.Reads >= 1), "an unoffset target polls at its interval");

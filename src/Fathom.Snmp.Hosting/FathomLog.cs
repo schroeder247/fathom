@@ -28,8 +28,8 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1004, Level = LogLevel.Trace, Message = "{Node}: {ObjectName} = {Value}")]
     public static partial void Sample(ILogger logger, string node, string objectName, SnmpValue value);
 
-    [LoggerMessage(EventId = 1005, Level = LogLevel.Information, Message = "{Node}: observing {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s")]
-    public static partial void Observing(ILogger logger, string node, int objects, double interval, double offset);
+    [LoggerMessage(EventId = 1005, Level = LogLevel.Information, Message = "{Node}: watching {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s")]
+    public static partial void Watching(ILogger logger, string node, int objects, double interval, double offset);
 
     [LoggerMessage(EventId = 1006, Level = LogLevel.Warning, Message = "{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick")]
     public static partial void PollFailed(ILogger logger, Exception error, string node, long tick);

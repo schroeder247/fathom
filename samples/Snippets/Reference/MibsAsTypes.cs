@@ -36,7 +36,7 @@ internal static class MibsAsTypes
         string? uplink = ports[3].IfDescr;                                                             // a row by its INDEX
         var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);            // LINQ over records
 
-        await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Observe(IfMib.IfTable, TimeSpan.FromMinutes(1)))
+        await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Watch(IfMib.IfTable))
             Console.WriteLine($"{tick.Target} {tick.Row.IfDescr} {tick.Row.IfOperStatus}");
         #endregion
         return system;
@@ -139,8 +139,8 @@ internal static class MibsAsTypes
     public static ISnmpChannel CompiledNames(ISnmpChannel channel, IServiceCollection services)
     {
         #region mibs-as-types-compiled-names
+        services.AddSnmpMib(mib => mib.With(CompiledMibs.All));                           // every module this project was built with
         ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
-        services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
         #endregion
         return named;
     }

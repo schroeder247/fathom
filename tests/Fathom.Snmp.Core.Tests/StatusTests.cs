@@ -36,7 +36,7 @@ public sealed class StatusTests
         await using var answering = new FathomTargetNode(new SnmpTarget { Name = "up-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) }, new Wire(), clock: clock);
         await using var silent = new FathomTargetNode(new SnmpTarget { Name = "down-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 162) }, new Wire(failing: true), clock: clock);
         var scope = new FathomScope("rack", [answering, silent]);
-        await using FathomMonitor monitor = scope.Observe(plan);
+        await using FathomMonitor monitor = scope.Watch(plan);
 
         FathomPollStatus before = monitor.Status;
         Assert.Equal(2, before.Polls);
@@ -62,7 +62,7 @@ public sealed class StatusTests
         var clock = new FakeTimeProvider();
         var target = new SnmpTarget { Name = "broken-1", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
         await using var node = new FathomTargetNode(target, new Wire(circuit: FathomCircuit.Open), clock: clock);
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
 
         Assert.Equal(FathomCircuit.Open, node.Circuit);
         Assert.Equal(1, monitor.Status.Broken);
@@ -79,7 +79,7 @@ public sealed class StatusTests
         var clock = new FakeTimeProvider();
         var target = new SnmpTarget { Name = "broken-2", EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
         await using var node = new FathomTargetNode(target, new Wire(circuit: FathomCircuit.Open), clock: clock, mib: SnmpMib.Default);
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromSeconds(5)));
 
         Assert.Equal(FathomCircuit.Open, node.Circuit);
         Assert.Equal(1, monitor.Status.Broken);

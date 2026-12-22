@@ -6,6 +6,7 @@ using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 // A vendor's MIB, dropped into Mibs/ and nothing more: the installed package makes it Fathom.Mibs.AcmeFanMib, read from two agents at every level of a tree that
 // YAML composed. Exits 1 on the first answer that is not what the agents hold.
@@ -16,6 +17,7 @@ string yaml = $"""
       Environments:
         lab:
           Community: public
+          Variables: [ {"{"} Objects: [acmeFanTable], Interval: "00:00:00.2" {"}"} ]
           Scopes:
             rack-4:
               Targets:
@@ -24,7 +26,8 @@ string yaml = $"""
     """;
 
 using var file = new MemoryStream(Encoding.UTF8.GetBytes(yaml));
-await using FathomContext context = FathomContext.From(new ConfigurationBuilder().AddYamlStream(file).Build());
+await using FathomContext context = FathomContext.From(new ConfigurationBuilder().AddYamlStream(file).Build(),
+    services => services.AddSnmpMib(mib => mib.With(CompiledMibs.All)));                  // so the YAML can say acmeFanTable
 IFathomEnvironment lab = context.Environments["lab"];
 IFathomScope rack = lab["rack-4"];
 IFathomTargetNode fan = rack["fan-1"];
@@ -45,10 +48,21 @@ Wrote("scope", (await rack.SetAsync(SnmpV2Mib.SysContact, "scope"))["fan-2"]);
 Wrote("environment", (await lab.SetAsync(SnmpV2Mib.SysContact, "environment"))["fan-2"]);
 Console.WriteLine("package-smoke: every level wrote what is beneath it");
 
+TimeSpan often = TimeSpan.FromMilliseconds(200);
+Watched("channel", await channel.Watch(AcmeFanMib.AcmeFanTable, often).FirstAsync());
+Watched("client", await fan.GetClient<AcmeFanMib.Client>().Watch(AcmeFanMib.AcmeFanTable, often).FirstAsync());
+Watched("target", await fan.Watch(AcmeFanMib.AcmeFanTable).FirstAsync());
+Watched("scope", await rack.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row.Target == "fan-2"));
+Watched("environment", await lab.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row.Target == "fan-2"));
+Console.WriteLine("package-smoke: every level watched what the configuration polls");
+
 static ISnmpListener Agent(string name, uint speed)
     => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = name, SysContact = "nobody" })
         .With(SnmpVariableSet.From([new AcmeFanMib.AcmeFanEntry { Index = Oid.Parse("1.1"), AcmeFanSpeed = new Gauge32(speed) }]))
         .Serve(new IPEndPoint(IPAddress.Loopback, 0), "public", writeCommunity: "public");
+
+static void Watched(string level, SnmpRowSample<AcmeFanMib.AcmeFanEntry> row)
+    => Same($"{level} watch", row.Target == "fan-2" ? 5100u : 4200u, row.Row.AcmeFanSpeed);
 
 static void Wrote(string level, string held)
 {

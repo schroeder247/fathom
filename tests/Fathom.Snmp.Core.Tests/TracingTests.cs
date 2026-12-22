@@ -34,7 +34,7 @@ public sealed class TracingTests
         await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
         var clock = new FakeTimeProvider();
         await using var node = new FathomTargetNode(target, channel, clock: clock);
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
 
         clock.Advance(TimeSpan.FromSeconds(5));
         for (int i = 0; i < 300; i++)
@@ -113,7 +113,7 @@ public sealed class TracingTests
         FathomMonitor monitor;
         using (Activity caller = Callers.StartActivity("a request")!)
         {
-            monitor = node.Observe(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
+            monitor = node.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
             Assert.Same(caller, Activity.Current);                                            // and the caller keeps its own
         }
 

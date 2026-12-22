@@ -189,7 +189,7 @@ public static class FathomServiceCollectionExtensions
             // A reader that falls behind says so where the sinks say they started and failed, and counts it for the meter.
             // Each target answers the declared plan with its own variables, and the root follows the tree, so a changed
             // variable recomposes its targets and the plane re-routes beneath every reader.
-            FathomDataPlane plane = new(root.Observe(FathomPollPlan.Declared), provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
+            FathomDataPlane plane = new(root.Watch(FathomPollPlan.Declared), provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
             provider.GetService<FathomEnvironmentMetrics>()?.Readers(() => plane.Readers);
             provider.GetService<FathomEnvironmentMetrics>()?.Dropped(() => plane.DroppedCount);
             // The configuration's watches are the plane's subscriptions, and their rules are applied once by the plane,
@@ -231,7 +231,7 @@ public static class FathomServiceCollectionExtensions
         services.TryAddSingleton<IFathomNode>(provider => provider.GetRequiredService<FathomEnvironments>());
         services.TryAddSingleton<ISnmpQueryable>(provider => provider.GetRequiredService<FathomEnvironments>());
 
-        // What the configuration declares runs with the host: the plane observes, the agents bind, the receivers
+        // What the configuration declares runs with the host: the plane watches, the agents bind, the receivers
         // open, when the host starts -- never when the first consumer happens to ask.
         services.AddHostedService<FathomHostedConfiguration>();
 

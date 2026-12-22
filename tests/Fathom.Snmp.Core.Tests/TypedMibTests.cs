@@ -246,16 +246,18 @@ public sealed class TypedMibTests
     }
 
     /// <summary>
-    /// Observing a table yields rows, not cells: a walk arrives column by column and the stream folds each
+    /// Watching a table yields rows, not cells: a walk arrives column by column and the stream folds each
     /// device's cells by INDEX, yielding a row once the next tick has passed it. Stamped like every sample.
     /// </summary>
     [Fact]
-    public async Task Observing_a_table_yields_typed_rows_stamped_with_where_they_came_from()
+    public async Task Watching_a_table_yields_typed_rows_stamped_with_where_they_came_from()
     {
         var clock = new FakeTimeProvider();
         IConfigurationSection section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["Fathom:Environments:lab:Scopes:dc-a:Targets:sw-1:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Variables:0:Objects:0"] = "ifTable",
+            ["Fathom:Environments:lab:Variables:0:Interval"] = "10s",
         }).Build().GetSection("Fathom");
         await using FathomEnvironments lab = FathomEnvironments.Build(section, channels: t => new TableWire(t), clock: clock);
 
@@ -263,7 +265,7 @@ public sealed class TypedMibTests
         using var stop = new CancellationTokenSource();
         Task reading = Task.Run(async () =>
         {
-            await foreach (SnmpRowSample<IfMib.IfEntry> row in lab.Observe(IfMib.IfTable, TimeSpan.FromSeconds(10), stop.Token))
+            await foreach (SnmpRowSample<IfMib.IfEntry> row in lab.Watch(IfMib.IfTable, stop.Token))
             {
                 lock (rows) rows.Add(row);
                 if (rows.Count >= 2) break;

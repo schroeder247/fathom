@@ -34,8 +34,8 @@ Environment      contains Scopes
         Channel  the wire
 ```
 
-Every node answers `ISnmpQueryable` (ask it for data) and `IFathomPollable` (tell it to observe).
-Commands travel down (`Observe(plan)` hands the plan to children, each applying `plan with { … }`, the
+Every node answers `ISnmpQueryable` (ask it for data) and `IFathomPollable` (tell it to watch).
+Commands travel down (`Watch(plan)` hands the plan to children, each applying `plan with { … }`, the
 deepest node wins); data travels up (a scope's `FathomMonitor` *is* its targets' monitors merged). The depth you call
 at is the blast radius: `env.GetAsync(sysDescr)`, `env["DC-A"].GetAsync(sysDescr)`,
 `env["DC-A"]["Core-1"].GetAsync(sysDescr)` — one verb, three depths, no targeting parameter. The
@@ -91,15 +91,13 @@ because every step addresses the same space.
   `IFathomTargetNode`. Narrative docs may say "device" but must say *target* for the API concept;
   `DocumentedApiTests` rejects "device" inside a documentation code sample. The words *environment* and
   *fleet* were rejected; the docs word is **environment**.
-- **`Observe` / `FathomMonitor` is the one word for continuous observation in C#:** a node's
-  `Observe(plan)` (`IFathomPollable`) returns a running `FathomMonitor`. The shell and the file say *watch*:
-  PowerShell `Watch-SnmpValue`, CLI `fathom watch` (`Watch` is an approved PowerShell verb), and the
-  configuration's `Watches:` section, which is the `FathomDataPlane`. *Watcher* is never a type.
-  History: `Collect`/
-  `Collector` (a one-shot verb for a thing that never stops) → `StreamAsync`/`ISnmpResultStream` →
-  an `IConnectableObservable` of batches with `Connect()` → `Observe`/`FathomMonitor` → `Watch`/`SnmpWatcher`
-  in the archive (`FileSystemWatcher`; PowerShell approved verb) → `Observe`/`FathomMonitor` again in the
-  rebuild, with *watch* kept for the shell verbs and the configuration section.
+- **`Watch` is the one word for a continuous read, in C# as in the shell and the file** (the maintainer, 2026-12-22: *"I thought
+  we removed observe"*): a node's `Watch(plan)` (`IFathomPollable`) returns a running `FathomMonitor`, and
+  `Watch(IfMib.IfTable)` at any level is the typed stream over it (§5.9an). PowerShell says `Watch-SnmpValue`, the CLI
+  `fathom watch`, and the configuration's `Watches:` names views of the `FathomDataPlane`. *Watcher* is never a type.
+  History: `Collect`/`Collector` (a one-shot verb for a thing that never stops) → `StreamAsync` → an
+  `IConnectableObservable` with `Connect()` → `Watch`, rejected in §6.1 for `Watch`, then brought back by the rebuild
+  against that row, and gone again.
 - **`ISnmpChannel` is *the* client at the wire; `ISnmpAgent` is *the* server.** "Client" means the
   full-featured top thing, never the low-level part. `IMibProvider` → `SnmpMib` (the MIB, an immutable
   value; *the MIB provider* is a retired word). `ISnmpTargetScope` → `IFathomScope`; `ISnmpNotifier` → `ISnmpNotificationSender`;
@@ -241,15 +239,15 @@ offsets a scope hands its targets collapsed onto the first registrant's. Both we
 but the class itself was the finding: a process-wide object every node registers with is the
 "manager, coordinator, or engine — at all" the target architecture forbids, and the architecture's own
 words are that a poller is a **node capability, the same way merging is**. So the seam is gone.
-`IFathomPollable.Observe` is the whole contract: the environment's interval is the plan's default and its
+`IFathomPollable.Watch` is the whole contract: the environment's interval is the plan's default and its
 stagger the width its scopes divide; a scope slots its targets into that width; the target groups its
 branches' due objects at one cadence into one poll on its one channel (one PDU per tick, by composition);
 a branch refines the plan and, observed alone, polls itself. The poll (`FathomPoll`, internal) is a
 `PeriodicTimer` after the offset, one read per tick that never overlaps (a slow target stretches the loop
 and the missed tick is taken when the read ends), `.Current` written by the poll, and a `DropOldest` buffer
 per reader attached when that reader starts — a reader's history begins where it does. `PollingTests` and
-`FaucetTests.A_targets_branches_sharing_a_cadence_share_one_read` lock it. Two observers of one node are
-two polls; sharing one stream between consumers is theirs (`Publish()`), which is the faucet rule.
+`FaucetTests.A_targets_branches_sharing_a_cadence_share_one_read` lock it. Two watchers of the same
+objects, as often, share the poll (§5.9an amends the faucet rule, under which each had its own).
 
 ### 5.9b The merge is a channel, and there is no Ix (general C0, II.4, IX.4 "never guess twice")
 
@@ -677,6 +675,14 @@ a library's modules would be silently missed, and a test project's fixtures woul
 built. Explicit composition is one line, and it is the line a System.Text.Json user already writes — and a module's
 generated client (§5.9ah) writes it for its own channel, so a consumer of the client writes none.
 
+**Kept refused, and the line made one, 2026-12-22.** The maintainer: *"there's a single provider for translations right?"* An
+initializer was built again and withdrawn for the third reason above, seen in this repository's own suite: seven tests changed
+answer because a fixture's module had joined `SnmpMib.Default`. What a program writes is now one line however many modules it has:
+the generator emits `CompiledMibs.All`, its own modules and those its references declare with `[assembly: MibCompiled]`, which is
+what the second reason lacked. The first translator gap was elsewhere: a keyed channel did not name with the container's MIB, and
+a watch of a table handle asked for it as an instance when no MIB knew the module. A handle now says it is a branch
+(`SnmpObjectReference.IsBranch`), so a typed watch needs no MIB, as a typed read does not.
+
 ### 5.9t The module adapts to the SDK, never the other way (general VI.2; DOCS-PLAN §2)
 
 The maintainer, 2026-09-08: *"The SDK and module are seperate, powershell is one consumer… do not rewrite fathom to
@@ -873,7 +879,7 @@ bind strictly, restore on refusal, announce. Everything that already read `IOpti
 change. The tree follows through one subscription at the root (the framework raises one token per root), and
 composition is reconciliation: the same `Assemble` walk, handed what stands, keeps every target whose key —
 path, slice through the generated contract, inherited variables, users — comes up again; the environment's
-monitor is a live merge keyed by the routes `Observe` would take, so unchanged polls run on, new ones start,
+monitor is a live merge keyed by the routes `Watch` would take, so unchanged polls run on, new ones start,
 gone ones stop, and a reader enumerating the plane is never restarted. Events 1008/1009. `ReloadTests` and
 `CmdletTests` pin it; the Configured sample's layer 12 shows the same environment object re-composed.
 Declined: a mutable reconcile on every node (no per-section token exists; the tree's immutability is what
@@ -1214,7 +1220,7 @@ every sample. Twenty-one stress shapes found each of those reading as the opposi
 
 - **Pull.** `SnmpVariableOptions { Name, Objects, Interval, Stagger, ... }` on an environment, a scope or a target is the
   only thing that polls. `FathomPull.Of`/`Settle` give a target its pulls: they add up going down, and the nearest
-  level naming an object re-paces it. The plane is `root.Observe(FathomPollPlan.Declared)`; no variable, no plane.
+  level naming an object re-paces it. The plane is `root.Watch(FathomPollPlan.Declared)`; no variable, no plane.
   A branch carries words (cadence, enforcement), not a fence: a read of an object no variable covers is still asked.
 - **Subscribe.** `FathomWatchOptions { Where, Sinks, Rules }`; `FathomDataPlane.Watch(name)` is a watch's stream and
   `Subscribe(watches)` keeps them across a reload. A sink is fed by the watches that name it.
@@ -1291,6 +1297,23 @@ set should target what's beneath it."*
 - **Rejected:** a client class per level, as SignalR's `Hub<T>`, since a scope's answer differs only by being per device;
   and dropping a verb from a level because another vendor's SDK has none there. Other SDKs are read for what to add.
 
+### 5.9an Watching is subscribing to a poll, at every level (general C0, II.1; amends 5.9a, 5.9ah)
+
+The maintainer, 2026-12-22: *"my original idea for watches was as an asyncienumerable sitting on top of what we have? So we
+can essentially subscribe to a poll at each level?"*; on who says how often, *"I thought our Iconfig was the only way to set it
+up from the top level?"*; and on the rest, *"if someone wants to use individual parts they can."*
+
+- **`Watch(object)` is on every `ISnmpQueryable`**, an `IAsyncEnumerable` typed by the MIB handle: `SnmpValueSample<T>` for a
+  scalar or a cell, `SnmpRowSample<TRow>` for a table. The enumeration is the subscription: leaving the loop leaves the poll.
+- **Who says how often decides the overload.** A configured tree has `Variables:`, so its watch names only the object and
+  joins the poll they declare; a cadence in the call would be a second place to say one fact, and is refused. A part used
+  by itself has nobody else to say it, so the call does. Asking for what nothing polls is an error that spells the line to add.
+- **One poll per source, objects, cadence and clock.** The source holds its polls (`ConditionalWeakTable`), each counted by its
+  monitors. The faucet rule gave every watcher its own poll, which made the device pay for how many were looking.
+- **The primitive stays.** `IFathomPollable.Watch(FathomPollPlan)` is the open part everything above is built from, the plane
+  included: a caller who holds a plan has said how often, and gets that poll on any node.
+- **A typed watch yields what devices said.** A device that fails has no row to give; watched by name, its failure is a sample.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health
@@ -1333,7 +1356,7 @@ Each entry was built, measured or reviewed in this repository, and removed.
 | `KeepFor(TimeSpan)` retention knob | a selection expressed as a strategy; unsayable cases | `Discard<T>(now => r => …)` predicate |
 | per-shape builder overloads (`Poll(string[])`, `Poll(Node[])`) | N overloads per builder | one currency type with implicit conversions |
 | a builder taking the provider as a parameter (`WithMib(mib)` everywhere) | 47 call sites built the same provider (census) | ambient DI service reached through a resolver seam; explicit override kept |
-| `Collect`/`Collector`, `StreamAsync`, `Observe`/`Monitor` for the continuous producer | one-shot verb for a continuous thing; interface no longer returned; BCL collision | `Watch` / `Watcher` |
+| `Collect`/`Collector`, `StreamAsync`, `Observe`/`Monitor` for the continuous producer | one-shot verb for a continuous thing; interface no longer returned; BCL collision | `Watch` |
 | `AsProxies()` that bound sockets | `As*` promised a lazy view | `Serve` |
 | null-returning indexers beside throwing ones | one type answered absence two ways | indexer throws, `TryGet*` sibling |
 | `Use-Config` cmdlet | vague catch-all verb | `Import-Config` (pairs with `Export`) |
