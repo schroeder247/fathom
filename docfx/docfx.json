@@ -18,6 +18,7 @@
             "Fathom.Snmp.Mib.Runtime/bin/Release/net10.0/Fathom.Snmp.Mib.Runtime.dll",
             "Fathom.Snmp.Secrets.AzureKeyVault/bin/Release/net10.0/Fathom.Snmp.Secrets.AzureKeyVault.dll",
             "Fathom.Snmp.Secrets.HashiCorpVault/bin/Release/net10.0/Fathom.Snmp.Secrets.HashiCorpVault.dll",
+            "Fathom.Snmp.Secrets.Aws/bin/Release/net10.0/Fathom.Snmp.Secrets.Aws.dll",
             "Fathom.Snmp.Compute/bin/Release/net10.0/Fathom.Snmp.Compute.dll"
           ]
         }
