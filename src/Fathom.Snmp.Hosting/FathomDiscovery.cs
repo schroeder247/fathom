@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections.Concurrent;
+using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
@@ -37,6 +39,7 @@ public sealed class FathomDiscovery : IDisposable
     private int _asked;                                                     // refreshes asked for and not yet begun, the running one included
     private readonly IOptionsMonitor<FathomConfiguration> _options;
     private readonly ILogger _logger;
+    private readonly Histogram<double> _durations;
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, IDisposable> _following = new(StringComparer.OrdinalIgnoreCase);
     private readonly IDisposable? _documentChanges;
@@ -46,8 +49,9 @@ public sealed class FathomDiscovery : IDisposable
     /// <param name="resolver">The framework's resolver.</param>
     /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
-    public FathomDiscovery(ServiceEndpointResolver resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null)
-        : this(Given(resolver), options, loggers)
+    /// <param name="meters">The host's meter factory; the package's own meter when <see langword="null"/>.</param>
+    public FathomDiscovery(ServiceEndpointResolver resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
+        : this(Given(resolver), options, loggers, meters)
     {
     }
 
@@ -59,8 +63,10 @@ public sealed class FathomDiscovery : IDisposable
     /// </param>
     /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
-    internal FathomDiscovery(Func<ServiceEndpointResolver> resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null)
+    /// <param name="meters">The host's meter factory; the package's own meter when <see langword="null"/>.</param>
+    internal FathomDiscovery(Func<ServiceEndpointResolver> resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
     {
+        _durations = FathomHostingTelemetry.DiscoveryDuration(meters);
         _resolve = resolver ?? throw new ArgumentNullException(nameof(resolver));
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, "discovery")) ?? NullLogger.Instance;
@@ -92,6 +98,7 @@ public sealed class FathomDiscovery : IDisposable
 
     private async Task RefreshingAsync()
     {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         do
         {
             // Every change asked for so far happened before this refresh begins, so it answers them all.
@@ -154,12 +161,15 @@ public sealed class FathomDiscovery : IDisposable
 
     private async Task<bool> ResolveAsync(string service, CancellationToken cancellationToken)
     {
+        // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
+        // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
+        if (service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
+        using Activity? activity = FathomHostingTelemetry.Source.StartActivity(FathomTelemetryNames.SpanDiscovery);
+        activity?.SetTag(FathomTelemetryNames.TagService, service);
+        long started = TimeProvider.System.GetTimestamp();
         try
         {
             EndPoint[] endpoints;
-            // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
-            // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
-            if (service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
             if (SnmpNetworkEndpoints.TryParse(service, out IPNetwork network))
             {
                 // A network is swept here, not resolved: it names every address in it, and never changes.
@@ -178,6 +188,7 @@ public sealed class FathomDiscovery : IDisposable
             FathomLog.Discovered(_logger, service, endpoints.Length);
             bool changed = !_endpoints.TryGetValue(service, out IReadOnlyList<EndPoint>? before) || !before.SequenceEqual(endpoints);
             _endpoints[service] = endpoints;
+            _durations.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds);
             return changed;
         }
 #pragma warning disable CA1031 // a name that will not resolve leaves the last known endpoints in place, and says so
@@ -185,6 +196,8 @@ public sealed class FathomDiscovery : IDisposable
 #pragma warning restore CA1031
         {
             FathomLog.DiscoveryFailed(_logger, failure, service);
+            _durations.Record(TimeProvider.System.GetElapsedTime(started).TotalSeconds, new KeyValuePair<string, object?>(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure)));
+            activity.Fail(failure);
             return false;
         }
     }
@@ -194,6 +207,7 @@ public sealed class FathomDiscovery : IDisposable
 
     private async Task ChangedAsync(string service)
     {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         if (await ResolveAsync(service, CancellationToken.None).ConfigureAwait(false)) _changed?.Invoke();
     }
 

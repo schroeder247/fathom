@@ -4,6 +4,7 @@ using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Diagnostics.Metrics.Testing;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
@@ -104,6 +105,48 @@ public sealed class SinkTests
 
         Assert.Equal(1, counter.Seen);
         Assert.Equal("mine:x", counter.Name);
+    }
+
+    /// <summary>What each sink was handed, and a sink that ended in failure with why, are on the host's meter by the sink's name.</summary>
+    [Fact]
+    public async Task A_sinks_samples_and_its_failure_are_counted_by_its_name()
+    {
+        var clock = new FakeTimeProvider();
+        await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
+        await using FathomContext context = FathomContext.From(
+            new FathomConfiguration()
+                .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
+                .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+                .Watch("system", w => w.WithSinks("full"))
+                .Sink("full", s => s.WithKind("failing")),
+            services =>
+            {
+                services.AddSingleton<TimeProvider>(clock);
+                services.AddFathomSink((_, _, _) => new FailingSink());
+            });
+        System.Diagnostics.Metrics.IMeterFactory meters = context.Services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>();
+        using var samples = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.SinkSamples);
+        using var failures = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.SinkFailures);
+        await context.StartAsync();
+
+        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await failures.WaitForMeasurementsAsync(1, TimeSpan.FromSeconds(10));
+
+        Assert.Equal("full", Assert.Single(samples.GetMeasurementSnapshot()).Tags[FathomTelemetryNames.TagSink]);
+        CollectedMeasurement<long> failed = Assert.Single(failures.GetMeasurementSnapshot());
+        Assert.Equal("full", failed.Tags[FathomTelemetryNames.TagSink]);
+        Assert.Equal("System.IO.IOException", failed.Tags[FathomTelemetryNames.TagErrorType]);
+    }
+
+    private sealed class FailingSink : IFathomSink, IFathomSinkKind
+    {
+        public static string Kind => "failing";
+
+        public async Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken cancellationToken)
+        {
+            await foreach (SnmpVariableSample _ in samples.WithCancellation(cancellationToken)) throw new IOException("the disk is full");
+        }
     }
 
     private sealed class Counter

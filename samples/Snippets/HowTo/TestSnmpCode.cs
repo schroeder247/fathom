@@ -104,7 +104,7 @@ internal static class TestSnmpCode
         #region test-snmp-code-measure
         await using ServiceProvider provider = new ServiceCollection().AddFathom().BuildServiceProvider();
         IMeterFactory meters = provider.GetRequiredService<IMeterFactory>();
-        using var ticks = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.poll.ticks");
+        using var polls = new MetricCollector<double>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.PollDuration);
         #endregion
     }
 }

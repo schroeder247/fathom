@@ -40,7 +40,7 @@ Something missing from this list? Open an [issue](https://github.com/schroeder24
 | A Fathom-shaped `IAsyncEnumerable` of measurements | declined | no exporter reads one; the BCL's `MeterListener` and `ActivityListener` are the in-process stream when one is wanted |
 | Named options per configuration name (profiles, agents, receivers) | declined | each name needs a change-token source at build time, and the configuration's names are not known then |
 | A log scope per exchange | declined | the activity is what the framework's loggers attach; the category path already names the node |
-| `ExceptionSummarization` for `error.type` | declined | the tag stays the exception type per the OpenTelemetry convention; the summarizer's providers know HTTP and sockets, not SNMP |
+| `ExceptionSummarization` for `error.type` | declined | the tag is SNMP's own word where there is one (`FathomErrorType`) and the exception type otherwise, per the OpenTelemetry convention; the summarizer's providers know HTTP and sockets, not SNMP |
 | `ReceiveMessageFromAsync` to fix the multi-homed reply | declined | .NET can read the address a datagram arrived on but cannot choose the address a reply leaves from; the socket has to be the address |
 | A wildcard catch-all socket beside the per-address set | declined | Windows refuses a specific-address bind beside a wildcard one |
 | A network as a service-discovery provider | declined; discovery sweeps it itself | the framework's query grammar reads a service name as a URI and drops everything after a slash |
