@@ -117,7 +117,7 @@ public sealed class CompositionTests
     public void A_master_naming_no_agent_extends_the_only_one()
     {
         var services = new ServiceCollection();
-        services.AddSnmpAgent("only", _ => new SnmpAgent(Served()));
+        services.AddSnmpAgent("only", _ => new SnmpAgent(Served()), agent => agent.Bind = "127.0.0.1:0");
         services.AddSnmpAgentXMaster();
         using ServiceProvider provider = services.BuildServiceProvider();
 

@@ -96,8 +96,9 @@ jobs:
           name: test-results-${{ matrix.os }}
           path: trx/
 
-  # Native AOT, end to end: the library is stamped IsAotCompatible, and the stamp is only a claim until a composed
-  # context, a served device and a typed read are published as one native binary and run (tools/aot-smoke).
+  # Native AOT, end to end: the libraries are stamped IsAotCompatible, and the stamp is only a claim until every
+  # stamped package is published, rooted, in one native binary, and that binary runs what the claim rests on: typed
+  # reads, predicates written as text, masked secrets, generated validation (tools/aot-smoke).
   # Fathom's own code may raise no trim or AOT warning; the data plane's string predicate library reports its own.
   aot:
     runs-on: ubuntu-latest

@@ -87,15 +87,19 @@ public static class FathomSecrets
     // is rare and serializes on the gate.
     private static readonly System.Threading.Lock Gate = new();
     private static readonly HashSet<Assembly> Registered = new();
+    private static readonly HashSet<Type> Named = new();
     private static volatile FrozenSet<string> s_keys = FrozenSet<string>.Empty;
     private static volatile FrozenSet<string> s_keyed = FrozenSet<string>.Empty;
 
-    // Trim-safe DESPITE Register's annotation: the assembly being scanned is this one, whose [Secret]-marked
-    // properties are all on public types the SDK itself reads, so a trimmer that keeps Fathom.Snmp keeps them.
-    // The annotation is for a CONSUMER's assembly, which this call is not.
-    [UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
-        Justification = "Scans THIS assembly, whose [Secret]-marked properties are on public model types the SDK reads directly; nothing the scan needs can be trimmed away while Fathom.Snmp is in the graph.")]
-    static FathomSecrets() => Register(typeof(FathomSecrets).Assembly);
+    // This assembly's marked models, named: a type named with DynamicallyAccessedMembers is one whose public
+    // properties, and the marks on them, a trimmer and the native AOT compiler keep. No scan, so nothing to
+    // suppress, and a key cannot go missing from a trimmed binary (SecretRegistrationTests holds this list to
+    // what a scan of the assembly finds, so a mark on a new type cannot be forgotten here).
+    static FathomSecrets()
+    {
+        Register<SnmpTarget>();
+        Register<UsmUser>();
+    }
 
     /// <summary>The config-key names of every <see cref="SecretAttribute"/>-marked property in every registered model assembly.</summary>
     public static IReadOnlySet<string> Keys => s_keys;
@@ -122,10 +126,11 @@ public static class FathomSecrets
     /// register themselves, so this is for a consumer that declares secret fields on models of its own.
     /// </summary>
     /// <param name="assembly">The assembly to scan for marked properties.</param>
+    /// <remarks>Under trimming or native AOT, name each model with <see cref="Register{T}"/> instead: a scan finds only what the trimmer kept.</remarks>
     // Scans every public type of an assembly for [Secret]-marked properties, which is exactly what a trimmer
     // removes the evidence for. The SDK's own assemblies register their keys eagerly and statically, so a
     // trimmed application only needs this when it declares secret fields on models of its own.
-    [RequiresUnreferencedCode("Enumerates the assembly's types and their properties to find [Secret] marks; a trimmer may have removed them. Name the keys explicitly instead when trimming.")]
+    [RequiresUnreferencedCode("Enumerates the assembly's types and their properties to find [Secret] marks; a trimmer may have removed them. Name each model with Register<T>() instead when trimming.")]
     public static void Register(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
@@ -136,6 +141,27 @@ public static class FathomSecrets
             s_keyed = s_keyed.Concat(Discover(assembly, SecretPosition.Key)).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
         }
     }
+
+    /// <summary>
+    /// Register one model whose public properties carry <see cref="SecretAttribute"/> marks. The trim-safe way to
+    /// say it: naming the type keeps its properties and their marks in a trimmed or native AOT binary, where
+    /// <see cref="Register(Assembly)"/> can only find what happened to survive. Idempotent.
+    /// </summary>
+    /// <typeparam name="T">The model type.</typeparam>
+    public static void Register<[DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] T>()
+    {
+        lock (Gate)
+        {
+            if (!Named.Add(typeof(T))) return;
+            s_keys = s_keys.Concat(Marked(typeof(T), SecretPosition.Value)).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+            s_keyed = s_keyed.Concat(Marked(typeof(T), SecretPosition.Key)).ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        }
+    }
+
+    private static IEnumerable<string> Marked([DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicProperties)] Type type, SecretPosition position) =>
+        type.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.GetCustomAttribute<SecretAttribute>(inherit: true) is { } mark && mark.Position == position)
+            .Select(property => CamelCase(property.Name));
 
     [RequiresUnreferencedCode("Enumerates the assembly's types and their properties to find [Secret] marks; a trimmer may have removed them.")]
     private static IEnumerable<string> Discover(Assembly assembly, SecretPosition position) =>

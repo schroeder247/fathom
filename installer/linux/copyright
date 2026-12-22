@@ -3293,7 +3293,6 @@ Files: */Microsoft.Extensions.Caching.Abstractions.dll
  */Microsoft.Extensions.Logging.EventSource.dll
  */Microsoft.Extensions.Logging.dll
  */Microsoft.Extensions.Options.ConfigurationExtensions.dll
- */Microsoft.Extensions.Options.DataAnnotations.dll
  */Microsoft.Extensions.Options.dll
  */Microsoft.Extensions.Primitives.dll
  */System.Diagnostics.EventLog.Messages.dll
@@ -3334,7 +3333,6 @@ Comment: Microsoft.Extensions.Caching.Abstractions 10.0.16, https://github.com/d
  Microsoft.Extensions.Logging.EventSource 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  Microsoft.Extensions.Options 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  Microsoft.Extensions.Options.ConfigurationExtensions 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
- Microsoft.Extensions.Options.DataAnnotations 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  Microsoft.Extensions.Primitives 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.Diagnostics.EventLog 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.IO.Hashing 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
