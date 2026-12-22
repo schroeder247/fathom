@@ -127,9 +127,8 @@ public sealed class ScaleTests(ITestOutputHelper output)
         Assert.Equal(size, status.Answering);
         // A reconcile re-binds the configuration, and rows-mode binding is quadratic in the framework's binder
         // (how-to/scale-an-environment.md), so the bound follows the bind we just measured rather than
-        // pretending it does not. The graph is bound more than once on the way and the plane is polling meanwhile: CI's
-        // runners take two to three binds, whether a bind is 1 s or 8 s, so the bound is that many and not one.
-        Assert.True(reconciled < (boundIn * 3) + TimeSpan.FromSeconds(10), $"reconcile took {reconciled} against a {boundIn} bind");
+        // pretending it does not.
+        Assert.True(reconciled < boundIn + TimeSpan.FromSeconds(10), $"reconcile took {reconciled} against a {boundIn} bind");
 
         // The one thing this test can regress: a policy speaks about every target, so shaping them all must
         // stay lost in the noise of the re-bind rather than becoming a cost of its own. Measured at 20,000
