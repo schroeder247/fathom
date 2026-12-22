@@ -173,4 +173,49 @@ public sealed class ContextOverHostTests
         Assert.Equal(LogLevel.Warning, said.Level);
         await host.StopAsync(TestContext.Current.CancellationToken);
     }
+
+    /// <summary>
+    /// A host composed with <c>builder.Services.AddFathom()</c> -- the worker template's door -- says a refused change too
+    /// (beta DEV-003): once, however often the change's token fires, and again when the configuration validates (1028).
+    /// </summary>
+    [Fact]
+    public async Task A_change_a_services_composed_host_refuses_is_said_once()
+    {
+        static Dictionary<string, object?> Lab(string interval) => new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Environments"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["lab"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+                {
+                    ["Interval"] = interval,
+                    ["Targets"] = new Dictionary<string, object?> { ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1" } },
+                },
+            },
+        };
+        var file = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Fathom"] = Lab("00:00:05") };
+        HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
+        builder.Configuration.Sources.Add(new FathomConfigurationSource(file));
+        builder.Logging.AddFakeLogging();
+        builder.Services.AddFathom();
+        using IHost host = builder.Build();
+        await host.StartAsync(TestContext.Current.CancellationToken);
+        _ = host.Services.GetRequiredService<FathomEnvironments>();
+        var root = (IConfigurationRoot)host.Services.GetRequiredService<IConfiguration>();
+        FakeLogCollector log = host.Services.GetRequiredService<FakeLogCollector>();
+
+        file["Fathom"] = Lab("banana");
+        // The options' own monitor throws out of the token's callbacks here; a file watcher's thread swallows it.
+        _ = Record.Exception(root.Reload);
+        _ = Record.Exception(root.Reload);                                                         // a saved file's token fires twice
+
+        FakeLogRecord said = Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1027);
+        Assert.Equal(LogLevel.Warning, said.Level);
+        Assert.Contains("banana", said.Message, StringComparison.Ordinal);
+
+        file["Fathom"] = Lab("00:00:07");
+        root.Reload();
+
+        Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1028);
+        await host.StopAsync(TestContext.Current.CancellationToken);
+    }
 }

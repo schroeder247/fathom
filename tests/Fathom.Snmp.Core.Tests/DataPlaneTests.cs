@@ -250,6 +250,50 @@ public class DataPlaneTests
         Assert.True(await new[] { read }.ToAsyncEnumerable().Where("Tag(\"role\") == \"core\"").AnyAsync());
     }
 
+    /// <summary>
+    /// The context owns the polls a monitor it handed out reads, so disposing it ends every reader's <c>await foreach</c>
+    /// (beta DEV-001), as disposing the monitor does: a reader with no token of its own no longer waits forever.
+    /// </summary>
+    [Fact]
+    public async Task Disposing_the_context_ends_the_readers_of_every_monitor_it_handed_out()
+    {
+        await using ISnmpListener agent = IdentityTests.Twin("core-1").Serve();
+        FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
+        var first = new TaskCompletionSource();
+        Task<int> reader = Task.Run(async () =>
+        {
+            int read = 0;
+            await foreach (SnmpVariableSample _ in monitor)
+            {
+                read++;
+                first.TrySetResult();
+            }
+
+            return read;
+        }, TestContext.Current.CancellationToken);
+        await first.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+
+        await context.DisposeAsync();
+
+        Assert.Same(reader, await Task.WhenAny(reader, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)));
+        Assert.True(await reader > 0);
+    }
+
+    /// <summary>A monitor already disposed refuses a reader at once (beta DEV-002), where the reader used to wait forever.</summary>
+    [Fact]
+    public async Task Reading_a_disposed_monitor_is_refused_at_once()
+    {
+        var core = new SnmpTarget { Name = "core-1", EndPoint = SnmpAddress.Parse("10.0.0.1") };
+        await using var environment = new FathomEnvironment([FathomScope.Of("dc-a", [new FathomTargetNode(core, new Wire(named: "core-1"))])], name: "lab");
+        await using var root = new FathomEnvironments([environment]);
+        FathomMonitor monitor = root.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
+        _ = await monitor.FirstAsync(TestContext.Current.CancellationToken);
+        await monitor.DisposeAsync();
+
+        await Assert.ThrowsAsync<ObjectDisposedException>(async () => await monitor.FirstAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
+    }
+
     private sealed class Wire(string? named = null) : ISnmpQueryable
     {
         public async IAsyncEnumerable<SnmpVariableSample> GetAsync(

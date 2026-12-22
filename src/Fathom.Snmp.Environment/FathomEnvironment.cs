@@ -590,6 +590,11 @@ public sealed partial class FathomEnvironments : FathomScope
     {
         _following?.Dispose();
         foreach (IDisposable also in _also) also.Dispose();
+        // Every monitor this root handed out reads polls the root owns, so it ends with them: its readers' await foreach
+        // returns (beta DEV-001), where a reader the caller never disposed waited on polls that no longer ran.
+        Observation[] observations;
+        lock (_observing) observations = [.. _observations];
+        foreach (Observation observation in observations) await observation.Live.DisposeAsync().ConfigureAwait(false);
         FathomTargetNode[] nodes = TargetNodes;
         await base.DisposeAsync().ConfigureAwait(false);
         foreach (FathomTargetNode node in nodes) await node.CloseAsync().ConfigureAwait(false);
