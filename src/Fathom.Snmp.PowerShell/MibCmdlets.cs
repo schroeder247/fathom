@@ -77,7 +77,7 @@ public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 /// Add MIB modules to the session, from a file or a directory — as names, and compiled into types. Each file is
 /// compiled by the same emitter the SDK's build uses into a signed assembly in the scope's cache (parse, generate,
 /// compile, sign — reported as progress), and the import is then words in the configuration: <c>Mibs.Modules</c> or
-/// <c>Mibs.Directories</c> gains the path and <c>Mibs.Assemblies</c> the compiled assembly, and the context is
+/// <c>Mibs.Directories</c> gains the path, and the context is
 /// realised again from it — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
 /// the next session, or a service reading the same configuration, loads the cached assembly without compiling.
 /// </summary>
@@ -117,7 +117,6 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
     // whole, and `Get-ChildItem ./mibs | Import-SnmpMib` did that once per file.
     private readonly List<string> _modules = [];
     private readonly List<string> _directories = [];
-    private readonly List<string> _assemblies = [];
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -125,11 +124,7 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
         foreach (string path in Paths())
         {
             if (!ShouldProcess(path, "Import MIB modules")) continue;
-            if (Compile(path) is { } compiled)
-            {
-                (Directory.Exists(path) ? _directories : _modules).Add(path);
-                _assemblies.AddRange(compiled);
-            }
+            if (Compile(path) is not null) (Directory.Exists(path) ? _directories : _modules).Add(path);
         }
     }
 
@@ -147,7 +142,6 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
         {
             Add(mibs.Modules, _modules);
             Add(mibs.Directories, _directories);
-            Add(mibs.Assemblies, _assemblies);
         });
         FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
 

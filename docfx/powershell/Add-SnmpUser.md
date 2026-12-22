@@ -29,7 +29,7 @@ Add-SnmpUser -Credential <PSCredential> [-Auth <AuthProtocol>] [-Priv <PrivProto
 
 ## DESCRIPTION
 
-Add-SnmpUser puts a user in the context's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it.
+Add-SnmpUser puts a user in the context's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it. A reference to one in a secret store (`secret://ops/core-routers/auth`, Add-FathomSecretStore) is not a secret and is given as text.
 
 A user the context already has is an error: Set-SnmpUser says it again. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
 

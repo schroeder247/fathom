@@ -110,7 +110,6 @@ internal static class ConfigFile
                 mibs.Directories.Add("/usr/share/snmp/mibs");
                 mibs.Directories.Add("vendors/**/*-MIB");
                 mibs.Modules.Add("mibs/ACME-MIB.mib");
-                mibs.Assemblies.Add("~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll");
                 mibs.Settle = TimeSpan.FromSeconds(5);
             });
         #endregion
@@ -279,6 +278,20 @@ internal static class ConfigFile
             .Watch("core-ifs", ifs => ifs
                 .Where("Target.StartsWith(\"core-\")")           // the samples it subscribes to
                 .Rule("Object.Name == \"ifOperStatus.1\" && Value == 2", LogLevel.Warning, "port 1 went down"));
+        #endregion
+        return configuration;
+    }
+
+    [ConfigurationExample("config-file-secrets")]
+    public static FathomConfiguration Secrets()
+    {
+        #region config-file-secrets
+        FathomConfiguration configuration = new FathomConfiguration()
+            .SecretStore("ops", ops => ops
+                .WithKind("files")
+                .WithSetting("Path", "/run/secrets"))
+            .AddUser("ops", AuthProtocol.HmacSha256, "secret://ops/core-routers/auth")   // the file /run/secrets/core-routers__auth
+            .Environment("lab", lab => lab.WithCommunity("secret://ops/lab"));
         #endregion
         return configuration;
     }

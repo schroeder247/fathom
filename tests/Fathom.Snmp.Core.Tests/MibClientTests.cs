@@ -183,9 +183,9 @@ public sealed class MibClientTests
         Assert.Same(fan, provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1"));
         Assert.Equal("fan-1", provider.GetRequiredKeyedService<ISnmpChannel>("fan-1").Target.Name);
         Assert.Null(provider.GetService<FathomEnvironments>());
-        // The only thing that runs with a host is the devices' half -- agents bound, receivers opened -- and never a poll.
+        // What runs with a host is the devices' half -- agents bound, receivers opened, secrets read again -- and never a poll.
         Assert.Equal(
-            ["SnmpHostedConfiguration"],
+            ["SnmpHostedConfiguration", "FathomSecretRefresh"],
             services.Where(descriptor => descriptor.ServiceType == typeof(Microsoft.Extensions.Hosting.IHostedService)).Select(descriptor => descriptor.ImplementationType?.Name));
         InvalidOperationException unknown = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-9"));
         Assert.Contains("fan-9", unknown.Message, StringComparison.Ordinal);

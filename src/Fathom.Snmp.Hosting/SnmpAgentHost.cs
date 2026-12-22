@@ -39,7 +39,8 @@ internal sealed class SnmpAgentHostFactory(
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        IDictionary<string, SnmpAgentOptions> declared = options.CurrentValue.Agents;
+        FathomConfiguration graph = options.CurrentValue;
+        IDictionary<string, SnmpAgentOptions> declared = graph.Agents;
 
         if (!declared.TryGetValue(name, out SnmpAgentOptions? agent))
             throw new InvalidOperationException(
@@ -50,8 +51,8 @@ internal sealed class SnmpAgentHostFactory(
 
         return _bound.GetOrAdd(name, key =>
         {
-            ISnmpListener listener = Bind(key, agent);
-            _boundFrom[key] = Words(options.CurrentValue, key);
+            ISnmpListener listener = Bind(key, agent, secrets.For(graph));
+            _boundFrom[key] = Words(graph, key);
             return listener;
         });
     }
@@ -82,13 +83,18 @@ internal sealed class SnmpAgentHostFactory(
     }
 
     // An agent's words as the configuration's keys say them, flattened in order: equal text, the same agent.
-    private static string Words(FathomConfiguration configuration, string name)
+    // The secrets among them count as what they are now, not as the reference: one that changed in its store is a new agent.
+    private string Words(FathomConfiguration configuration, string name)
     {
         var said = new System.Text.StringBuilder();
-        if (FathomConfiguration.ToDictionary(configuration).TryGetValue("Agents", out object? agents)
+        IReadOnlyDictionary<string, object?> all = FathomConfiguration.ToDictionary(configuration);
+        if (all.TryGetValue("Agents", out object? agents)
             && agents is IReadOnlyDictionary<string, object?> named
             && named.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value is { } agent)
             Flatten(agent, string.Empty, said);
+        FathomSecretReader reader = secrets.For(configuration);
+        foreach ((string key, string word) in FathomSecretWords.In(configuration))
+            if (key.StartsWith($"Fathom:Agents:{name}:", StringComparison.OrdinalIgnoreCase)) said.Append(key).Append('=').Append(reader.Read(word, key)?.Fingerprint).Append('\n');
         return said.ToString();
     }
 
@@ -124,7 +130,7 @@ internal sealed class SnmpAgentHostFactory(
         }
     }
 
-    private UdpSnmpListener Bind(string name, SnmpAgentOptions options)
+    private UdpSnmpListener Bind(string name, SnmpAgentOptions options, FathomSecretReader words)
     {
         // Port 0 means "any free port" for a bind, the same as for a receiver -- and 161 is the RFC 3417
         // default when an operator wrote only an address.
@@ -180,17 +186,17 @@ internal sealed class SnmpAgentHostFactory(
         if (options.Communities.Count > 0 || options.Community is not null)
             agent = new SnmpNetworkCommunities(
                 agent,
-                secrets.Read(options.Communities, $"{here}:Communities"),
-                secrets.Read(options.Community, $"{here}:Community")?.Reveal());
+                words.Read(options.Communities, $"{here}:Communities"),
+                words.Read(options.Community, $"{here}:Community")?.Reveal());
 
         // The write grants sit outermost: a request carrying the write community, or from a write user, is
         // granted the write view and vetted, so the read-community check beneath hands it on.
         if (options.WriteCommunity is not null || options.WriteCommunities.Count > 0 || options.WriteUsers.Count > 0)
             agent = new SnmpWriteGrants(
                 agent,
-                secrets.Read(options.WriteCommunity, $"{here}:WriteCommunity")?.Reveal(),
+                words.Read(options.WriteCommunity, $"{here}:WriteCommunity")?.Reveal(),
                 options.WriteUsers,
-                secrets.Read(options.WriteCommunities, $"{here}:WriteCommunities"),
+                words.Read(options.WriteCommunities, $"{here}:WriteCommunities"),
                 [.. options.Communities.Keys]);
 
         return new UdpSnmpListener(

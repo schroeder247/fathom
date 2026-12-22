@@ -139,9 +139,11 @@ there is deliberately no implicit conversion back — `Reveal()` produces the pl
 moment of use, `ToString()` is redacted, and equality compares a keyed fingerprint so two secrets of the same
 value are equal (a `UsmUser` still keys a cache) while the plaintext stays sealed.
 
-At rest a secret is either **not in the file** — the configuration providers that already exist lay it over
+At rest a secret is one of three things. It is a **reference**, `secret://store/path`, to a store the
+[`Secrets`](../reference/config-file.md#secrets) section names: a directory of files, the environment, or a vault. Or it
+is **not in the file** — the configuration providers that already exist lay it over
 the configuration, a key-per-file directory (systemd's `LoadCredential` mounts one at `$CREDENTIALS_DIRECTORY`) or
-an environment variable, under the same key the file would use — or an **`enc.v1.` token** produced by
+an environment variable, under the same key the file would use. Or it is an **`enc.v1.` token** produced by
 `FathomSecretProtector` (PBKDF2-SHA256 + AES-256-GCM; a wrong passphrase fails the GCM tag, never returns
 garbage). `AddFathomSecretProtection` composes the passphrase, and then a token reads as the secret it holds
 wherever a secret may be written: a community at any level, in a policy or on an agent, and a v3 user's

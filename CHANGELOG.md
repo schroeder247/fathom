@@ -6,6 +6,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **The loader audits what it loads.** The check the MIB compiler makes before it signs an assembly (nothing in
+  `System.IO`, sockets, HTTP, the loader, a process or native code) is asked again of the bytes about to be loaded, and
+  now also refuses reflection by name (`Type.GetType`, `GetMethod`, `InvokeMember`, `Delegate.DynamicInvoke` and the
+  rest of `System.Reflection` beyond attributes). A correctly signed assembly that reaches for any of them is refused
+  (event 2012). The rules are public as `MibAssemblyRules`.
+
 - **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
   a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
   answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
@@ -21,6 +27,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Secrets from the shell and the command line.** The PowerShell module has a `powershell` secret store kind, any vault
+  `Get-Secret` reads, and `Get-`, `Add-`, `Set-` and `Remove-FathomSecretStore`; the passphrase parameters of the
+  `SnmpUser` cmdlets take a `secret://` reference as text. `fathom config validate` checks references without asking a
+  store, and `--resolve` reads them; a host composes the same way with `AddUnreadFathomSecrets()`.
+
+- **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
+  changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
+  that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check
+  Degraded. A sink's `Settings` may refer to a secret.
+
+- **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
+  `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
+  over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
+  what a configuration may read, and every view and export shows the reference, never the value. `PUT /configuration`
+  writes no store and no new reference.
 
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
@@ -563,7 +584,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
   documentation site no longer link; `docs/` holds only user and contributor pages.
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
-- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
+- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.2, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
 - **A listener names the target that reaches it**: `listener.Target`, and `listener.Target with { Community = "private" }` for anything else, rather than a target rebuilt from its endpoint. **A scope's snapshot narrows as one set does**: `SnmpVariableSetCollection.Subtree`. **`FathomPollPlan` compares as a record promises**: two plans over the same objects are equal, where the list was compared by reference.
 - **The Tour and the Cookbook name every OID by its typed object** (`SnmpV2Mib.SysName.Instance`, `IfMib.IfInOctets.Instance(i)`), not by a dotted string.
@@ -581,6 +602,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A secret store's refresh no longer stops the host on a configuration that does not bind.** A followed change with a value the binder cannot convert (an interval of `banana`) is refused and said once (1027), and the refresh waits for the next change instead of failing the host.
+- **YamlDotNet 18.1.2.** 18.1.1 has a high-severity advisory (GHSA-r5w3-c3gf-w53h), which failed every restore with warnings as errors.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
   registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
   v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
@@ -630,6 +653,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **A configured `Where` works in a native AOT binary** (beta PERF-001). A watch's or sink's `Where` and a policy's
+  `When` failed at start under native AOT ("Type 'Object.Name' not found", then "Operator '&&' incompatible"): trimming
+  had taken the members the grammar names and the operator signatures Dynamic LINQ reflects over. They are kept now, and
+  CI's AOT smoke test runs a configured watch.
+
 - **`Get-SnmpTarget | Get-SnmpValue` reads the targets** (beta DOCS-001). A piped target's unset words (`Retries`,
   `Timeout`) bound as null and failed validation, and with them given the read went to the target's address without the
   context's words. A row naming a device the context holds is now that device, with only the words said on the command
@@ -1248,6 +1276,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `Mibs:Assemblies`, `fathom mib key`,
+  `fathom mib build` and `MibAssemblyCompiler.Build` are removed. A configuration names MIB text and nothing else
+  (`Import-SnmpMib` writes only `Mibs:Modules` or `Mibs:Directories`; a tool that lists cache entries uses
+  `MibTypes.FromEntries`): there is no longer a key a configuration can name to vouch for an
+  assembly built somewhere else, so supplying a configuration is never the same as running code in the host. A
+  compiled MIB assembly loads only where Fathom compiled it, as this user or for this machine, from MIB text that is
+  still there; any other is refused (event 2012) and the refusal says to name the `.mib` file instead. Ship the MIB
+  text: each host compiles it for itself on first start, and a new container or a replaced machine does the same.
+  MIBs compiled into your application at build time are unaffected.
 
 - **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
   `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes

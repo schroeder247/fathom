@@ -221,7 +221,7 @@ Dynamic LINQ form).
 ## 2. Everything is DI-composable, and named by the standard conventions
 
 - Registration is `Add{Feature}(...)` extension methods on `IServiceCollection` (`AddFathom`,
-  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddFathomSink<TSink>`, `AddSnmpMib`,
+  `AddSnmpAgent`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`, `AddFathomSink<TSink>`, `AddFathomSecretStore`, `AddSnmpMib`,
   `AddFathomStore`, `AddFathomAnalysis`), living in the **library's own root
   namespace** (`Fathom`) — MS Learn's library-author guidance explicitly says **do not**
   use the `Microsoft.Extensions.DependencyInjection` namespace for non-Microsoft packages (this rule

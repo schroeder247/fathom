@@ -84,6 +84,9 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
+| Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
+| Fathom.Snmp.Hosting | 1053 | Information | `FathomLog.SecretsReadAgain` | `the secret store '{Store}' ({Kind}) gives every secret again` |
+| Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -261,6 +264,7 @@ SDK logs is on this list or one of the two after it, and
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
 - **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
 - **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
+- **1052** a secret store could not give every secret again: those it gave before stay in use and the health check is Degraded, and **1053** says when it gives them all. Said once a reason.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.

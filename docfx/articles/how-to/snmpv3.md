@@ -186,7 +186,9 @@ certificate is expired or not yet valid, is refused in the handshake.
 The manager reads through the ordinary channel: a `TlsSnmpExchange` keeps one TLS session per agent, and a
 `TsmCodec` writes the v3 messages. `SnmpTls.Expect` pins the agent's certificate by its fingerprint. When the agent
 maps managers by the CA that issued them, as net-snmp's `certSecName … --ca` does, pass the issuing CA certificates as
-`chain:` so they are sent with the manager's own:
+`chain:` so they are sent with the manager's own. On Windows the operating system runs the handshake and sends only
+the CA certificates it finds in the Windows certificate stores, so there add them to the intermediate store, or have
+the agent hold the CA in `Anchors`:
 
 <!-- snippet: snmpv3-tls-read -->
 ```csharp

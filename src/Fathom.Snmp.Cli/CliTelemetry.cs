@@ -15,7 +15,7 @@ namespace Fathom.Cli;
 /// application here, so it owns the exporter; the libraries only offer something to listen to.
 /// </summary>
 /// <remarks>
-/// It belongs to the process and not to a command's context: <c>fathom mib build</c> has no context and a span worth
+/// It belongs to the process and not to a command's context: <c>fathom mib import</c> has no context and a span worth
 /// having. The SDK reads its own variables (<c>OTEL_EXPORTER_OTLP_PROTOCOL</c>, <c>OTEL_SERVICE_NAME</c>…) from the
 /// process, which a context's container, holding a configuration of its own, would hide from it.
 /// </remarks>

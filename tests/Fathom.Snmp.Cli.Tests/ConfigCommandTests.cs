@@ -110,4 +110,49 @@ public sealed class ConfigCommandTests : IDisposable
         Assert.Equal(2, code);
         Assert.Contains("Fathom:Environments:lab:Scopes:dc-a:MaxRepetitions", error, StringComparison.Ordinal);
     }
+
+    /// <summary>
+    /// A build has no way into the vault a file names, and this command need not know its kind: a reference is checked for
+    /// its form and its store, and read only when asked to be.
+    /// </summary>
+    [Fact]
+    public async Task Validate_reads_the_secrets_only_when_told_to()
+    {
+        static string Referring(string store, string reference) => $$"""
+            Fathom:
+              Secrets:
+                ops: {{store}}
+              Environments:
+                lab:
+                  Community: {{reference}}
+                  Targets:
+                    core-1: { Address: 127.0.0.1 }
+            """;
+        string secrets = Directory.CreateTempSubdirectory("fathom-secrets-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(secrets, "lab"), "community-from-the-file");
+        string vault = Write(Referring("{ Kind: azure-key-vault, Settings: { Uri: https://example.vault.azure.net } }", "secret://ops/lab"), "vault.yaml");
+        string files = Write(Referring($"{{ Kind: files, Settings: {{ Path: '{secrets}' }} }}", "secret://ops/lab"), "files.yaml");
+        string absent = Write(Referring($"{{ Kind: files, Settings: {{ Path: '{secrets}' }} }}", "secret://ops/absent"), "absent.yaml");
+        string undeclared = Write(Referring($"{{ Kind: files, Settings: {{ Path: '{secrets}' }} }}", "secret://elsewhere/lab"), "undeclared.yaml");
+
+        (int code, string output, _) = await Cli.RunAsync("config", "validate", "--config", vault);
+        Assert.Equal(0, code);
+        Assert.Contains("were not read (--resolve reads them)", output, StringComparison.Ordinal);
+        (code, output, _) = await Cli.RunAsync("config", "show", "--config", vault);
+        Assert.Equal(0, code);
+        Assert.Contains("secret://ops/lab", output, StringComparison.Ordinal);
+
+        (code, output, _) = await Cli.RunAsync("config", "validate", "--resolve", "--config", files);
+        Assert.Equal(0, code);
+        Assert.Contains("every secret it refers to was read", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("community-from-the-file", output, StringComparison.Ordinal);
+
+        Assert.Equal(0, (await Cli.RunAsync("config", "validate", "--config", absent)).Code);
+        (code, _, string error) = await Cli.RunAsync("config", "validate", "--resolve", "--config", absent);
+        Assert.Equal(2, code);
+        Assert.Contains("the store 'ops' (files) has no secret 'absent'", error, StringComparison.Ordinal);
+        (code, _, error) = await Cli.RunAsync("config", "validate", "--config", undeclared);
+        Assert.Equal(2, code);
+        Assert.Contains("which Fathom:Secrets does not declare", error, StringComparison.Ordinal);
+    }
 }

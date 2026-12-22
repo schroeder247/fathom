@@ -14,23 +14,6 @@ public sealed class SnmpMibOptions
     public IList<string> Modules { get; } = [];
 
     /// <summary>
-    /// Compiled MIB assemblies to load as types, by path — an assembly beside its signed manifest, or a cache entry's
-    /// directory. Only what this names, or what Fathom compiled from <see cref="Modules"/> and <see cref="Directories"/>
-    /// into its own cache, is ever loaded; every one must verify under this machine's or this user's signing key.
-    /// <c>Import-SnmpMib</c> writes the assembly it compiled here.
-    /// </summary>
-    public IList<string> Assemblies { get; } = [];
-
-    /// <summary>
-    /// Public keys, besides this machine's and this user's, that an assembly <see cref="Assemblies"/> names may be
-    /// signed with: PEM text (<c>-----BEGIN PUBLIC KEY-----</c>) or the path of a PEM or DER file. For MIB assemblies
-    /// built once and shipped -- by CI, by a vendor -- with <c>fathom mib build</c>. Such an assembly is vouched for by
-    /// its signer, so the MIB text it was built from need not be on this machine; its own hash and the Fathom version
-    /// it was built for are still checked. Removing a key revokes everything it signed.
-    /// </summary>
-    public IList<string> TrustedKeys { get; } = [];
-
-    /// <summary>
     /// Whether a host with a MIB compiler (the PowerShell module, the CLI, or <c>AddSnmpMibCompiler()</c>) compiles
     /// the MIB text <see cref="Modules"/> and <see cref="Directories"/> name into the user's cache at start, when an
     /// entry is missing or stale, so the modules are types as well as names. On by default; a host without a

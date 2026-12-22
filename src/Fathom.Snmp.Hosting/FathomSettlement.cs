@@ -55,6 +55,7 @@ internal static class FathomSettlement
             FathomSecretReader secrets,
             Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
         {
+            secrets = secrets.For(options);
             IReadOnlyDictionary<string, UsmUser> users = FathomSettlement.Users(options.Security, secrets, identities);
             return new Composing(
                 mib,
@@ -576,7 +577,7 @@ internal static class FathomSettlement
 
             // Sealed on the way in: the string exists for the length of this expression and never lands in a
             // field, a log, or a record's ToString.
-            // A token is opened here or refused, so ciphertext never goes on the wire as though it were the community (C5).
+            // A token is opened and a reference read here, or refused, so neither's text ever goes on the wire as though it were the community (C5).
             Community = secrets.Read(reach.Community, $"target '{options.NameOr(key)}': its Community") ?? "public",
             Timeout = reach.Timeout ?? TimeSpan.FromSeconds(5),
             Retries = reach.Retries ?? 2,

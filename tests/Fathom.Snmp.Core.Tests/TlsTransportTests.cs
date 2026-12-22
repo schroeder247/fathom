@@ -358,6 +358,10 @@ public sealed class TlsTransportTests
     [Fact]
     public async Task A_client_sends_its_chain_and_a_rule_naming_its_issuing_ca_matches()
     {
+        // SChannel sends a client's CA certificates only from the Windows certificate stores, never from the options
+        // (learn.microsoft.com/dotnet/core/extensions/sslstream-troubleshooting#intermediate-certificates-are-not-sent);
+        // what reaches the agent there depends on what the stores and the process's chain cache hold.
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Windows sends a client's chain from its certificate stores, not from the options");
         using X509Certificate2 root = Authority("CN=root-ca");
         using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
         // Two leaves, one per client: Windows caches a TLS credential by its certificate, so the same leaf offered first

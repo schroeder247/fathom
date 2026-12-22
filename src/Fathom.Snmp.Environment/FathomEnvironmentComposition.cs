@@ -182,6 +182,9 @@ public static class FathomEnvironmentComposition
                 // every other section uses, so it is folded where the MIB service is built.
                 FathomConfigurationSection.Mibs => ComposedWithTheMib,
 
+                // Opened by the one reader of secrets, when a target, a user or a policy refers to one.
+                FathomConfigurationSection.Secrets => AlreadyFolded,
+
                 // Folded into the user table the context holds, before any target that names one is built.
                 FathomConfigurationSection.Security => AlreadyFolded,
 
@@ -280,7 +283,7 @@ public static class FathomEnvironmentComposition
         // passphrase, and a node lives as long as the tree does. A digest is all an equality needs.
         string key = Digest($"{path}|{JsonSerializer.Serialize(settled.Row, FathomConfigurationJson.Default.SnmpTargetOptions)}"
             + $"|{JsonSerializer.Serialize((IList<SnmpVariableOptions>)[.. settled.Inherited.Select(one => one.Variable), .. settled.Shaped.Variables], FathomConfigurationJson.Default.IListSnmpVariableOptions)}"
-            + $"|{Describe(settled.Reach)}|{context.Version}|mib{Identity(context.Mib)}|at{target.Resolved}"
+            + $"|{Describe(settled.Reach)}|{Secrets(target)}|{context.Version}|mib{Identity(context.Mib)}|at{target.Resolved}"
             + $"|policies:{string.Join(',', settled.Shaped.Applied)}|armed:{string.Join(',', settled.Shaped.Armed.Select(policy => policy.Name))}"
             + $"|{settled.Shaped.Cadence}|id:{target.Identity}");
         if (building.Reusable is { } reusable && reusable.TryGetValue(key, out Stack<FathomTargetNode>? same) && same.TryPop(out FathomTargetNode? kept))
@@ -341,6 +344,15 @@ public static class FathomEnvironmentComposition
             InForce(settled, polled));
         return node;
     }
+
+    /// <summary>
+    /// The secrets the device is spoken to with, told apart: a reference reads the same when what is in its store changes,
+    /// and only the devices that use the one that did are other nodes.
+    /// </summary>
+    private static string Secrets(SnmpTarget target)
+        => target.User is { } user
+            ? $"{target.Community.Fingerprint}/{user.AuthPassword.Fingerprint}/{user.AuthKey.Fingerprint}/{user.PrivPassword.Fingerprint}/{user.PrivKey.Fingerprint}"
+            : target.Community.Fingerprint;
 
     /// <summary>The reach words as text, for the key that decides whether a node is the one composed before.</summary>
     private static string Describe(SnmpReach reach)

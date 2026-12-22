@@ -42,6 +42,7 @@ Get-Command -Module Fathom.Snmp | Sort-Object -Property Name | Select-Object -Ex
 Add-FathomEnvironment
 Add-FathomPolicy
 Add-FathomScope
+Add-FathomSecretStore
 Add-FathomSink
 Add-FathomWatch
 Add-SnmpAgent
@@ -59,6 +60,7 @@ Get-FathomEnvironment
 Get-FathomInForce
 Get-FathomPolicy
 Get-FathomScope
+Get-FathomSecretStore
 Get-FathomSink
 Get-FathomWatch
 Get-SnmpAgent
@@ -80,6 +82,7 @@ Receive-SnmpTrap
 Remove-FathomEnvironment
 Remove-FathomPolicy
 Remove-FathomScope
+Remove-FathomSecretStore
 Remove-FathomSink
 Remove-FathomWatch
 Remove-SnmpAgent
@@ -92,6 +95,7 @@ Set-FathomContext
 Set-FathomEnvironment
 Set-FathomPolicy
 Set-FathomScope
+Set-FathomSecretStore
 Set-FathomSink
 Set-FathomWatch
 Set-SnmpAgent

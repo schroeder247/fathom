@@ -694,6 +694,11 @@ Output:
 samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
 ```
 
+A configuration that refers to secrets ([`secret://store/path`](../reference/config-file.md#secrets)) is validated
+without reading them, so a build with no way into the vault can check the file. `--resolve` reads them too, and exits
+`2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds; a file
+that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
+
 ## Vendor names
 
 `--mibs` loads a module or a directory of them before the command runs, so vendor names resolve:
@@ -747,9 +752,8 @@ verify); `mib verify` exits `0` when every entry holds and `1` with each that do
 deletes a module's entry, asking first on a terminal (`--yes`, `--what-if` as for `set`). A configuration whose
 `Mibs` names MIB text is compiled the same way when a command opens it.
 
-To build once and ship — in CI, signed with your own key — see
-[typed MIBs](typed-mibs.md#build-once-ship-trust-the-key): `fathom mib key --out ci-signing.pem`, then
-`fathom mib build ./mibs/ACME-MIB.mib --out ./dist/acme --key ci-signing.pem`.
+An assembly is never shipped: a machine runs only the MIB code it compiled itself, so what you give another machine
+is the MIB text ([typed MIBs](typed-mibs.md#only-what-was-compiled-here-runs)).
 
 ## What a configuration logs
 

@@ -5,8 +5,6 @@ using System.Collections.Frozen;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
-using System.Reflection;
-using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using Fathom.Mib.Generator;
@@ -75,31 +73,8 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
             string cache = MibAssemblyStore.Directory(scope);
             using ECDsa key = SigningKey(scope, cache, name);
             string entry = MibAssemblyStore.Entry(scope, path);
-            return Produce(path, name, entry, key, progress, fathomVersion, search, diagnostics, write => Writable(scope, cache, name, write), staged: true, cancellationToken);
+            return Produce(path, name, entry, key, progress, fathomVersion, search, diagnostics, write => Writable(scope, cache, name, write), cancellationToken);
         });
-    }
-
-    /// <summary>
-    /// <b>Build a MIB into a folder to ship</b>, signed with <paramref name="signingKey"/> rather than a scope's key:
-    /// the assembly, its manifest and the signature, for a machine whose configuration names the folder in
-    /// <c>Mibs:Assemblies</c> and the key's public half in <c>Mibs:TrustedKeys</c>. <c>fathom mib build</c>.
-    /// </summary>
-    /// <param name="source">The MIB file.</param>
-    /// <param name="output">The folder to write; created when missing.</param>
-    /// <param name="signingKey">The private key to sign the manifest with.</param>
-    /// <param name="search">Where the modules it imports may be found; by default the files beside it.</param>
-    /// <param name="diagnostics">Where to say what built but deserves a look, as <see cref="Compile(string, MibAssemblyScope, IProgress{MibCompileProgress}?, IEnumerable{string}?, ICollection{SmiDiagnostic}?, CancellationToken)"/> does.</param>
-    /// <param name="cancellationToken">Stops the build.</param>
-    /// <exception cref="MibCompileException">The MIB does not compile, or what it imports is nowhere to be found.</exception>
-    public static MibAssemblyManifest Build(string source, string output, ECDsa signingKey, IEnumerable<string>? search = null, ICollection<SmiDiagnostic>? diagnostics = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        ArgumentNullException.ThrowIfNull(output);
-        ArgumentNullException.ThrowIfNull(signingKey);
-        string path = Path.GetFullPath(source);
-        string name = Path.GetFileName(path);
-        if (!File.Exists(path)) throw new MibCompileException(name, $"Cannot find path '{path}' because it does not exist.");
-        return Measured(name, () => Produce(path, name, Path.GetFullPath(output), signingKey, null, MibAssemblyManifest.CurrentFathomVersion, search, diagnostics, write => write(), staged: false, cancellationToken));
     }
 
     // One compile, whichever verb asked for it: its span, and its duration beside it. A compile waiting for the scope's
@@ -130,7 +105,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
 
     // Parse, resolve imports, generate, compile, audit -- then write the assembly, its manifest and the signature into
     // `entry` with `key`, through `guard` (which turns a cache that cannot be written into the designed error).
-    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, ICollection<SmiDiagnostic>? diagnostics, Action<Action> guard, bool staged, CancellationToken cancellationToken)
+    private static MibAssemblyManifest Produce(string path, string name, string entry, ECDsa key, IProgress<MibCompileProgress>? progress, string fathomVersion, IEnumerable<string>? search, ICollection<SmiDiagnostic>? diagnostics, Action<Action> guard, CancellationToken cancellationToken)
     {
         // Parse: the runtime's own parser, the one the build reads modules with.
         (string text, MibSourceHash hash) = MibImports.ReadSource(path);
@@ -220,14 +195,12 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         {
             // A cache entry is written whole beside itself and moved into place: a reader -- another process loading
             // the cache, `fathom mib verify` -- sees the old entry or the new one, never a manifest whose signature is
-            // not written yet, which it would report as refused. An output folder the caller named is theirs, and is
-            // written into as it is.
-            string into = staged ? $"{entry}.{Guid.NewGuid():N}.partial" : entry;
+            // not written yet, which it would report as refused.
+            string into = $"{entry}.{Guid.NewGuid():N}.partial";
             Directory.CreateDirectory(into);
             File.WriteAllBytes(Path.Combine(into, dll), bytes);
             File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.ManifestFile), signed);
             File.WriteAllBytes(Path.Combine(into, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
-            if (!staged) return;
             if (Directory.Exists(entry))
             {
                 string old = $"{entry}.{Guid.NewGuid():N}.old";
@@ -505,23 +478,6 @@ internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules
 /// </summary>
 public static class MibAssemblyAudit
 {
-    private static readonly string[] AllowedAssemblies =
-        ["System.Private.CoreLib", "System.Runtime", "System.Collections", "System.Net.Primitives", "System.Net.NetworkInformation", "System.Linq", "System.Memory", "System.ObjectModel", "netstandard", "Fathom.Snmp.Core", "Fathom.Snmp.Wire"];
-
-    private static readonly string[] ForbiddenNamespaces =
-        ["System.IO", "System.Net.Sockets", "System.Net.Http", "System.Net.NetworkInformation", "System.Reflection.Emit", "System.Runtime.Loader", "System.Security", "System.Threading"];
-
-    // The types a module's client needs from refused namespaces, each inert. From System.Threading: the token a caller
-    // cancels with, and the value a read answers; everything else there -- Thread, Task, Timer, ThreadPool -- stays
-    // refused, and a member whose signature hands back a Task (ValueTask.AsTask) names Task, so it is refused by that
-    // name. From System.Net.NetworkInformation: PhysicalAddress, the BCL's home for a MacAddress column (RFC 2579);
-    // the rest of that assembly -- Ping, NetworkInterface -- reaches the host, and stays refused.
-    private static readonly string[] AdmittedTypes = ["System.Threading.CancellationToken", "System.Threading.Tasks.ValueTask`1", "System.Net.NetworkInformation.PhysicalAddress"];
-
-    private static readonly string[] ForbiddenTypes =
-        ["System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo", "System.Reflection.Assembly", "System.Activator", "System.AppDomain", "System.Environment",
-         "System.Runtime.InteropServices.Marshal", "System.Runtime.InteropServices.NativeLibrary", "System.Runtime.InteropServices.DllImportAttribute", "System.Runtime.InteropServices.LibraryImportAttribute"];
-
     /// <summary>Refuse an assembly that reaches beyond what a MIB's types need.</summary>
     /// <param name="image">The assembly, as emitted.</param>
     /// <param name="module">The module it was compiled from, for the error.</param>
@@ -529,29 +485,7 @@ public static class MibAssemblyAudit
     public static void Check(byte[] image, string module)
     {
         ArgumentNullException.ThrowIfNull(image);
-        using var pe = new PEReader(ImmutableArray.Create(image));
-        MetadataReader metadata = pe.GetMetadataReader();
-
-        foreach (AssemblyReferenceHandle handle in metadata.AssemblyReferences)
-        {
-            string name = metadata.GetString(metadata.GetAssemblyReference(handle).Name);
-            if (!AllowedAssemblies.Contains(name, StringComparer.Ordinal))
-                throw Refused(module, $"it references the assembly {name}");
-        }
-
-        if (System.Reflection.Metadata.Ecma335.MetadataReaderExtensions.GetTableRowCount(metadata, System.Reflection.Metadata.Ecma335.TableIndex.ModuleRef) > 0) throw Refused(module, "it references native code (a module reference)");
-        foreach (MethodDefinitionHandle handle in metadata.MethodDefinitions)
-            if ((metadata.GetMethodDefinition(handle).Attributes & MethodAttributes.PinvokeImpl) != 0) throw Refused(module, "it declares a P/Invoke");
-
-        foreach (TypeReferenceHandle handle in metadata.TypeReferences)
-        {
-            TypeReference type = metadata.GetTypeReference(handle);
-            string ns = metadata.GetString(type.Namespace);
-            string full = ns.Length == 0 ? metadata.GetString(type.Name) : $"{ns}.{metadata.GetString(type.Name)}";
-            if (AdmittedTypes.Contains(full, StringComparer.Ordinal)) continue;
-            if (ForbiddenNamespaces.Any(forbidden => ns == forbidden || ns.StartsWith(forbidden + ".", StringComparison.Ordinal)) || ForbiddenTypes.Contains(full, StringComparer.Ordinal))
-                throw Refused(module, $"it references {full}");
-        }
+        if (MibAssemblyRules.Refusal(image) is { } why) throw Refused(module, why);
     }
 
     private static MibCompileException Refused(string module, string why)
