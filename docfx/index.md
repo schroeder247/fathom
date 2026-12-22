@@ -38,8 +38,9 @@ Coming from `snmpget` and `snmpwalk`? See [Coming from Net-SNMP](articles/how-to
 
 ## What you can do with it
 
-- **Read by name**. `sysName`, `ifTable`, a vendor's MIB: names and typed values, not OIDs and bytes. [Read a device](articles/tutorial/01-read-a-device.md)
+- **Read with the MIB's own types**. Every MIB compiles to C# types, so `SnmpV2Mib.SysName` is a `string` and `IfMib.IfTable` is rows with properties, not OIDs and bytes. [Read a device](articles/tutorial/01-read-a-device.md)
 - **Describe the network once**. Devices, sites and credentials in one configuration, in code or in a `fathom.yaml`. [The environment](articles/tutorial/02-the-environment.md)
+- **Use the same verbs at every level**. What reads one device reads a site or the whole environment.
 - **Watch it**. Poll what you name and get every device as one stream you can filter, alert on and store. [Watch the environment](articles/tutorial/05-watch.md)
 - **Receive and send traps**. Traps and informs, v1 to v3. [Traps and informs](articles/how-to/traps-and-informs.md)
 - **Serve an agent**. Answer SNMP from your own program, or stand in for a device in a test. [Serve an agent](articles/how-to/serve-an-agent.md)
@@ -82,22 +83,38 @@ Fathom:
 ---
 
 **3. Open a context and read the device by its name.** `FathomContext` is the front door: it takes the
-configuration and gives you every device in it (`using Fathom;` at the top of the file):
+configuration and gives you every device in it. `SnmpV2Mib.SysName` comes from the MIB, compiled to a C# type, so the
+read returns a `string` with no OID and no cast (`using Fathom;` and `using Fathom.Mibs;` at the top of the file):
 
 <!-- snippet: index-read-one-device -->
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
+IFathomTargetNode core1 = context.Environments.Targets["core-1"];
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].GetSubtreeAsync("system");
-Console.WriteLine(system.Get<string>("sysName"));
-Console.WriteLine(system.Get<string>("sysDescr"));
+string name = await core1.GetAsync(SnmpV2Mib.SysName);                 // typed by the MIB: a string, not bytes
+string description = await core1.GetAsync(SnmpV2Mib.SysDescr);
+Console.WriteLine($"{name}: {description}");
 ```
 
 Output:
 
 ```text
-core-1
-Fathom lab core router
+core-1: Fathom lab core router
+```
+
+**4. Ask every device the same thing.** The same `GetAsync` works one level up: on a scope or on the whole
+environment it returns the answer of each device, by name:
+
+<!-- snippet: index-read-every-device -->
+```csharp
+IReadOnlyDictionary<string, string> names = await context.Environments.GetAsync(SnmpV2Mib.SysName);
+foreach ((string target, string sysName) in names) Console.WriteLine($"{target} = {sysName}");
+```
+
+Output:
+
+```text
+core-1 = core-1
 ```
 
 **In an application that already has a host**, there is no context to open. `AddFathom` reads the same
@@ -116,7 +133,7 @@ IHost host = builder.Build();
 ```csharp
 public sealed class Inventory([FromKeyedServices("core-1")] IFathomTargetNode core)
 {
-    public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
+    public async Task<string> NameAsync() => await core.GetAsync(SnmpV2Mib.SysName);
 }
 ```
 
@@ -133,6 +150,7 @@ real switch you leave this block out and use the switch's address and port 161:
 ```csharp
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 
 await using ISnmpListener device = SnmpVariableSet.From(

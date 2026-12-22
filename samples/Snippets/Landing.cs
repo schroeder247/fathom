@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using Fathom;
+using Fathom.Mibs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
@@ -25,7 +26,7 @@ internal static class Landing
     #region index-inject-a-device
     public sealed class Inventory([FromKeyedServices("core-1")] IFathomTargetNode core)
     {
-        public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
+        public async Task<string> NameAsync() => await core.GetAsync(SnmpV2Mib.SysName);
     }
     #endregion
 }
