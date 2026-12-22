@@ -309,6 +309,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     counter no longer names its target otherwise.
   - `SnmpEngine` takes an `ILogger`, for its own sockets and any channel given none. A v3 request's log events carry its
     request-id, which was always 0.
+- **Agents, notifications, sessions and AgentX are traced and measured too.** Each request an agent answers is a server
+  span with `snmp.server.operation.duration`, over UDP, TCP, TLS and DTLS; what a listener refuses is counted in
+  `snmp.server.rejected` by why. A trap or inform is a span where it is sent and where it arrives, with
+  `snmp.notification.sent`, `snmp.notification.received` and `snmp.notification.dropped`. A session is `SNMP session_setup`
+  (on the source `Experimental.Fathom.Snmp.Core`), `snmp.session.setup.duration` and `snmp.session.active`. An AgentX PDU is a span on both sides, with
+  `fathom.agentx.dispatch.duration`.
+  - `fathom.usm.stats`, its tag `fathom.usm.counter` and `fathom.usm.engine_boots` are `snmp.usm.stats`,
+    `snmp.usm.counter` and `snmp.engine.boots`. `fathom.agentx.sessions` and `fathom.agentx.registrations` are up-down
+    counters, and `fathom.agentx.pdu` is spelled as the span is (`get_next`, not `GetNext`).
+  - A listener or a receiver made in code reports without a host, and its loop no longer joins the trace of whoever
+    started it.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.

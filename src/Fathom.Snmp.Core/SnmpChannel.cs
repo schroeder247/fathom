@@ -513,15 +513,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         {
             try
             {
-                byte[]? engine;
-                try
-                {
-                    engine = await this.ContextEngineIdAsync(CancellationToken.None).ConfigureAwait(false);
-                }
-                catch (SnmpErrorException)
-                {
-                    engine = null;                                                                    // heard, and declined
-                }
+                byte[]? engine = await _telemetry.OperationAsync(FathomTelemetryNames.SpanDiscover, EngineAsync).ConfigureAwait(false);
 
                 tsm.Discovered(engine);
                 _logger.ContextEngineDiscovered(Target.ResolvedEndPoint, engine is null ? "localEngineID" : Convert.ToHexString(engine));
@@ -533,6 +525,18 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
             {
                 Volatile.Write(ref _discovering, null);
                 made.SetException(failure);
+            }
+        }
+
+        async Task<byte[]?> EngineAsync()
+        {
+            try
+            {
+                return await SnmpContextEngineDiscovery.EngineIdOfAsync(FittedAsync([SnmpEngineGroup.EngineId], CancellationToken.None)).ConfigureAwait(false);
+            }
+            catch (SnmpErrorException)
+            {
+                return null;                                                                          // heard, and declined
             }
         }
     }

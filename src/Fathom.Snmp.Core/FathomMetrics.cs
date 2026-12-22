@@ -21,6 +21,13 @@ public sealed class FathomMetrics
 
     private readonly Histogram<double> _operations;
     private readonly Counter<long> _retransmits;
+    private readonly Histogram<double> _served;
+    private readonly Counter<long> _refused;
+    private readonly Counter<long> _notificationsSent;
+    private readonly Counter<long> _notificationsReceived;
+    private readonly Counter<long> _notificationsDropped;
+    private readonly Histogram<double> _sessionSetups;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(string Transport, string Role), int> _sessions = new();
     private int _active;
 
     // What a part no container made measures on. A MIB import is a static verb, called from a shell as often as from a
@@ -54,6 +61,13 @@ public sealed class FathomMetrics
         _operations = meter.CreateHistogram(FathomTelemetryNames.ClientOperationDuration, unit: "s", description: "How long an SNMP operation on a target took, its retransmits included.", advice: FathomTelemetry.Seconds);
         _retransmits = meter.CreateCounter<long>(FathomTelemetryNames.ClientRetransmits, unit: "{request}", description: "Requests sent again because a target did not answer.");
         meter.CreateObservableUpDownCounter(FathomTelemetryNames.ClientActiveRequests, () => Volatile.Read(ref _active), unit: "{request}", description: "Requests waiting for their answer, or for a permit to be sent.");
+        _served = meter.CreateHistogram(FathomTelemetryNames.ServerOperationDuration, unit: "s", description: "How long an agent took to answer a request.", advice: FathomTelemetry.Seconds);
+        _refused = meter.CreateCounter<long>(FathomTelemetryNames.ServerRejected, unit: "{message}", description: "Messages a listener or a receiver did not take, by why.");
+        _notificationsSent = meter.CreateCounter<long>(FathomTelemetryNames.NotificationSent, unit: "{notification}", description: "Traps and informs sent.");
+        _notificationsReceived = meter.CreateCounter<long>(FathomTelemetryNames.NotificationReceived, unit: "{notification}", description: "Traps and informs received.");
+        _notificationsDropped = meter.CreateCounter<long>(FathomTelemetryNames.NotificationDropped, unit: "{notification}", description: "Notifications received and lost to a full buffer.");
+        _sessionSetups = meter.CreateHistogram(FathomTelemetryNames.SessionSetupDuration, unit: "s", description: "How long setting up a TCP, TLS or DTLS session took.", advice: FathomTelemetry.Seconds);
+        meter.CreateObservableUpDownCounter(FathomTelemetryNames.SessionActive, SessionsNow, unit: "{session}", description: "TCP, TLS and DTLS sessions open now.");
         // The host's own count of UDP datagrams it could not deliver -- a receive buffer that overflowed, a
         // port nobody listened on -- read at collection from the platform's statistics: the number that says
         // whether the kernel is dropping what the sockets were sized for.
@@ -63,7 +77,7 @@ public sealed class FathomMetrics
         // the authoritative counts and an observer samples them, so nothing has to be mirrored. Both are
         // monotonic, hence counters -- a collector derives the rate from successive absolute readings.
         meter.CreateObservableCounter(FathomTelemetryNames.UsmStats, UsmStatistics, unit: "{message}", description: "usmStats counters (RFC 3414 §5), by agent and counter.");
-        meter.CreateObservableCounter(FathomTelemetryNames.UsmEngineBoots, EngineBoots, unit: "{boot}", description: "snmpEngineBoots as this engine last persisted it, by agent.");
+        meter.CreateObservableCounter(FathomTelemetryNames.EngineBoots, EngineBoots, unit: "{boot}", description: "snmpEngineBoots as this engine last persisted it, by agent.");
     }
 
     /// <summary>
@@ -125,12 +139,7 @@ public sealed class FathomMetrics
     internal void Operated(string span, SnmpTarget target, string? transport, TimeSpan took, Exception? failure = null)
     {
         if (!_operations.Enabled) return;
-        var tags = new TagList
-        {
-            { FathomTelemetryNames.TagOperation, span["SNMP ".Length..] },
-            { FathomTelemetryNames.TagVersion, VersionOf(target.Version) },
-        };
-        if (transport is not null) tags.Add(FathomTelemetryNames.TagNetworkTransport, transport);
+        TagList tags = Carried(span["SNMP ".Length..], target.Version, transport);
         Named(ref tags, target);
         if (failure is not null) tags.Add(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure));
         _operations.Record(took.TotalSeconds, tags);
@@ -150,6 +159,61 @@ public sealed class FathomMetrics
     {
         Interlocked.Increment(ref _active);
         return new ActiveRequest(this);
+    }
+
+    /// <summary>An agent answered a request, or failed to.</summary>
+    internal void Served(string span, SnmpVersion version, string transport, TimeSpan took, string? error)
+    {
+        if (!_served.Enabled) return;
+        TagList tags = Carried(span["SNMP ".Length..], version, transport);
+        if (error is not null) tags.Add(FathomTelemetryNames.TagErrorType, error);
+        _served.Record(took.TotalSeconds, tags);
+    }
+
+    /// <summary>A message was not taken.</summary>
+    internal void Refused(string transport, string reason)
+        => _refused.Add(1, new(FathomTelemetryNames.TagNetworkTransport, transport), new(FathomTelemetryNames.TagErrorType, reason));
+
+    /// <summary>A notification was sent, or was not.</summary>
+    internal void NotificationSent(bool inform, SnmpVersion version, string? transport, SnmpTarget target, string? error)
+    {
+        TagList tags = Carried(inform ? "inform" : "trap", version, transport);
+        Named(ref tags, target);
+        if (error is not null) tags.Add(FathomTelemetryNames.TagErrorType, error);
+        _notificationsSent.Add(1, tags);
+    }
+
+    /// <summary>A notification arrived.</summary>
+    internal void NotificationReceived(bool inform, SnmpVersion version, string transport)
+    {
+        TagList tags = Carried(inform ? "inform" : "trap", version, transport);
+        _notificationsReceived.Add(1, tags);
+    }
+
+    /// <summary>A notification that had arrived was discarded by its buffer's policy.</summary>
+    internal void NotificationDropped() => _notificationsDropped.Add(1);
+
+    /// <summary>A session was set up, or could not be.</summary>
+    internal void SessionSetUp(string transport, string role, TimeSpan took, Exception? failure = null)
+    {
+        var tags = new TagList { { FathomTelemetryNames.TagSessionTransport, transport }, { FathomTelemetryNames.TagSessionRole, role } };
+        if (failure is not null) tags.Add(FathomTelemetryNames.TagErrorType, FathomErrorType.Of(failure));
+        _sessionSetups.Record(took.TotalSeconds, tags);
+    }
+
+    /// <summary>One session more, or fewer.</summary>
+    internal void SessionsOpen(string transport, string role, int change)
+        => _sessions.AddOrUpdate((transport, role), static (_, by) => by, static (_, open, by) => open + by, change);
+
+    private IEnumerable<Measurement<int>> SessionsNow() =>
+        from entry in _sessions
+        select new Measurement<int>(entry.Value, new(FathomTelemetryNames.TagSessionTransport, entry.Key.Transport), new(FathomTelemetryNames.TagSessionRole, entry.Key.Role));
+
+    private static TagList Carried(string operation, SnmpVersion version, string? transport)
+    {
+        var tags = new TagList { { FathomTelemetryNames.TagOperation, operation }, { FathomTelemetryNames.TagVersion, VersionOf(version) } };
+        if (transport is not null) tags.Add(FathomTelemetryNames.TagNetworkTransport, transport);
+        return tags;
     }
 
     private void Named(ref TagList tags, SnmpTarget target)
