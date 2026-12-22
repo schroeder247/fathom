@@ -31,7 +31,8 @@ internal sealed class SnmpNotificationReceiverFactory(
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
     IUsmUserStore? users = null,
-    SnmpEngine? engine = null) : ISnmpNotificationReceiverFactory
+    SnmpEngine? engine = null,
+    FathomMetrics? metrics = null) : ISnmpNotificationReceiverFactory
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
     // written into the context in place) describes another socket, and is reopened on it.
@@ -107,7 +108,8 @@ internal sealed class SnmpNotificationReceiverFactory(
             },
             time,
             loggers?.CreateLogger("Fathom.Notifications"),
-            Usm(name, receiver));
+            Usm(name, receiver),
+            metrics);
     }
 
     /// <summary>

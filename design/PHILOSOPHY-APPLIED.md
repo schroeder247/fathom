@@ -943,6 +943,9 @@ counter beside it. Work with no caller (a poll, a sink, an identification pass, 
 `Telemetry:PerDevice` asks. An amount that rises and falls is an observable up-down counter, not a gauge.
 A client operation is measured in the channel, not on the socket: the span is what the caller asked for, a request sent
 again is an event on it, and its duration is the time spent waiting on the device, not on the reader.
+A request served is measured around the agent, not in it, so every `ISnmpAgent` is measured alike and none knows it; a
+listener or receiver that takes no `FathomMetrics` fails a test. A session is nobody's child: its span is a root the
+operations link to, on an `Experimental.` source as .NET's connection spans are.
 
 ### 5.9n The socket is the address, and the rest of the BCL's networking used as it is meant to be (general C0, II.1)
 

@@ -16,6 +16,15 @@ public static class FathomTracing
     /// <summary>The source's name — what an exporter subscribes to.</summary>
     public const string SourceName = "Fathom.Snmp.Core";
 
+    /// <summary>
+    /// The source of the session spans (<see cref="FathomTelemetryNames.SpanSessionSetup"/>), apart from the rest and asked
+    /// for by name: what a session's span says may still change, as .NET's own <c>Experimental.System.Net.*</c> may.
+    /// </summary>
+    public const string SessionsSourceName = "Experimental.Fathom.Snmp.Core";
+
+    /// <summary>The sessions' source.</summary>
+    internal static ActivitySource Sessions { get; } = new(SessionsSourceName, typeof(FathomTracing).Assembly.GetName().Version?.ToString());
+
     /// <summary>The source.</summary>
     public static ActivitySource Source { get; } = FathomTelemetry.SourceOf<FathomMetrics>();
 }

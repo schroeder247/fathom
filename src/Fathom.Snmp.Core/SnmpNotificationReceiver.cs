@@ -87,6 +87,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     private readonly ISnmpCodec _codec;
     private readonly TimeProvider _time;
     private readonly ILogger? _logger;
+    private readonly SnmpServerTelemetry _telemetry;
     private readonly SnmpLogGate _undecodable, _refused;                                   // said once a window (beta SEC-005)
     private readonly UsmEngine? _usm;
     private readonly Task _receiving;
@@ -120,13 +121,15 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// The USM engine that makes this receiver take v3 traps and informs, or <see langword="null"/> for v1 and
     /// v2c only: its users are who may notify, and its identity is the engine an inform is addressed to.
     /// </param>
+    /// <param name="metrics">Where each notification is measured; the package's own meter when <see langword="null"/>.</param>
     public UdpSnmpNotificationReceiver(
         IPEndPoint bind,
         ISnmpCodec? codec = null,
         FathomStreamPolicy? policy = null,
         TimeProvider? timeProvider = null,
         ILogger? logger = null,
-        UsmEngine? usm = null)
+        UsmEngine? usm = null,
+        FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(bind);
         _usm = usm;
@@ -134,6 +137,9 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         _codec = codec ?? new BerSnmpCodec();
         _time = timeProvider ?? TimeProvider.System;
         _logger = logger;
+        _telemetry = new SnmpServerTelemetry(metrics, "udp", _time);
+        // Its loops outlive whatever is starting it, so they leave that caller's span.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         _undecodable = new SnmpLogGate(1502, _time);
         _refused = new SnmpLogGate(1506, _time);
 
@@ -171,7 +177,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
 
         // One socket per address the bind names, so an inform is acknowledged from the address it was sent to.
         _sockets = new SnmpSocketSet(bind, Backlog, logger);
-        EndPoint = _sockets.EndPoint;
+        _telemetry.EndPoint = EndPoint = _sockets.EndPoint;
 
         // The loop starts now, not on first enumeration: a listener that only listens once somebody reads
         // would lose every trap sent before the reader arrived, which is exactly when a deployment is
@@ -264,19 +270,29 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         SnmpNotification? notification;
         try
         {
-            message = _codec.Parse(received.Datagram);
+            try
+            {
+                message = _codec.Parse(received.Datagram);
+            }
+            catch
+            {
+                _telemetry.Refused(SnmpServerTelemetry.Undecodable);
+                throw;
+            }
+
             // A notification receiver receives notifications (RFC 3413 §3.3): a trap (a v1 Trap arrives translated
             // to one, RFC 3584 §3.1) or an inform. A request, a response or a report sent to this port is none, and
             // delivering it put a stranger's GET in the notification stream (design review DOS-07).
             if (message.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest))
             {
                 _logger?.NotificationUndecodable(received.From.ToString(), $"a {message.Pdu.Type} is not a notification");
+                _telemetry.Refused(SnmpServerTelemetry.Undecodable);
                 return;
             }
 
             // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
             // place reception time is read -- rather than anywhere downstream.
-            notification = SnmpNotification.From(message, received.From, _time);
+            notification = _telemetry.Receive(message, received.From, _time);
         }
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {
@@ -331,10 +347,11 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         if (_usm is null)
         {
             if (_undecodable.Admit(_logger)) _logger?.NotificationUndecodable(received.From.ToString(), "an SNMPv3 message, and this receiver has no USM engine to open it");
+            _telemetry.Refused(SnmpServerTelemetry.NoEngine);
             return;
         }
 
-        var notified = new Notified(received.From, _time);
+        var notified = new Notified(received.From, _time, _telemetry);
         UsmEngine.UsmOutcome outcome;
         try
         {
@@ -362,7 +379,12 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
             }
         }
 
-        if (outcome.Refusal is { } refusal && _refused.Admit(_logger)) _logger?.NotificationRefused(received.From.ToString(), refusal);
+        if (outcome.Refusal is { } refusal)
+        {
+            _telemetry.Refused(refusal);
+            if (_refused.Admit(_logger)) _logger?.NotificationRefused(received.From.ToString(), refusal);
+        }
+
         if (notified.Notification is { } notification) await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
     }
 
@@ -372,7 +394,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// the engine then signs under the inform's user and level. Anything else is not a notification, and
     /// gets nothing.
     /// </summary>
-    private sealed class Notified(IPEndPoint source, TimeProvider time) : ISnmpAgent
+    private sealed class Notified(IPEndPoint source, TimeProvider time, SnmpServerTelemetry telemetry) : ISnmpAgent
     {
         public SnmpNotification? Notification { get; private set; }
 
@@ -382,7 +404,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         {
             if (request.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest)) return ValueTask.FromResult<SnmpMessage?>(null);
 
-            Notification = SnmpNotification.From(request, source, time);
+            Notification = telemetry.Receive(request, source, time);
             RequestId = request.Pdu.RequestId;
             return ValueTask.FromResult<SnmpMessage?>(request.Pdu.Type == PduType.InformRequest
                 ? request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }
@@ -415,6 +437,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     private void Dropped(SnmpNotification notification)
     {
         Interlocked.Increment(ref _dropped);
+        _telemetry.Metrics.NotificationDropped();
         _logger?.NotificationDropped(notification.Source?.ToString() ?? "an unknown source", notification.TrapOid.ToString(), _policy.ToString());
     }
 

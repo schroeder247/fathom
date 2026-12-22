@@ -205,7 +205,8 @@ internal sealed class SnmpAgentHostFactory(
             codec,
             new SnmpListenerOptions { Concurrency = options.Concurrency ?? Environment.ProcessorCount },
             loggers?.CreateLogger($"Fathom.Agent.{name}"),
-            usm);
+            usm,
+            provider.GetService<FathomMetrics>());
     }
 
     /// <summary>

@@ -26,6 +26,27 @@ public static class FathomTelemetryNames
     /// <summary>Requests sent again because a target did not answer (a counter).</summary>
     public const string ClientRetransmits = "snmp.client.retransmits";
 
+    /// <summary>How long an agent here took to answer a request, in seconds, by operation, version, transport, and error type when it answered an error-status or failed (a histogram). Its count is the requests answered.</summary>
+    public const string ServerOperationDuration = "snmp.server.operation.duration";
+
+    /// <summary>Messages a listener or a receiver here did not take, by transport and why: <c>undecodable</c>, <c>declined</c> (a community the agent does not accept), <c>below_level</c>, <c>no_engine</c>, or the usmStats counter (a counter).</summary>
+    public const string ServerRejected = "snmp.server.rejected";
+
+    /// <summary>Notifications sent, by kind, version, transport, and error type when one was not sent or an inform not acknowledged (a counter).</summary>
+    public const string NotificationSent = "snmp.notification.sent";
+
+    /// <summary>Notifications received, by kind, version and transport (a counter).</summary>
+    public const string NotificationReceived = "snmp.notification.received";
+
+    /// <summary>Notifications received and then lost to a full buffer, under a policy that drops (a counter).</summary>
+    public const string NotificationDropped = "snmp.notification.dropped";
+
+    /// <summary>TCP, TLS and DTLS sessions open now, by transport and role (an up-down counter).</summary>
+    public const string SessionActive = "snmp.session.active";
+
+    /// <summary>How long setting a session up took, in seconds, by transport, role, and error type when it failed (a histogram).</summary>
+    public const string SessionSetupDuration = "snmp.session.setup.duration";
+
     /// <summary>Requests waiting for their answer, or for a permit to be sent (an up-down counter).</summary>
     public const string ClientActiveRequests = "snmp.client.active_requests";
 
@@ -57,10 +78,10 @@ public static class FathomTelemetryNames
     public const string HostUdpUndelivered = "fathom.host.udp.undelivered";
 
     /// <summary>The usmStats counters (RFC 3414 §5), by agent and counter.</summary>
-    public const string UsmStats = "fathom.usm.stats";
+    public const string UsmStats = "snmp.usm.stats";
 
     /// <summary>snmpEngineBoots as an engine last persisted it, by agent.</summary>
-    public const string UsmEngineBoots = "fathom.usm.engine_boots";
+    public const string EngineBoots = "snmp.engine.boots";
 
     /// <summary>Readers attached to the data plane (an up-down counter).</summary>
     public const string PlaneReaders = "fathom.plane.readers";
@@ -113,6 +134,15 @@ public static class FathomTelemetryNames
     /// <summary>Learning a v3 agent's engine (RFC 3414 §4), beneath the operation that needed it.</summary>
     public const string SpanDiscover = "SNMP discover";
 
+    /// <summary>A trap: sent (a producer span) or received (a consumer span, a trace of its own).</summary>
+    public const string SpanTrap = "SNMP trap";
+
+    /// <summary>An inform: sent and waited on (a producer span), or received (a consumer span).</summary>
+    public const string SpanInform = "SNMP inform";
+
+    /// <summary>A TCP, TLS or DTLS session being set up, on <see cref="FathomTracing.SessionsSourceName"/>: a trace of its own that the operations using the session link to.</summary>
+    public const string SpanSessionSetup = "SNMP session_setup";
+
     /// <summary>The event on an operation's span when its request was sent again.</summary>
     public const string EventRetransmit = "snmp.retransmit";
 
@@ -149,7 +179,7 @@ public static class FathomTelemetryNames
     /// <summary>The target an operation asked, by its name, on its span.</summary>
     public const string TagTarget = "fathom.target";
 
-    /// <summary>The operation, on its duration: <c>get</c>, <c>get_next</c>, <c>get_bulk</c>, <c>set</c>, <c>walk</c> or <c>discover</c>, as its span is named.</summary>
+    /// <summary>The operation, on its duration: <c>get</c>, <c>get_next</c>, <c>get_bulk</c>, <c>set</c>, <c>walk</c> or <c>discover</c>, as its span is named, and <c>trap</c> or <c>inform</c> for a notification.</summary>
     public const string TagOperation = "snmp.operation";
 
     /// <summary>The SNMP version spoken: <c>1</c>, <c>2c</c> or <c>3</c>.</summary>
@@ -161,6 +191,21 @@ public static class FathomTelemetryNames
     /// <summary>Which retransmit it was, from 1, on its event.</summary>
     public const string TagAttempt = "snmp.retransmit.attempt";
 
+    /// <summary>A notification's identity (<c>snmpTrapOID.0</c>), on its span.</summary>
+    public const string TagTrapOid = "snmp.trap.oid";
+
+    /// <summary>What a session is: <c>tcp</c>, <c>tls</c> or <c>dtls</c>.</summary>
+    public const string TagSessionTransport = "snmp.session.transport";
+
+    /// <summary>Which end of a session this is: <c>client</c>, which opened it, or <c>server</c>.</summary>
+    public const string TagSessionRole = "snmp.session.role";
+
+    /// <summary>Who asked an agent, or sent a notification (the semantic conventions' <c>client.address</c>): on a span only, since who asks is not this side's to bound.</summary>
+    public const string TagClientAddress = "client.address";
+
+    /// <summary>The port it was asked from (<c>client.port</c>), on a span only.</summary>
+    public const string TagClientPort = "client.port";
+
     /// <summary>What carried it (the semantic conventions' <c>network.transport</c>): <c>udp</c> or <c>tcp</c>.</summary>
     public const string TagNetworkTransport = "network.transport";
 
@@ -168,7 +213,7 @@ public static class FathomTelemetryNames
     public const string TagAgent = "fathom.agent";
 
     /// <summary>Which usmStats counter (RFC 3414 §5): <c>usmStatsWrongDigests</c>….</summary>
-    public const string TagUsmCounter = "fathom.usm.counter";
+    public const string TagUsmCounter = "snmp.usm.counter";
 
     /// <summary>What the failure is called (the semantic conventions' <c>error.type</c>): <see cref="FathomErrorType.Of"/>.</summary>
     public const string TagErrorType = "error.type";
