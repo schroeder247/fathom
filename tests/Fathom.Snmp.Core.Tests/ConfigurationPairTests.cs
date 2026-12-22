@@ -65,17 +65,75 @@ public sealed partial class ConfigurationPairTests
         Assert.True(problems.Count == 0, "configurations whose two faces disagree:\n  " + string.Join("\n  ", problems));
     }
 
+    /// <summary>
+    /// <b>A whole file on a page is a file Fathom reads.</b> Not every YAML has a C# twin beside it: a file to start from,
+    /// a file an operator copies. Any fence that is a whole file (it opens the <c>Fathom:</c> section at the margin) binds
+    /// through the same reader and strict binder a host uses, so a key renamed in the code fails the page that still
+    /// spells it the old way. A fragment (a section shown out of its file) is the configuration reference's to hold, and
+    /// a section a part beyond the core claims (<c>[FathomSection("Store")]</c>) is that part's to bind: the core leaves
+    /// it out of its own strict binding at a real start, and so does this.
+    /// </summary>
+    [Fact]
+    public void Every_whole_file_a_page_shows_binds()
+    {
+        var problems = new List<string>();
+        string[] claimed = [.. Directory.EnumerateFiles(Path.Combine(Repository.Root, "src"), "*.cs", SearchOption.AllDirectories)
+            .Where(file => !file.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .SelectMany(file => Claimed().Matches(File.ReadAllText(file)).Select(claim => claim.Groups["name"].Value))
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        int files = 0;
+        foreach (string page in Pages())
+        {
+            string text = File.ReadAllText(page).ReplaceLineEndings("\n");
+            string relative = Path.GetRelativePath(Repository.Root, page).Replace('\\', '/');
+            foreach (Match fence in YamlFence().Matches(text))
+            {
+                string yaml = fence.Groups["yaml"].Value;
+                if (!WholeFile().IsMatch(yaml)) continue;
+                files++;
+                try { Bound(yaml, claimed); }
+                catch (Exception refused) when (refused is InvalidOperationException or FormatException or ArgumentException)
+                {
+                    int line = text.AsSpan(0, fence.Index).Count('\n') + 1;
+                    problems.Add($"{relative}:{line}: {refused.Message.ReplaceLineEndings(" ")}");
+                }
+            }
+        }
+
+        Assert.True(files > 0, "no page shows a whole file: the fence pattern no longer matches the pages");
+        Assert.True(problems.Count == 0, "files on a page that Fathom would refuse:\n  " + string.Join("\n  ", problems));
+    }
+
+    [GeneratedRegex(@"^```ya?ml[^\n]*\n(?<yaml>.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline)]
+    private static partial Regex YamlFence();
+
+    [GeneratedRegex(@"^Fathom:\s*(#.*)?$", RegexOptions.Multiline)]
+    private static partial Regex WholeFile();
+
+    [GeneratedRegex(@"^\[FathomSection\(""(?<name>\w+)""\)\]", RegexOptions.Multiline)]
+    private static partial Regex Claimed();
+
     // The YAML as a host reads it: the product's YAML provider, the strict binder FathomConfiguration.Bind uses, and the
     // graph's validator -- every rule of it but one: whether a path names something on THIS machine. A page's paths are
     // the reader's (/usr/share/snmp/mibs, captures/core-1.json); the validator is right to refuse them at a real start,
     // and a page is right to show them.
-    private static FathomConfiguration Bound(string yaml)
+    private static FathomConfiguration Bound(string yaml, IReadOnlyCollection<string>? claimed = null)
     {
         string folder = Directory.CreateTempSubdirectory("fathom-pair-").FullName;
         try
         {
             File.WriteAllText(Path.Combine(folder, "fathom.yaml"), yaml);
             IConfigurationRoot root = new ConfigurationBuilder().SetBasePath(folder).AddYamlFile("fathom.yaml").Build();
+            if (claimed is { Count: > 0 })
+            {
+                // What the core binds once the parts have claimed theirs: the file without the claimed sections.
+                KeyValuePair<string, string?>[] core = [.. root.AsEnumerable().Where(pair => pair.Value is not null && !claimed.Any(name =>
+                    pair.Key.StartsWith($"{FathomConfiguration.Section}:{name}", StringComparison.OrdinalIgnoreCase)
+                    && (pair.Key.Length == FathomConfiguration.Section.Length + 1 + name.Length || pair.Key[FathomConfiguration.Section.Length + 1 + name.Length] == ':')))];
+                (root as IDisposable)?.Dispose();
+                root = new ConfigurationBuilder().AddInMemoryCollection(core).Build();
+            }
+
             IConfigurationSection section = root.GetSection(FathomConfiguration.Section);
             try { return FathomConfiguration.Bind(section); }
             catch (InvalidOperationException refused) when (refused.Message.Split('\n').Where(line => line.TrimStart().StartsWith('•')).All(line => line.Contains("does not exist", StringComparison.Ordinal)))

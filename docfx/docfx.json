@@ -69,7 +69,7 @@
       "_appName": "Fathom",
       "_appLogoPath": "images/fathom.svg",
       "_appFaviconPath": "images/fathom.svg",
-      "_appTitle": "Fathom \u2014 a typed SNMP SDK for .NET",
+      "_appTitle": "Fathom \u2014 an SNMP SDK for .NET",
       "_appFooter": "<a href=\"https://schroeder247.github.io/fathom/\">Docs</a> \u00b7 <a href=\"https://github.com/schroeder247/fathom/wiki\">Wiki</a> \u00b7 <a href=\"https://github.com/schroeder247/fathom/releases\">Releases</a> \u00b7 <a href=\"https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md\">Changelog</a> \u2014 Fathom is open source under MPL-2.0, provided as is, without warranty \u00b7 every example on this site is a passing test",
       "_enableSearch": true,
       "_disableContribution": true
