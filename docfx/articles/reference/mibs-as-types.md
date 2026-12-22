@@ -248,6 +248,22 @@ A policy selects by the same names in text: `When: Implements("ifCompliance3")` 
 compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group
 or a compliance that mandates it.
 
+## A notification is a type
+
+A `NOTIFICATION-TYPE` becomes a handle and a record: `IfMib.LinkDown` and `IfMib.LinkDownNotification`, whose properties
+are the objects of its `OBJECTS` clause, another module's included. A version 1 `TRAP-TYPE` does too.
+
+<!-- snippet: mibs-as-types-notification -->
+```csharp
+await sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3, IfOperStatus = IfMib.IfOperStatusValue.Down }).SendAsync();
+
+await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiver.OfType(IfMib.LinkDown))
+    Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}");
+```
+
+`notification.As(...)` is `null` for any other notification. An object the sender left out keeps its type's default, and
+`Index` says which row the columns are of. The whole path is in [Send and receive traps](../how-to/traps-and-informs.md).
+
 ## The module names what arrives
 
 A typed read, write or watch needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the

@@ -136,6 +136,16 @@ internal static class MibsAsTypes
         #endregion
     }
 
+    public static async Task NotificationAsync(ISnmpNotificationSender sender, ISnmpNotificationReceiver receiver)
+    {
+        #region mibs-as-types-notification
+        await sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3, IfOperStatus = IfMib.IfOperStatusValue.Down }).SendAsync();
+
+        await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiver.OfType(IfMib.LinkDown))
+            Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}");
+        #endregion
+    }
+
     public static ISnmpChannel CompiledNames(ISnmpChannel channel, IServiceCollection services)
     {
         #region mibs-as-types-compiled-names

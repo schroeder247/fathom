@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Traps are MIB types.** `IfMib.LinkDown` is the notification and `IfMib.LinkDownNotification` a record of the objects it
+  carries. `sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3 }).SendAsync()` sends one, `receiver.OfType(IfMib.LinkDown)`
+  streams them typed with who sent it, and `notification.As(IfMib.LinkDown)` reads one. A project's own `.mib` files give the
+  same, and `Trap(oid).Add(...)` still sends anything.
 - **`CompiledMibs.All`: every MIB module your project was built with, in one list.** `services.AddSnmpMib(mib => mib.With(CompiledMibs.All))`
   lets a configuration, a shell and a channel asked by string say `acmeFanTable`. The generator writes it, and includes the
   modules of the projects yours references. Typed reads, writes and watches need no MIB.

@@ -1316,6 +1316,21 @@ up from the top level?"*; and on the rest, *"if someone wants to use individual 
   included: a caller who holds a plan has said how often, and gets that poll on any node.
 - **A typed watch yields what devices said.** A device that fails has no row to give; watched by name, its failure is a sample.
 
+### 5.9ao A notification is a class too (general II.1; amends 5.9u)
+
+The maintainer: *"mibs are just class definitions."* A `NOTIFICATION-TYPE` was the one macro that said what it holds and
+compiled to nothing: all 142 of the corpus's were nodes, and a reader indexed `Varbinds[0]`.
+
+- **A handle and a record, as a table is.** `IfMib.LinkDown` is a `MibNotification<T>`; the record's properties are the `OBJECTS`
+  clause, planned once in `MibNotificationRecord<T>` as rows and groups are in theirs. No channel or client method: a
+  notification is not asked for, it arrives.
+- **`OfType` and `As` read it.** The receiver stays the one stream (§4); `OfType` is the BCL's verb for keeping one kind of
+  what a sequence holds. `SnmpNotificationSample<T>` keeps the notification beside the value: who sent it is not in the MIB.
+- **Matched by OID, never by position.** RFC 2578 §8.1 orders the clause; agents add and reorder.
+- **The row is worked out when the payload holds the INDEX**, as `linkDown` does, and is otherwise `Index`, which a send without
+  it names.
+- **The OID form stays**, for what no MIB in the project defines.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

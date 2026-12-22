@@ -56,6 +56,17 @@ Watched("scope", await rack.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row
 Watched("environment", await lab.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row.Target == "fan-2"));
 Console.WriteLine("package-smoke: every level watched what the configuration polls");
 
+await using (var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0)))
+{
+    using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
+    await sender.Trap(new AcmeFanMib.AcmeFanFailedNotification { Index = Oid.Parse("1.1"), AcmeFanHealthy = AcmeFanMib.AcmeFanHealthyValue.Failing }).SendAsync();
+    AcmeFanMib.AcmeFanFailedNotification failed = (await receiver.OfType(AcmeFanMib.AcmeFanFailed).FirstAsync(patience.Token)).Value;
+    if (failed is not { AcmeFanHealthy: AcmeFanMib.AcmeFanHealthyValue.Failing }) throw new InvalidOperationException($"a trap arrived as {failed}");
+}
+
+Console.WriteLine("package-smoke: a trap arrived as the vendor's type");
+
 static ISnmpListener Agent(string name, uint speed)
     => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = name, SysContact = "nobody" })
         .With(SnmpVariableSet.From([new AcmeFanMib.AcmeFanEntry { Index = Oid.Parse("1.1"), AcmeFanSpeed = new Gauge32(speed) }]))

@@ -183,6 +183,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | Capability | The field problem | Evidence |
 |---|---|---|
 | The receiver **is** the stream; a query over it is LINQ | No Open, no Start, no rule engine | `NotificationTests` |
+| A `NOTIFICATION-TYPE` is a class, sent and received | The MIB already says what a trap carries; an OID and a varbind position in the caller's code is the MIB copied by hand | `TypedNotificationTests` |
 | A second reader is refused, not served | Splitting traps between two readers is a wrong answer that looks like a working one | `NotificationTests` |
 | Stamped at the socket, not at the reader | A burst that waited in the buffer must keep the times it arrived at | `NotificationTests` (fake clock advanced an hour) |
 | A malformed datagram does not stop the listener | Otherwise anyone who can reach the port can silence every trap in the environment | `NotificationTests` |
