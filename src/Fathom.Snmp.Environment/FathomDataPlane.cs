@@ -174,6 +174,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         var stop = new CancellationTokenSource();
         Task reading = Task.Run(async () =>
         {
+            using FathomTelemetry.Detached _ = FathomTelemetry.Detach();                 // a reader outlives whoever attached it
             try { await read(stop.Token).ConfigureAwait(false); }
             catch (OperationCanceledException) when (stop.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // the reader's failure is its own, said here; it must not surface as the plane's, in DisposeAsync

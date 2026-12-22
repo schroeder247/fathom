@@ -43,7 +43,8 @@ internal sealed class FathomPoll : IAsyncDisposable
     private readonly Task _loop;
     private int _disposed;
 
-    private readonly FathomMetrics? _metrics;
+    private static readonly FathomEnvironmentMetrics Unhosted = new();
+    private readonly FathomEnvironmentMetrics _metrics;
     private readonly System.Threading.Lock _status = new();
     private long _ticks, _failures;
     private DateTimeOffset? _lastTickAt, _lastFailureAt;
@@ -64,9 +65,9 @@ internal sealed class FathomPoll : IAsyncDisposable
         }
     }
 
-    private FathomPoll(FathomPollPlan plan, ISnmpQueryable source, TimeProvider clock, ILogger? logger, string? node, FathomMetrics? metrics)
+    private FathomPoll(FathomPollPlan plan, ISnmpQueryable source, TimeProvider clock, ILogger? logger, string? node, FathomEnvironmentMetrics? metrics)
     {
-        _metrics = metrics;
+        _metrics = metrics ?? Unhosted;
         _plan = plan;
         _source = source;
         _clock = clock;
@@ -87,10 +88,10 @@ internal sealed class FathomPoll : IAsyncDisposable
     /// <param name="clock">The clock the cadence runs on.</param>
     /// <param name="logger">Where the ticks report; silent when <see langword="null"/>.</param>
     /// <param name="node">What the poll calls itself in its events; the source's name when <see langword="null"/>.</param>
-    /// <param name="metrics">Where the poll measures itself; nothing when the host has no meter.</param>
+    /// <param name="metrics">Where the poll measures itself; the package's own meter when <see langword="null"/>.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "The monitor owns the poll and disposes it; nothing else holds it.")]
-    public static FathomMonitor Start(FathomPollPlan plan, ISnmpQueryable source, TimeProvider clock, ILogger? logger = null, string? node = null, FathomMetrics? metrics = null)
+    public static FathomMonitor Start(FathomPollPlan plan, ISnmpQueryable source, TimeProvider clock, ILogger? logger = null, string? node = null, FathomEnvironmentMetrics? metrics = null)
         => FathomMonitor.Over(new FathomPoll(plan, source, clock, logger, node, metrics));
 
     private static string Describe(ISnmpQueryable source) => source switch
@@ -123,6 +124,9 @@ internal sealed class FathomPoll : IAsyncDisposable
 
     private async Task RunAsync(CancellationToken stop)
     {
+        // The cadence is nobody's: a poll started by a request, or by the span of the reload that added its target,
+        // would otherwise put every tick it ever takes into that one trace.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         try
         {
             PeriodicTimer timer;
@@ -154,8 +158,8 @@ internal sealed class FathomPoll : IAsyncDisposable
         // channel beneath has already logged it; the cadence's job is to ask again next tick.
         long tick = Interlocked.Increment(ref _tick);
         long started = _clock.GetTimestamp();
-        // The tick's span: every exchange the read costs is a child of it, so one trace is one tick.
-        using Activity? activity = FathomTracing.Source.StartActivity(FathomTelemetryNames.SpanPoll);
+        // The tick's span, and the root of its trace: every exchange the read costs is a child of it, so one trace is one tick.
+        using Activity? activity = FathomEnvironmentTracing.Source.StartActivity(FathomTelemetryNames.SpanPoll);
         activity?.SetTag(FathomTelemetryNames.TagNode, _node).SetTag(FathomTelemetryNames.TagTick, tick);
         try
         {
@@ -166,7 +170,7 @@ internal sealed class FathomPoll : IAsyncDisposable
             }
 
             TimeSpan took = _clock.GetElapsedTime(started);
-            _metrics?.Ticked(_node, took.TotalSeconds);
+            _metrics.Polled(_node, took);
             lock (_status)
             {
                 _ticks++;
@@ -182,9 +186,10 @@ internal sealed class FathomPoll : IAsyncDisposable
         catch (Exception failure)
 #pragma warning restore CA1031
         {
+            TimeSpan took = _clock.GetElapsedTime(started);
             FathomLog.PollFailed(_logger, failure, _node, tick);
-            _metrics?.Failed(_node, failure);
-            activity?.SetStatus(ActivityStatusCode.Error, failure.GetType().Name);
+            _metrics.Polled(_node, took, failure);
+            activity.Fail(failure);
             DateTimeOffset at = _clock.GetUtcNow();
             lock (_status)
             {

@@ -58,8 +58,8 @@ channel is what stops the datagrams.
 `Offset` delays the first tick and anchors the cadence to it, so two plans with the same interval and
 different offsets never tick together. `Stagger` is the scope's way of assigning offsets across its children.
 
-Every tick is a trace span named `snmp.poll` tagged with the node and the tick, and the tick's duration lands
-in the `fathom.poll.duration` histogram; [Diagnostics](../reference/diagnostics.md) lists the rest.
+Every tick is a trace of its own, a span named `fathom.poll` tagged with the node and the tick, and the tick's duration
+lands in the `fathom.poll.duration` histogram whether it answered or failed; [Diagnostics](../reference/diagnostics.md) lists the rest.
 
 ## What a monitor keeps
 

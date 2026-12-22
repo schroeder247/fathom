@@ -18,6 +18,7 @@ namespace Fathom;
 internal sealed class FathomHostedConfiguration(
     IOptionsMonitor<FathomConfiguration> options,
     FathomEnvironments root,
+    FathomEnvironmentMetrics metrics,
     IServiceProvider plane) : IHostedService, IAsyncDisposable
 {
     private FathomDataPlane? _plane;
@@ -122,14 +123,21 @@ internal sealed class FathomHostedConfiguration(
         foreach ((string name, FathomSinkKind kind, IFathomSink sink, IAsyncEnumerable<SnmpVariableSample> samples, string where) in made)
         {
             FathomLog.SinkStarted(log, name, kind.Kind, where);
+            // Counted as it is handed over: the sink reads the stream, so what passed is what it took.
+            IAsyncEnumerable<SnmpVariableSample> handed = samples.Select(sample => { metrics.Handed(name); return sample; });
             _sinks.Add(Task.Run(async () =>
             {
-                try { await sink.RunAsync(samples, token).ConfigureAwait(false); }
+                using FathomTelemetry.Detached _ = FathomTelemetry.Detach();                    // a sink outlives the reload that fed it
+                try { await sink.RunAsync(handed, token).ConfigureAwait(false); }
                 // Stopped only when this token says so: a sink's own deadline (an HttpClient timeout is a
                 // TaskCanceledException) is that sink failing, and is said, not taken for a stop.
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { /* stopped */ }
 #pragma warning disable CA1031 // a sink that fails is this sink's failure, said with its name; the plane and the other sinks continue
-                catch (Exception failure) { FathomLog.SinkFailed(log, failure, name, kind.Kind); }
+                catch (Exception failure)
+                {
+                    FathomLog.SinkFailed(log, failure, name, kind.Kind);
+                    metrics.SinkFailed(name, failure);
+                }
 #pragma warning restore CA1031
             }, CancellationToken.None));
         }
@@ -171,6 +179,7 @@ internal sealed class FathomHostedConfiguration(
 
     private async Task IdentifyAsync(SnmpIdentifyOptions identify, CancellationToken stopping)
     {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();                            // each pass is a trace of its own, not the host's start's
         TimeProvider clock = plane.GetService<TimeProvider>() ?? TimeProvider.System;
         ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
         try

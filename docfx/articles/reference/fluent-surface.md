@@ -76,7 +76,7 @@ the same as a lambda, which only code can hold.
 | --- | --- | --- |
 | `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole configuration |
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
-| `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` | the section | the root's own sections |
+| `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` · `WithTelemetry(configure)` | the section | the root's own sections |
 
 | Verb on an environment or a scope (`IFathomScopeWords`) | Writes |
 | --- | --- |

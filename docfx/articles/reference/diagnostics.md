@@ -346,14 +346,32 @@ SDK logs is on this list or one of the two after it, and
 
 ## Metrics and traces beside the log
 
-The same layers export the meter `Fathom.Snmp.Core` (`fathom.poll.ticks`, `fathom.poll.failed`, `fathom.poll.duration`,
-`fathom.exchange.retransmits`, `fathom.reads`, `fathom.plane.dropped`, and the gauges `fathom.targets`, `fathom.exchange.pending`,
-`fathom.plane.readers`, `fathom.host.udp.undelivered`) and the activity source `Fathom.Snmp.Core` (a `snmp.poll` span per
-tick with a `snmp.exchange` client span per datagram). Every one of those names, and the tags on them, is a constant of
-`FathomTelemetryNames` (`PollDuration`, `TagNode`…), so a view or an alert written in code names them. Fathom's tags carry
-its namespace on metrics and spans alike (`fathom.node`, `fathom.target`, `fathom.operation`, `fathom.agent`,
-`fathom.usm.counter`); `error.type`, `server.address` and `server.port` are the semantic conventions' own. In process,
-`FathomContext.Status` is the same state folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+Each package that does work of its own has one activity source and one meter, both named after it. An exporter hears all
+of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource` and `AddMeter`, or write
+`FathomTelemetryNames.All`. Nothing is recorded until something listens.
+
+| Package | Spans | Metrics |
+| --- | --- | --- |
+| `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
+| `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
+| `Fathom.Snmp.Core` | `snmp.exchange` (one datagram's exchange), `fathom.mib.import` | `fathom.exchange.retransmits`, `fathom.exchange.pending`, `fathom.reads`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
+
+- **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick; a failed one carries
+  `error.type`, so the ticks that failed are that histogram's count where the tag is present. There is no separate counter.
+- **`error.type` is a short word where there is one**: `timeout`, `circuit_open`, `send_failed`, `overloaded`,
+  `auth_failed`, or the agent's error-status (`noAccess`). Anything else is the exception's full type name. A failed span
+  carries the same tag, and the exception's message as its status.
+- **Metrics leave the device out.** A series per device is more than a large estate's exporter keeps: OpenTelemetry's .NET
+  SDK folds a metric's series past 2,000 into one by default. Set [`Telemetry: { PerDevice: true }`](config-file.md#telemetry)
+  to tag `fathom.poll.duration` with `fathom.node`. The poll's span, its log event and `FathomContext.Status` name the
+  device either way. `fathom.exchange.retransmits` and `fathom.reads` are tagged with `fathom.target`.
+- **Every poll tick is a trace of its own**, with each exchange it cost beneath it. It never joins the trace of the request
+  or the reload that started the poll.
+
+Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), so a view or
+an alert written in code names them. Fathom's tags carry its namespace on metrics and spans alike; `error.type`,
+`server.address` and `server.port` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
+folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 AgentX measures on a meter of its own, `Fathom.Snmp.AgentX`: the gauges `fathom.agentx.sessions` and
 `fathom.agentx.registrations`, and the counters `fathom.agentx.dispatched` (by `fathom.agentx.pdu`), `fathom.agentx.timeouts`

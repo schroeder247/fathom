@@ -36,7 +36,7 @@ public sealed class BufferingTests
         Assert.DoesNotContain(collected.GetSnapshot(), record => record.Message.Contains("went out", StringComparison.Ordinal));   // held
         Assert.Contains(collected.GetSnapshot(), record => record.Message.Contains("worth saying", StringComparison.Ordinal));      // above the word: emitted
 
-        services.GetRequiredService<FathomMetrics>().Failed("lab.core-1", new SnmpUnreachableException("silent"));
+        services.GetRequiredService<FathomEnvironmentMetrics>().Polled("lab.core-1", TimeSpan.FromSeconds(1), new SnmpUnreachableException("silent"));
 
         Assert.Contains(collected.GetSnapshot(), record => record.Message.Contains("went out", StringComparison.Ordinal));         // flushed by the failure
     }

@@ -115,10 +115,10 @@ public sealed class ReaderDropTests
     {
         await using ServiceProvider services = new ServiceCollection().AddMetrics().BuildServiceProvider();
         IMeterFactory meters = services.GetRequiredService<IMeterFactory>();
-        using var dropped = new MetricCollector<long>(meters, FathomMetrics.MeterName, "fathom.plane.dropped");
+        using var dropped = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, "fathom.plane.dropped");
         var flood = new Flood();
         await using var plane = new FathomDataPlane(flood.Monitor);
-        new FathomMetrics(meters).Dropped(() => plane.DroppedCount);
+        new FathomEnvironmentMetrics(meters).Dropped(() => plane.DroppedCount);
 
         List<long> delivered = await FallBehindAsync(plane, flood);
         dropped.RecordObservableInstruments();
@@ -139,7 +139,7 @@ public sealed class ReaderDropTests
             .AddSingleton<TimeProvider>(new FakeTimeProvider())                   // the polls never tick
             .AddFathom(configuration.GetSection("Fathom"))
             .BuildServiceProvider();
-        using var dropped = new MetricCollector<long>(services.GetRequiredService<IMeterFactory>(), FathomMetrics.MeterName, "fathom.plane.dropped");
+        using var dropped = new MetricCollector<long>(services.GetRequiredService<IMeterFactory>(), FathomEnvironmentMetrics.MeterName, "fathom.plane.dropped");
 
         _ = services.GetRequiredService<FathomDataPlane>();
         dropped.RecordObservableInstruments();

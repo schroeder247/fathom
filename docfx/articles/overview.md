@@ -75,8 +75,8 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
   configuration, a host name, or a network in CIDR notation, followed as the source changes.
 - **Resilience.** Retransmit, circuit breaker, deadline and per-target limits, shared by every channel to a
   device; the breaker's state readable per target.
-- **Telemetry.** `context.Status` folds every poll; the meter `Fathom.Snmp.Core`; the `Fathom.Snmp.Core`
-  `ActivitySource`; the `fathom` health check; the configuration's `Logging` words as the host's filter rules,
+- **Telemetry.** `context.Status` folds every poll; a meter and an `ActivitySource`
+  per package, all heard as `Fathom.Snmp.*`; the `fathom` health check; the configuration's `Logging` words as the host's filter rules,
   and `Logging.Buffer` as its log buffer, flushed when a poll fails.
 - **The other side.** `SnmpVariableSet.Serve(...)` is an agent; a plane's `Serve()` is one twin per target;
   `UdpSnmpNotificationReceiver` takes traps and acknowledges informs; a community can be the source

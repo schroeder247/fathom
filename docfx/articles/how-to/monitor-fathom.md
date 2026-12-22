@@ -11,18 +11,18 @@ stable IDs, so whatever already collects those from a .NET service collects them
 
 ## 1. Export the metrics and traces
 
-The meter and the activity source share one name, `Fathom.Snmp.Core`, which the code spells
-`FathomMetrics.MeterName` and `FathomTracing.SourceName`. With the OpenTelemetry packages
+Each package that does work of its own has one meter and one activity source, both named after it. One wildcard,
+`Fathom.Snmp.*`, hears them all, and the code spells it `FathomTelemetryNames.All`. With the OpenTelemetry packages
 (`OpenTelemetry.Extensions.Hosting` and an exporter) in the host:
 
 <!-- illustrative: needs the OpenTelemetry packages, which Fathom does not reference -->
 ```csharp
 builder.Services.AddOpenTelemetry()
-    .WithMetrics(metrics => metrics.AddMeter(FathomMetrics.MeterName).AddOtlpExporter())
-    .WithTracing(tracing => tracing.AddSource(FathomTracing.SourceName).AddOtlpExporter());
+    .WithMetrics(metrics => metrics.AddMeter(FathomTelemetryNames.All).AddOtlpExporter())
+    .WithTracing(tracing => tracing.AddSource(FathomTelemetryNames.All).AddOtlpExporter());
 ```
 
-Add the meter `Fathom.Snmp.AgentX` beside it if the process is an AgentX master or subagent.
+An AgentX master or subagent in the process is heard by the same wildcard.
 
 ## 2. Know the instruments
 
@@ -32,25 +32,32 @@ retyping it.
 | Instrument | Kind | Unit | Tags | What it tells you |
 | --- | --- | --- | --- | --- |
 | `fathom.reads` | counter | `{pdu}` | `fathom.target`, `fathom.operation` | PDUs sent: the load you put on each device |
-| `fathom.poll.ticks` | counter | `{tick}` | `fathom.node` | poll ticks taken |
-| `fathom.poll.failed` | counter | `{tick}` | `fathom.node`, `error.type` | poll ticks that failed, by exception type |
-| `fathom.poll.duration` | histogram | `s` | `fathom.node` | how long a tick's read took; compare it with the interval |
+| `fathom.poll.duration` | histogram | `s` | `error.type` when it failed; `fathom.node` when asked | how long a tick's read took; compare it with the interval. Its count is the ticks taken, and its count with `error.type` the ticks that failed |
 | `fathom.exchange.retransmits` | counter | `{datagram}` | `fathom.target` | datagrams re-sent because a device did not answer in time |
 | `fathom.exchange.pending` | gauge | `{exchange}` | | exchanges outstanding now; its ceiling is `Exchange:InFlight` |
 | `fathom.host.udp.undelivered` | gauge | `{datagram}` | | the kernel's count of UDP datagrams it could not deliver, since boot |
-| `fathom.plane.readers` | gauge | `{reader}` | | readers attached to the data plane now |
+| `fathom.plane.readers` | up-down counter | `{reader}` | | readers attached to the data plane now |
 | `fathom.plane.dropped` | counter | `{sample}` | | samples a slow reader lost, oldest first |
-| `fathom.targets` | gauge | `{target}` | | targets the environment holds now |
+| `fathom.targets` | up-down counter | `{target}` | | targets the environment holds now |
+| `fathom.sink.samples` | counter | `{sample}` | `fathom.sink` | samples handed to each sink |
+| `fathom.sink.failures` | counter | `{failure}` | `fathom.sink`, `error.type` | sinks that ended in failure: one stays stopped until the configuration changes or the host restarts |
+| `fathom.reconcile.duration` | histogram | `s` | `error.type` when refused | how long composing the tree again took |
+| `fathom.discovery.duration` | histogram | `s` | `error.type` when it failed | how long resolving a discovered name took |
+| `fathom.configuration.reload.duration` | histogram | `s` | `error.type` when refused | how long taking a changed configuration took |
+| `fathom.mib.import.duration` | histogram | `s` | `error.type` when it failed | how long reading a set of MIB modules took |
 | `fathom.usm.stats` | counter | `{message}` | `fathom.agent`, `fathom.usm.counter` | the RFC 3414 usmStats counters of each agent this process serves |
 | `fathom.usm.engine_boots` | counter | `{boot}` | `fathom.agent` | `snmpEngineBoots` as each served agent last persisted it |
 
-A trace is one `snmp.poll` span per tick with an `snmp.exchange` client span per datagram beneath it, tagged with
-`server.address`, `server.port` and `snmp.request_id`.
+Each poll tick is a trace of its own: a `fathom.poll` span tagged with the device (`fathom.node`), with an `snmp.exchange`
+client span per datagram beneath it, tagged with `server.address`, `server.port` and `snmp.request_id`.
+[Diagnostics](../reference/diagnostics.md#metrics-and-traces-beside-the-log) lists the other spans and the words
+`error.type` takes.
 
 > [!NOTE]
-> `fathom.reads`, `fathom.exchange.retransmits` and both poll counters carry a tag per target or node. At tens of
-> thousands of devices that is tens of thousands of series; drop or aggregate the tag in a view if your backend bills
-> by series.
+> `fathom.poll.duration` leaves the device out, because a series per device is more than a large estate's backend keeps.
+> [`Telemetry: { PerDevice: true }`](../reference/config-file.md#telemetry) puts it in as `fathom.node`. `fathom.reads` and
+> `fathom.exchange.retransmits` always carry a tag per target; drop or aggregate it in a view if your backend bills by
+> series.
 
 ## 3. Publish health
 
@@ -75,7 +82,7 @@ app.MapHealthChecks("/healthz/fathom");                                         
 
 > [!IMPORTANT]
 > On a large estate some device is always unreachable, so `fathom` is always Degraded there. Alert on the ratio
-> `answered / targets` from its data, or on `fathom.poll.failed`, not on the status alone.
+> `answered / targets` from its data, or on the ticks of `fathom.poll.duration` that carry `error.type`, not on the status alone.
 
 ## 4. Alert on what degrades quietly
 
