@@ -911,8 +911,8 @@ telemetry." Yes — and the shape that falls out is not a fourth stream. What th
 tree composes: `FathomPoll.Status` is a poll's own counters; `FathomMonitor.Status` folds its children as
 `Current` does; `FathomDataPlane.Status` and `SnmpContext.Status` are that fold at their depth. Nothing
 subscribes to get it. The exporters then read the same state in the BCL's own shapes: observable gauges
-over it (`fathom.targets`, `fathom.exchange.pending`), counters and a histogram for the per-tick events, and
-an `ActivitySource` whose spans nest as the tree nests (a tick, the datagrams beneath it). A Fathom-shaped
+over it (`fathom.targets`, `snmp.client.active_requests`), counters and a histogram for the per-tick events, and
+an `ActivitySource` whose spans nest as the tree nests (a tick, the operations beneath it). A Fathom-shaped
 `IAsyncEnumerable<Measurement>` was declined: no exporter reads it, and `MeterListener`/`ActivityListener`
 already are the in-process stream of instruments when one is wanted. `StatusTests`, `TracingTests`,
 `MetricsTests` pin it. The corpus joining the followed things (`SnmpMibSource`, `MibFollowTests`) closes the
@@ -924,6 +924,8 @@ values, OIDs and builders stay silent. A duration includes its failures and says
 counter beside it. Work with no caller (a poll, a sink, an identification pass, a reload) is the root of its own trace
 (`FathomTelemetry.Detach`). A device is on spans, logs and the status always, and on a metric only when
 `Telemetry:PerDevice` asks. An amount that rises and falls is an observable up-down counter, not a gauge.
+A client operation is measured in the channel, not on the socket: the span is what the caller asked for, a request sent
+again is an event on it, and its duration is the time spent waiting on the device, not on the reader.
 
 ### 5.9n The socket is the address, and the rest of the BCL's networking used as it is meant to be (general C0, II.1)
 

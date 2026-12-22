@@ -11,16 +11,23 @@ namespace Fathom;
 /// <remarks>
 /// A tag is the same name on a metric and a span: <see cref="TagNode"/> is <c>fathom.node</c> on a poll's duration and
 /// on its span alike. Fathom's own tags carry its namespace, as OpenTelemetry's naming guidance asks of a library's
-/// attributes, so a backend that also holds another library's <c>target</c> keeps them apart; the semantic conventions'
-/// own (<see cref="TagErrorType"/>, <see cref="TagServerAddress"/>, <see cref="TagServerPort"/>) are theirs.
+/// attributes, so a backend that also holds another library's <c>target</c> keeps them apart; what the
+/// protocol itself defines carries <c>snmp</c>, and the semantic conventions' own (<see cref="TagErrorType"/>,
+/// <see cref="TagServerAddress"/>, <see cref="TagServerPort"/>, <see cref="TagNetworkTransport"/>) are theirs.
 /// </remarks>
 public static class FathomTelemetryNames
 {
     /// <summary>Every source and every meter of the SDK, as an exporter's wildcard: <c>AddSource(FathomTelemetryNames.All)</c>, <c>AddMeter(FathomTelemetryNames.All)</c>.</summary>
     public const string All = "Fathom.Snmp.*";
 
-    /// <summary>PDUs sent to a target, by target and operation (a counter).</summary>
-    public const string Reads = "fathom.reads";
+    /// <summary>How long an operation on a target took, in seconds: a GET, a SET, a whole walk, by operation, version, transport, and error type when it failed (a histogram). Its count is the operations asked for.</summary>
+    public const string ClientOperationDuration = "snmp.client.operation.duration";
+
+    /// <summary>Requests sent again because a target did not answer (a counter).</summary>
+    public const string ClientRetransmits = "snmp.client.retransmits";
+
+    /// <summary>Requests waiting for their answer, or for a permit to be sent (an up-down counter).</summary>
+    public const string ClientActiveRequests = "snmp.client.active_requests";
 
     /// <summary>How long a poll tick's read took, in seconds, by error type when it failed (a histogram): its count is the ticks taken.</summary>
     public const string PollDuration = "fathom.poll.duration";
@@ -45,12 +52,6 @@ public static class FathomTelemetryNames
 
     /// <summary>How long compiling a MIB file into an assembly of its types took, in seconds, by error type when it failed (a histogram).</summary>
     public const string MibCompileDuration = "fathom.mib.compile.duration";
-
-    /// <summary>Datagrams sent again because a target did not answer, by target (a counter).</summary>
-    public const string ExchangeRetransmits = "fathom.exchange.retransmits";
-
-    /// <summary>Exchanges outstanding on the substrate (a gauge).</summary>
-    public const string ExchangePending = "fathom.exchange.pending";
 
     /// <summary>UDP datagrams the host received and could not deliver (a gauge).</summary>
     public const string HostUdpUndelivered = "fathom.host.udp.undelivered";
@@ -94,8 +95,26 @@ public static class FathomTelemetryNames
     /// <summary>Compiling one MIB file into an assembly of its types: parsed, generated, compiled, audited and signed.</summary>
     public const string SpanMibCompile = "fathom.mib.compile";
 
-    /// <summary>One datagram's exchange, beneath its tick (a client span).</summary>
-    public const string SpanExchange = "snmp.exchange";
+    /// <summary>A GET, however many requests it was split into (a client span, as the next five are).</summary>
+    public const string SpanGet = "SNMP get";
+
+    /// <summary>A GETNEXT.</summary>
+    public const string SpanGetNext = "SNMP get_next";
+
+    /// <summary>A GETBULK.</summary>
+    public const string SpanGetBulk = "SNMP get_bulk";
+
+    /// <summary>A SET.</summary>
+    public const string SpanSet = "SNMP set";
+
+    /// <summary>A whole walk, every round trip of it.</summary>
+    public const string SpanWalk = "SNMP walk";
+
+    /// <summary>Learning a v3 agent's engine (RFC 3414 §4), beneath the operation that needed it.</summary>
+    public const string SpanDiscover = "SNMP discover";
+
+    /// <summary>The event on an operation's span when its request was sent again.</summary>
+    public const string EventRetransmit = "snmp.retransmit";
 
     /// <summary>The node that polled: always on its span, and on the metric when the configuration's <c>Telemetry:PerDevice</c> asks for it.</summary>
     public const string TagNode = "fathom.node";
@@ -127,11 +146,23 @@ public static class FathomTelemetryNames
     /// <summary>How many errors an import reported, on its span: a module skipped is a diagnostic, not a failed import.</summary>
     public const string TagMibErrors = "fathom.mib.errors";
 
-    /// <summary>The target a PDU went to.</summary>
+    /// <summary>The target an operation asked, by its name, on its span.</summary>
     public const string TagTarget = "fathom.target";
 
-    /// <summary>The PDU's operation (<c>GetRequest</c>, <c>GetBulkRequest</c>…).</summary>
-    public const string TagOperation = "fathom.operation";
+    /// <summary>The operation, on its duration: <c>get</c>, <c>get_next</c>, <c>get_bulk</c>, <c>set</c>, <c>walk</c> or <c>discover</c>, as its span is named.</summary>
+    public const string TagOperation = "snmp.operation";
+
+    /// <summary>The SNMP version spoken: <c>1</c>, <c>2c</c> or <c>3</c>.</summary>
+    public const string TagVersion = "snmp.version";
+
+    /// <summary>How many requests an operation took, on its span, retransmits aside.</summary>
+    public const string TagRequests = "snmp.requests";
+
+    /// <summary>Which retransmit it was, from 1, on its event.</summary>
+    public const string TagAttempt = "snmp.retransmit.attempt";
+
+    /// <summary>What carried it (the semantic conventions' <c>network.transport</c>): <c>udp</c> or <c>tcp</c>.</summary>
+    public const string TagNetworkTransport = "network.transport";
 
     /// <summary>The agent a usmStats counter or an engine's boots belong to.</summary>
     public const string TagAgent = "fathom.agent";
@@ -139,13 +170,10 @@ public static class FathomTelemetryNames
     /// <summary>Which usmStats counter (RFC 3414 §5): <c>usmStatsWrongDigests</c>….</summary>
     public const string TagUsmCounter = "fathom.usm.counter";
 
-    /// <summary>The request id an exchange carried, on its span.</summary>
-    public const string TagRequestId = "snmp.request_id";
-
     /// <summary>What the failure is called (the semantic conventions' <c>error.type</c>): <see cref="FathomErrorType.Of"/>.</summary>
     public const string TagErrorType = "error.type";
 
-    /// <summary>The agent's address (the semantic conventions' <c>server.address</c>).</summary>
+    /// <summary>The agent's address (the semantic conventions' <c>server.address</c>): always on a span, and on a metric when the configuration's <c>Telemetry:PerDevice</c> asks for it, as the port is.</summary>
     public const string TagServerAddress = "server.address";
 
     /// <summary>The agent's port (the semantic conventions' <c>server.port</c>).</summary>

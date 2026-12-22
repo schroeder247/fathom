@@ -152,7 +152,7 @@ devices × 50 instances every 60 s is 1.44 billion rows a day. Decide a `Retenti
 that product in hand; fast intervals belong on the few objects that need them.
 
 The measurements on this page come from one in-process agent on loopback, as the previous section says. Treat the
-arithmetic as the plan and your own first week of `fathom.poll.duration` and `fathom.exchange.pending` as the
+arithmetic as the plan and your own first week of `fathom.poll.duration` and `snmp.client.active_requests` as the
 truth.
 
 ## Next steps

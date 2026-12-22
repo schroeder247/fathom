@@ -283,6 +283,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`fathom` sends its telemetry to a collector.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, every command exports its spans,
   metrics and log over OTLP, secrets erased; unset, nothing is recorded. `samples/Service` does the same, and now enables
   redaction. Compiling a MIB is a span, `fathom.mib.compile`, with `fathom.mib.compile.duration` beside it.
+- **Every client operation is one span and one duration, at v3 as at v2c.** `SNMP get`, `SNMP get_next`, `SNMP get_bulk`,
+  `SNMP set`, `SNMP walk` and `SNMP discover`, with `snmp.client.operation.duration` (by operation, version and transport,
+  and `error.type` when it failed), `snmp.client.retransmits` and `snmp.client.active_requests`. v3 requests were not
+  counted at all, and a channel or a `new SnmpEngine()` outside a host reported nothing.
+  - They replace the `snmp.exchange` span and `fathom.reads`, `fathom.exchange.retransmits` and `fathom.exchange.pending`.
+    A walk is one span counting its requests in `snmp.requests`; a request sent again is an `snmp.retransmit` event on it.
+  - `Telemetry: { PerDevice: true }` names the device on these too, as `server.address` and `server.port`. The retransmit
+    counter no longer names its target otherwise.
+  - `SnmpEngine` takes an `ILogger`, for its own sockets and any channel given none. A v3 request's log events carry its
+    request-id, which was always 0.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.

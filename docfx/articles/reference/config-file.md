@@ -263,7 +263,7 @@ the SDK's meters and sources ([Diagnostics](diagnostics.md#metrics-and-traces-be
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
-| `PerDevice` | bool | `false` | tag `fathom.poll.duration` with the device that was polled: a series per device, for an estate your exporter can hold |
+| `PerDevice` | bool | `false` | name the device on `fathom.poll.duration`, `snmp.client.operation.duration` and `snmp.client.retransmits`: a series per device, for an estate your exporter can hold |
 
 # [fathom.yaml](#tab/yaml)
 
