@@ -472,8 +472,8 @@ internal sealed class CliReach : IAsyncDisposable
         {
             SnmpUnreachableException when reached is { Version: not SnmpVersion.V3 }
                 => $"{failure.Message}; a wrong community or an access list on the agent looks the same as a host that is down: check --community (or {CommunityVariable}) and which managers the agent allows",
-            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine
-                => engine.Boots != 0 || engine.Time != 0
+            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine && (engine.IsAuthenticated || string.IsNullOrEmpty(user.EngineId))
+                => engine.IsAuthenticated
                     ? $"{failure.Message}; the agent is alive -- it answered engine discovery and authenticated '{user.UserName}' -- but did not answer the request itself: "
                       + (user.Priv is PrivProtocol.None ? "it may require privacy of this user (--priv-protocol)" : "the privacy passphrase or protocol (--priv-protocol, FATHOM_PRIV_PASSPHRASE) is the likely cause")
                     : $"{failure.Message}; the agent is alive -- it answered engine discovery -- but did not answer as '{user.UserName}': check the user's passphrases and protocols",
@@ -484,18 +484,13 @@ internal sealed class CliReach : IAsyncDisposable
         };
     }
 
-    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and its clock
-    // has moved from zero once an authenticated message of the engine's was taken. The cache has no way to ask without
-    // offering to discover, so the offer made here is one that declines.
+    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and
+    // one the user names by ID, which has answered nothing until a message it signed was taken.
     private EngineEntry? Engine(SnmpTarget target)
-    {
-        if (!target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)) return null;
-        Task<EngineEntry> held = Context.Services.GetRequiredService<UsmEngineCache>()
-            .GetOrDiscoverAsync(endPoint, target.User, static () => Task.FromException<EngineEntry>(new KeyNotFoundException()), CancellationToken.None);
-        if (held.IsCompletedSuccessfully) return held.Result;
-        _ = held.Exception;                 // observed: declining, or the discovery's own failure, is the answer "not known"
-        return null;
-    }
+        => target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)
+           && Context.Services.GetRequiredService<UsmEngineCache>().TryGetValue(endPoint, target.User, out EngineEntry? engine)
+            ? engine
+            : null;
 }
 
 /// <summary>What a command reads -- a node of the configuration's tree, or a device on a channel minted for this command -- and the channel to close after.</summary>

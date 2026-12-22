@@ -6,6 +6,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Ask whether a v3 device is known, without asking the device.** `UsmEngineCache.TryGetValue(endPoint, user, out var engine)` says
+  what discovery learned, and `engine.IsAuthenticated` whether the device took the user's key: what the CLI says after a timeout.
 - **Traps are MIB types.** `IfMib.LinkDown` is the notification and `IfMib.LinkDownNotification` a record of the objects it
   carries. `sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3 }).SendAsync()` sends one, `receiver.OfType(IfMib.LinkDown)`
   streams them typed with who sent it, and `notification.As(IfMib.LinkDown)` reads one. A project's own `.mib` files give the
