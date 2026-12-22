@@ -35,7 +35,7 @@ links and sidebar; the wiki is written in `wiki/` and reviewed like code, never 
 
 ```
 docfx/
-  index.md                              landing: what Fathom is, one 10-line example, where to go
+  index.md                              landing: what Fathom is, the three ways in (C#, PowerShell, CLI), what it does, one 10-line example, where to go
   articles/
     toc.yml
     overview.md                         the three surfaces (SDK / PowerShell / CLI), the packages, the vocabulary table
