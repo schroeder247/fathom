@@ -24,7 +24,7 @@ namespace Fathom.PowerShell;
 /// the item as the context now holds it, its credentials withheld, with its <c>Name</c> (and where it lives) and the
 /// <c>Context</c> it lives in, so the next verb binds those by property name.
 /// </remarks>
-public abstract class FathomConfigurationCmdlet : FathomCmdlet
+public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
 {
     private readonly List<(Func<FathomConfiguration, PSObject?> Item, string Said)> _results = [];
     private FathomConfiguration? _copy;
@@ -42,12 +42,41 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
         {
             if (_copy is null)
             {
+                Take();
                 _copy = FathomConfiguration.Bind((IDictionary)FathomConfiguration.ToDictionary(Session.Options));
                 _before = FathomConfiguration.ToDictionary(_copy);
             }
 
             return _copy;
         }
+    }
+
+    // One change at a time to a context, from the copy it is made on to its commit: two sessions sharing one through -Context
+    // each wrote over what the other had added since (beta PSX-026). A pipeline that writes twice is one thread, and takes it twice.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FathomContext, object> Changing = [];
+    private object? _changing;
+
+    private void Take()
+    {
+        object gate = Changing.GetValue(Session, static _ => new object());
+        while (!Monitor.TryEnter(gate, TimeSpan.FromMilliseconds(100)))
+            if (Stopping) throw new PipelineStoppedException();
+        _changing = gate;
+    }
+
+    /// <summary>Let the next change in: the shell disposes a cmdlet when its pipeline ends, however it ends.</summary>
+    public void Dispose()
+    {
+        Dispose(true);
+        GC.SuppressFinalize(this);
+    }
+
+    /// <summary>Let the next change in.</summary>
+    /// <param name="disposing">Whether it is disposed, as a cmdlet always is.</param>
+    protected virtual void Dispose(bool disposing)
+    {
+        if (disposing && _changing is { } gate && Monitor.IsEntered(gate)) Monitor.Exit(gate);
+        _changing = null;
     }
 
     /// <summary>An item to hand on once the change is in: read from the context as it then stands.</summary>
@@ -89,6 +118,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet
 
         this.WriteLog(Session);
         FathomConfiguration now = Session.Options;
+        Dispose();                                                                       // it is in: what reads the results may take its time
         foreach ((Func<FathomConfiguration, PSObject?> result, string said) in _results)
         {
             if (result(now) is { } item) WriteObject(item);
@@ -324,6 +354,7 @@ public abstract class FathomLevelCmdlet : FathomConfigurationCmdlet
 
     /// <summary>Which protocol version.</summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
+    [SnmpVersionTransformation]
     public SnmpVersion? Version { get; set; }
 
     /// <summary>The USM user, for v3: a name <c>Add-SnmpUser</c> gave.</summary>
@@ -1211,7 +1242,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
         {
             case "COMMUNITY": set.Community = text; break;
             case "USER": set.User = text; break;
-            case "VERSION": set.Version = Enum.Parse<SnmpVersion>(text ?? "V2c", ignoreCase: true); break;
+            case "VERSION": set.Version = SnmpVersion.ParseName(text ?? "2c"); break;
             case "TIMEOUT": set.Timeout = Duration(value); break;
             case "INTERVAL": set.Interval = Duration(value); break;
             case "STAGGER": set.Stagger = Duration(value); break;

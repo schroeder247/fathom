@@ -103,7 +103,7 @@ dropped: 0
 Each notification is one `SnmpNotification`: `Source` (who sent it), `Kind` (`TrapV2` or `InformRequest`),
 `TrapOid` (its identity), `Uptime` (the sender's `sysUpTime.0`), `Varbinds` (the payload, the preamble stripped) and
 `Community`. In the shell it also has `Notification`, the identity as the MIB names it, and `Payload`, the varbinds
-as the screen shows them, so `Where-Object -Property Notification -EQ -Value linkDown` keeps the link-downs.
+as the screen shows them (control characters escaped: anybody can send a trap), so `Where-Object -Property Notification -EQ -Value linkDown` keeps the link-downs.
 `-Receiver` can be left out when the context declares one receiver; at the prompt a notification is a row of
 `Kind`, `Source`, `Notification`, `Uptime` and `Payload`.
 

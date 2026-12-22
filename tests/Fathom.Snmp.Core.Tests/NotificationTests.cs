@@ -300,7 +300,7 @@ public class NotificationTests
             await socket.SendToAsync(buffer.WrittenMemory, receiver.EndPoint);
         });
 
-        Assert.Equal("s3cret-community", trap.Community);                                          // the secret, where it is marked
+        Assert.Equal("s3cret-community", trap.Community.Reveal());                                          // the secret, where it is marked
         Assert.Contains(trap, v => v.Oid.Equals(Oid.Parse("1.3.6.1.6.3.18.1.4.0")));             // the RFC 3584 shape stays
         Assert.DoesNotContain(trap, v => v.Value.ToString().Contains("s3cret", StringComparison.Ordinal));
         Assert.DoesNotContain("s3cret", System.Text.Json.JsonSerializer.Serialize(trap.Varbinds.Select(v => new { Oid = v.Oid.ToString(), Value = v.Value.ToString() })), StringComparison.Ordinal);

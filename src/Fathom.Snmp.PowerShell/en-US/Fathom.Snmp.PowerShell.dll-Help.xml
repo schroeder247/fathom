@@ -9313,7 +9313,7 @@ catch { $_.Exception.Message }</dev:code>
       <command:noun>SnmpTarget</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Test-SnmpTarget answers the first two questions about a device: a ping for the host (Reachable, PingRoundTrip), then one read of `sysName.0` through the context's channel factory for the agent (Answers, RoundTrip, SysName, UpTime). It emits one SnmpTargetProbe per target and never fails: a device that does not answer is the answer, carried in Answers = False and Error, so a probe over many targets reports each and keeps going.
+      <maml:para>Test-SnmpTarget answers the first two questions about a device: a ping for the host (Reachable, PingRoundTrip), then one read of `sysName.0` through the context's channel factory for the agent (Answers, RoundTrip, SysName, UpTime). It emits one SnmpTargetProbe per target and never fails: a device that does not answer is the answer, carried in Answers = False and Error, so a probe over many targets reports each and keeps going. A device that answers sysUpTime with something that is no time has UpTime empty and the reason in Error.
 
 The read speaks exactly as the context would — the same resolution, the same words, the same sockets — so a probe that answers means the context's polls will. Several targets piped in are probed side by side, at most -ThrottleLimit at once, and each probe names its Target, so sort when the order matters.
 

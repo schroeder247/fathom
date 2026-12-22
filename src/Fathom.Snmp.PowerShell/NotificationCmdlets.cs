@@ -94,7 +94,7 @@ public static class SnmpNotificationView
     public static string Payload(PSObject notification)
     {
         SnmpMib mib = Mib;
-        return string.Join("; ", Of(notification).Varbinds.Select(varbind => $"{mib.Describe(varbind.Oid)} = {mib.Format(varbind.Value, mib.Find(varbind.Oid))}"));
+        return SnmpText.Escape(string.Join("; ", Of(notification).Varbinds.Select(varbind => $"{mib.Describe(varbind.Oid)} = {mib.Format(varbind.Value, mib.Find(varbind.Oid))}")));
     }
 
     internal static string Notification(SnmpNotification notification) => Mib.Describe(notification.TrapOid);

@@ -61,7 +61,7 @@ public sealed class TlsNotificationTests
         Assert.Equal(LinkDown, received.TrapOid);
         Assert.Equal(TimeSpan.FromSeconds(42), received.Uptime);
         Assert.Equal(IfIndex, Assert.Single(received).Oid);
-        Assert.Null(received.Community);
+        Assert.True(received.Community.IsEmpty);
     }
 
     /// <summary>An inform is acknowledged on the session it came in on, and the sender's send says so.</summary>

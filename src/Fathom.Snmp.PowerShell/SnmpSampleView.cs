@@ -24,7 +24,8 @@ namespace Fathom.PowerShell;
 /// So in the shell a sample's <c>Value</c> is what a table's cell is, by the one rule both use
 /// (<see cref="SnmpRowView.Plain"/>): a counter or gauge as a number, an enumerated INTEGER as its label,
 /// TimeTicks as a <see cref="TimeSpan"/>, anything else as its MIB renders it, and <see langword="null"/> where
-/// the agent says there is nothing or the read failed. <c>Text</c> is that value as the screen shows it, and
+/// the agent says there is nothing or the read failed. <c>Text</c> is that value as the screen shows it, its control characters escaped
+/// (<see cref="SnmpText.Escape"/>), and
 /// <c>Raw</c> is the wire value for the script that asks what the agent sent (<c>$s.Raw.Type</c>,
 /// <c>$s.Raw.IsException</c>, <c>$s.Raw.As[long]()</c>).
 /// </para>
@@ -52,7 +53,7 @@ public static class SnmpSampleView
     public static string Text(PSObject sample)
     {
         SnmpVariableSample read = Sample(sample);
-        return read.Failure is { } failure ? $"failed: {failure.Message}" : Mib.Format(read.Value, Definition(read));
+        return SnmpText.Escape(read.Failure is { } failure ? $"failed: {failure.Message}" : Mib.Format(read.Value, Definition(read)));
     }
 
     /// <summary>The wire value, typed as the agent sent it: <c>Raw</c> in the shell.</summary>

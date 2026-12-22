@@ -143,7 +143,7 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
             Add(mibs.Modules, _modules);
             Add(mibs.Directories, _directories);
         });
-        FathomContexts.Set(Runspace.DefaultRunspace, FathomContexts.Started(FathomContext.From(next, PowerShellLog.Compose)));
+        FathomContexts.Replace(Runspace.DefaultRunspace, () => FathomContext.From(next, PowerShellLog.Compose));
 
         if (PassThru) foreach (MibNode node in Mib.Except(before)) WriteObject(node);
     }

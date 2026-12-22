@@ -134,7 +134,7 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
             get => type == typeof(TimeSpan) || type == typeof(TimeSpan?) ? Duration(section)
                 : type == typeof(AuthProtocol) || type == typeof(AuthProtocol?) ? Named<AuthProtocol>(section, AuthProtocol.TryParseName)
                 : type == typeof(PrivProtocol) || type == typeof(PrivProtocol?) ? Named<PrivProtocol>(section, PrivProtocol.TryParseName)
-                : type == typeof(SnmpVersion) || type == typeof(SnmpVersion?) ? OneOf(section, typeof(SnmpVersion), Spoken(section.Value))
+                : type == typeof(SnmpVersion) || type == typeof(SnmpVersion?) ? Named<SnmpVersion>(section, SnmpVersion.TryParseName)
                 : type is not null && (Nullable.GetUnderlyingType(type) ?? type) is { IsEnum: true } names ? OneOf(section, names, section.Value)
                 : section.Value;
             set => section.Value = value;
@@ -172,21 +172,12 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
                 }
                 : null;
 
-        // A USM protocol as an operator writes one -- snmpd.conf's SHA-256 and AES, or the enumeration's own names -- in the
+        // A USM protocol or a version as an operator writes one -- snmpd.conf's SHA-256 and AES, snmpget's 2c, or the enumeration's own names -- in the
         // text the binder reads. A name that is neither is left for the binder to refuse, naming the key.
         private delegate bool NameReader<T>(string? name, out T value);
 
         private static string? Named<T>(IConfigurationSection written, NameReader<T> read) where T : struct, Enum
             => read(written.Value, out T named) ? named.ToString() : OneOf(written, typeof(T), written.Value);
-
-        // A version as snmpget's -v takes one: 1, 2c, 3.
-        private static string? Spoken(string? version) => version?.Trim().ToUpperInvariant() switch
-        {
-            "1" => nameof(SnmpVersion.V1),
-            "2C" => nameof(SnmpVersion.V2c),
-            "3" => nameof(SnmpVersion.V3),
-            _ => version,
-        };
 
         // One of a few names, by its name. The binder takes any number for an enum, and names joined by commas, whether or not
         // it has such a value: `Version: 2` put a version that does not exist on the wire (beta BRK-004). A name that is

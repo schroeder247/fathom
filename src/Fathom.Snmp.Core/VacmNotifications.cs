@@ -63,8 +63,8 @@ public sealed partial class VacmNotificationSender : ISnmpNotificationSender
         (int model, string name, SnmpSecurityLevel level) = version switch
         {
             SnmpVersion.V3 => (3, target.User?.UserName ?? string.Empty, LevelOf(target.User)),
-            SnmpVersion.V1 => (1, notification.Community ?? target.Community.Reveal(), SnmpSecurityLevel.NoAuthNoPriv),
-            _ => (2, notification.Community ?? target.Community.Reveal(), SnmpSecurityLevel.NoAuthNoPriv),
+            SnmpVersion.V1 => (1, (notification.Community.IsEmpty ? target.Community : notification.Community).Reveal(), SnmpSecurityLevel.NoAuthNoPriv),
+            _ => (2, (notification.Community.IsEmpty ? target.Community : notification.Community).Reveal(), SnmpSecurityLevel.NoAuthNoPriv),
         };
 
         if (!_vacm.Contexts.Contains(context)) return "its context is not one this agent serves";

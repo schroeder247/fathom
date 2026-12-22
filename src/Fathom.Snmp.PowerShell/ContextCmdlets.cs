@@ -128,6 +128,45 @@ internal static class FathomContexts
         Hook(runspace);
     }
 
+    /// <summary>
+    /// Make, start and set the runspace's context. One that listens where the present one does cannot start beside it, so then the
+    /// present one closes its agents and receivers first, and opens them again if the new one still cannot start (beta PSA-007).
+    /// </summary>
+    public static FathomContext Replace(Runspace? runspace, Func<FathomContext> made)
+    {
+        ArgumentNullException.ThrowIfNull(runspace, nameof(runspace));
+        FathomContext next;
+        try
+        {
+            next = Started(made());
+        }
+        catch (Exception held) when (InUse(held) && Contexts.TryGetValue(runspace, out _))
+        {
+            Contexts.TryGetValue(runspace, out FathomContext? present);
+            IDisposable released = present!.ReleaseListeners();
+            try
+            {
+                next = Started(made());
+            }
+            catch
+            {
+                released.Dispose();
+                throw;
+            }
+        }
+
+        Set(runspace, next);
+        return next;
+    }
+
+    private static bool InUse(Exception? failure) => failure switch
+    {
+        null => false,
+        System.Net.Sockets.SocketException { SocketErrorCode: System.Net.Sockets.SocketError.AddressAlreadyInUse } => true,
+        AggregateException several => several.InnerExceptions.Any(InUse),
+        _ => InUse(failure.InnerException),
+    };
+
     /// <summary>Make this the runspace's context; the previous one ends its polls first.</summary>
     public static void Set(Runspace? runspace, FathomContext context)
     {
@@ -215,10 +254,14 @@ public sealed class SetFathomContextCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = ParameterSetName == "Context"
-            ? Context
-            : FathomContexts.Started(FathomContexts.Read(GetUnresolvedProviderPathFromPSPath(Path)));
-        FathomContexts.Set(Runspace.DefaultRunspace, context);
+        FathomContext context;
+        if (ParameterSetName == "Context") FathomContexts.Set(Runspace.DefaultRunspace, context = Context);
+        else
+        {
+            string path = GetUnresolvedProviderPathFromPSPath(Path);
+            context = FathomContexts.Replace(Runspace.DefaultRunspace, () => FathomContexts.Read(path));
+        }
+
         this.WriteLog(context);                                                          // what starting it said: a sink fed, a sink refused
         if (PassThru) WriteObject(context);
     }

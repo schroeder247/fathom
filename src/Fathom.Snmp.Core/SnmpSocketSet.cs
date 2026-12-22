@@ -117,7 +117,7 @@ internal sealed class SnmpSocketSet : IAsyncDisposable
             // An address that will not take the port (another process, a stale address) is left out and said;
             // the rest still serve. The first bind, though, must succeed: a listener on nothing is no listener.
             socket.Dispose();
-            if (_sockets.Count == 0 && !Unspecified(address)) throw;
+            if (_sockets.Count == 0 && !Unspecified(address)) throw SnmpSockets.CannotListen(failure, new IPEndPoint(address, _port));
             SocketSetLog.BindFailed(_logger, failure, new IPEndPoint(address, _port));
             return;
         }
