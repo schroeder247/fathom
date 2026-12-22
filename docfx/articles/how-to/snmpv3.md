@@ -178,11 +178,15 @@ await using var listener = new TlsSnmpListener(
 ```
 
 A rule can name a CA instead of a certificate, and then every certificate that chains to it is named by its
-subjectAltName or CommonName (`SnmpTlsMapping.SanDnsName`, `SanAny`, `CommonName`…). A client no rule names is
-refused in the handshake.
+subjectAltName or CommonName (`SnmpTlsMapping.SanDnsName`, `SanAny`, `CommonName`…). The CA's fingerprint pins it as
+the trust anchor, so a private CA need not be trusted by the whole host: the client sends it in its chain, or the map
+holds it in `Anchors` (`new SnmpTlsCertificateMap { Anchors = { labCa } }`). A client no rule names, or whose
+certificate is expired or not yet valid, is refused in the handshake.
 
 The manager reads through the ordinary channel: a `TlsSnmpExchange` keeps one TLS session per agent, and a
-`TsmCodec` writes the v3 messages. `SnmpTls.Expect` pins the agent's certificate by its fingerprint:
+`TsmCodec` writes the v3 messages. `SnmpTls.Expect` pins the agent's certificate by its fingerprint. When the agent
+maps managers by the CA that issued them, as net-snmp's `certSecName … --ca` does, pass the issuing CA certificates as
+`chain:` so they are sent with the manager's own:
 
 <!-- snippet: snmpv3-tls-read -->
 ```csharp
@@ -213,9 +217,13 @@ changes the certificate presented to it with a SET.
 
 ### Discover the agent's engine
 
-A TSM manager has no USM discovery, so it names the context engine as RFC 5343's `localEngineID`, "the engine that
-receives this", which `TsmCodec` does by default. To learn the engine itself, for example to name it behind a proxy,
-read `snmpEngineID.0` with `ContextEngineIdAsync`. The agent answers the snmpEngine group once it knows its identity:
+A TSM manager has no USM discovery, so before its first request the channel asks the agent for its engine as
+RFC 5343 says: one GET of `snmpEngineID.0` under `localEngineID`, "the engine that receives this". The `TsmCodec`
+names the engine it learned from then on (`codec.ContextEngineId`); net-snmp answers nothing else that names
+`localEngineID`. An agent that serves no `snmpEngineID` keeps being addressed by `localEngineID`. Give the codec an
+engine (`new TsmCodec(contextEngineId: id)`) to skip the discovery, for example to name an engine behind a proxy, and
+read `snmpEngineID.0` yourself with `ContextEngineIdAsync`. The agent answers the snmpEngine group once it knows its
+identity:
 
 <!-- snippet: snmpv3-context-engine -->
 ```csharp
