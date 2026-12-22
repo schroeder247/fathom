@@ -222,6 +222,7 @@
       "properties": {
         "Allow": { "type": "array", "items": { "type": "string" } },
         "Kind": { "type": "string", "x-required": true },
+        "Refresh": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Settings": { "type": "object", "additionalProperties": { "type": "string" } }
       }
     },

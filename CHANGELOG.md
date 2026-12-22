@@ -21,6 +21,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Rotated secrets while the host runs.** A secret store's `Refresh` says how often it is read again. A secret that
+  changed reaches the targets, users, agents and sinks that use it and leaves the rest as they were (event 1054); a store
+  that stops answering leaves the last good secrets in use, says so once (1052, then 1053) and makes the health check
+  Degraded. A sink's `Settings` may refer to a secret.
+
 - **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
   `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
   over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
