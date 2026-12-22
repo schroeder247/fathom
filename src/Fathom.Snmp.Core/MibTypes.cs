@@ -68,7 +68,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     /// <summary>
     /// <b>The types a configuration's <c>Mibs:</c> section makes</b>: the built-in modules, then for every MIB source
     /// file it names the assembly compiled from it — the machine's cache, then the user's, so the user's replaces the
-    /// machine's, which replaces the SDK's — then every assembly <c>Mibs:Assemblies</c> names. Each is checked
+    /// machine's, which replaces the SDK's. Each is checked
     /// (<see cref="MibAssemblyStore.Check(string, IEnumerable{System.Security.Cryptography.ECDsa}, out MibAssemblyManifest, out byte[], out string)"/>, under the scopes' keys) and loaded from the bytes that checked into its own collectible
     /// <see cref="MibAssemblyLoadContext"/>; a missing or stale user entry is compiled first when a
     /// <paramref name="compiler"/> is given and the section says <c>Compile</c>. Nothing here throws for a MIB: an
@@ -79,9 +79,27 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
     /// <param name="logger">Where each load, refusal and compile is said.</param>
     [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "A compiled MIB assembly is a plugin: code the host did not reference. A trimmed host cannot load one, and the SDK documents that MIB assemblies need an untrimmed host.")]
     public static MibTypes Compose(SnmpMibOptions? mibs, IMibAssemblyCompiler? compiler = null, ILogger? logger = null)
+        => mibs is null || (mibs.Modules.Count == 0 && mibs.Searched().Count == 0) ? BuiltIn : Compose(mibs, [], compiler, logger);
+
+    /// <summary>
+    /// <b>The types of cache entries named by path</b>: the built-in modules, then each entry's — a cache entry's
+    /// directory, or the assembly in it. For a tool that looks after the caches and lists what they hold; a
+    /// configuration names MIB text, never an assembly. Each entry is checked exactly as <see cref="Compose(SnmpMibOptions?, IMibAssemblyCompiler?, ILogger?)"/>
+    /// checks one: it loads only when Fathom compiled it here, as this user or for this machine, and its MIB text is unchanged.
+    /// </summary>
+    /// <param name="entries">The entries.</param>
+    /// <param name="logger">Where each load and refusal is said.</param>
+    [UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "As Compose: a compiled MIB assembly is a plugin, and a trimmed host cannot load one.")]
+    public static MibTypes FromEntries(IEnumerable<string> entries, ILogger? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        return Compose(new SnmpMibOptions(), [.. entries], compiler: null, logger);
+    }
+
+    [RequiresUnreferencedCode("A compiled MIB assembly is a plugin: code the host did not reference.")]
+    private static MibTypes Compose(SnmpMibOptions mibs, string[] entries, IMibAssemblyCompiler? compiler, ILogger? logger)
     {
         logger ??= Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
-        if (mibs is null || (mibs.Modules.Count == 0 && mibs.Searched().Count == 0 && mibs.Assemblies.Count == 0)) return BuiltIn;
 
         var contexts = new List<AssemblyLoadContext>();
         var modules = new Dictionary<string, (MibModuleTypes Types, string From)>(StringComparer.Ordinal);
@@ -148,8 +166,8 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
             }
         }
 
-        // What the configuration names explicitly: verified under either scope's key, never trusted for being named.
-        foreach (string named in mibs.Assemblies)
+        // Entries named by path: verified under either scope's key, never trusted for being named.
+        foreach (string named in entries)
         {
             MibAssemblyState state = MibAssemblyStore.Check(named, [.. MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), .. MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser)], out MibAssemblyManifest? manifest, out byte[]? bytes, out string reason);
             if (state is MibAssemblyState.Current) Load(File.Exists(named) ? Path.GetDirectoryName(Path.GetFullPath(named))! : named, bytes!, manifest!, "configured");

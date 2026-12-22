@@ -357,7 +357,6 @@ In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on dem
 | --- | --- | --- | --- |
 | `Directories` | list | empty | directories of modules, or globs beneath one (`vendors/cisco/**`, `**/*-MIB`, `/usr/share/snmp/mibs/*.txt`): the part before the first wildcard is the directory, the rest is matched beneath it. A relative path is the process's working directory's |
 | `Modules` | list | empty | individual module files |
-| `Assemblies` | list | empty | compiled MIB assemblies to load as types, by path: a cache entry's directory, or the assembly in it. Loaded only when Fathom compiled it here, as this user or for this machine (its manifest verifies under their signing key) and its MIB text is unchanged; an assembly compiled anywhere else is refused, and the answer is to name its `.mib` file in `Modules`. `Import-SnmpMib` writes the assembly it compiled here |
 | `NetSnmpDirectories` | bool | `false` | also read net-snmp's MIB directories: `MIBDIRS` when set (a leading `+` adds to the defaults), else `~/.snmp/mibs`, `/usr/local/share/snmp/mibs`, `/usr/share/snmp/mibs` — those that exist |
 | `Compile` | bool | `true` | with a MIB compiler registered (the PowerShell module, the CLI, `AddSnmpMibCompiler()`), compile the text `Modules` and `Directories` name into the user's cache at start when an entry is missing or stale, so its modules are types as well as names; a host without a compiler loads what is already compiled and current |
 | `Follow` | bool | `true` | a module written, changed or removed re-imports the corpus and the tree composes over the new names |
@@ -371,7 +370,6 @@ Fathom:
   Mibs:
     Directories: [ /usr/share/snmp/mibs, vendors/**/*-MIB ]
     Modules: [ mibs/ACME-MIB.mib ]
-    Assemblies: [ ~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll ]
     Settle: 00:00:05
 ```
 
@@ -385,7 +383,6 @@ FathomConfiguration configuration = new FathomConfiguration()
         mibs.Directories.Add("/usr/share/snmp/mibs");
         mibs.Directories.Add("vendors/**/*-MIB");
         mibs.Modules.Add("mibs/ACME-MIB.mib");
-        mibs.Assemblies.Add("~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll");
         mibs.Settle = TimeSpan.FromSeconds(5);
     });
 ```

@@ -84,9 +84,9 @@ public enum MibAssemblyState
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Only what Fathom produced, or what the configuration names.</b> The loader never enumerates a directory
-/// for assemblies: an entry is found from a source file the configuration names (its path decides the entry),
-/// and an assembly elsewhere is loaded only when <c>Mibs:Assemblies</c> names it. Either way the manifest must
+/// <b>Only what Fathom compiled here.</b> The loader never enumerates a directory for assemblies: an entry is
+/// found from a source file the configuration names (its path decides the entry), and a configuration names MIB
+/// text, never an assembly. The manifest must
 /// verify under a scope's public key, the assembly must hash to what it says, and its sources must hash to what
 /// they were — and the bytes loaded are the bytes hashed, so a file swapped after the check is never the one run.
 /// </para>

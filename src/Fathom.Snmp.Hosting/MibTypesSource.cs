@@ -10,8 +10,7 @@ namespace Fathom;
 /// <summary>
 /// <b>The modules known as types, following the configuration</b> -- what <see cref="SnmpMibSource"/> is for names.
 /// <see cref="Current"/> is the <see cref="MibTypes"/> composed from the <c>Mibs</c> section as it is now; when the
-/// name corpus reloads (a MIB file edited, a directory added) or a word only types read changes (<c>Assemblies</c>,
-/// <c>Compile</c>), it is composed again -- compiling what became stale, with a compiler -- and
+/// name corpus reloads (a MIB file edited, a directory added) or a word only types read changes (<c>Compile</c>), it is composed again -- compiling what became stale, with a compiler -- and
 /// swapped in whole, and the previous set's collectible load contexts are unloaded.
 /// </summary>
 /// <remarks>
@@ -124,7 +123,7 @@ public sealed class MibTypesSource : IDisposable
 
     // The words that decide the set, as one string: a configuration change that touched none of them composes nothing.
     private static string? Words(SnmpMibOptions? mibs)
-        => mibs is null ? null : string.Join('\n', [.. mibs.Modules, "|", .. mibs.Searched(), "|", .. mibs.Assemblies, "|", mibs.Compile.ToString()]);
+        => mibs is null ? null : string.Join('\n', [.. mibs.Modules, "|", .. mibs.Searched(), "|", mibs.Compile.ToString()]);
 
     /// <inheritdoc/>
     public void Dispose()

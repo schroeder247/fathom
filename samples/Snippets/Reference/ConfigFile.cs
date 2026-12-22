@@ -110,7 +110,6 @@ internal static class ConfigFile
                 mibs.Directories.Add("/usr/share/snmp/mibs");
                 mibs.Directories.Add("vendors/**/*-MIB");
                 mibs.Modules.Add("mibs/ACME-MIB.mib");
-                mibs.Assemblies.Add("~/.local/share/fathom-snmp/mibs/3f2a9c01d4e5b6a7/Fathom.Mibs.ACME-MIB.dll");
                 mibs.Settle = TimeSpan.FromSeconds(5);
             });
         #endregion

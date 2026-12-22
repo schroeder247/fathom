@@ -64,6 +64,14 @@ public sealed class MibCompiledHereTests
         return (MibTypes.Compose(mibs, compiler, loggers.CreateLogger("Fathom.Mib")), provider.Collector);
     }
 
+    // A cache entry named by path, as a tool that looks after the caches names one.
+    private static (MibTypes Types, FakeLogCollector Log) Entry(string entry)
+    {
+        var provider = new FakeLoggerProvider();
+        using var loggers = new LoggerFactory([provider]);
+        return (MibTypes.FromEntries([entry], loggers.CreateLogger("Fathom.Mib")), provider.Collector);
+    }
+
     [Fact]
     public void What_this_instance_compiled_loads_by_its_mib_text_or_by_its_entry()
     {
@@ -71,7 +79,7 @@ public sealed class MibCompiledHereTests
         new MibAssemblyCompiler().Compile(source, MibAssemblyScope.CurrentUser);
 
         (MibTypes byText, _) = Compose(mibs => mibs.Modules.Add(source));
-        (MibTypes byEntry, _) = Compose(mibs => mibs.Assemblies.Add(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source)));
+        (MibTypes byEntry, _) = Entry(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source));
         using (byText)
         using (byEntry)
         {
@@ -82,7 +90,8 @@ public sealed class MibCompiledHereTests
 
     /// <summary>
     /// The same MIB, compiled by another instance (another account, another machine, a CI job): its entry is whole
-    /// and correctly signed, by a key this instance does not hold. Naming it loads nothing, and says to bring the text.
+    /// and correctly signed, by a key this instance does not hold. Nothing of it loads, by its entry or by its text
+    /// without a compiler, and the refusal says to bring the text.
     /// </summary>
     [Fact]
     public void An_assembly_another_instance_compiled_is_refused_and_the_answer_asks_for_the_mib_text()
@@ -96,7 +105,7 @@ public sealed class MibCompiledHereTests
             Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
         }
 
-        (MibTypes types, FakeLogCollector log) = Compose(mibs => mibs.Assemblies.Add(entry));
+        (MibTypes types, FakeLogCollector log) = Entry(entry);
         using (types)
         {
             Assert.False(types.ContainsKey("ELSEWHERE-MIB"));
@@ -201,7 +210,7 @@ public sealed class MibCompiledHereTests
         File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), key.SignData(signed, HashAlgorithmName.SHA256));
         Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
 
-        (MibTypes types, FakeLogCollector log) = Compose(mibs => mibs.Assemblies.Add(entry));
+        (MibTypes types, FakeLogCollector log) = Entry(entry);
         using (types)
         {
             Assert.False(types.ContainsKey("PLANTED-MIB"));

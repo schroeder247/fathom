@@ -300,8 +300,8 @@ does not carry it.
 
 ### Security
 
-What the loader does, every time: it finds an entry only from a MIB file the configuration names, or loads a path
-`Mibs:Assemblies` names — it never scans a folder for DLLs; it verifies the manifest's ECDSA P-256 signature under
+What the loader does, every time: it finds an entry only from a MIB file the configuration names — a
+configuration never names an assembly, and no folder is scanned for DLLs; it verifies the manifest's ECDSA P-256 signature under
 the scope's public key (`signing.pub`, world-readable); it recomputes the assembly's SHA-256 and every source's,
 and loads the bytes it hashed, so a file swapped after the check is never the one run. Any mismatch is refused,
 logged (event 2012), and recompiled where it can be. Before signing, the compiler audits the assembly's metadata:
@@ -326,8 +326,8 @@ can use the user's key exactly as Fathom does.
 
 An instance — you on this machine, or this machine for all its users — runs only the MIB code it compiled itself.
 The signing key is made on the first compile, never leaves its cache, and there is no setting that names another:
-an assembly compiled anywhere else (another machine, another account, a CI job) is refused, whoever names it, and the
-refusal (event 2012) says what to do instead: name its `.mib` file.
+an assembly compiled anywhere else (another machine, another account, a CI job) is refused, and the refusal
+(event 2012) says what to do instead: name its `.mib` file. A configuration has no word for an assembly at all.
 
 So what you ship to many hosts is the MIB text, which is data. Each host compiles it for itself the first time it
 starts — a new container or a replaced machine does the same, with no step of yours — and keeps the result until the
@@ -337,7 +337,7 @@ text changes. A host that must not carry the compiler takes its MIBs at build ti
 ### Following changes
 
 `MibTypes` follows the section as the name corpus does (`MibTypesSource`): a module added to a running context, a MIB
-file edited under `Follow`, or a change to `Assemblies` composes the set again — compiling what
+file edited under `Follow`, or a change to `Compile` composes the set again — compiling what
 became stale — and swaps it in whole (event 2016). The previous set's load contexts unload once nothing holds their
 types; a value already read keeps working. A set that cannot be composed leaves the working one in place (event 2017).
 
