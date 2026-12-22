@@ -37,6 +37,20 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1007, Level = LogLevel.Information, Message = "{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s")]
     public static partial void Polling(ILogger logger, string node, int objects, double interval, double offset);
 
+    // A node that keeps failing says so once, at Warning (1002, 1006), then at Debug each time after, and once more when
+    // it answers again: an outage costs a line per state change, not a line per tick (beta PERF-004).
+    [LoggerMessage(EventId = 1040, Level = LogLevel.Debug, Message = "{Node}: tick {Tick} failed too ({Failures} in a row): {Reason}")]
+    public static partial void PollFailedAgain(ILogger logger, string node, long tick, long failures, string reason);
+
+    [LoggerMessage(EventId = 1041, Level = LogLevel.Information, Message = "{Node}: tick {Tick} answered again, after {Failures} failed tick(s)")]
+    public static partial void PollRecovered(ILogger logger, string node, long tick, long failures);
+
+    [LoggerMessage(EventId = 1042, Level = LogLevel.Debug, Message = "{Node}: {Verb} {What} failed too ({Failures} in a row): {Reason}")]
+    public static partial void ReadFailedAgain(ILogger logger, string node, string verb, string what, long failures, string reason);
+
+    [LoggerMessage(EventId = 1043, Level = LogLevel.Information, Message = "{Node}: {Verb} {What} answered again, after {Failures} failed read(s)")]
+    public static partial void ReadRecovered(ILogger logger, string node, string verb, string what, long failures);
+
     [LoggerMessage(EventId = 1037, Level = LogLevel.Information, Message = "{Node}: not polling {Objects}: the device's capabilities statement says it does not implement them")]
     public static partial void NotImplemented(ILogger logger, string node, string objects);
 

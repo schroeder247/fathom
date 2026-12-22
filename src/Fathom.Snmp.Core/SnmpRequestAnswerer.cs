@@ -12,8 +12,11 @@ namespace Fathom;
 /// v2c one through the codec, to the same agent. The UDP listener answers each datagram with it, the TCP listener
 /// each framed message (RFC 3430), so the two transports answer alike.
 /// </summary>
-internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger)
+internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger, TimeProvider? clock = null)
 {
+    // What anyone can make the agent say is said once a window (beta SEC-005).
+    private readonly SnmpLogGate _undecodable = new(1600, clock), _refused = new(1603, clock);
+
     /// <summary>The encoded answer, or <see langword="null"/> to send nothing.</summary>
     public async ValueTask<ReadOnlyMemory<byte>?> AnswerAsync(ReadOnlyMemory<byte> message, IPEndPoint from, CancellationToken token)
     {
@@ -26,7 +29,7 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
             // spelled, at the security model whose principals an agent takes as already authenticated.
             if (usm is null)
             {
-                logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
+                if (_undecodable.Admit(logger)) logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
                 return null;
             }
 
@@ -37,7 +40,7 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
             // Counted in the engine's usmStats AND said here, as the notification receiver says its own
             // (1506): a v3 scan, a wrong passphrase or a skewed clock is otherwise invisible to anyone not
             // polling usmStats. The reason is the counter's name -- never a key, never a passphrase.
-            if (outcome.Refusal is { } refusal) logger?.RequestRefused(from.ToString(), refusal);
+            if (outcome.Refusal is { } refusal && _refused.Admit(logger)) logger?.RequestRefused(from.ToString(), refusal);
             return outcome.Answer;
         }
 
@@ -49,7 +52,7 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {
             // One malformed message is one sender's problem, not the end of the agent.
-            logger?.RequestUndecodable(from.ToString(), failure.Message);
+            if (_undecodable.Admit(logger)) logger?.RequestUndecodable(from.ToString(), failure.Message);
             return null;
         }
 

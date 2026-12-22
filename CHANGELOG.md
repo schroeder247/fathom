@@ -581,6 +581,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   organization or the e-mail. Each rule now reads its own field (RFC 6353 snmpTlstmCertToTSN) or yields no name.
 - **The trap receiver delivers notifications only.** A v1 or v2c GET, SET or Response sent to the trap port was handed to
   readers as a notification. It is dropped and logged (1502).
+- **A flood of bad datagrams is one log line, not one per datagram** (beta SEC-005). An agent's undecodable (1600) and
+  refused (1603) requests, and a receiver's undecodable (1502) and refused (1506) notifications, are said once every
+  ten seconds each; the next line after the window says how many were held (event 1623). A sender could make an agent
+  write 448 MB of Warning lines in 30 seconds.
+- **An outage costs a line per state change** (beta PERF-003, PERF-004, DEV-005). A node that keeps failing says so
+  once at Warning (1006, 1002), then at Debug (1040, 1042), and once when it answers again (1041, 1043). A timeout per
+  attempt (1300) is Debug. The breaker says its turns naming the target (1311 open, 1312 half-open, 1313 closed).
+  Polly's lines for Fathom's pipelines name the target (`fathom/core-1`) and are Debug, so a host composed with
+  `AddFathom()` no longer writes two Information lines per poll; another pipeline in the host keeps Polly's severities.
+
 - **A TLS or DTLS read gets an answer from net-snmp** (beta PROTO-002). A `TsmCodec` named RFC 5343's `localEngineID`
   in every request, and net-snmp drops any request but the discovery probe that does. The channel now discovers the
   agent's context engine before its first request (one GET of `snmpEngineID.0`, shared by requests that wait on it,

@@ -116,12 +116,52 @@ public class LoggingPolicyTests
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1006)), "the failed tick should be logged");
         clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(await Until(() => log.GetSnapshot().Count(r => r.Id.Id == 1006) == 2), "the next tick should be tried and logged too");
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1040)), "the next tick should be tried and said at Debug");
+        Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1006);                                    // said once a streak (beta PERF-004)
 
         FakeLogRecord failed = log.GetSnapshot().First(r => r.Id.Id == 1006);
         Assert.Equal(LogLevel.Warning, failed.Level);
         Assert.IsType<SnmpUnreachableException>(failed.Exception);
         Assert.Equal("Fathom.Polls.lab.dc-a.core-1", failed.Category);
+    }
+
+    private sealed class Switched(SnmpTarget target, StrongBox<bool> broken) : ISnmpQueryable
+    {
+        public IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken ct = default)
+            => new Wire(target, broken.Value).GetAsync(objects, ct);
+
+        public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken ct = default) => GetAsync([root], ct);
+    }
+
+    /// <summary>
+    /// A node that keeps failing says so once at Warning, then at Debug, and once at Information when it answers again
+    /// (beta PERF-004): an outage costs a line per state change, not a line per tick.
+    /// </summary>
+    [Fact]
+    public async Task A_failing_node_says_the_failure_once_and_the_recovery_once()
+    {
+        var clock = new FakeTimeProvider();
+        var broken = new StrongBox<bool>(true);
+        (FakeLogCollector log, ILoggerFactory loggers) = Logging();
+        await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Switched(t, broken), clock: clock, loggers: loggers);
+        await using FathomMonitor polled = lab.Observe(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
+
+        for (int tick = 1; tick <= 3; tick++)
+        {
+            clock.Advance(TimeSpan.FromSeconds(10));
+            int seen = tick;
+            Assert.True(await Until(() => log.GetSnapshot().Count(r => r.Id.Id is 1006 or 1040) == seen));
+        }
+
+        broken.Value = false;
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1041)));
+
+        Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1006);
+        Assert.Equal(2, log.GetSnapshot().Count(r => r.Id.Id == 1040 && r.Level == LogLevel.Debug));
+        FakeLogRecord recovered = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1041);
+        Assert.Equal(LogLevel.Information, recovered.Level);
+        Assert.Contains("after 3 failed tick(s)", recovered.Message, StringComparison.Ordinal);
     }
 
     [Fact]

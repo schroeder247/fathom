@@ -119,7 +119,7 @@ public sealed class SnmpEngine : IAsyncDisposable
         return _pipelines.GetOrAdd(new SnmpPipelineKey(beneath, target, words, named), key => new Lazy<ResilientSnmpExchange>(() =>
         {
             CircuitBreakerStateProvider? circuit = words.Breaker is null ? null : new CircuitBreakerStateProvider();
-            ResiliencePipelineBuilder builder = _builder();
+            ResiliencePipelineBuilder builder = FathomResilience.Named(_builder(), target);
             if (_time is not null) builder.TimeProvider = _time;
             return new ResilientSnmpExchange(beneath, FathomResilience.For(builder, target, words, logger, _metrics, circuit, _limits, named), circuit);
         })).Value;

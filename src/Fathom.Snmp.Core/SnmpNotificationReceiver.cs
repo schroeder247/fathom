@@ -87,6 +87,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     private readonly ISnmpCodec _codec;
     private readonly TimeProvider _time;
     private readonly ILogger? _logger;
+    private readonly SnmpLogGate _undecodable, _refused;                                   // said once a window (beta SEC-005)
     private readonly UsmEngine? _usm;
     private readonly Task _receiving;
     private readonly Task _handingOn;
@@ -133,6 +134,8 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         _codec = codec ?? new BerSnmpCodec();
         _time = timeProvider ?? TimeProvider.System;
         _logger = logger;
+        _undecodable = new SnmpLogGate(1502, _time);
+        _refused = new SnmpLogGate(1506, _time);
 
         _policy = policy ??= FathomStreamPolicy.Wait(DefaultBuffer);
         // The drop is the channel's, so the count is too: under DropOldest, DropNewest and DropWrite the
@@ -279,7 +282,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         {
             // A malformed datagram is one sender's problem. Ending the listener over it would let
             // anyone who can reach the port silence every trap in the environment.
-            _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
+            if (_undecodable.Admit(_logger)) _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
             return;
         }
 
@@ -327,7 +330,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     {
         if (_usm is null)
         {
-            _logger?.NotificationUndecodable(received.From.ToString(), "an SNMPv3 message, and this receiver has no USM engine to open it");
+            if (_undecodable.Admit(_logger)) _logger?.NotificationUndecodable(received.From.ToString(), "an SNMPv3 message, and this receiver has no USM engine to open it");
             return;
         }
 
@@ -341,7 +344,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         {
             // USM let it through and the notification itself is malformed: one sender's problem here as at v2c,
             // and an inform that is not a notification is not acknowledged.
-            _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
+            if (_undecodable.Admit(_logger)) _logger?.NotificationUndecodable(received.From.ToString(), failure.Message);
             return;
         }
 
@@ -359,7 +362,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
             }
         }
 
-        if (outcome.Refusal is { } refusal) _logger?.NotificationRefused(received.From.ToString(), refusal);
+        if (outcome.Refusal is { } refusal && _refused.Admit(_logger)) _logger?.NotificationRefused(received.From.ToString(), refusal);
         if (notified.Notification is { } notification) await _arrivals.WriteAsync(notification, token).ConfigureAwait(false);
     }
 

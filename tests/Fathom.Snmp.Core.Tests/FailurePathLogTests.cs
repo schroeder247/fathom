@@ -89,6 +89,44 @@ public sealed class FailurePathLogTests
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1600)));
     }
 
+    /// <summary>
+    /// <b>1600, 1623.</b> A flood of undecodable datagrams is one line, not one per datagram (beta SEC-005): the first is
+    /// said, the rest are held, and the first said after the window says how many were held.
+    /// </summary>
+    [Fact]
+    public async Task A_flood_of_undecodable_requests_is_said_once_a_window()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        await using var listener = new UdpSnmpListener(new Silent(), new IPEndPoint(IPAddress.Loopback, 0), logger: logger);
+
+        for (int i = 0; i < 50; i++) await SendAsync(listener.EndPoint, [0x30, 0x03, 0x02, 0x01]);
+        await SendAsync(listener.EndPoint, Get(Oid.Parse("1.3.6.1.2.1.1.5.0")));                // a good one, served after the flood
+
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1604 || r.Id.Id == 1605)));
+        Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1600);
+    }
+
+    /// <summary><b>1623.</b> After the window the gate opens again, and what it held is counted before the next line.</summary>
+    [Fact]
+    public async Task A_receiver_says_how_many_it_held_when_its_gate_opens_again()
+    {
+        (FakeLogCollector log, ILogger logger) = Logging();
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0), timeProvider: clock, logger: logger);
+
+        for (int i = 0; i < 5; i++) await SendAsync(receiver.EndPoint, [0x30, 0x03, 0x02, 0x01]);
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1502)));
+        await Task.Delay(500, TestContext.Current.CancellationToken);                               // the other four reach the gate
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await SendAsync(receiver.EndPoint, [0x30, 0x03, 0x02, 0x01]);
+
+        Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1623)));
+        FakeLogRecord held = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1623);
+        Assert.Equal(LogLevel.Warning, held.Level);
+        Assert.Matches("^[1-4] more like event 1502 ", held.Message);
+        Assert.Equal(2, log.GetSnapshot().Count(r => r.Id.Id == 1502));
+    }
+
     /// <summary><b>1601.</b> An agent that throws is this request's failure, with the exception attached, and the worker lives.</summary>
     [Fact]
     public async Task An_agent_that_throws_is_logged_against_the_asker()

@@ -375,7 +375,7 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
             // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
             // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
             ISnmpExchange exchange = FathomResilience.Wanted(target)
-                ? new ResilientSnmpExchange(_transport, FathomResilience.For(new ResiliencePipelineBuilder(), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>()))
+                ? new ResilientSnmpExchange(_transport, FathomResilience.For(FathomResilience.Named(new ResiliencePipelineBuilder(), target), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>()))
                 : _transport;
             return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
         }

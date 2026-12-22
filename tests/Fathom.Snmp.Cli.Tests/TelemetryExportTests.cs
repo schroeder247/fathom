@@ -39,15 +39,27 @@ public sealed class TelemetryExportTests
     [Fact]
     public async Task A_quiet_commands_log_is_sent_too()
     {
+        // A configured target's read that fails is the node's warning (1002), which the command's own line already says.
         using var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
+        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-otlp-").FullName, "fathom.yaml");
+        await File.WriteAllTextAsync(configuration, $"""
+            Fathom:
+              Environments:
+                lab:
+                  Targets:
+                    dark-1:
+                      Address: {silent.Client.LocalEndPoint}
+                      Timeout: 100ms
+                      Retries: 0
+            """, TestContext.Current.CancellationToken);
         using var collector = new Collector();
-        using CliProcess fathom = CliProcess.Start(collector.Environment, "get", silent.Client.LocalEndPoint!.ToString()!, "sysName.0", "--timeout", "100ms", "--retries", "0", "--quiet");
+        using CliProcess fathom = CliProcess.Start(collector.Environment, "get", "dark-1", "sysName.0", "--config", configuration, "--quiet");
 
         (int code, string error) = await fathom.ExitAsync();
 
         Assert.NotEqual(0, code);
-        Assert.DoesNotContain("Fathom.Wire", error, StringComparison.Ordinal);
-        Assert.Contains("Fathom.Wire", collector.Sent("/v1/logs"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Fathom.Reads", error, StringComparison.Ordinal);
+        Assert.Contains("Fathom.Reads", collector.Sent("/v1/logs"), StringComparison.Ordinal);
     }
 
     /// <summary>A collector that is not there costs the command nothing it says or returns.</summary>
