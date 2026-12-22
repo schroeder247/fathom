@@ -94,7 +94,7 @@ public static class SnmpProbe
         long started = clock.GetTimestamp();
         try
         {
-            SnmpVariableSet read = await channel.ReadAsync([SysName.ToString(), SysUpTime.ToString()], cancellationToken: cancellationToken).ConfigureAwait(false);
+            SnmpVariableSet read = await channel.GetVariablesAsync([SysName.ToString(), SysUpTime.ToString()], cancellationToken: cancellationToken).ConfigureAwait(false);
             TimeSpan roundTrip = clock.GetElapsedTime(started);
             return new SnmpTargetProbe(
                 target.Name, endPoint, reachable, pingRoundTrip, Answers: true, roundTrip,

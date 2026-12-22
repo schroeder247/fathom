@@ -110,7 +110,7 @@ Then read through the types. The compiled module carries its own names, so this 
 
 <!-- snippet: tutorial-your-mibs-typed -->
 ```csharp
-IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> fans = await core.TableAsync(AcmeFanMib.AcmeFanTable);   // keyed by (tray, slot)
+IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> fans = await core.GetAsync(AcmeFanMib.AcmeFanTable);   // keyed by (tray, slot)
 foreach (((int tray, int slot), AcmeFanMib.AcmeFanEntry fan) in fans)
     Console.WriteLine($"tray {tray}, slot {slot}: {fan.AcmeFanSpeed} rpm");
 ```

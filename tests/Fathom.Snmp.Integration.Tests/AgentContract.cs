@@ -55,11 +55,11 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
                 .Target("impostor", estate.Agents[0], t => { t.Version = SnmpVersion.V3; t.User = "impostor"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(1); c.Retries = 0; }); }));
         using FathomContext context = FathomContext.From(configuration);
 
-        SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["secure"].Target).ReadAsync(["sysName.0", "sysContact.0"]);
+        SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["secure"].Target).GetVariablesAsync(["sysName.0", "sysContact.0"]);
         output.WriteLine($"v3 authPriv: {read.Get<string>("sysName.0")} / {read.Get<string>("sysContact.0")}");
         Assert.NotEmpty(read.Get<string>("sysName.0"));
 
-        await Assert.ThrowsAnyAsync<SnmpException>(async () => await context.Channels.Create(context.Environments.Targets["impostor"].Target).ReadAsync(["sysName.0"]));
+        await Assert.ThrowsAnyAsync<SnmpException>(async () => await context.Channels.Create(context.Environments.Targets["impostor"].Target).GetVariablesAsync(["sysName.0"]));
     }
 
     /// <summary>The other protocols a real estate still speaks: MD5 with DES, and SHA-256 with AES.</summary>

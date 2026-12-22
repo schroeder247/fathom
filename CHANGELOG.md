@@ -6,6 +6,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One `SetAsync`, at every level.** A module client, a variable branch, a target, a scope and an environment now write as
+  a channel does: `await site.SetAsync(SnmpV2Mib.SysContact, "noc@example.net")` writes every device beneath, at once, and
+  answers what each now holds by name. If any device did not take the value, `FathomSetException` names the ones that failed,
+  with why, and the ones that were written. `ISnmpWritable` is the interface.
+- **Guards at every level.** `AsReadOnly()` and `WithinSubtree(...)` work on a module client, a branch, a target, a scope and
+  an environment, and hold for everything reached from there, a client the target mints included.
+
 - **Your MIB becomes C# types from the packages alone.** The MIB source generator now ships inside `Fathom.Snmp.Core`, and
   every package above it passes it on. Put `ACME-FAN-MIB.mib` in your project and `Fathom.Mibs.AcmeFanMib` has the vendor's
   tables, enumerations and client: no project item and no class to declare. `[MibModule]` still gives a module a class of
@@ -1198,6 +1205,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **One `GetAsync` for every MIB object.** `GetValueAsync`, `RowAsync`, `TableAsync(IfMib.IfTable)` and
+  `SnapshotAsync<IfMib.Snapshot>()` are all `GetAsync`: the argument says whether a value, a row, a table or a module comes
+  back. The names that take strings say what they return: `ReadAsync(names)` is `GetVariablesAsync`, `TableAsync("ifTable")`
+  is `GetTableAsync`, and `SnapshotAsync(branch)` is `GetSubtreeAsync`. `GetValueOrDefaultAsync` is `GetOrDefaultAsync` and
+  `SetValueAsync` is `SetAsync`. There are no aliases.
+- **`IFathomNode` can be written.** It is an `ISnmpWritable`, so a node of your own implements `SetAsync(bindings)`;
+  `ISnmpChannel.SetAsync` is now declared there.
 
 - **LDAP support is removed.** The `Fathom.Snmp.Ldap` package is gone, with `AddFathomDirectory`,
   `AddSnmpDirectoryUsers`, `AddDirectoryVacm`, its schema files and events 1700 to 1704. Describe the environment in

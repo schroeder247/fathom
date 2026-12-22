@@ -84,7 +84,7 @@ public static class FathomEndpoints
             if (!root.TryGet(name, out IFathomTargetNode? node)) return Results.NotFound();
             SnmpTable rows;
             // The table is the resource the path names: one the MIB does not define is not found, said as a problem naming it.
-            try { rows = await node.TableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
+            try { rows = await node.GetTableAsync(table, root.Mib, cancellationToken).ConfigureAwait(false); }
             catch (SnmpUnknownObjectException unknown) { return Results.Problem(unknown.Message, statusCode: StatusCodes.Status404NotFound, title: "Unknown table"); }
             return Results.Json(rows.Select(row => new RowView(row.Index.ToString(), row.ToDictionary(cell => cell.Key, cell => cell.Value.ToString()))), Json);
         });

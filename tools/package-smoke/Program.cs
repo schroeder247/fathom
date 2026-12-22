@@ -31,17 +31,30 @@ IFathomTargetNode fan = rack["fan-1"];
 await using var engine = new SnmpEngine();
 await using ISnmpChannel channel = engine.CreateChannel(fan.Target);
 
-Same("channel", 4200u, (await channel.TableAsync(AcmeFanMib.AcmeFanTable))[(1, 1)].AcmeFanSpeed);
+Same("channel", 4200u, (await channel.GetAsync(AcmeFanMib.AcmeFanTable))[(1, 1)].AcmeFanSpeed);
 Same("client", 4200u, (await fan.GetClient<AcmeFanMib.Client>().GetAcmeFanTableAsync())[(1, 1)].AcmeFanSpeed);
-Same("target", 4200u, (await fan.TableAsync(AcmeFanMib.AcmeFanTable))[(1, 1)].AcmeFanSpeed);
-Same("scope", 5100u, (await rack.TableAsync(AcmeFanMib.AcmeFanTable))["fan-2"][(1, 1)].AcmeFanSpeed);
-Same("environment", 5100u, (await lab.TableAsync(AcmeFanMib.AcmeFanTable))["fan-2"][(1, 1)].AcmeFanSpeed);
+Same("target", 4200u, (await fan.GetAsync(AcmeFanMib.AcmeFanTable))[(1, 1)].AcmeFanSpeed);
+Same("scope", 5100u, (await rack.GetAsync(AcmeFanMib.AcmeFanTable))["fan-2"][(1, 1)].AcmeFanSpeed);
+Same("environment", 5100u, (await lab.GetAsync(AcmeFanMib.AcmeFanTable))["fan-2"][(1, 1)].AcmeFanSpeed);
 Console.WriteLine("package-smoke: every level read the vendor's types");
 
+Wrote("channel", await channel.SetAsync(SnmpV2Mib.SysContact, "channel"));
+Wrote("client", await fan.GetClient<SnmpV2Mib.Client>().SetAsync(SnmpV2Mib.SysContact, "client"));
+Wrote("target", await fan.SetAsync(SnmpV2Mib.SysContact, "target"));
+Wrote("scope", (await rack.SetAsync(SnmpV2Mib.SysContact, "scope"))["fan-2"]);
+Wrote("environment", (await lab.SetAsync(SnmpV2Mib.SysContact, "environment"))["fan-2"]);
+Console.WriteLine("package-smoke: every level wrote what is beneath it");
+
 static ISnmpListener Agent(string name, uint speed)
-    => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = name })
+    => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = name, SysContact = "nobody" })
         .With(SnmpVariableSet.From([new AcmeFanMib.AcmeFanEntry { Index = Oid.Parse("1.1"), AcmeFanSpeed = new Gauge32(speed) }]))
         .Serve(new IPEndPoint(IPAddress.Loopback, 0), "public", writeCommunity: "public");
+
+static void Wrote(string level, string held)
+{
+    if (held != level) throw new InvalidOperationException($"{level}: wrote '{level}', and the agent holds '{held}'");
+    Console.WriteLine($"ok  {level} wrote sysContact.0");
+}
 
 static void Same(string level, uint expected, Gauge32? actual)
 {

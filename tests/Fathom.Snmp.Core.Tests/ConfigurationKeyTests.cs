@@ -190,7 +190,7 @@ public sealed class ConfigurationKeyTests
 
             ISnmpListener sim = context.Agents.Create("sim");
             ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
-            Assert.Equal("from-file", (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+            Assert.Equal("from-file", (await channel.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         }
         finally
         {
@@ -244,7 +244,7 @@ public sealed class ConfigurationKeyTests
             await writer.SetAsync([opened]).ToListAsync();
 
             Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
-            Assert.Equal("opened", (await reader.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+            Assert.Equal("opened", (await reader.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         }
         finally
         {
@@ -286,7 +286,7 @@ public sealed class ConfigurationKeyTests
             await Assert.ThrowsAsync<SnmpErrorException>(async () => await reader.SetAsync([opened]).ToListAsync());
             await ops.SetAsync([opened]).ToListAsync();
 
-            Assert.Equal("opened", (await reader.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+            Assert.Equal("opened", (await reader.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         }
         finally
         {
@@ -351,7 +351,7 @@ public sealed class ConfigurationKeyTests
                     new SnmpTarget { Name = "sim", EndPoint = agent, Community = community, Retries = 0, Timeout = TimeSpan.FromMilliseconds(600) },
                     exchange,
                     new BerSnmpCodec());
-                try { return (await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"); }
+                try { return (await channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"); }
                 catch (SnmpUnreachableException) { return null; }
             }
 
@@ -501,7 +501,7 @@ public sealed class ConfigurationKeyTests
 
             await Assert.ThrowsAnyAsync<SnmpException>(async () => await writer.SetAsync([new Varbind(SysName, SnmpValue.OctetString("opened"u8.ToArray()))]).ToListAsync());
 
-            Assert.Equal("closed", (await reader.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));      // nothing changed, and reading still works
+            Assert.Equal("closed", (await reader.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));      // nothing changed, and reading still works
         }
         finally
         {
@@ -531,7 +531,7 @@ public sealed class ConfigurationKeyTests
             await writer.SetAsync([opened]).ToListAsync();
 
             Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
-            Assert.Equal("opened", (await reader.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+            Assert.Equal("opened", (await reader.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         }
         finally
         {

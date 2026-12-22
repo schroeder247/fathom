@@ -465,7 +465,7 @@ internal static class MibModuleEmitter
         }
 
         // The module, compiled into an object: every scalar a property, every table a dictionary keyed by its
-        // typed INDEX. One explicit SnapshotAsync fills it; from there it is plain objects.
+        // typed INDEX. One explicit GetAsync fills it; from there it is plain objects.
         {
             var members = new HashSet<string>(StringComparer.Ordinal) { "Snapshot", "Definition", "Scalars", "Tables", "Bind", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary><b>{Doc(hook.Module)}, as one device holds it</b>: every scalar a property, every table a dictionary keyed by its typed INDEX.</summary>");
@@ -533,7 +533,7 @@ internal static class MibModuleEmitter
                 string read = $"global::System.Threading.Tasks.ValueTask<{Qualified(TypeOf(e, enumOf))}> {Method(propertyOf[e.Name])}({Ct})";
                 Contract(e.Name, read);
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {read}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{propertyOf[e.Name]}, cancellationToken);");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetAsync(this, {hook.Name}.{propertyOf[e.Name]}, cancellationToken);");
             }
             foreach ((string property, string groupType) in clientGroups)
             {
@@ -541,7 +541,7 @@ internal static class MibModuleEmitter
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read the scalars of <see cref=\"{hook.Name}.{property}\"/> together, as one GET.</summary>");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.{groupType}> {Method(property)}({Ct})");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetValueAsync(this, {hook.Name}.{property}, cancellationToken);");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetAsync(this, {hook.Name}.{property}, cancellationToken);");
             }
             var tableNamed = mine.Where(e => e.IsTable && propertyOf.ContainsKey(e.Name)).ToDictionary(e => propertyOf[e.Name], e => e.Name, StringComparer.Ordinal);
             foreach ((string property, string rowType, string? keyType, string? parameters, string? arguments, string[] parameterDocs) in clientTables)
@@ -555,7 +555,7 @@ internal static class MibModuleEmitter
                 string? tableName = tableNamed.TryGetValue(property, out string? named) ? named : null;
                 if (tableName is not null) Contract(tableName, readTable);
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {readTable}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.TableAsync(this, {hook.Name}.{property}, cancellationToken);");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetAsync(this, {hook.Name}.{property}, cancellationToken);");
                 if (parameters is null) continue;
                 text.AppendLine();
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read one row of <see cref=\"{hook.Name}.{property}\"/>, by its INDEX.</summary>");
@@ -564,13 +564,13 @@ internal static class MibModuleEmitter
                 string readRow = $"global::System.Threading.Tasks.ValueTask<{hook.Name}.{rowType}> {Method(rowType)}({parameters}, {Ct})";
                 if (tableName is not null) Contract(tableName, readRow);
                 text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public {readRow}");
-                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.RowAsync(this, {hook.Name}.{rowType}.Key({arguments}), cancellationToken);");
+                text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpTypedObjects.GetAsync(this, {hook.Name}.{rowType}.Key({arguments}), cancellationToken);");
             }
             text.AppendLine();
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Read the whole module into its <see cref=\"{hook.Name}.Snapshot\"/>: one GET for the scalars, a walk per table.</summary>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <param name=\"cancellationToken\">A cancellation token, which reaches the socket.</param>");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public global::System.Threading.Tasks.ValueTask<{hook.Name}.Snapshot> GetSnapshotAsync({Ct})");
-            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpSnapshot.SnapshotAsync<{hook.Name}.Snapshot>(this, cancellationToken);");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}        => global::Fathom.SnmpSnapshot.GetAsync<{hook.Name}.Snapshot>(this, cancellationToken);");
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}}");
             text.AppendLine();
         }

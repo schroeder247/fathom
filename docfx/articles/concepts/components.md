@@ -13,7 +13,7 @@ flowchart LR
     V["Oid · SnmpValue · Varbind"] -->|GetAsync| C["ISnmpChannel"]
     T["SnmpTarget"] -->|engine.CreateChannel| C
     M["SnmpMib"] -->|WithMib| C
-    C -->|ReadAsync / SnapshotAsync| S["SnmpVariableSet"]
+    C -->|GetVariablesAsync / GetSubtreeAsync| S["SnmpVariableSet"]
     C -->|WalkAsync| W["a walk: IAsyncEnumerable of SnmpVariableSample"]
     W -->|SnmpTable.Shape| TB["SnmpTable"]
     T -->|Target / Scope / Discover| E["FathomEnvironment"]
@@ -80,7 +80,7 @@ await foreach (SnmpVariableSample sample in channel.GetAsync([mib.Reference("sys
 and defined on the way in. In a container, every channel the factory mints already carries the container's MIB; a channel without it
 names what it reads by OID (`1.3.6.1.2.1.1.5.0`).
 
-**Composes into** a variable set (`ReadAsync`, `SnapshotAsync`), a table (`TableAsync`), a target node of the
+**Composes into** a variable set (`GetVariablesAsync`, `GetSubtreeAsync`), a table (`GetTableAsync`), a target node of the
 tree, a decorated channel (`AsReadOnly()`, `WithinSubtree(...)`).
 
 ## 4. `SnmpMib`: the names
@@ -116,7 +116,7 @@ Console.WriteLine(data.Get<string>("sysName"));                 // prints: sim-1
 
 <!-- snippet: components-table -->
 ```csharp
-SnmpTable table = await channel.TableAsync("ifTable", mib);
+SnmpTable table = await channel.GetTableAsync("ifTable", mib);
 foreach (SnmpRow row in table) Console.WriteLine($"{row.Index}: {row.Get<string>("ifDescr")}");   // prints: 1: lo
 ```
 

@@ -758,7 +758,7 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
         int nonRepeaters = NonRepeaters, maxRepetitions = MaxRepetitions;
 
         // A name that is a group of scalars the context knows as a type (system) reads as its record, with the one
-        // GET C#'s GetValueAsync(SnmpV2Mib.System) sends; GETNEXT and GETBULK name instances, never groups.
+        // GET C#'s GetAsync(SnmpV2Mib.System) sends; GETNEXT and GETBULK name instances, never groups.
         MibTypes types = Types;
         MibObject[] groups = Next || bulk ? [] : [.. asked.Select(reference => types.TryGetGroup(reference.Oid, out MibObject? group) ? group : null).OfType<MibObject>()];
         if (groups.Length > 0)
@@ -818,7 +818,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 /// <summary>
 /// Read a conceptual table as rows. A table the context knows as a type (<see cref="MibTypes"/>: the modules
 /// <c>Fathom.Mibs</c> ships and those imported and compiled) is its compiled records — <c>Fathom.Mibs.IfMib+IfEntry</c>,
-/// typed properties and enums, the same rows <c>TableAsync</c> answers in C#; any other table is the SDK's generic
+/// typed properties and enums, the same rows <c>GetAsync</c> answers in C#; any other table is the SDK's generic
 /// <see cref="SnmpRow"/>. Either way the shell's own verbs work on it — <c>Where-Object ifOperStatus -eq up</c>,
 /// <c>Sort-Object ifSpeed</c>, <c>Export-Csv</c> — and every row carries the <c>Target</c> it came from.
 /// </summary>
@@ -890,7 +890,7 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 }
 
 /// <summary>
-/// Read a whole MIB module from a device into its compiled object — C#'s <c>SnapshotAsync&lt;TSnapshot&gt;</c>:
+/// Read a whole MIB module from a device into its compiled object — C#'s <c>GetAsync&lt;TSnapshot&gt;</c>:
 /// one GET for the module's scalars, one walk per table, and then plain objects, so
 /// <c>$m.IfTable[3].IfDescr</c> is a property read, never a request.
 /// </summary>

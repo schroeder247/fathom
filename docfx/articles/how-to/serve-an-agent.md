@@ -224,7 +224,7 @@ await using var channel = new SnmpChannel(
     new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("192.0.2.10:161"), Retries = 0 },
     exchange,
     new BerSnmpCodec());
-SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0"]);
+SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0"]);
 ```
 
 ## Next steps

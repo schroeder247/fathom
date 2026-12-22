@@ -25,7 +25,7 @@ internal static class WalkAndTables
     public static async Task<SnmpTable> TableAsync(IFathomTargetNode core)
     {
         #region walk-and-tables-table
-        SnmpTable table = await core.TableAsync("ifTable");
+        SnmpTable table = await core.GetTableAsync("ifTable");
 
         Console.WriteLine($"{table.Name}: {table.Count} rows");
         foreach (SnmpRow row in table)
@@ -50,7 +50,7 @@ internal static class WalkAndTables
     public static async Task TypedRowsAsync(IFathomTargetNode core)
     {
         #region walk-and-tables-typed-rows
-        IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
+        IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
         foreach (Interface iface in interfaces)
             Console.WriteLine($"{iface.Description}: {iface.InOctets} octets in, {(iface.Up ? "up" : "down")}");
         #endregion

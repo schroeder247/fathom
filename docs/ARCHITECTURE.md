@@ -98,7 +98,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `FathomEnvironment.cs` | `FathomEnvironment : FathomScope` — one address space, stamping `Environment`; and `FathomEnvironments : FathomScope`, **the root**: every environment as one scope, what `Build` returns and DI hands out (also as `FathomScope`, `IFathomNode`, `ISnmpQueryable`), the one node that follows the configuration (`Reconcile`), routes each watch to the targets it is in force at (`Observe(plan, admits)`), and owns the substrate `Build` created. |
 | `FathomScope.cs` | `FathomScope : IReadOnlyList<IFathomTargetNode>` — enumerable, `env["core-1"]`, `env.Scopes["dc-a"]`, and `Where` returning a scope so every verb survives narrowing. `Where` **prunes** rather than flattening, keeping the stamps and the intermediate policy, and shares the nodes so narrowing never doubles a poll rate. `FathomTargetNode` is the tier that owns one channel for all its variables. |
 | `SnmpVariableSet.cs` | A device's variables at one instant: a dictionary by OID or by name, narrowed by `Subtree`, compared by `Diff`. Immutable — a snapshot that can be edited is not one. |
-| `SnmpSnapshot.cs` | `SnapshotAsync` / `ReadAsync` — extensions on the *interface*: a set on a channel or a target, one set per target on a scope (the scope's merged walk grouped by the target stamp). |
+| `SnmpSnapshot.cs` | `GetSubtreeAsync` / `GetVariablesAsync` — extensions on the *interface*: a set on a channel or a target, one set per target on a scope (the scope's merged walk grouped by the target stamp). |
 
 ### Names
 
@@ -112,7 +112,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `SmiParser.cs`, `SmiImporter.cs`, `MibImportResult.cs` | Real `.mib` parsing, so a vendor module is a file you drop next to the deployment. Anchors resolve against the corpus. The parser is compiled into the generator as well, so the same module reads the same way at build time. |
 | `SnmpNaming.cs` | `WithNames` — resolving a bare string on the way down, so `env.GetAsync("sysDescr.0")` is not an empty OID. |
 | `Hosting/MibServiceCollectionExtensions.cs` | `AddSnmpMib`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` — each writing the one graph. |
-| `SnmpTable.cs` | `SnmpRow`, `SnmpTable`, `IMibRowBound<TRow>`, `TableAsync` / `TableAsync<TRow>` — a walk shaped into rows by the MIB. |
+| `SnmpTable.cs` | `SnmpRow`, `SnmpTable`, `IMibRowBound<TRow>`, `GetTableAsync` / `GetTableAsync<TRow>` — a walk shaped into rows by the MIB. |
 | `V3SnmpChannel.cs`, `V3Notifications.cs` | SNMPv3: engine discovery, authentication, privacy, resync, and the USM engine cache. |
 
 ### Configuration and DI
@@ -128,6 +128,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `Hosting/SnmpServiceCollectionExtensions.cs` | `AddSnmp` and the `AddSnmp*` verbs (`AddSnmpTarget`, `AddSnmpClient`, `AddSnmpAgent`, `AddSnmpNotificationReceiver`, `AddSnmpNotificationSender`, `AddSnmpChannelDecorator`): the devices, without the tree. |
 | `FathomServiceCollectionExtensions.cs` | `AddFathom`: `AddSnmp` plus the tree, the plane, the sinks, the health check and the tree's hosted half. |
 | `Hosting/SnmpChannelFactory.cs` | `ISnmpChannelFactory` — several of everything in one container, minted per call over the one shared exchange. |
+| `ISnmpWritable.cs` | `SetAsync(bindings)`: the write every level has, beside `ISnmpQueryable`'s reads. |
 | `SnmpChannelDecorators.cs` | `SnmpChannelDecorator` (the `DelegatingHandler` shape), `AsReadOnly`, `WithinSubtree`, `SnmpRefusedException`. |
 | `FathomLogging.cs` | One decorator, applied at any depth — the payoff of uniform containment. Source-generated `LoggerMessage`; never drains the stream it counts. |
 

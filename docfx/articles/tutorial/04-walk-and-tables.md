@@ -40,11 +40,11 @@ The same walk on `environment` walks every device beneath it, each sample stampe
 ## A table is rows
 
 The MIB says where the entry is, which arc names the column and which arcs are the index; shaping the walk is a
-group-by. `TableAsync` does the walk and the shaping in one verb:
+group-by. `GetTableAsync` does the walk and the shaping in one verb:
 
 <!-- snippet: tutorial-walk-and-tables-table -->
 ```csharp
-SnmpTable table = await core.TableAsync("ifTable");                   // the walk and the shaping, one verb
+SnmpTable table = await core.GetTableAsync("ifTable");                   // the walk and the shaping, one verb
 Console.WriteLine($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
 ```
 
@@ -61,7 +61,7 @@ The standard tables ship as types, so a row comes back as a record, keyed by its
 
 <!-- snippet: tutorial-walk-and-tables-typed -->
 ```csharp
-IReadOnlyDictionary<int, IfMib.IfEntry> interfaces = await core.TableAsync(IfMib.IfTable);
+IReadOnlyDictionary<int, IfMib.IfEntry> interfaces = await core.GetAsync(IfMib.IfTable);
 foreach ((int index, IfMib.IfEntry entry) in interfaces)
     Console.WriteLine($"{index}: {entry.IfDescr} is {entry.IfOperStatus}, {entry.IfInOctets} octets in");
 ```
@@ -92,7 +92,7 @@ A node of the tree reads its table as those records:
 
 <!-- snippet: tutorial-walk-and-tables-rows -->
 ```csharp
-IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
+IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
 foreach (Interface port in interfaces) Console.WriteLine($"{port.Description}: {port.InOctets} octets in, {(port.Up ? "up" : "down")}");
 ```
 
@@ -105,12 +105,12 @@ eth1: 19161 octets in, up
 
 ## Snapshot and diff
 
-`SnapshotAsync` walks a branch into an `SnmpVariableSet`; two sets diff.
+`GetSubtreeAsync` walks a branch into an `SnmpVariableSet`; two sets diff.
 
 <!-- snippet: tutorial-walk-and-tables-diff -->
 ```csharp
-SnmpVariableSet before = await core.SnapshotAsync("system");
-SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].SnapshotAsync("system");
+SnmpVariableSet before = await core.GetSubtreeAsync("system");
+SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].GetSubtreeAsync("system");
 SnmpVariableDiff diff = before.Diff(other);
 foreach (SnmpVariableDelta change in diff.Changed) Console.WriteLine(change);
 ```
