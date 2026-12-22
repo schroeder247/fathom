@@ -6,6 +6,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
+  it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
+  platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes
+  go. The API reference now covers `Fathom.Snmp.AgentX`, `Fathom.Snmp.Configuration`, `Fathom.Snmp.Mib.Runtime` and
+  `Fathom.Snmp.Compute`.
+- **Docs for the person who runs it.** An *Operate* group in the how-to guides: *Deploy Fathom* (as a hosted service,
+  under systemd, in a container), *Monitor Fathom* (every metric instrument, the health check, what to alert on),
+  *Harden a deployment*, *Alert on a condition*, a symptom table at the top of *Troubleshoot* and a capacity section in
+  *Scale an environment*. New reference pages *Network requirements* (every port and direction) and *Limits and known
+  issues*, and a concept page *Reliability: what a restart keeps*. Every whole `fathom.yaml` a page shows is now bound
+  by a test with the product's reader, whether or not it has C# beside it.
+
 - **`SnmpServerLimits`: a listener's bounds in one place.** `TcpSnmpListener` and `TlsSnmpListener` take one record that
   says how many connections they hold (`MaxConnections`, 1024), how many from one address (`MaxConnectionsPerAddress`,
   64), how long a connection has to be admitted (`AdmissionTimeout`, 10 s), may say nothing between messages
@@ -254,6 +266,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `DisplayString` when the text is ASCII. `SnmpValue.OctetString("core-1")` replaces
   `SnmpValue.OctetString("core-1"u8.ToArray())`, which 35 places in the docs and samples spelled out, the landing
   page's example among them.
+- **Telemetry from the tree and the host, one source and one meter per package.** `Fathom.Snmp.Environment` and
+  `Fathom.Snmp.Hosting` have their own, so `AddSource("Fathom.Snmp.*")` and `AddMeter("Fathom.Snmp.*")`
+  (`FathomTelemetryNames.All`) hear everything. New spans: `fathom.identify`, `fathom.explore`, `fathom.reconcile`,
+  `fathom.discovery`, `fathom.configuration.reload`, `fathom.mib.import`, the last four with a duration beside them. New
+  counters: `fathom.sink.samples` and `fathom.sink.failures`. A tree built without a host now reports too.
+  - `snmp.poll` is `fathom.poll`, and always a trace of its own: a poll started by a request, or by the reload that added
+    its target, used to put every later tick into that one trace.
+  - `fathom.poll.duration` includes the ticks that failed, tagged `error.type`; `fathom.poll.ticks` and `fathom.poll.failed`
+    are gone, being its counts. `error.type` is a word where there is one (`timeout`, `auth_failed`; `FathomErrorType`),
+    otherwise the exception's full type name.
+  - Poll metrics no longer name the device unless the new `Telemetry: { PerDevice: true }` asks; spans, logs and
+    `context.Status` always do.
+  - `FathomEnvironmentMetrics` takes over the tree's instruments from `FathomMetrics`; `fathom.targets` and
+    `fathom.plane.readers` are up-down counters.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
