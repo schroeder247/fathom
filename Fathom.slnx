@@ -9,6 +9,7 @@
     <Project Path="src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
     <Project Path="src/Fathom.Snmp.Analysis/Fathom.Snmp.Analysis.csproj" />
     <Project Path="src/Fathom.Snmp.Compute/Fathom.Snmp.Compute.csproj" />
+    <Project Path="src/Fathom.Snmp.Secrets.AzureKeyVault/Fathom.Snmp.Secrets.AzureKeyVault.csproj" />
     <Project Path="src/Fathom.Snmp.AspNetCore/Fathom.Snmp.AspNetCore.csproj" />
     <Project Path="src/Fathom.Snmp.Dtls/Fathom.Snmp.Dtls.csproj" />
     <Project Path="src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
@@ -27,6 +28,7 @@
     <Project Path="tests/Fathom.Snmp.Templates.Tests/Fathom.Snmp.Templates.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Analysis.Tests/Fathom.Snmp.Analysis.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Compute.Tests/Fathom.Snmp.Compute.Tests.csproj" />
+    <Project Path="tests/Fathom.Snmp.Secrets.AzureKeyVault.Tests/Fathom.Snmp.Secrets.AzureKeyVault.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.AspNetCore.Tests/Fathom.Snmp.AspNetCore.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.Dtls.Tests/Fathom.Snmp.Dtls.Tests.csproj" />
     <Project Path="tests/Fathom.Snmp.AgentX.Tests/Fathom.Snmp.AgentX.Tests.csproj" />

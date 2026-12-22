@@ -39,6 +39,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **`Fathom.Snmp.Secrets.AzureKeyVault`.** `AddFathomAzureKeyVault()` registers the `azure-key-vault` secret store kind:
+  Microsoft's own configuration provider, signed in as the process is, fetching only the secrets the configuration refers to.
+
 - **Secrets from the shell and the command line.** The PowerShell module has a `powershell` secret store kind, any vault
   `Get-Secret` reads, and `Get-`, `Add-`, `Set-` and `Remove-FathomSecretStore`; the passphrase parameters of the
   `SnmpUser` cmdlets take a `secret://` reference as text. `fathom config validate` checks references without asking a

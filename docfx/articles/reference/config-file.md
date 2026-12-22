@@ -330,12 +330,17 @@ FathomConfiguration configuration = new FathomConfiguration()
 | --- | --- | --- | --- |
 | `files` | a directory of one file per secret, as Docker, Kubernetes and systemd mount them | `Path`, required | the file `core-routers__auth` |
 | `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
+| `azure-key-vault` | Azure Key Vault, with `AddFathomAzureKeyVault()` | `Uri`, required; `ClientId`, a user-assigned managed identity; `TenantId` | the secret `core-routers--auth` |
 | `powershell` | whatever `Get-Secret` reads, in the PowerShell module only | `Vault`; the default vault when unset | the secret named `core-routers/auth` |
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
 store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
 and what was running stays. A line end after a secret is not part of it. A reference at a key that is not a secret is
 refused too; a sink's `Settings` may hold one.
+
+`azure-key-vault` signs in as the process is, with a managed or a workload identity or whoever is signed in on a
+developer's machine, and needs the `Key Vault Secrets User` role on the vault. It fetches the secrets the configuration
+refers to and no others.
 
 With `Refresh`, a secret that changed in its store reaches the targets, users, agents and sinks that use it, and nothing
 else is made again. A store that stops answering takes nothing away: the secrets read before stay in use, event 1052
