@@ -52,9 +52,9 @@ public class OptionsGraphTests
     public void Every_declared_section_has_a_key_and_a_type()
     {
         Assert.Equal(
-            // The declared Order, which is the one thing a schema cannot derive: security before the
+            // The declared Order, which is the one thing a schema cannot derive: the stores and security before the
             // policies and targets that name its users, MIBs before the names looked up in them.
-            [FathomConfigurationSection.Security, FathomConfigurationSection.Mibs, FathomConfigurationSection.Identify, FathomConfigurationSection.Policies,
+            [FathomConfigurationSection.Secrets, FathomConfigurationSection.Security, FathomConfigurationSection.Mibs, FathomConfigurationSection.Identify, FathomConfigurationSection.Policies,
              FathomConfigurationSection.Resilience, FathomConfigurationSection.Environments, FathomConfigurationSection.Targets, FathomConfigurationSection.Receivers,
              FathomConfigurationSection.Agents, FathomConfigurationSection.Watches, FathomConfigurationSection.Sinks, FathomConfigurationSection.Api],
             FathomConfigurationSections.InOrder);

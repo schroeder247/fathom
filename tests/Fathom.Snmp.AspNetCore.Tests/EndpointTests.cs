@@ -217,6 +217,58 @@ public sealed class EndpointTests
     }
 
     /// <summary>
+    /// A caller who may write the configuration may not reach for the host's secrets with it: a reference is written
+    /// back where it already stands and nowhere else, and a store is not written at all -- or a secret could be sent, as
+    /// a community, to an address the caller chose.
+    /// </summary>
+    [Fact]
+    public async Task A_write_over_http_points_no_new_key_at_a_secret()
+    {
+        const string held = "secret://ops/lab";
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
+        {
+            ["Fathom:Secrets:ops:Kind"] = "memory",
+            ["Fathom:Environments:lab:Community"] = held,
+            ["Fathom:Environments:lab:Targets:core-1:Address"] = "10.0.0.1",
+            ["Fathom:Api:Path"] = "/snmp",
+            ["Fathom:Api:AllowAnonymous"] = "true",
+            ["Fathom:Api:Writable"] = "true",
+            // Named writable, and still not: no list of sections hands a caller the stores.
+            ["Fathom:Api:WritableSections:0"] = "Environments",
+            ["Fathom:Api:WritableSections:1"] = "Secrets",
+        });
+        builder.Services.AddFathomSecretStore("memory", static (store, _) =>
+            Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(store, new Dictionary<string, string?> { ["lab"] = "the-secret" }));
+        builder.AddFathom();
+        WebApplication app = builder.Build();
+        app.MapFathom();
+        await app.StartAsync();
+        await using (app)
+        {
+            using HttpClient client = app.GetTestClient();
+            async Task<HttpStatusCode> PutAsync(string key, string json)
+            {
+                using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                return (await client.PutAsync(new Uri("/snmp/configuration/" + key, UriKind.Relative), body)).StatusCode;
+            }
+
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Targets/core-1/Community", $"\"{held}\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Targets/mine", $"{{ \"Address\": \"10.9.9.9\", \"Community\": \"{held}\" }}"));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Community", "\"secret://ops/other\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Secrets/ops/Settings/Uri", "\"https://elsewhere.example\""));
+            Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("secrets/mine", "{ \"Kind\": \"environment\" }"));
+
+            Assert.Equal(HttpStatusCode.NoContent, await PutAsync("Environments/lab/Community", $"\"{held}\""));
+            string shown = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            Assert.Contains(held, shown, StringComparison.Ordinal);
+            Assert.DoesNotContain("the-secret", shown, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
     /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, every route requires ASP.NET Core
     /// authorization: no user is 401 and nothing is sent, a user the policy refuses is 403, a user it admits is
     /// served. The reads of held state are covered too: they are the estate's inventory, its redacted configuration

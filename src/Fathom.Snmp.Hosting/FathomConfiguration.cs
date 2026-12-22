@@ -97,6 +97,9 @@ public sealed partial class FathomConfiguration
     /// <inheritdoc cref="FathomSinkOptions"/>
     public IDictionary<string, FathomSinkOptions> Sinks { get; } = new Dictionary<string, FathomSinkOptions>(StringComparer.OrdinalIgnoreCase);
 
+    /// <inheritdoc cref="FathomSecretStoreOptions"/>
+    public IDictionary<string, FathomSecretStoreOptions> Secrets { get; } = new Dictionary<string, FathomSecretStoreOptions>(StringComparer.OrdinalIgnoreCase);
+
     /// <inheritdoc cref="FathomApiOptions"/>
     public FathomApiOptions? Api { get; set; }
 
