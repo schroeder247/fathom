@@ -136,12 +136,15 @@ public static class SnmpServiceCollectionExtensions
         // source, so consumers get IOptionsMonitor. Once -- a section bound explicitly already registered its
         // own token source, and a host registers IConfiguration before any of its services is added.
         if (services.Any(descriptor => descriptor.ServiceType == typeof(IConfiguration))
-            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>)))
+            && !services.Any(descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
         {
             services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
                 new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
             Validated(services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
-                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph)));
+            {
+                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph);
+                FathomConfigurationKeys.Refuse(root.GetSection(FathomConfiguration.Section));
+            }));
             services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
         }
 
@@ -276,6 +279,8 @@ public static class SnmpServiceCollectionExtensions
 
         // What the configuration declares runs with the host: the agents bind and the receivers open when it starts.
         services.AddHostedService<SnmpHostedConfiguration>();
+        // Secrets are read again on their store's cadence, from the host's start.
+        services.AddHostedService<FathomSecretRefresh>();
 
         return new SnmpBuilder(services);
     }
@@ -324,6 +329,7 @@ public static class SnmpServiceCollectionExtensions
         // nothing can open is a fault of the configuration, reported with every other.
         services.TryAddSingleton<IFathomSecretProtector>(UncomposedSecretProtector.Instance);
         services.TryAddSingleton<FathomSecretStores>();
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<FathomConfiguration>, FathomSecretChanges>());
         services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>, provider.GetRequiredService<FathomSecretStores>()));
         services.TryAddEnumerable(ServiceDescriptor
             .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>(
