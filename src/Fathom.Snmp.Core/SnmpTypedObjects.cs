@@ -275,3 +275,42 @@ public sealed record SnmpRowSample<TRow>(TRow Row, DateTimeOffset At) where TRow
     /// <summary>The environment it belongs to.</summary>
     public string? Environment { get; init; }
 }
+
+/// <summary>
+/// <b>Read one object if it is there, when its type is a reference type</b>: <c>string? name = await channel.GetOrDefaultAsync(SnmpV2Mib.SysName)</c>.
+/// The same verb <see cref="SnmpTypedReads.GetOrDefaultAsync{T}"/> is for value types, in a class of its own because
+/// two methods that differ only by <c>where T : struct</c> and <c>where T : class</c> cannot share one; the compiler
+/// picks by the object's type, so a caller writes one verb for both.
+/// </summary>
+public static class SnmpTypedReferenceReads
+{
+    /// <summary>Read one object if it is there; <see langword="null"/> when the agent has no such object or instance.</summary>
+    /// <typeparam name="T">The type the value reads as.</typeparam>
+    /// <param name="source">What to read: one device.</param>
+    /// <param name="oid">The instance to read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    /// <exception cref="Fathom.Snmp.SnmpException">The device did not answer or refused: absence is the only thing this verb forgives.</exception>
+    public static async ValueTask<T?> GetOrDefaultAsync<T>(this ISnmpQueryable source, Fathom.Snmp.Oid<T> oid, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(source);
+
+        List<SnmpVariableSample> samples = await source.GetAsync([new SnmpObjectReference(oid.ToString(), oid.ToOid())], cancellationToken)
+            .ToListAsync(cancellationToken).ConfigureAwait(false);
+        SnmpSingleTarget.Ensure(samples, nameof(GetOrDefaultAsync));
+
+        return samples is [var sample, ..] && !sample.Value.IsException ? sample.Value.As<T>() : null;
+    }
+
+    /// <summary>Read a scalar if the device has it; <see langword="null"/> when it does not.</summary>
+    /// <typeparam name="T">The type the value reads as.</typeparam>
+    /// <param name="source">What to read: one device.</param>
+    /// <param name="scalar">The scalar.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this ISnmpQueryable source, MibScalar<T> scalar, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(scalar);
+        return source.GetOrDefaultAsync(scalar.Instance, cancellationToken);
+    }
+}

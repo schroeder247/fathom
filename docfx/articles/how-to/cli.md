@@ -841,7 +841,7 @@ Each outcome has its own exit code, so a script can tell a dark switch from a wr
 | `2` | the command was wrong: an unknown command or option, a missing argument, an unknown object, subtree or table name, an unknown version, v3 without `--user`, a passphrase that is missing or cannot work, a value the MIB cannot hold, `set` with no terminal and no `--yes`, a host name that resolves to nothing | `fathom: no loaded MIB defines 'thereIsNoSuchObject.0'; load the module that does, or write the OID` |
 | `3` | no answer: the target did not answer in time, or could not be reached | `fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s) …` |
 | `4` | refused: the agent rejected the SNMPv3 user or its passphrases, or the principal may not do this | `fathom: usmStatsWrongDigests Report from …: the authentication passphrase or protocol for 'ops' is not the agent's` |
-| `5` | the agent answered with an error-status (`noSuchName`, `notWritable`, `wrongType`, …) or broke the protocol | `fathom: agent returned error-status 17 (notWritable) at index 1` |
+| `5` | the agent answered with an error-status (`noSuchName`, `notWritable`, `wrongType`, …) or broke the protocol | `fathom: agent returned error-status 17 (notWritable) at index 1 (1.3.6.1.2.1.1.1.0)` |
 | `6` | some targets answered and some did not; each that did not is named | `fathom: core-2: did not answer` |
 | `7` | an error inside fathom: a bug, reported with its stack and a request to report it | |
 | `130`, `143` | interrupted by Ctrl-C, or ended by SIGTERM (`watch` and `serve` run until then, and exit `0`) | |

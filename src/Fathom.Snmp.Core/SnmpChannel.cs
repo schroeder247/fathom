@@ -453,6 +453,11 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                     // nothing was sent, so the request is written again under a fresh one.
                     buffer.ResetWrittenCount();
                 }
+                // Where the channel meets the wire: what fails beneath leaves saying which device it was (the filter names it and never catches).
+                catch (SnmpException failed) when (failed.Named(Target))
+                {
+                    throw;
+                }
             }
 
             // Parsed while the request is still held: an exchange may answer with memory of its own request
@@ -474,7 +479,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         if (response.Pdu.ErrorStatus != 0)
         {
             _logger.OperationError(type, Target.ResolvedEndPoint, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
-            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex);
+            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex, bindings) { Target = Target.Name is { Length: > 0 } name ? name : Target.ResolvedEndPoint.ToString() };
         }
 
         // RFC 3416 §4.2.1: a GET/SET response carries one binding per requested binding, in order. Checked
@@ -544,4 +549,15 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     /// <inheritdoc/>
     /// <remarks>The exchange is shared across a target's channels, so a channel never closes it.</remarks>
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+}
+
+/// <summary>What names a failure for the device it was about.</summary>
+internal static class SnmpFailureNaming
+{
+    /// <summary>Names <paramref name="failure"/> for <paramref name="target"/> unless it is named already, and answers <see langword="false"/>: an exception filter that never catches.</summary>
+    internal static bool Named(this SnmpException failure, SnmpTarget target)
+    {
+        failure.Target ??= target.Name is { Length: > 0 } name ? name : target.ResolvedEndPoint.ToString();
+        return false;
+    }
 }

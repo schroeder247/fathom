@@ -57,6 +57,25 @@ public static class FathomScopeTypedReads
         return scope.GetAsync(scalar.Instance, cancellationToken);
     }
 
+    /// <summary>
+    /// One object from every target that has it: across a scope this is what <c>GetAsync</c> already answers (a target
+    /// without the object has no entry), under the name the verb has for one device, so code moved up a level keeps its verb.
+    /// </summary>
+    /// <typeparam name="T">The type the value reads as.</typeparam>
+    /// <param name="scope">The scope.</param>
+    /// <param name="oid">The instance to read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetOrDefaultAsync<T>(this IFathomScope scope, Oid<T> oid, CancellationToken cancellationToken = default)
+        => scope.GetAsync(oid, cancellationToken);
+
+    /// <summary>One scalar from every target that has it; a target without it has no entry.</summary>
+    /// <typeparam name="T">The scalar's type.</typeparam>
+    /// <param name="scope">The scope.</param>
+    /// <param name="scalar">The scalar; its instance is read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetOrDefaultAsync<T>(this IFathomScope scope, MibScalar<T> scalar, CancellationToken cancellationToken = default)
+        => scope.GetAsync(scalar, cancellationToken);
+
     /// <summary>One cell from every target in the scope: the column at the row <paramref name="index"/> names.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
@@ -192,6 +211,22 @@ public static class FathomScopeTypedReads
     public static ValueTask<T> GetAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, CancellationToken cancellationToken = default)
         => ((ISnmpQueryable)target).GetAsync(scalar, cancellationToken);
 
+    /// <summary>One value-typed object from this target if it has it; <see langword="null"/> when it does not.</summary>
+    /// <typeparam name="T">The type the value reads as.</typeparam>
+    /// <param name="target">The target.</param>
+    /// <param name="oid">The instance to read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this IFathomTargetNode target, Oid<T> oid, CancellationToken cancellationToken = default) where T : struct
+        => ((ISnmpQueryable)target).GetOrDefaultAsync(oid, cancellationToken);
+
+    /// <summary>One value-typed scalar from this target if it has it; <see langword="null"/> when it does not.</summary>
+    /// <typeparam name="T">The scalar's type.</typeparam>
+    /// <param name="target">The target.</param>
+    /// <param name="scalar">The scalar.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, CancellationToken cancellationToken = default) where T : struct
+        => ((ISnmpQueryable)target).GetOrDefaultAsync(scalar, cancellationToken);
+
     /// <summary>One cell from this target.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
@@ -294,4 +329,27 @@ public static class FathomScopeTypedReads
 
         return answers;
     }
+}
+
+/// <summary>
+/// <b>A target's <c>GetOrDefaultAsync</c> for reference types</b> (<c>string? name = await node.GetOrDefaultAsync(SnmpV2Mib.SysName)</c>),
+/// beside the value-typed ones for the reason <see cref="SnmpTypedReferenceReads"/> gives.
+/// </summary>
+public static class FathomTargetReferenceReads
+{
+    /// <summary>One object from this target if it has it; <see langword="null"/> when it does not.</summary>
+    /// <typeparam name="T">The type the value reads as.</typeparam>
+    /// <param name="target">The target.</param>
+    /// <param name="oid">The instance to read.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this IFathomTargetNode target, Oid<T> oid, CancellationToken cancellationToken = default) where T : class
+        => ((ISnmpQueryable)target).GetOrDefaultAsync(oid, cancellationToken);
+
+    /// <summary>One scalar from this target if it has it; <see langword="null"/> when it does not.</summary>
+    /// <typeparam name="T">The scalar's type.</typeparam>
+    /// <param name="target">The target.</param>
+    /// <param name="scalar">The scalar.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
+    public static ValueTask<T?> GetOrDefaultAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, CancellationToken cancellationToken = default) where T : class
+        => ((ISnmpQueryable)target).GetOrDefaultAsync(scalar, cancellationToken);
 }

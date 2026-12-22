@@ -6,6 +6,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A failure says which device, which object, why, and whether to ask again.** Every `SnmpException` carries `Target`
+  (the device's name) and `IsTransient`; `SnmpErrorException.Object` is the object the agent's index points at, resolved
+  against the request that was actually sent; `SnmpAuthenticationException.Reason` says which v3 failure it is
+  (`WrongDigest`, `UnknownUserName`, `NotInTimeWindow`, ...) and `Counter` the usmStats object a Report named.
+
+- **`sample.IsFailure` and `sample.TryGetValue(out value)`** on `SnmpVariableSample`: the one question to ask of each
+  sample in a stream across devices. `TryGetValue` is false for a failure and for `noSuchObject`, `noSuchInstance` and
+  `endOfMibView`.
+
+- **`GetOrDefaultAsync` for strings and other reference types**: `string? name = await channel.GetOrDefaultAsync(SnmpV2Mib.SysName)`,
+  on a channel, a client and a target; on a scope it answers by device, as `GetAsync` does.
+
 - **The value types serialize whole.** System.Text.Json writes an `Oid` as its dotted text (also as a dictionary
   key), an `SnmpValue` as `{"type":"Counter32","value":42}` (octets as `"0x…"`), and a `Varbind` as both, and reads
   each back as the same value; an `Oid` also converts from text through `TypeDescriptor`. An OID used to come out as an
@@ -1358,6 +1370,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A mistake in the program beneath a scope is thrown, not said as failure samples.** A read, walk or write across a
+  scope used to turn anything a device's channel threw into failure samples, so an `ObjectDisposedException` or a null
+  in a decorator looked like a device that did not answer, and a typed read silently left the device out. Only what a
+  device or the network can cause is an answer now (`SnmpException`, a socket, stream, handshake or timeout failure);
+  anything else reaches the caller.
 
 - **Channel decorators wrap first-registered-outermost, as documented.** Two decorators registered with
   `ConfigureChannelDefaults` or `AddSnmpChannelDecorator` used to wrap in the reverse order, and a device's own

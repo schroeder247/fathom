@@ -29,6 +29,60 @@ public sealed class SnmpAuthenticationException : SnmpException
     public SnmpAuthenticationException(string? message, Exception? innerException) : base(message, innerException)
     {
     }
+
+    /// <summary>Create an authentication failure that says which one it is.</summary>
+    /// <param name="reason">Which failure.</param>
+    /// <param name="message">What happened, for a person.</param>
+    /// <param name="counter">The counter the engine's Report named, when a Report said so.</param>
+    public SnmpAuthenticationException(SnmpAuthenticationFailure reason, string? message, Oid? counter = null) : base(message)
+    {
+        Reason = reason;
+        Counter = counter;
+    }
+
+    /// <summary>Which failure this is, so a caller branches on it and not on the message.</summary>
+    public SnmpAuthenticationFailure Reason { get; }
+
+    /// <summary>The counter the engine's Report named (a usmStats object, RFC 3414 §5), when the failure came as a Report.</summary>
+    public Oid? Counter { get; }
+
+    // The failure a Report's counter means.
+    internal static SnmpAuthenticationFailure Of(Oid? counter) => counter switch
+    {
+        null => SnmpAuthenticationFailure.Unspecified,
+        _ when counter == UsmStats.UnknownUserNames => SnmpAuthenticationFailure.UnknownUserName,
+        _ when counter == UsmStats.WrongDigests => SnmpAuthenticationFailure.WrongDigest,
+        _ when counter == UsmStats.DecryptionErrors => SnmpAuthenticationFailure.DecryptionError,
+        _ when counter == UsmStats.UnsupportedSecLevels => SnmpAuthenticationFailure.UnsupportedSecurityLevel,
+        _ when counter == UsmStats.NotInTimeWindows => SnmpAuthenticationFailure.NotInTimeWindow,
+        _ when counter == UsmStats.UnknownEngineIds => SnmpAuthenticationFailure.UnknownEngineId,
+        _ => SnmpAuthenticationFailure.Unspecified,
+    };
+}
+
+/// <summary>Which v3 security failure an <see cref="SnmpAuthenticationException"/> is: the outcomes of RFC 3414 §3.2, and what this side finds wrong with a reply.</summary>
+public enum SnmpAuthenticationFailure
+{
+    /// <summary>The engine refused the request and named no cause this type knows.</summary>
+    Unspecified,
+
+    /// <summary>The agent has no such user (usmStatsUnknownUserNames).</summary>
+    UnknownUserName,
+
+    /// <summary>The authentication passphrase or protocol is not the agent's, or a reply's digest did not verify (usmStatsWrongDigests).</summary>
+    WrongDigest,
+
+    /// <summary>The privacy passphrase or protocol is not the agent's, or a reply did not decrypt (usmStatsDecryptionErrors).</summary>
+    DecryptionError,
+
+    /// <summary>The agent does not take the user at the level asked, or answered below it (usmStatsUnsupportedSecLevels).</summary>
+    UnsupportedSecurityLevel,
+
+    /// <summary>A message outside the time window, after the clocks were synchronised: a possible replay (usmStatsNotInTimeWindows).</summary>
+    NotInTimeWindow,
+
+    /// <summary>The engine does not answer to the engine ID it was addressed by (usmStatsUnknownEngineIDs).</summary>
+    UnknownEngineId,
 }
 
 /// <summary>Supplies unique privacy salts (RFC 3826 §3.1 requires uniqueness per key).</summary>
@@ -493,6 +547,19 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     /// </param>
     internal async Task<IReadOnlyList<Varbind>> ExecuteAsync(PduType type, IReadOnlyList<Varbind> bindings, int errorStatus, int errorIndex, CancellationToken cancellationToken, ReadOnlyMemory<byte> contextEngineId = default)
     {
+        // Where the channel meets the wire: whatever fails beneath leaves saying which device it was (the filter names it and never catches).
+        try
+        {
+            return await ExecuteOnWireAsync(type, bindings, errorStatus, errorIndex, contextEngineId, cancellationToken).ConfigureAwait(false);
+        }
+        catch (SnmpException failed) when (failed.Named(Target))
+        {
+            throw;
+        }
+    }
+
+    private async Task<IReadOnlyList<Varbind>> ExecuteOnWireAsync(PduType type, IReadOnlyList<Varbind> bindings, int errorStatus, int errorIndex, ReadOnlyMemory<byte> contextEngineId, CancellationToken cancellationToken)
+    {
         EngineEntry engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
 
         bool authRequired = _user.Auth != AuthProtocol.None;
@@ -529,13 +596,13 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 // real one (SendAsync judges each datagram); what reaches here is the first datagram of an
                 // exchange that cannot, or a Report this loop has already honored once.
                 _logger.V3AuthFailed(Target.ResolvedEndPoint);
-                throw new SnmpAuthenticationException(unsigned is { } counter
-                    ? $"unauthenticated {NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused the request, and nothing it says unsigned is acted on twice (RFC 3414 §3.2)"
-                    : $"reply from {Target.ResolvedEndPoint} failed USM authentication");
+                throw unsigned is { } counter
+                    ? new SnmpAuthenticationException(SnmpAuthenticationException.Of(counter), $"unauthenticated {NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused the request, and nothing it says unsigned is acted on twice (RFC 3414 §3.2)", counter)
+                    : new SnmpAuthenticationException(SnmpAuthenticationFailure.WrongDigest, $"reply from {Target.ResolvedEndPoint} failed USM authentication");
             }
             // Authenticated, encrypted, and still no payload: the privacy key does not match (RFC 3414 §3.2 step 8).
             if (reply.ScopedPdu is not { } payload)
-                throw new SnmpAuthenticationException($"reply from {Target.ResolvedEndPoint} authenticated but did not decrypt — the privacy passphrase does not match the engine's");
+                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.DecryptionError, $"reply from {Target.ResolvedEndPoint} authenticated but did not decrypt — the privacy passphrase does not match the engine's");
 
             // RFC 3414 §3.2 (7b), non-authoritative side: an authenticated message — Report or reply — whose
             // engine clock is behind what we already know is a replayed capture; authentication alone does
@@ -568,7 +635,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 }
 
                 _logger.V3AuthFailed(Target.ResolvedEndPoint);
-                throw new SnmpAuthenticationException($"{(payload.Pdu.Type == PduType.Report ? "time-sync Report" : "reply")} from {Target.ResolvedEndPoint} outside the RFC 3414 time window (possible replay)");
+                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.NotInTimeWindow, $"{(payload.Pdu.Type == PduType.Report ? "time-sync Report" : "reply")} from {Target.ResolvedEndPoint} outside the RFC 3414 time window (possible replay)");
             }
             // A noAuth user has nothing to protect with the clock, so it may follow whatever the engine says --
             // the engine that was asked, and no other. RFC 3412 §7.2 step 12b discards a message naming another
@@ -624,7 +691,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             if (payload.Pdu.ErrorStatus != 0)
             {
                 _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, pdu.RequestId);
-                throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex);
+                throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex, bindings);
             }
 
             // Same rule as v1/v2c. Authentication proves who sent the answer, never that it answers the
@@ -651,7 +718,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         if (_user.Priv != PrivProtocol.None && !decrypted)
         {
             _logger.V3AuthFailed(Target.ResolvedEndPoint);
-            throw new SnmpAuthenticationException(
+            throw new SnmpAuthenticationException(SnmpAuthenticationFailure.UnsupportedSecurityLevel,
                 $"{Target.ResolvedEndPoint} answered an authPriv request without privacy: the reply authenticated " +
                 "but was not encrypted, so its contents travelled in the clear (RFC 3412 §7.2 step 12b)");
         }
@@ -699,7 +766,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             _ when counter == UsmStats.UnsupportedSecLevels => $"the agent does not take '{_user.UserName}' at {Level(_user)}",
             _ => $"the engine refused user '{_user.UserName}'",
         };
-        return new SnmpAuthenticationException($"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: {why} (RFC 3414 §3.2)");
+        return new SnmpAuthenticationException(SnmpAuthenticationException.Of(counter), $"{UsmStats.NameOf(counter)} Report from {Target.ResolvedEndPoint}: {why} (RFC 3414 §3.2)", counter);
 
         static SnmpSecurityLevel Level(UsmUser user)
             => user.Auth == AuthProtocol.None ? SnmpSecurityLevel.NoAuthNoPriv : user.Priv == PrivProtocol.None ? SnmpSecurityLevel.AuthNoPriv : SnmpSecurityLevel.AuthPriv;
@@ -710,13 +777,13 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     private SnmpAuthenticationException Unrecoverable(Oid? counter)
     {
         _logger.V3AuthFailed(Target.ResolvedEndPoint);
-        return new SnmpAuthenticationException(counter switch
+        return new SnmpAuthenticationException(SnmpAuthenticationException.Of(counter), counter switch
         {
             null => $"a Report naming no counter from {Target.ResolvedEndPoint}: the engine refused the request and did not say why",
             { } again when again == UsmStats.NotInTimeWindows || again == UsmStats.UnknownEngineIds
                 => $"{NameOf(again)} Report from {Target.ResolvedEndPoint} again, after this manager did what the first one asked: the engine and this manager will not agree (RFC 3414 §3.2)",
             { } other => $"{NameOf(other)} Report from {Target.ResolvedEndPoint}: the engine refused the request",
-        });
+        }, counter);
     }
 
     // A counter by the name its RFC gives it, or by its OID when it has none here.

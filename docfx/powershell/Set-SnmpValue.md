@@ -110,7 +110,7 @@ $refused.Exception.Message
 ```Output
 SnmpErrorException
 InvalidOperation
-agent returned error-status 17 (notWritable) at index 1
+agent returned error-status 17 (notWritable) at index 1 (1.3.6.1.2.1.1.1.0)
 ```
 
 sysDescr is read-only, so the agent answers notWritable: a non-terminating SnmpErrorException in the InvalidOperation category, which the error variable keeps.
