@@ -60,6 +60,16 @@ public sealed record SnmpTlsCertificateRule(string Fingerprint, SnmpTlsMapping M
 /// </summary>
 internal static class SnmpTlsFingerprint
 {
+    /// <summary>
+    /// Whether <paramref name="certificate"/> is inside its validity period now. A pin replaces the trust anchor, not the
+    /// certificate's own dates: RFC 6353 §5.3 still asks the presented certificate to be valid (beta SEC-004).
+    /// </summary>
+    public static bool Current(X509Certificate2 certificate, TimeProvider? clock = null)
+    {
+        DateTime now = (clock ?? TimeProvider.System).GetUtcNow().UtcDateTime;
+        return certificate.NotBefore.ToUniversalTime() <= now && now <= certificate.NotAfter.ToUniversalTime();
+    }
+
     /// <summary>The algorithm a hash of <paramref name="length"/> octets was made with, as a certificate's hash is taken.</summary>
     public static HashAlgorithmName? AlgorithmOf(int length) => length switch
     {
@@ -148,7 +158,8 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     /// <summary>
     /// The <c>tmSecurityName</c> for a presented certificate, or <see langword="null"/> when no rule names it.
     /// A rule that names a CA applies only when the chain to it validated; one that names the certificate itself
-    /// needs no chain, which is how a self-signed device certificate is admitted.
+    /// needs no chain, which is how a self-signed device certificate is admitted. Either way a certificate outside its
+    /// validity period is named by no rule.
     /// </summary>
     /// <param name="presented">The peer's certificate.</param>
     /// <param name="chain">The chain built for it, when one was.</param>
@@ -156,6 +167,7 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     public string? NameOf(X509Certificate2 presented, X509Chain? chain = null, bool chainValid = false)
     {
         ArgumentNullException.ThrowIfNull(presented);
+        if (!SnmpTlsFingerprint.Current(presented)) return null;
         X509Certificate2[] issuers = chainValid && chain is not null ? [.. chain.ChainElements.Skip(1).Select(element => element.Certificate)] : [];
         foreach (SnmpTlsCertificateRule rule in Rules)
         {
@@ -409,14 +421,19 @@ public static class SnmpTls
 
     /// <summary>
     /// A validation callback that trusts the peer whose certificate has this SHA-256 fingerprint, chain or no
-    /// chain — RFC 6353's <c>snmpTlstmAddrServerFingerprint</c>, and how a self-signed agent is pinned.
+    /// chain — RFC 6353's <c>snmpTlstmAddrServerFingerprint</c>, and how a self-signed agent is pinned. The certificate
+    /// must still be inside its validity period.
     /// </summary>
     /// <param name="fingerprint">The peer certificate's SHA-256 fingerprint, as hex.</param>
     public static RemoteCertificateValidationCallback Expect(string fingerprint)
     {
         var rule = new SnmpTlsCertificateRule(fingerprint, SnmpTlsMapping.Specified, "peer");
-        return (_, certificate, _, _) => certificate is not null
-            && X509CertificateLoader.LoadCertificate(certificate.GetRawCertData()).GetCertHash(HashAlgorithmName.SHA256).AsSpan().SequenceEqual(rule.Hash);
+        return (_, certificate, _, _) =>
+        {
+            if (certificate is null) return false;
+            using X509Certificate2 presented = X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
+            return SnmpTlsFingerprint.Current(presented) && presented.GetCertHash(HashAlgorithmName.SHA256).AsSpan().SequenceEqual(rule.Hash);
+        };
     }
 
     /// <summary>
