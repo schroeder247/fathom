@@ -149,7 +149,7 @@ internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfiguratio
             {
                 failures.Add(unreadable.Message);
             }
-            HashSet<string> declared = master.NotificationTargets.Count == 0 ? [] : [.. FathomConfiguration.Settled(fathom.CurrentValue).Select(one => one.Target.Name)];
+            HashSet<string> declared = master.NotificationTargets.Count == 0 ? [] : [.. FathomConfiguration.Settled(fathom.CurrentValue, provider.GetRequiredService<IFathomSecretProtector>()).Select(one => one.Target.Name)];
             foreach (string target in master.NotificationTargets)
                 if (!declared.Contains(target, StringComparer.OrdinalIgnoreCase))
                     failures.Add($"Fathom:AgentX:Master:NotificationTargets: no target is named '{target}' (Fathom:Targets)");

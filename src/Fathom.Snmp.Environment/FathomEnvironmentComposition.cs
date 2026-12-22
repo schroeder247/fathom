@@ -21,7 +21,7 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// <b>One walk settles a device, and everything reads it.</b> The tree, the list of a configuration's targets
-/// (<see cref="FathomConfiguration.Declared(FathomConfiguration)"/>), the channel factory and the validator all walk
+/// (<see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/>), the channel factory and the validator all walk
 /// the graph through the hosting layer's settlement: the reach words cascade, the policies in force apply, and a target
 /// declared twice in one address space is composed once. The tree hands that walk what to make of each level — a
 /// scope, an environment, a node per settled device — and there is no second walk to disagree with the first.
@@ -52,6 +52,7 @@ public static class FathomEnvironmentComposition
     /// keyring, systemd credentials. The configuration's own declaration wins on a name they both hold: it is the
     /// nearer of the two, as everything nearer wins here.
     /// </param>
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a configuration that holds one is refused.</param>
     public static FathomEnvironments Compose(
         FathomConfiguration options,
         SnmpMib mib,
@@ -63,7 +64,24 @@ public static class FathomEnvironmentComposition
         FathomEnvironmentMetrics? metrics = null,
         Func<SnmpMib>? corpus = null,
         Func<SnmpTarget, SnmpTarget>? resolve = null,
-        Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
+        Func<IReadOnlyDictionary<string, UsmUser>>? identities = null,
+        IFathomSecretProtector? secrets = null)
+        => Compose(FathomSecretReader.Over(secrets), options, mib, channels, clock, loggers, configuration, discovered, metrics, corpus, resolve, identities);
+
+    // The container's own reader, so a token it has opened is not opened again for the tree.
+    internal static FathomEnvironments Compose(
+        FathomSecretReader secrets,
+        FathomConfiguration options,
+        SnmpMib mib,
+        Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
+        TimeProvider? clock,
+        ILoggerFactory? loggers,
+        IConfiguration? configuration,
+        Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered,
+        FathomEnvironmentMetrics? metrics,
+        Func<SnmpMib>? corpus,
+        Func<SnmpTarget, SnmpTarget>? resolve,
+        Func<IReadOnlyDictionary<string, UsmUser>>? identities)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(mib);
@@ -76,7 +94,7 @@ public static class FathomEnvironmentComposition
         // resolver does; the root does not exist until the first assembly, so the lookup reaches it lazily.
         FathomEnvironments? built = null;
         IReadOnlyList<System.Net.EndPoint> Lookup(string service) => built?.Learned(service) is { } learned ? learned : given(service);
-        SnmpAssembly first = Assemble(options, mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, previous: null, identities);
+        SnmpAssembly first = Assemble(options, mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, previous: null, secrets, identities);
         var root = new FathomEnvironments(first.Environments, mib, configuration)
         {
             Log = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)) ?? Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance,
@@ -87,7 +105,7 @@ public static class FathomEnvironmentComposition
         root.Discovered = Lookup;
         // Composition is reconciliation: the same walk, handed what stands so it can keep what did not change
         // -- over the corpus as it stands now, so a node whose names changed is composed afresh.
-        root.Recomposer = next => Assemble(next, corpus?.Invoke() ?? mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, root, identities);
+        root.Recomposer = next => Assemble(next, corpus?.Invoke() ?? mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, root, secrets, identities);
         return root;
     }
 
@@ -112,6 +130,7 @@ public static class FathomEnvironmentComposition
         FathomEnvironmentMetrics metrics,
         Func<SnmpTarget, SnmpTarget>? resolve,
         FathomEnvironments? previous,
+        FathomSecretReader secrets,
         Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
     {
         if (loggers is not null)
@@ -127,7 +146,7 @@ public static class FathomEnvironmentComposition
                 if (!doubledBefore.Contains(doubled)) FathomLog.Doubled(unusedLog, doubled);
         }
 
-        Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, identities) with
+        Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, secrets, identities) with
         {
             Identify = previous is null ? static (_, _) => null : previous.Identity,
         };

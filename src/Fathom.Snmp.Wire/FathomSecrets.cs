@@ -116,17 +116,6 @@ public static class FathomSecrets
     /// <param name="key">The config-key name.</param>
     public static bool IsKeyedSecret(string key) => s_keyed.Contains(key);
 
-    // A secret that is still an enc.v1. token when it reaches the COMPOSITION means no credential can read
-    // it. This guard runs on every path that builds runtime objects — the one-shot compose AND every live
-    // re-bind (a store edit, a file reload) — so a token is never silently sent on the wire as itself, no
-    // matter which door the configuration came through or when the token appeared. (A live edit that trips
-    // this throws inside the store's commit, which rolls the edit back.)
-    internal static string? RequirePlain(string? value, string key)
-        => FathomSecretProtector.IsProtected(value)
-            ? throw new InvalidOperationException(
-                $"{key} is an encrypted secret (enc.v1.), but no credential was composed to read it — compose AddFathomSecretProtection(\"…\") (or pass -Credential) with the same passphrase the export used")
-            : value;
-
     /// <summary>
     /// Register an assembly whose public models carry <see cref="SecretAttribute"/> marks, so its secrets are
     /// redacted, encrypted and audited exactly like this assembly's. Idempotent; the SDK's own assemblies
@@ -265,14 +254,21 @@ public sealed class FathomSecretProtector : IFathomSecretProtector, IDisposable
     /// <summary>Decrypt an <c>enc.v1.</c> token produced by <see cref="ProtectToken"/> under the same passphrase.</summary>
     /// <exception cref="FormatException">The value is not a token of this scheme, or is malformed.</exception>
     /// <exception cref="CryptographicException">The passphrase is wrong, or the token was tampered with (GCM tag mismatch).</exception>
-    public string UnprotectToken(string token)
+    public string UnprotectToken(string token) => Open(this, token);
+
+    /// <summary>
+    /// The token form over any protector: the marker and the base64 are the text's, the cryptography is
+    /// <paramref name="protector"/>'s, so a host that registers its own <see cref="IFathomSecretProtector"/> reads tokens
+    /// with it.
+    /// </summary>
+    internal static string Open(IFathomSecretProtector protector, string token)
     {
         if (!IsProtected(token)) throw new FormatException("not a Fathom secret token (missing 'enc.v1.' marker)");
         byte[] blob;
         try { blob = Convert.FromBase64String(token[Marker.Length..]); }
         catch (FormatException ex) { throw new FormatException("secret token is not valid base64", ex); }
 
-        byte[] plain = Unprotect(blob);
+        byte[] plain = protector.Unprotect(blob);
         try { return Encoding.UTF8.GetString(plain); }
         finally { CryptographicOperations.ZeroMemory(plain); }
     }

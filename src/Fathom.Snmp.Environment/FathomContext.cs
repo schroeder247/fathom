@@ -186,6 +186,9 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         return context;
     }
 
+    // What opens an encrypted secret here: the host's one reader, so a token is opened once whoever asks.
+    private FathomSecretReader Secrets => _host.Services.GetRequiredService<FathomSecretReader>();
+
     private static FathomContext Realise(ConfigurationManager configuration, Action<IServiceCollection>? services)
     {
         // Empty, deliberately: no appsettings, no environment, no console logging, no console lifetime.
@@ -211,13 +214,24 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
         var context = new FathomContext(
             configuration,
-            builder.Build(),
+            Built(builder),
             ((IConfigurationRoot)configuration).Providers.OfType<FathomConfigurationProvider>().Last(),
             ((IConfigurationRoot)configuration).Providers.OfType<FathomLayeredProvider>().LastOrDefault());
         accessor.Context = context;
         context._claimed = claimed;
         context.Follow();
         return context;
+    }
+
+    // The host, its configuration checked once more now that a container holds what opens an encrypted secret (the
+    // host's own logging reads the options as it is built), and refused in the words every other fault here is.
+    private static IHost Built(HostApplicationBuilder builder)
+    {
+        try { return builder.Build(); }
+        catch (Microsoft.Extensions.Options.OptionsValidationException refused)
+        {
+            throw new InvalidOperationException(FathomEnvironmentGraphValidator.Describe(refused.Failures), refused);
+        }
     }
 
     // A followed configuration's change is validated as the start was, and a refused one is said where the host logs,
@@ -227,6 +241,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
     {
         if (_base is not { } followed) return;
         followed.Claimed = _claimed;
+        followed.Secrets = Secrets;
         ILogger logger = _host.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Fathom.Configuration");
         followed.Reported = refusal =>
         {
@@ -267,7 +282,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                     bool item = int.TryParse(key[(key.LastIndexOf(ConfigurationPath.KeyDelimiter, StringComparison.Ordinal) + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
                     _writable.Write(key, entry.Value ?? (_base is not null && !item ? FathomConfigurationProvider.Removed : null));
                 }
-                FathomConfiguration.Bind(_configuration, _claimed);                        // the whole configuration, as it would stand
+                FathomConfiguration.Bind(_configuration, _claimed, Secrets);               // the whole configuration, as it would stand
             }
             catch
             {
@@ -295,7 +310,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
             {
                 _origin?.Reload();                                                       // the files, read now: the base follows them at once
                 _writable.Restore(null);
-                FathomConfiguration.Bind(_configuration, _claimed);
+                FathomConfiguration.Bind(_configuration, _claimed, Secrets);
             }
             catch
             {
