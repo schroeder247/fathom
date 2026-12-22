@@ -66,9 +66,11 @@ internal sealed class FathomSecretRefresh(
     private TimeSpan? Pass(Dictionary<FathomSecretStores.Opened, DateTimeOffset> due)
     {
         FathomConfiguration configuration;
-        // A changed configuration that does not validate is said (1027) by what follows it; the next change is waited for.
+        // A changed configuration that does not bind or validate is said (1027) by what follows it; the next change is
+        // waited for. A value the binder cannot convert ('banana' for an interval) throws InvalidOperationException, not
+        // OptionsValidationException, and must not end the host either.
         try { configuration = options.CurrentValue; }
-        catch (OptionsValidationException) { return null; }
+        catch (Exception refused) when (refused is OptionsValidationException or InvalidOperationException) { return null; }
 
         ILookup<string, string> keys = FathomSecretWords.In(configuration).Where(static said => FathomSecretReference.Is(said.Word))
             .Select(static said => FathomSecretReference.Parse(said.Word))

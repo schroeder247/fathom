@@ -38,6 +38,10 @@ public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel
 /// </summary>
 public static class FathomPredicates
 {
+    /// <summary>What a predicate may reach on each admitted type: its public properties, fields and methods.</summary>
+    internal const DynamicallyAccessedMemberTypes Grammar =
+        DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicMethods;
+
     // The types a predicate may reach are listed, not discovered: the default provider scans every loaded
     // assembly for an attribute, which is slow and admits anything; this admits the sample and its types.
     internal static readonly ParsingConfig Config = new()
@@ -89,6 +93,27 @@ public static class FathomPredicates
 
     /// <summary>A projection written as text — <c>new(Target, Value)</c>, <c>Object.Name</c> — over a sample.</summary>
     /// <param name="selector">The projection.</param>
+    // The grammar's members, kept through trimming: Dynamic LINQ finds them by reflection, and a member the trimmer took
+    // reads as a type name it cannot find ("Type 'Object.Name' not found") only in a native binary (beta PERF-001).
+    [DynamicDependency(Grammar, typeof(SnmpVariableSample))]
+    [DynamicDependency(Grammar, typeof(SnmpObjectReference))]
+    [DynamicDependency(Grammar, typeof(SnmpValue))]
+    [DynamicDependency(Grammar, typeof(MibNode))]
+    [DynamicDependency(Grammar, typeof(Oid))]
+    [DynamicDependency(Grammar, typeof(SmiType))]
+    [DynamicDependency(Grammar, typeof(SnmpTarget))]
+    [DynamicDependency(Grammar, typeof(string))]
+    // Dynamic LINQ types its operators by reflecting over interfaces of its own; a trimmed binary had lost them, and refused
+    // '&&' between two Booleans.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IAddSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IArithmeticSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IEqualitySignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ILogicalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INegationSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INotSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IRelationalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IShiftSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ISubtractSignatures", "System.Linq.Dynamic.Core")]
     [RequiresDynamicCode("Dynamic LINQ compiles the expression tree it parses.")]
     [RequiresUnreferencedCode("Dynamic LINQ binds members by name.")]
     public static Func<SnmpVariableSample, object?> Project(string selector)
@@ -113,6 +138,27 @@ public static class FathomPredicates
     /// the same thing, and neither gets a pruning rule the other lacks.
     /// </summary>
     /// <param name="predicate">The filter.</param>
+    // The grammar's members, kept through trimming: Dynamic LINQ finds them by reflection, and a member the trimmer took
+    // reads as a type name it cannot find ("Type 'Object.Name' not found") only in a native binary (beta PERF-001).
+    [DynamicDependency(Grammar, typeof(SnmpVariableSample))]
+    [DynamicDependency(Grammar, typeof(SnmpObjectReference))]
+    [DynamicDependency(Grammar, typeof(SnmpValue))]
+    [DynamicDependency(Grammar, typeof(MibNode))]
+    [DynamicDependency(Grammar, typeof(Oid))]
+    [DynamicDependency(Grammar, typeof(SmiType))]
+    [DynamicDependency(Grammar, typeof(SnmpTarget))]
+    [DynamicDependency(Grammar, typeof(string))]
+    // Dynamic LINQ types its operators by reflecting over interfaces of its own; a trimmed binary had lost them, and refused
+    // '&&' between two Booleans.
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IAddSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IArithmeticSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IEqualitySignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ILogicalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INegationSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.INotSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IRelationalSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.IShiftSignatures", "System.Linq.Dynamic.Core")]
+    [DynamicDependency(DynamicallyAccessedMemberTypes.PublicMethods, "System.Linq.Dynamic.Core.Parser.SupportedOperands.ISubtractSignatures", "System.Linq.Dynamic.Core")]
     [RequiresDynamicCode("Dynamic LINQ compiles the expression tree it parses.")]
     [RequiresUnreferencedCode("Dynamic LINQ binds members by name.")]
     public static Expression<Func<SnmpVariableSample, bool>> Parse(string predicate)
