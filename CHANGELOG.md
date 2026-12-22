@@ -580,6 +580,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A secret store's refresh no longer stops the host on a configuration that does not bind.** A followed change with a value the binder cannot convert (an interval of `banana`) is refused and said once (1027), and the refresh waits for the next change instead of failing the host.
 - **YamlDotNet 18.1.2.** 18.1.1 has a high-severity advisory (GHSA-r5w3-c3gf-w53h), which failed every restore with warnings as errors.
 - **An `enc.v1.` secret in the configuration is read with the passphrase the host composed.** `AddFathomSecretProtection`
   registered a protector nothing used: an encrypted community was refused with the right passphrase, and an encrypted
