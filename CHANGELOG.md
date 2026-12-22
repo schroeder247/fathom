@@ -1204,8 +1204,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
-- **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `fathom mib key`, `fathom mib build`
-  and `MibAssemblyCompiler.Build` are removed: there is no longer a key a configuration can name to vouch for an
+- **An instance runs only the MIB code it compiled itself.** `Mibs:TrustedKeys`, `Mibs:Assemblies`, `fathom mib key`,
+  `fathom mib build` and `MibAssemblyCompiler.Build` are removed. A configuration names MIB text and nothing else
+  (`Import-SnmpMib` writes only `Mibs:Modules` or `Mibs:Directories`; a tool that lists cache entries uses
+  `MibTypes.FromEntries`): there is no longer a key a configuration can name to vouch for an
   assembly built somewhere else, so supplying a configuration is never the same as running code in the host. A
   compiled MIB assembly loads only where Fathom compiled it, as this user or for this machine, from MIB text that is
   still there; any other is refused (event 2012) and the refusal says to name the `.mib` file instead. Ship the MIB
