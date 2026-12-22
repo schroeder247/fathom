@@ -324,12 +324,12 @@ public static class SnmpServiceCollectionExtensions
 
 
     /// <summary>
-    /// The graph's annotations ([Range], [Required]) as validation rules, and the whole graph validated at start.
+    /// The whole graph validated at start. The annotations on its sections ([Range], [Required]) are rules read by
+    /// the validators the framework generates from them, which the graph's walker calls at every section it
+    /// visits; nothing here validates by reflection, so the rules hold in a trimmed or native AOT binary as written.
     /// </summary>
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026",
-        Justification = "the annotated members are the graph's bindable properties, every one of which the configuration binding generator's emitted code references by name; a trimmer that keeps the binder keeps them")]
     private static OptionsBuilder<FathomConfiguration> Validated(OptionsBuilder<FathomConfiguration> options)
-        => options.ValidateDataAnnotations().ValidateOnStart();
+        => options.ValidateOnStart();
 
 
     /// <summary>

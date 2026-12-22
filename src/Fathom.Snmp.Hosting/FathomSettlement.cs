@@ -43,8 +43,8 @@ internal static class FathomSettlement
         /// <summary>The conversations composed so far, whatever they were named: a row that names nothing joins one of these.</summary>
         public HashSet<SnmpIdentity> Conversations { get; } = [];
 
-        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a policy written as text is what reading the configuration means")]
-        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a policy may name are the target's, listed on SnmpTarget")]
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+        [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
         public static Composing Of(
             FathomConfiguration options,
             SnmpMib mib,

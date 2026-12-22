@@ -79,8 +79,8 @@ internal sealed class FathomHostedConfiguration(
     }
 
     /// <summary>Every declared sink, made from its kind and fed the samples of the watches that name it, through its own <c>Where</c>; the ones fed before are stopped first.</summary>
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "only a configuration that gives a sink a Where compiles text; a configuration without one runs none")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a Where may name are the sample's, listed in FathomPredicates")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     private void Feed(FathomConfiguration configuration, bool starting)
     {
         ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));

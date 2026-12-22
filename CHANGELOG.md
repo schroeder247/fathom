@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`FathomSecrets.Register<T>()`**: name a model whose properties carry `[Secret]`, and its keys are redacted,
+  encrypted and audited like the SDK's own. Naming the type is what keeps the marks in a trimmed or native AOT binary;
+  `Register(Assembly)` stays for an untrimmed application and says so.
+
 - **A failure says which device, which object, why, and whether to ask again.** Every `SnmpException` carries `Target`
   (the device's name) and `IsTransient`; `SnmpErrorException.Object` is the object the agent's index points at, resolved
   against the request that was actually sent; `SnmpAuthenticationException.Reason` says which v3 failure it is
@@ -653,6 +657,23 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A bound written on the configuration is enforced** (design review AOT-02). An agent's `Concurrency` (1 to 4096)
+  and `Bind`, a receiver's `Bind`, a user's `Name`, a policy's `Retries`, `MaxRepetitions`, `InFlight` and `Rate`, and
+  a level's `Retries` (0 to 16) were annotated and checked by nothing: `Agents:edge:Concurrency: 5000000` started. Each
+  is now refused at start, naming its place, by the validator the framework generates from the annotation. The
+  reflective `ValidateDataAnnotations()` on the root, which saw none of them, is gone, and with it the
+  `Microsoft.Extensions.Options.DataAnnotations` dependency.
+
+- **A secret stays masked in a trimmed or native AOT binary** (AOT-03). The set of secret keys was filled by scanning
+  each assembly for `[Secret]`, which finds only what a trimmer kept, so a key could drop out and its value be shown
+  by `context["...:Community"]`. The SDK now names its marked models, which keeps them.
+
+- **The native AOT check covers every package that claims it** (AOT-01, AOT-04). `tools/aot-smoke` references and
+  roots all nine AOT-compatible packages, so the compiler analyses each one's whole public surface, and runs a typed
+  table read, a watch's, a sink's and a policy's condition written as text, a secret read by key and as JSON, and a
+  refused bound. The six places that read a configuration without a dynamic-code warning now say why that holds
+  (the text is interpreted under AOT, and CI runs it) instead of "a configuration without one compiles nothing".
 
 - **What `AddSnmp` leaves no longer depends on the order or the number of calls.** In a plain `ServiceCollection`,
   `AddSnmp()` before the configuration was registered silently read nothing from it; whether code or the file won for a
@@ -1370,6 +1391,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An agent or a receiver with no `Bind` is refused at start**, also one registered with a factory
+  (`AddSnmpAgent("sim", provider => ...)` needs `agent => agent.Bind = "..."` or `Agents:sim:Bind`). The annotation
+  always said so; an empty `Bind` used to resolve the empty host name, which binds whatever address the machine's own
+  name answers to.
 
 - **A mistake in the program beneath a scope is thrown, not said as failure samples.** A read, walk or write across a
   scope used to turn anything a device's channel threw into failure samples, so an `ObjectDisposedException` or a null

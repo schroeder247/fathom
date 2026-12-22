@@ -117,8 +117,8 @@ public static class FathomEnvironmentComposition
     private static long Identity(SnmpMib mib) => Identities.GetValue(mib, _ => new System.Runtime.CompilerServices.StrongBox<long>(Interlocked.Increment(ref _lastIdentity))).Value;
 
     /// <summary>One walk of the graph: the environments, sharing target nodes with the previous walk where nothing about them changed.</summary>
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a policy written as text is what reading the configuration means; a configuration with no When compiles nothing")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a policy may name are the target's, listed on SnmpTarget")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     private static SnmpAssembly Assemble(
         FathomConfiguration options,
         SnmpMib mib,
@@ -364,8 +364,8 @@ public static class FathomEnvironmentComposition
     /// not parse fails at composition rather than at the first sample. A rule logs on the samples its watch admits.
     /// </summary>
     /// <param name="options">The configuration.</param>
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "Only a configuration that declares a predicate as text compiles code; a configuration without one runs none. Under Native AOT a watch is a lambda.")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "Only a configuration that declares a predicate as text binds members by name; the members it may name are the sample's, listed in FathomPredicates.")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     public static IReadOnlyList<FathomWatch> Watches(FathomConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);

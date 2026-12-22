@@ -1,8 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Native AOT, end to end (CI's aot job): the library stamps IsAotCompatible, and this is the proof a stamp is not:
-       a composed context, a served device, a typed read and a watch whose Where is configured text, published as one
-       native binary and run. Fathom's own code must publish without a trim or AOT warning; System.Linq.Dynamic.Core,
-       which a predicate written as text reaches, reports its own, and those stay warnings. -->
+  <!-- Native AOT, end to end (CI's aot job): the libraries stamp IsAotCompatible, and this is the proof a stamp is not.
+       Every package that carries the stamp is referenced and rooted (TrimmerRootAssembly), so the compiler analyses
+       all of each one's public surface and not only what Program.cs reaches; a package that warns here loses its
+       stamp, with the reason in its project, as Store and Templates have. Program.cs then runs what a claim rests
+       on: typed reads, text predicates, masked secrets, generated validation. Fathom's own code must publish
+       without a trim or AOT warning; System.Linq.Dynamic.Core and System.Linq.Expressions, which a predicate
+       written as text reaches, report their own, and those three stay warnings. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>$(FathomLts)</TargetFramework>
@@ -12,6 +15,13 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
+    <TrimmerRootAssembly Include="Fathom.Snmp.Asn;Fathom.Snmp.Wire;Fathom.Snmp.Core;Fathom.Snmp.Hosting;Fathom.Snmp.Environment;Fathom.Snmp.AgentX;Fathom.Snmp.Compute;Fathom.Snmp.Configuration;Fathom.Snmp.Dtls" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Compute/Fathom.Snmp.Compute.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Dtls/Fathom.Snmp.Dtls.csproj" />
   </ItemGroup>
 </Project>
