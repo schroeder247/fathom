@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Diagnostics;
 using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
@@ -272,9 +271,8 @@ public static class FathomResilience
                 OnRetry = arguments =>
                 {
                     ExchangeLog.Retransmitting(logger, target.ResolvedEndPoint, arguments.AttemptNumber + 1, target.Retries);
-                    metrics?.Retransmitted(target);
-                    // On the operation whose request it is: the callback runs where that operation is waiting.
-                    SnmpClientTelemetry.Current?.AddEvent(new ActivityEvent(FathomTelemetryNames.EventRetransmit, tags: new ActivityTagsCollection { [FathomTelemetryNames.TagAttempt] = arguments.AttemptNumber + 1 }));
+                    // The callback runs where the operation is waiting, so the event lands on its span.
+                    SnmpClientTelemetry.Retransmitted(metrics, target, arguments.AttemptNumber + 1);
                     return default;
                 },
             });

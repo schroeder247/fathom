@@ -223,15 +223,17 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     private readonly ISnmpCodec _codec;
     private readonly IRequestIdSource _ids;
     private readonly ILogger _logger;
+    private readonly SnmpClientTelemetry _telemetry;
 
-    /// <summary>Create a sender for <paramref name="target"/> over the shared substrate.</summary>
-    public SnmpNotificationSender(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, SnmpTarget target, ILogger? logger = null)
+    /// <summary>Create a sender for <paramref name="target"/> over the shared substrate, measured on <paramref name="metrics"/> or on the package's own meter.</summary>
+    public SnmpNotificationSender(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, SnmpTarget target, ILogger? logger = null, FathomMetrics? metrics = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _codec = codec ?? throw new ArgumentNullException(nameof(codec));
         _ids = ids ?? throw new ArgumentNullException(nameof(ids));
         Target = target ?? throw new ArgumentNullException(nameof(target));
         _logger = logger ?? NullLogger.Instance;
+        _telemetry = new SnmpClientTelemetry(target, transport, metrics, TimeProvider.System);
     }
 
     /// <inheritdoc/>
@@ -243,6 +245,11 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     public async Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        return await _telemetry.NotifyAsync(notification, notification.Version ?? Target.Version, () => DeliverAsync(notification, cancellationToken)).ConfigureAwait(false);
+    }
+
+    private async Task<bool> DeliverAsync(SnmpNotification notification, CancellationToken cancellationToken)
+    {
         int id = _ids.NextId();
         // The target supplies wire facts the notification didn't set explicitly — never overwrite an explicit choice.
         SnmpVersion version = notification.Version ?? Target.Version;
@@ -255,6 +262,7 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
 
         if (stamped.Pdu.Type == PduType.InformRequest)
         {
+            using FathomMetrics.ActiveRequest _ = _telemetry.Request();
             // RFC 3413 §3.3: an inform is RETRANSMITTED until acknowledged, up to a maximum. That is the one
             // way it differs from a trap, and the only reason to pay for one — an inform sent once is
             // at-most-once delivery wearing a confirmation's clothes, and a single dropped datagram loses
@@ -280,6 +288,7 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
                 catch (SnmpUnreachableException) when (attempt < Target.Retries)
                 {
                     _logger.Retransmitting(PduType.InformRequest, Target.ResolvedEndPoint, attempt + 1, Target.Retries, id);
+                    _telemetry.Retransmitted(attempt + 1);
                 }
                 catch (SnmpUnreachableException)
                 {
@@ -334,6 +343,7 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
     private readonly IRequestIdSource _ids;
     private readonly ILoggerFactory? _loggerFactory;
     private readonly ISaltSource? _salt;
+    private readonly FathomMetrics? _metrics;
     private readonly UsmEngineCache? _engines;
     private readonly Lazy<SnmpEngineIdentity> _identity;
 
@@ -345,8 +355,9 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
 
     /// <summary>The DI form: with the v3 pieces, v3 targets get a <see cref="V3SnmpNotificationSender"/>.</summary>
     internal SnmpNotificationSenderFactory(ISnmpExchange transport, ISnmpCodec codec, IRequestIdSource ids, ILoggerFactory? loggerFactory,
-        ISaltSource? salt, UsmEngineCache? engines, SnmpEngineIdentity? identity)
+        ISaltSource? salt, UsmEngineCache? engines, SnmpEngineIdentity? identity, FathomMetrics? metrics = null)
     {
+        _metrics = metrics;
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _codec = codec ?? throw new ArgumentNullException(nameof(codec));
         _ids = ids ?? throw new ArgumentNullException(nameof(ids));
@@ -375,11 +386,11 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
             // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
             // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
             ISnmpExchange exchange = FathomResilience.Wanted(target)
-                ? new ResilientSnmpExchange(_transport, FathomResilience.For(FathomResilience.Named(new ResiliencePipelineBuilder(), target), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>()))
+                ? new ResilientSnmpExchange(_transport, FathomResilience.For(FathomResilience.Named(new ResiliencePipelineBuilder(), target), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), metrics: _metrics))
                 : _transport;
-            return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory);
+            return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory, metrics: _metrics);
         }
-        return new SnmpNotificationSender(_transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>());
+        return new SnmpNotificationSender(_transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>(), _metrics);
     }
 
     /// <inheritdoc/>

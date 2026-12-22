@@ -32,7 +32,8 @@ if (builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"] is { Length: > 0 })
 `UseOtlpExporter` sends the host's log too, so call `builder.Logging.EnableRedaction()`: it erases every secret a record
 carries before any provider sees it.
 
-An AgentX master or subagent in the process is heard by the same wildcard.
+An AgentX master or subagent in the process is heard by the same wildcard. To see each TCP, TLS or DTLS session being set
+up, add its source by name: `AddSource(FathomTracing.SessionsSourceName)`.
 
 ## 2. Know the instruments
 
@@ -56,8 +57,22 @@ retyping it.
 | `fathom.configuration.reload.duration` | histogram | `s` | `error.type` when refused | how long taking a changed configuration took |
 | `fathom.mib.import.duration` | histogram | `s` | `error.type` when it failed | how long reading a set of MIB modules took |
 | `fathom.mib.compile.duration` | histogram | `s` | `error.type` when it failed | how long compiling a MIB file into its types took |
-| `fathom.usm.stats` | counter | `{message}` | `fathom.agent`, `fathom.usm.counter` | the RFC 3414 usmStats counters of each agent this process serves |
-| `fathom.usm.engine_boots` | counter | `{boot}` | `fathom.agent` | `snmpEngineBoots` as each served agent last persisted it |
+| `snmp.server.operation.duration` | histogram | `s` | `snmp.operation`, `snmp.version`, `network.transport`; `error.type` when it was refused or failed | how long an agent this process serves took to answer. Its count is the requests answered |
+| `snmp.server.rejected` | counter | `{message}` | `network.transport`, `error.type` | messages a listener or a receiver did not take, and why: a wrong community is `declined` |
+| `snmp.notification.sent` | counter | `{notification}` | `snmp.operation` (`trap`, `inform`), `snmp.version`, `network.transport`; `error.type` when it failed; `server.address`, `server.port` when asked | traps and informs sent; an inform nobody acknowledged is a `timeout` |
+| `snmp.notification.received` | counter | `{notification}` | `snmp.operation`, `snmp.version`, `network.transport` | traps and informs that arrived |
+| `snmp.notification.dropped` | counter | `{notification}` | | notifications that arrived and were lost to a full buffer |
+| `snmp.session.active` | up-down counter | `{session}` | `snmp.session.transport` (`tcp`, `tls`, `dtls`), `snmp.session.role` (`client`, `server`) | sessions open now |
+| `snmp.session.setup.duration` | histogram | `s` | `snmp.session.transport`, `snmp.session.role`; `error.type` when it failed | how long opening a session took, handshake included |
+| `snmp.usm.stats` | counter | `{message}` | `fathom.agent`, `snmp.usm.counter` | the RFC 3414 usmStats counters of each agent this process serves |
+| `snmp.engine.boots` | counter | `{boot}` | `fathom.agent` | `snmpEngineBoots` as each served agent last persisted it |
+| `fathom.agentx.dispatch.duration` | histogram | `s` | `fathom.agentx.pdu`; `error.type` when it was refused or unanswered | how long subagents took to answer an AgentX master |
+| `fathom.agentx.dispatched` | counter | `{pdu}` | `fathom.agentx.pdu` | PDUs the master sent subagents |
+| `fathom.agentx.timeouts` | counter | `{pdu}` | `fathom.agentx.subagent` | PDUs a subagent did not answer in time |
+| `fathom.agentx.sessions` | up-down counter | `{session}` | | subagent sessions open on the master now |
+| `fathom.agentx.registrations` | up-down counter | `{registration}` | | subtrees registered with the master now |
+| `fathom.agentx.notifications` | counter | `{notification}` | `fathom.agentx.subagent` | notifications subagents sent the master |
+| `fathom.agentx.opened` | counter | `{session}` | `fathom.agentx.subagent` | sessions a subagent opened: one, and one more per reconnection |
 
 Each poll tick is a trace of its own: a `fathom.poll` span tagged with the device (`fathom.node`), with a client
 span beneath it for each operation it asked for: `SNMP get`, `SNMP walk`. That span names the device (`fathom.target`,
@@ -69,7 +84,7 @@ each one sent again.
 > [!NOTE]
 > Metrics leave the device out, because a series per device is more than a large estate's backend keeps.
 > [`Telemetry: { PerDevice: true }`](../reference/config-file.md#telemetry) puts it in: `fathom.node` on
-> `fathom.poll.duration`, `server.address` and `server.port` on the `snmp.client.*` ones. Without it, the spans and the log
+> `fathom.poll.duration`, `server.address` and `server.port` on the `snmp.client.*` ones and `snmp.notification.sent`. Without it, the spans and the log
 > say which device it was.
 
 ## 3. Publish health
@@ -108,7 +123,7 @@ These events do not fail a call, so nothing surfaces them unless you look. Each 
 | `fathom.host.udp.undelivered` rising | replies arrive faster than the sockets drain them | widen `Stagger` or `Exchange:ReceiveBuffer`: [Scale an environment](scale-an-environment.md) |
 | event **1305**, `snmp.client.retransmits` rising | a device answers, late | raise its `Timeout`, or pull less from it per tick |
 | event **1300** then a failed tick | a device did not answer at all | [Troubleshoot](troubleshoot.md) |
-| event **1505** | a receiver's buffer was full and a notification was dropped | enlarge the receiver's buffer or drain it faster |
+| event **1505**, `snmp.notification.dropped` rising | a receiver's buffer was full and a notification was dropped | enlarge the receiver's buffer or drain it faster |
 | event **1110** | a v3 device's clock went backwards: it restarted without keeping its boots counter, or a replay | check the device; a repeat from one source is worth a look |
 | event **1302**, **1051** | replies from the wrong address, or replies that fail authentication | two agents on one host, a wrong key, or someone answering for the agent |
 | event **1038** | a policy or sink is defined and nothing uses it | assign it or remove it |

@@ -406,7 +406,8 @@ public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
     /// <param name="options">The TLS client options for an agent: its client certificate, and how the agent's certificate is judged.</param>
     /// <param name="logger">Where a session that fails is said.</param>
     /// <param name="clock">The clock a request's timeout runs on.</param>
-    public TlsSnmpExchange(Func<IPEndPoint, SslClientAuthenticationOptions> options, ILogger<TlsSnmpExchange>? logger = null, TimeProvider? clock = null)
+    /// <param name="metrics">Where the sessions are measured; the package's own meter when <see langword="null"/>.</param>
+    public TlsSnmpExchange(Func<IPEndPoint, SslClientAuthenticationOptions> options, ILogger<TlsSnmpExchange>? logger = null, TimeProvider? clock = null, FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         _sessions = new SnmpStreamExchange("TLS", async (target, network, token) =>
@@ -425,7 +426,7 @@ public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
                 await tls.DisposeAsync().ConfigureAwait(false);
                 throw;
             }
-        }, logger, clock, Statistics);
+        }, logger, clock, Statistics, metrics);
     }
 
     /// <summary>This exchange's snmpTlstmSession counters (RFC 6353 §10): the sessions it opened, closed and failed to open, and the agents it did not trust.</summary>
@@ -522,19 +523,21 @@ public sealed class TlsSnmpListener : ISnmpListener
     /// handshake and sent a message within ten seconds is closed.</param>
     /// <param name="limits">How many connections it holds, how many from one address, and how long each may say nothing;
     /// <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
+    /// <param name="metrics">Where each request is measured; the package's own meter when <see langword="null"/>.</param>
     public TlsSnmpListener(
         ISnmpAgent agent, IPEndPoint bind, X509Certificate2 certificate, SnmpTlsCertificateMap clients, ILogger? logger = null, TimeProvider? timeProvider = null,
-        SnmpServerLimits? limits = null)
+        SnmpServerLimits? limits = null, FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(clients);
         ILogger log = logger ?? NullLogger.Instance;
-        var answerer = new SnmpTsmAnswerer(agent, "TLS", log);
+        var telemetry = new SnmpServerTelemetry(metrics, "tcp", timeProvider);
+        var answerer = new SnmpTsmAnswerer(agent, "TLS", log, telemetry);
         _connections = new SnmpStreamListener(
-            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics, timeProvider, limits);
-        EndPoint = _connections.EndPoint;
+            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics, timeProvider, limits, metrics);
+        telemetry.EndPoint = EndPoint = _connections.EndPoint;
     }
 
     /// <inheritdoc/>

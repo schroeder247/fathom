@@ -43,19 +43,21 @@ public sealed class TlsSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// <see cref="UdpSnmpNotificationReceiver.DefaultBuffer"/>: lossless, and a full buffer slows the senders' sessions.</param>
     /// <param name="timeProvider">The clock that stamps each arrival.</param>
     /// <param name="logger">Where a refused sender, an undecodable message and every dropped notification are said.</param>
+    /// <param name="metrics">Where each notification is measured; the package's own meter when <see langword="null"/>.</param>
     public TlsSnmpNotificationReceiver(
         IPEndPoint bind,
         X509Certificate2 certificate,
         SnmpTlsCertificateMap senders,
         FathomStreamPolicy? policy = null,
         TimeProvider? timeProvider = null,
-        ILogger? logger = null)
+        ILogger? logger = null,
+        FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(bind);
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(senders);
         _notifications = new SnmpListenedNotifications(
-            application => new TlsSnmpListener(application, bind, certificate, senders, logger, timeProvider), policy, timeProvider, logger);
+            application => new TlsSnmpListener(application, bind, certificate, senders, logger, timeProvider, metrics: metrics), policy, timeProvider, logger, new SnmpServerTelemetry(metrics, "tcp", timeProvider));
     }
 
     /// <inheritdoc/>
@@ -87,15 +89,17 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
     private readonly ISnmpListener _listener;
     private readonly CancellationTokenSource _stop = new();
     private readonly ILogger? _logger;
+    private readonly SnmpServerTelemetry _telemetry;
     private long _dropped;
     private int _readers;
     private int _disposed;
 
     /// <summary>Begin receiving through the listener <paramref name="listen"/> makes around the receiver application.</summary>
-    public SnmpListenedNotifications(Func<ISnmpAgent, ISnmpListener> listen, FathomStreamPolicy? policy, TimeProvider? timeProvider, ILogger? logger)
+    public SnmpListenedNotifications(Func<ISnmpAgent, ISnmpListener> listen, FathomStreamPolicy? policy, TimeProvider? timeProvider, ILogger? logger, SnmpServerTelemetry telemetry)
     {
         ArgumentNullException.ThrowIfNull(listen);
         _logger = logger;
+        _telemetry = telemetry;
         _policy = policy ??= FathomStreamPolicy.Wait(UdpSnmpNotificationReceiver.DefaultBuffer);
         _buffer = policy.Capacity is { } capacity
             ? Channel.CreateBounded<SnmpNotification>(
@@ -104,8 +108,8 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
             : Channel.CreateUnbounded<SnmpNotification>(new UnboundedChannelOptions { SingleReader = true });
 
         // Listening starts now, not on first read: a trap sent before the reader arrives is still taken.
-        _listener = listen(new Notified(_buffer.Writer, timeProvider ?? TimeProvider.System, logger));
-        EndPoint = _listener.EndPoint;
+        _listener = listen(new Notified(_buffer.Writer, timeProvider ?? TimeProvider.System, logger, telemetry));
+        telemetry.EndPoint = EndPoint = _listener.EndPoint;
     }
 
     /// <inheritdoc/>
@@ -145,6 +149,7 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
     private void Dropped(SnmpNotification notification)
     {
         Interlocked.Increment(ref _dropped);
+        _telemetry.Metrics.NotificationDropped();
         _logger?.NotificationDropped(notification.Source?.ToString() ?? "an unknown source", notification.TrapOid.ToString(), _policy.ToString());
     }
 
@@ -163,7 +168,7 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
     /// answered with its own varbinds as a Response, which the listener sends back under the inform's context and
     /// level. Anything else is not a notification, and gets nothing.
     /// </summary>
-    private sealed class Notified(ChannelWriter<SnmpNotification> arrivals, TimeProvider time, ILogger? logger) : ISnmpAgent
+    private sealed class Notified(ChannelWriter<SnmpNotification> arrivals, TimeProvider time, ILogger? logger, SnmpServerTelemetry telemetry) : ISnmpAgent
     {
         public async ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
         {
@@ -173,7 +178,7 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
             SnmpNotification notification;
             try
             {
-                notification = SnmpNotification.From(request, source, time);
+                notification = telemetry.Receive(request, source, time);
             }
             catch (SnmpException malformed)
             {

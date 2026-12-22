@@ -362,7 +362,8 @@ public static class SnmpServiceCollectionExtensions
             provider.GetService<ILoggerFactory>(),
             new CounterSaltSource(),
             provider.GetRequiredService<UsmEngineCache>(),
-            provider.GetService<SnmpEngine>()?.Identity ?? provider.GetService<SnmpEngineIdentity>()));
+            provider.GetService<SnmpEngine>()?.Identity ?? provider.GetService<SnmpEngineIdentity>(),
+            provider.GetService<FathomMetrics>()));
 
         services.AddSnmp();
         return services;

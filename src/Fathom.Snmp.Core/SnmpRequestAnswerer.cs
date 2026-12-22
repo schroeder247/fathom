@@ -12,8 +12,10 @@ namespace Fathom;
 /// v2c one through the codec, to the same agent. The UDP listener answers each datagram with it, the TCP listener
 /// each framed message (RFC 3430), so the two transports answer alike.
 /// </summary>
-internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger, TimeProvider? clock = null)
+internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger, SnmpServerTelemetry telemetry, TimeProvider? clock = null)
 {
+    private readonly ISnmpAgent _agent = telemetry.Observe(agent);
+
     // What anyone can make the agent say is said once a window (beta SEC-005).
     private readonly SnmpLogGate _undecodable = new(1600, clock), _refused = new(1603, clock);
 
@@ -30,17 +32,23 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
             if (usm is null)
             {
                 if (_undecodable.Admit(logger)) logger?.RequestUndecodable(from.ToString(), "an SNMPv3 message, and this listener has no USM engine to open it");
+                telemetry.Refused(SnmpServerTelemetry.NoEngine);
                 return null;
             }
 
             // v3: the engine owns the envelope end to end -- it verifies, decrypts, hands the inner
             // PDU to the same agent, and re-encodes under the same credentials.
-            UsmEngine.UsmOutcome outcome = await usm.ReceiveAsync(message, agent, sendersEngines: false, token).ConfigureAwait(false);
+            UsmEngine.UsmOutcome outcome = await usm.ReceiveAsync(message, _agent, sendersEngines: false, token).ConfigureAwait(false);
 
             // Counted in the engine's usmStats AND said here, as the notification receiver says its own
             // (1506): a v3 scan, a wrong passphrase or a skewed clock is otherwise invisible to anyone not
             // polling usmStats. The reason is the counter's name -- never a key, never a passphrase.
-            if (outcome.Refusal is { } refusal && _refused.Admit(logger)) logger?.RequestRefused(from.ToString(), refusal);
+            if (outcome.Refusal is { } refusal)
+            {
+                telemetry.Refused(refusal);
+                if (_refused.Admit(logger)) logger?.RequestRefused(from.ToString(), refusal);
+            }
+
             return outcome.Answer;
         }
 
@@ -53,10 +61,11 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
         {
             // One malformed message is one sender's problem, not the end of the agent.
             if (_undecodable.Admit(logger)) logger?.RequestUndecodable(from.ToString(), failure.Message);
+            telemetry.Refused(SnmpServerTelemetry.Undecodable);
             return null;
         }
 
-        SnmpMessage? reply = await agent.HandleAsync(request, Context(request, from), token).ConfigureAwait(false);
+        SnmpMessage? reply = await _agent.HandleAsync(request, Context(request, from), token).ConfigureAwait(false);
 
         // No reply is an answer: a bad community earns silence, because an error would confirm
         // the port is an agent. Silence on the wire, not in the log: at Debug the agent says it declined.

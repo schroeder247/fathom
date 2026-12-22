@@ -204,7 +204,7 @@ on the subagent.
 | Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
 | Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
-| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.Refused` | `The AgentX master refused {Remote}: {Reason}` |
+| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.ConnectionRefused` | `The AgentX master refused {Remote}: {Reason}` |
 | Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
 | Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
 | Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |
@@ -358,13 +358,28 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 | --- | --- | --- |
 | `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
 | `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
-| `Fathom.Snmp.Core` | `SNMP get`, `SNMP get_next`, `SNMP get_bulk`, `SNMP set`, `SNMP walk`, `SNMP discover`, `fathom.mib.import` | `snmp.client.operation.duration`, `snmp.client.retransmits`, `snmp.client.active_requests`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
+| `Fathom.Snmp.Core` | `SNMP get`, `SNMP get_next`, `SNMP get_bulk`, `SNMP set`, `SNMP walk`, `SNMP discover`, `SNMP trap`, `SNMP inform`, `SNMP session_setup`, `fathom.mib.import` | `snmp.client.operation.duration`, `snmp.client.retransmits`, `snmp.client.active_requests`, `snmp.server.operation.duration`, `snmp.server.rejected`, `snmp.notification.sent`, `snmp.notification.received`, `snmp.notification.dropped`, `snmp.session.active`, `snmp.session.setup.duration`, `snmp.usm.stats`, `snmp.engine.boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
 | `Fathom.Snmp.Mib.Runtime` | `fathom.mib.compile` (tagged `fathom.mib.source`, the file's name) | `fathom.mib.compile.duration` |
+| `Fathom.Snmp.AgentX` | `AgentX get`, `AgentX get_next`, `AgentX get_bulk`, `AgentX test_set`, `AgentX commit_set`, `AgentX undo_set`, `AgentX cleanup_set`, `AgentX notify` | `fathom.agentx.dispatch.duration`, `fathom.agentx.dispatched`, `fathom.agentx.timeouts`, `fathom.agentx.sessions`, `fathom.agentx.registrations`, `fathom.agentx.notifications`, `fathom.agentx.opened` |
 
 - **An operation is one client span**, whatever it took: a GET split to fit, or a walk of a hundred pages, is one, with the
   requests it sent counted in `snmp.requests` and an `snmp.retransmit` event for each sent again. `SNMP discover`, learning
   a v3 agent's engine, is a span of its own beneath the first operation that needed it. A walk's duration is the time spent
   waiting on the device, not the time your loop took between rows.
+- **A request an agent answers is a server span**, named as the client's is and a trace of its own: SNMP carries no trace
+  context, so the two sides cannot be joined. It names who asked (`client.address`, `client.port`); the metrics never do. An
+  error-status is an answer, so its span carries `error.type` and is not in error.
+- **What a listener does not take is counted** in `snmp.server.rejected`, and `error.type` says why: `undecodable`,
+  `declined` (the agent stayed silent, as it does for a community it does not accept), `below_level`, `no_engine` (a v3
+  message, and no users), or the usmStats counter that refused it (`usmStatsWrongDigests`).
+- **A notification is a producer span where it is sent and a consumer span where it arrives**, tagged with its
+  `snmp.trap.oid`. `SnmpNotification.ReceiveContext` is the arrival's, for the span that handles it to link to. An inform
+  nobody acknowledged is sent with `error.type` `timeout`.
+- **A TCP, TLS or DTLS session is a trace of its own**, `SNMP session_setup`, which every operation that uses the session
+  links to. Its source is apart, `Experimental.Fathom.Snmp.Core` (`FathomTracing.SessionsSourceName`), because what it says
+  may still change: add it by name to see it. The two `snmp.session.*` metrics are on the ordinary meter.
+- **Beneath an AgentX master's server span is a client span per PDU it asked a subagent**, and a subagent answers each as
+  a server span of its own. `fathom.agentx.opened` on a subagent that keeps reconnecting keeps rising.
 - **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick and
   `snmp.client.operation.duration` every operation; a failed one carries `error.type`, so the failures are that histogram's
   count where the tag is present. There is no separate counter.
@@ -378,7 +393,8 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 - **Every poll tick is a trace of its own**, with each operation it asked for beneath it. It never joins the trace of the request
   or the reload that started the poll.
 
-Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), so a view or
+Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), and AgentX's
+of `SnmpAgentXTelemetryNames`, so a view or
 an alert written in code names them. What SNMP defines is named `snmp.*`, what Fathom adds `fathom.*`, on metrics and spans
 alike; `error.type`, `server.address`, `server.port` and `network.transport` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
 folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
@@ -387,11 +403,6 @@ folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md
 [Use the CLI](../how-to/cli.md#send-telemetry-to-a-collector). The PowerShell module carries no exporter: a session holds one
 version of an assembly, and every OpenTelemetry release has the same assembly version, so a second module's copy could not
 be told from the module's own. An exporter the session loads itself hears the module by the same wildcard.
-
-AgentX measures on a meter of its own, `Fathom.Snmp.AgentX`: the gauges `fathom.agentx.sessions` and
-`fathom.agentx.registrations`, and the counters `fathom.agentx.dispatched` (by `fathom.agentx.pdu`), `fathom.agentx.timeouts`
-and `fathom.agentx.notifications` (by `fathom.agentx.subagent`) on the master, `fathom.agentx.opened` on a subagent — a
-subagent that keeps reconnecting is one whose count keeps rising. The names are constants of `SnmpAgentXTelemetryNames`.
 
 ## Next
 

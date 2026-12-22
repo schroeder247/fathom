@@ -97,6 +97,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     private readonly string _transport;
     private readonly Func<IPEndPoint, NetworkStream, CancellationToken, Task<(Stream Stream, string Protocol)>> _secure;
     private readonly SnmpTlstmStatistics? _statistics;
+    private readonly SnmpSessionTelemetry _telemetry;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
@@ -110,15 +111,17 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     /// <param name="logger">Where a session that fails is said.</param>
     /// <param name="clock">The clock a request's timeout runs on.</param>
     /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
+    /// <param name="metrics">Where the sessions are measured; the package's own meter when <see langword="null"/>.</param>
     public SnmpStreamExchange(
         string transport, Func<IPEndPoint, NetworkStream, CancellationToken, Task<(Stream Stream, string Protocol)>> secure, ILogger? logger, TimeProvider? clock,
-        SnmpTlstmStatistics? statistics = null)
+        SnmpTlstmStatistics? statistics = null, FathomMetrics? metrics = null)
     {
         _transport = transport;
         _statistics = statistics;
         _secure = secure;
         _logger = logger ?? (ILogger)NullLogger.Instance;
         _clock = clock ?? TimeProvider.System;
+        _telemetry = new SnmpSessionTelemetry(metrics, transport, client: true, _clock);
     }
 
     /// <inheritdoc/>
@@ -175,6 +178,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         {
             Session session = await opening.Value.WaitAsync(cancellationToken).ConfigureAwait(false);
             session.Opening ??= opening;
+            session.Counted.Used();
             return session;
         }
         catch (Exception failure) when (failure is IOException or AuthenticationException or SocketException)
@@ -206,21 +210,25 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     private async Task<Session> OpenAsync(IPEndPoint target)
     {
         TcpClient? client = null;
+        using SnmpSessionTelemetry.Setup setup = _telemetry.Begin(target);
         _statistics?.Count(SnmpTlstmStatistics.SessionOpens);
         try
         {
             client = new TcpClient(target.AddressFamily) { NoDelay = true };
             (Stream stream, string protocol) = await ConnectAsync(client, target).ConfigureAwait(false);
 #pragma warning disable CA2000 // the client is disposed in the finally until the session takes it, then the session's to dispose (Drop, DisposeAsync)
-            var session = new Session(client, stream);
+            var session = new Session(client, stream, setup.Opened());
 #pragma warning restore CA2000
             client = null;                                                     // the session owns it now
             Log.SessionOpened(_logger, _transport, target, protocol);
+#pragma warning disable CA2025 // the setup is over by here: Opened gave the session a count of its own, which the loop ends with (Drop)
             _ = ReadAsync(target, session);
+#pragma warning restore CA2025
             return session;
         }
-        catch
+        catch (Exception failure)
         {
+            setup.Failed(failure);
             _statistics?.Count(SnmpTlstmStatistics.SessionOpenErrors);
             throw;
         }
@@ -280,11 +288,13 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         _stop.Dispose();
     }
 
-    private sealed class Session(TcpClient client, Stream stream) : IDisposable
+    private sealed class Session(TcpClient client, Stream stream, SnmpSessionTelemetry.Open counted) : IDisposable
     {
         private readonly SemaphoreSlim _writing = new(1, 1);
 
         public Stream Stream { get; } = stream;
+
+        public SnmpSessionTelemetry.Open Counted { get; } = counted;
 
         public ConcurrentDictionary<int, TaskCompletionSource<ReadOnlyMemory<byte>>> Waiting { get; } = new();
 
@@ -309,6 +319,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
 
         public void Dispose()
         {
+            Counted.Dispose();
             Stream.Dispose();
             client.Dispose();
             _writing.Dispose();
@@ -337,6 +348,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     private readonly Func<NetworkStream, IPEndPoint, CancellationToken, Task<(Stream Stream, string Name)>> _admit;
     private readonly Func<ReadOnlyMemory<byte>, IPEndPoint, string, CancellationToken, ValueTask<ReadOnlyMemory<byte>?>> _answer;
     private readonly SnmpTlstmStatistics? _statistics;
+    private readonly SnmpSessionTelemetry _telemetry;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
     private readonly CancellationTokenSource _stop = new();
@@ -359,6 +371,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
     /// <param name="statistics">Where the sessions are counted (SNMP-TLS-TM-MIB); none for a transport that MIB does not cover.</param>
     /// <param name="clock">The clock the limits' deadlines run on.</param>
     /// <param name="limits">How many connections it holds and how long each may say nothing; <see cref="SnmpServerLimits.Default"/> when <see langword="null"/>.</param>
+    /// <param name="metrics">Where the sessions are measured; the package's own meter when <see langword="null"/>.</param>
     public SnmpStreamListener(
         IPEndPoint bind,
         string transport,
@@ -367,13 +380,15 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         ILogger logger,
         SnmpTlstmStatistics? statistics = null,
         TimeProvider? clock = null,
-        SnmpServerLimits? limits = null)
+        SnmpServerLimits? limits = null,
+        FathomMetrics? metrics = null)
     {
         _limits = (limits ?? SnmpServerLimits.Default).Validated();
         _slots = new SemaphoreSlim(_limits.MaxConnections, _limits.MaxConnections);
         _notAdmitted = $"not admitted, or no message, within {_limits.AdmissionTimeout.TotalSeconds:0.##} s";
         _clock = clock ?? TimeProvider.System;
         _transport = transport;
+        _telemetry = new SnmpSessionTelemetry(metrics, transport, client: false, _clock);
         _statistics = statistics;
         _admit = admit;
         _answer = answer;
@@ -381,6 +396,8 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
         _listener = new TcpListener(bind);
         _listener.Start();
         EndPoint = (IPEndPoint)_listener.LocalEndpoint;
+        // It accepts for longer than whatever is starting it, so it leaves that caller's span.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         _accepting = Task.Run(() => AcceptAsync(_stop.Token));
     }
 
@@ -465,6 +482,7 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             // The admission deadline: the handshake and the first message, or the connection is closed.
             using var admission = new CancellationTokenSource(_limits.AdmissionTimeout, _clock);
             using var admitting = CancellationTokenSource.CreateLinkedTokenSource(token, admission.Token);
+            using SnmpSessionTelemetry.Setup setup = _telemetry.Begin(from);
             Stream stream;
             string name;
             try
@@ -473,16 +491,19 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             }
             catch (OperationCanceledException) when (admission.IsCancellationRequested && !token.IsCancellationRequested)
             {
+                setup.Failed(new TimeoutException(_notAdmitted));
                 Log.Closed(_logger, _transport, from, _notAdmitted);
                 return;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
             catch (Exception refused) when (refused is AuthenticationException or IOException)
             {
+                setup.Failed(refused);
                 Log.Refused(_logger, _transport, from, refused.Message);
                 return;
             }
 
+            using SnmpSessionTelemetry.Open open = setup.Opened();
             await using (stream.ConfigureAwait(false))
             {
                 Log.Accepted(_logger, _transport, from, name);
