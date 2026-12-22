@@ -197,6 +197,9 @@ public sealed class V3HostilePeerTests
         SnmpAuthenticationException refused = await Assert.ThrowsAsync<SnmpAuthenticationException>(() => ReadAsync(Lie.SecurityLevel));
 
         Assert.Contains("privacy", refused.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(SnmpAuthenticationFailure.UnsupportedSecurityLevel, refused.Reason);       // branched on, not parsed out of the message
+        Assert.False(string.IsNullOrEmpty(refused.Target));                                      // and it says which device
+        Assert.False(refused.IsTransient);
     }
 
     /// <summary>

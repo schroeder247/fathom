@@ -210,6 +210,22 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     /// </remarks>
     public Exception? Failure { get; init; }
 
+    /// <summary>Whether this sample is a failure and not a value: <see cref="Failure"/> says why, and <see cref="Value"/> is only the NULL a request's varbind carries.</summary>
+    [System.Diagnostics.CodeAnalysis.MemberNotNullWhen(true, nameof(Failure))]
+    public bool IsFailure => Failure is not null;
+
+    /// <summary>
+    /// The value, when the device answered with one: <see langword="false"/> for a failure (<see cref="Failure"/>) and for
+    /// one of SNMP's own exceptions (<c>noSuchObject</c>, <c>noSuchInstance</c>, <c>endOfMibView</c>), neither of which
+    /// is a value to compute with. The one question a reader of a stream across devices asks of each sample.
+    /// </summary>
+    /// <param name="value">The value the device sent.</param>
+    public bool TryGetValue(out SnmpValue value)
+    {
+        value = Value;
+        return Failure is null && !Value.IsException;
+    }
+
     /// <summary>The answer for an object that could not be read: its <see cref="Failure"/>, at <paramref name="at"/>.</summary>
     /// <param name="object">The object that was asked for.</param>
     /// <param name="failure">Why it could not be read.</param>

@@ -88,7 +88,7 @@ Get-SnmpValue -Target core-1 -Object sysDescr
 ```
 
 ```Output
-agent returned error-status 17 (notWritable) at index 1
+agent returned error-status 17 (notWritable) at index 1 (1.3.6.1.2.1.1.1.0)
 
 Target             Object                       Value
 ------             ------                       -----

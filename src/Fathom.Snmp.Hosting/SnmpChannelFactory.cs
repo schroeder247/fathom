@@ -25,8 +25,14 @@ internal sealed class SnmpChannelFactory(
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
     SnmpMib? mib = null,
+    SnmpMibSource? corpus = null,
     FathomSecretReader? secrets = null) : ISnmpChannelFactory, IAsyncDisposable
 {
+    // The container's MIB: the source's, followed, unless the host registered a MIB of its own, which is that one always.
+    private readonly SnmpMib? _registered = mib is null || corpus is not null && ReferenceEquals(mib, corpus.Current) ? null : mib;
+
+    private SnmpMib Mib => _registered ?? corpus?.Current ?? SnmpMib.Default;
+
     // The device the configuration declares by that name, settled exactly as the tree settles it: its reach words
     // cascaded, its policies applied, its resilience words beside it. A name held twice is refused naming both places.
     public ISnmpChannel Create(string name)
@@ -34,7 +40,7 @@ internal sealed class SnmpChannelFactory(
         ArgumentNullException.ThrowIfNull(name);
 
         IReadOnlyList<(string Path, FathomSettlement.SnmpSettled Settled)> all =
-            FathomSettlement.Settled(options.CurrentValue, mib ?? SnmpMib.Default, secrets ?? FathomSecretReader.Plain);
+            FathomSettlement.Settled(options.CurrentValue, Mib, secrets ?? FathomSecretReader.Plain);
         (string Path, FathomSettlement.SnmpSettled Settled)[] named =
             [.. all.Where(one => string.Equals(one.Settled.Shaped.Target.Name, name, StringComparison.OrdinalIgnoreCase))];
         if (named.Length > 1)
@@ -101,20 +107,25 @@ internal sealed class SnmpChannelFactory(
     }
 
     /// <summary>
-    /// Environment-wide decorators first, then the profile's own — so registration reads top-down along the
-    /// request's path, which is the order <c>HttpMessageHandlerBuilder.CreateHandlerPipeline</c> uses.
+    /// First registered, outermost, and the defaults outside a device's own: registration reads top-down along the
+    /// request's path, the order <c>HttpMessageHandlerBuilder.CreateHandlerPipeline</c> gives handlers, so a default
+    /// guard (<c>AsReadOnly</c>) sees a request before anything a single device added can (design review DI-04).
     /// </summary>
     private ISnmpChannel Wrap(ISnmpChannel channel, string name)
     {
         // The MIB is the innermost decoration: deserialization happens on reception, before any other
         // decorator sees a sample, so a logger logs names and a subtree guard compares positions.
-        channel = channel.WithMib(mib ?? SnmpMib.Default);
-        foreach (Func<ISnmpChannel, ISnmpChannel> decorate in options.CurrentValue.ChannelDecorators)
-            channel = decorate(channel);
+        // It is the container's MIB as it is at each request: a channel outlives a module added to a followed directory.
+        channel = channel.Following(() => Mib);
 
+        // Wrapping builds from the inside out, so the last registered is applied first.
         if (options.CurrentValue.TargetDecorators.TryGetValue(name, out List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>? mine))
-            foreach (Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate in mine)
-                channel = decorate(services, channel);
+            for (int index = mine.Count - 1; index >= 0; index--)
+                channel = mine[index](services, channel);
+
+        IReadOnlyList<Func<ISnmpChannel, ISnmpChannel>> defaults = [.. options.CurrentValue.ChannelDecorators];
+        for (int index = defaults.Count - 1; index >= 0; index--)
+            channel = defaults[index](channel);
 
         return channel;
     }
@@ -132,6 +143,35 @@ internal sealed class SnmpChannelFactory(
         if (wire is not null) ExchangeLog.Opened(wire, target.Name, target);
         // The target's resilience -- retransmit, breaker, deadline -- sits at its exchange, beneath either channel, and
         // is the engine's: one pipeline per target's words, so a recomposed target with the same words keeps its breaker.
-        return engine.CreateChannel(target, resilience, Substrate(path), FathomResilience.Named(target, resilience, options.CurrentValue.Resilience), wire);
+        return engine.CreateChannel(target, resilience, Substrate(path), FathomResilience.Named(target, resilience, Pipelines()), wire);
+    }
+
+    // The named pipelines as the engine should see them. A reload binds new option objects even for a pipeline whose
+    // words did not change, and the engine keys a target's pipeline by them: handed on as they are, any change anywhere
+    // in the configuration would build every such target a new pipeline and forget its breaker (design review DI-06).
+    // So the object first seen for a name's words is the one handed on for as long as the words stay the same.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Words, FathomResilienceOptions Pipeline)> _pipelines = new(StringComparer.OrdinalIgnoreCase);
+    // A reference, so a channel minted on another thread reads either the last graph's answer or this one's, never half of each.
+    private Tuple<FathomConfiguration, IDictionary<string, FathomResilienceOptions>>? _settled;
+
+    private IDictionary<string, FathomResilienceOptions> Pipelines()
+    {
+        FathomConfiguration graph = options.CurrentValue;
+        if (Volatile.Read(ref _settled) is { } settled && ReferenceEquals(settled.Item1, graph)) return settled.Item2;
+        if (graph.Resilience.Count == 0) return graph.Resilience;
+
+        FathomConfiguration.ToDictionary(graph).TryGetValue(nameof(FathomConfiguration.Resilience), out object? written);
+        var stable = new Dictionary<string, FathomResilienceOptions>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string name, FathomResilienceOptions pipeline) in graph.Resilience)
+        {
+            var said = new System.Text.StringBuilder();
+            SnmpAgentHostFactory.Flatten((written as IReadOnlyDictionary<string, object?>)?.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value, string.Empty, said);
+            string words = said.ToString();
+            stable[name] = _pipelines.AddOrUpdate(name, (words, pipeline), (_, kept) => kept.Words == words ? kept : (words, pipeline)).Pipeline;
+        }
+
+        foreach (string gone in _pipelines.Keys.Where(name => !stable.ContainsKey(name))) _pipelines.TryRemove(gone, out _);
+        Volatile.Write(ref _settled, Tuple.Create(graph, (IDictionary<string, FathomResilienceOptions>)stable));
+        return stable;
     }
 }

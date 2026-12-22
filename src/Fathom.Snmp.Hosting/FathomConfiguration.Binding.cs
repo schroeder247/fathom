@@ -149,18 +149,25 @@ public sealed partial class FathomConfiguration
     /// <param name="key">The key, sections joined by <c>:</c>.</param>
     internal static bool IsSecretKey(string key)
     {
-        RegisterMarks();
         string name = ConfigurationPath.GetSectionKey(key);
         string? parent = ConfigurationPath.GetParentPath(key);
         return FathomSecrets.IsSecret(name) || (parent is not null && FathomSecrets.IsSecret(ConfigurationPath.GetSectionKey(parent)));
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026:RequiresUnreferencedCode",
-        Justification = "Scans this assembly and the parts beneath it, whose [Secret]-marked properties are on the public options and model types the SDK itself fills and reads; nothing the scan needs can be trimmed away while they are bound.")]
-    private static void RegisterMarks()
+    // The marked models, named (FathomSecrets.Register<T>): naming a type keeps its properties and their marks in a
+    // trimmed or native AOT binary, which a scan of the assembly cannot promise. SecretRegistrationTests holds
+    // this list to what a scan finds. Said when the graph's type is first touched, so FathomSecrets.Keys is whole
+    // before anything reads a key.
+    static FathomConfiguration()
     {
-        FathomSecrets.Register(typeof(FathomConfiguration).Assembly);
-        FathomSecrets.Register(typeof(SnmpEngine).Assembly);                           // the parts: a notification's community
+        FathomSecrets.Register<FathomEnvironmentOptions>();                            // FathomLevelOptions' Community, as each level says it
+        FathomSecrets.Register<FathomScopeOptions>();
+        FathomSecrets.Register<SnmpTargetOptions>();
+        FathomSecrets.Register<FathomDiscoverOptions>();
+        FathomSecrets.Register<SnmpAgentOptions>();
+        FathomSecrets.Register<SnmpUserOptions>();
+        FathomSecrets.Register<FathomPolicySetOptions>();
+        FathomSecrets.Register<SnmpNotification>();                                    // the parts: a notification's community
     }
 
     /// <summary>

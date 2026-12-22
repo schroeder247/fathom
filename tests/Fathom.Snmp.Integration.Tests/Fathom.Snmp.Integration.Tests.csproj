@@ -2,9 +2,9 @@
   <!--
     Two tiers in one project. The AgentContract runs against in-process twins of the lab on every run, so the
     gate pins those 6. The same contract against the lab's real agents, and the facts only a real network or
-    another implementation can settle (a subnet sweep, net-snmp's traps, Zabbix, snmp_exporter), are opt-in
+    another implementation can settle (a subnet sweep, net-snmp's traps, Zabbix, snmp_exporter, Vault), are opt-in
     (FATHOM_LAB=1) and skip anywhere else; a skipped fact does not count toward the pin, so lab/test.sh pins
-    all 26 where every one of them runs.
+    all 27 where every one of them runs.
   -->
   <PropertyGroup>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 6</TestingPlatformCommandLineArguments>
@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Secrets.HashiCorpVault/Fathom.Snmp.Secrets.HashiCorpVault.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />
   </ItemGroup>
   <ItemGroup>

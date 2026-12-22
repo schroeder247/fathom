@@ -16,6 +16,8 @@ Fathom.Snmp.Templates               export what a device implements: Zabbix, Pro
 Fathom.Snmp.Store                   history as a pipeline stage (EF Core)
 Fathom.Snmp.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
 Fathom.Snmp.Secrets.AzureKeyVault   the `azure-key-vault` secret store kind, over Microsoft's configuration provider
+Fathom.Snmp.Secrets.HashiCorpVault  the `hashicorp-vault` secret store kind, over VaultSharp and the KV version 2 engine
+Fathom.Snmp.Secrets.Aws             the `aws-secrets-manager` secret store kind, over Amazon's SDK
 Fathom.Snmp.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
 Fathom.Snmp.PowerShell              the shell surface — the cmdlets, over the session's one context (the session's root: a host over a configuration manager)
 Fathom.Snmp.Cli                     the `fathom` command line: task-named commands (get, walk, table, set, …) that mirror the cmdlets
@@ -141,6 +143,8 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `Fathom.Snmp.Wire.Tests` | Message round trips, secrets, RFC 3414 USM vectors, the v3 codec, credential stores. |
 | `Fathom.Snmp.Templates.Tests` | Zabbix and Prometheus documents, parsed back and asserted. |
 | `Fathom.Snmp.Secrets.AzureKeyVault.Tests` | The `azure-key-vault` store over the vault's REST protocol: what is fetched, what a refusal says. |
+| `Fathom.Snmp.Secrets.HashiCorpVault.Tests` | The `hashicorp-vault` store over Vault's HTTP API: fields, mount, namespace, sign-in. The lab repeats it against a real Vault. |
+| `Fathom.Snmp.Secrets.Aws.Tests` | The `aws-secrets-manager` store over the service's own protocol: keys, prefix, region, what a refusal says. |
 | `Fathom.Snmp.Store.Tests` | Every SMI type round-tripping through SQLite, retention, cancellation. |
 | `Fathom.Snmp.PowerShell.Tests` | The cmdlets in a real runspace — the context's keys as parameters, layering, completion, the tree piping into a read, runspace isolation, `-WhatIf`. |
 | `Fathom.Snmp.Core.Tests` | `CompositionTests` (the algebra), `VariableScopeTests`, `PollingTests`, `ClockProbeTests` (the fake clock's own behaviour, pinned), `ChannelTests`, `UdpExchangeTests`, `MibTests`, `LoggingTests`, `ConfigurationTests`, `CoverageCompletionTests`. |

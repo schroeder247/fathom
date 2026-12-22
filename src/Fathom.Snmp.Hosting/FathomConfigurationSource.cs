@@ -25,6 +25,11 @@ public sealed class FathomConfigurationSource(IDictionary? configuration = null)
 
     /// <inheritdoc/>
     public IConfigurationProvider Build(IConfigurationBuilder builder) => new FathomConfigurationProvider(this);
+
+    // Held while a change is made and heard out: a write to this layer, or a followed configuration taken beneath it. The
+    // framework listens for the next change only when the last one's listeners have returned, so a write announced in
+    // the middle of a reload would be read back only some time later.
+    internal System.Threading.Lock Commit { get; } = new();
 }
 
 /// <summary>
@@ -95,8 +100,8 @@ internal sealed class FathomConfigurationProvider(FathomConfigurationSource sour
     /// <summary>Raise the reload token: the tree changed, and everything bound to the root re-binds.</summary>
     public void Announce() => OnReload();
 
-    /// <summary>One write at a time to this layer, whichever context makes it: a host's own and one borrowed from it share the layer.</summary>
-    public System.Threading.Lock Commit { get; } = new();
+    /// <summary>One change at a time to this layer, whichever context makes it: a host's own and one borrowed from it share the layer.</summary>
+    public System.Threading.Lock Commit => source.Commit;
 
     // The container the last segment lives in, creating what is missing on the way: a list where the next
     // segment is an index, a dictionary otherwise.
@@ -309,7 +314,8 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
         using Activity? activity = FathomHostingTelemetry.Source.StartActivity(FathomTelemetryNames.SpanConfigurationReload);
         long started = TimeProvider.System.GetTimestamp();
-        Exception? refused = Take();
+        Exception? refused;
+        lock (_over.Commit) refused = Take();
         TimeSpan took = TimeProvider.System.GetElapsedTime(started);
         if (refused is null)
         {

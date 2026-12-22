@@ -91,8 +91,8 @@ public class ValueRenderingTests
 
     /// <summary>
     /// <b>L2.</b> A sample serialises with its value as it reads: a serializer that walks public properties —
-    /// System.Text.Json, PowerShell's ConvertTo-Json — found only the value's Type and EncodedLength and
-    /// dropped the value itself. <see cref="SnmpVariableSample.Text"/> is the rendered value beside its type.
+    /// System.Text.Json, PowerShell's ConvertTo-Json — finds <see cref="SnmpVariableSample.Text"/>, the value as its
+    /// definition renders it, beside the value itself, which System.Text.Json writes as its type and payload.
     /// </summary>
     [Fact]
     public void A_sample_serialises_its_rendered_value_beside_its_type()
@@ -103,7 +103,8 @@ public class ValueRenderingTests
         System.Text.Json.Nodes.JsonNode json = System.Text.Json.Nodes.JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(sample))!;
 
         Assert.Equal("00:1A:2B:3C:4D:5E", (string?)json["Text"]);
-        Assert.Equal((int)SmiType.OctetString, (int?)json["Value"]?["Type"]);
+        Assert.Equal("OctetString", (string?)json["Value"]?["type"]);                       // and the value itself is whole: its type and its octets
+        Assert.Equal("0x001A2B3C4D5E", (string?)json["Value"]?["value"]);
     }
 
     [Fact]

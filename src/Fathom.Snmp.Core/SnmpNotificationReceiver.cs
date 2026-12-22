@@ -14,6 +14,12 @@ namespace Fathom;
 /// subscription object: <c>await foreach</c> over the receiver, and query it with LINQ like anything else
 /// that arrives over time.
 /// </summary>
+/// <remarks>
+/// <b>Threads and ownership.</b> One reader at a time: a second concurrent enumeration is refused, because serving it
+/// would mean duplicating every notification or splitting them. Its counters are safe to read from any thread. A
+/// receiver you opened is yours to dispose, which closes its socket and ends its reader; one a container injected by
+/// name is the container's, follows the configuration, and is not ended by disposing it.
+/// </remarks>
 public interface ISnmpNotificationReceiver : IAsyncEnumerable<SnmpNotification>, IAsyncDisposable
 {
     /// <summary>Where it is listening.</summary>
@@ -474,6 +480,9 @@ internal static partial class NotificationLog
 
     [LoggerMessage(EventId = 1506, Level = LogLevel.Warning, Message = "An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}")]
     public static partial void NotificationRefused(this ILogger logger, string source, string reason);
+
+    [LoggerMessage(EventId = 1509, Level = LogLevel.Error, Message = "Receiver '{Receiver}', written into the running configuration, could not be opened: {Reason}")]
+    public static partial void ReceiverNotOpened(this ILogger logger, Exception failure, string receiver, string reason);
 
     [LoggerMessage(EventId = 1045, Level = LogLevel.Error, Message = "The receiver failed handling a datagram from {Source} and it was dropped")]
     public static partial void NotificationFailed(this ILogger logger, Exception failure, string source);

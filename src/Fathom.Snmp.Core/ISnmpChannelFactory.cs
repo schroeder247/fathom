@@ -15,6 +15,10 @@ namespace Fathom;
 /// clients: the expensive, shared thing lives below, and what a caller holds is disposable and cheap. An
 /// environment whose <c>Exchange:</c> words ask for sockets of its own gets them below as well: the factory holds them
 /// for every channel into that environment and closes them when the container is disposed.
+/// <para>
+/// <b>Threads and ownership.</b> One per container, safe to call from any thread. What <c>Create</c> returns is the
+/// caller's own to dispose, and disposing it closes nothing shared.
+/// </para>
 /// </remarks>
 public interface ISnmpChannelFactory
 {

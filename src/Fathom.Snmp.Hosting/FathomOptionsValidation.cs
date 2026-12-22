@@ -28,8 +28,8 @@ namespace Fathom;
 /// <param name="secrets">What reads the graph's secrets: the container's, so a token nothing can open is a fault like any other, or none where no container exists yet.</param>
 internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets) : IValidateOptions<FathomConfiguration>
 {
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a condition written as text is what reading the configuration means; a configuration with none compiles nothing")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a condition may name are the target's, listed on SnmpTarget")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     public ValidateOptionsResult Validate(string? name, FathomConfiguration options)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -53,7 +53,11 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         if (options.Exchange is { } exchange) Exchange("Fathom:Exchange", exchange, problems);
         Pipelines(options, problems);
         foreach ((string named, FathomPolicyOptions policy) in options.Policies)
-            if (policy.Set is { } set) Resilience($"Fathom:Policies:{named}:Set", set.Resilience, options, problems);
+            if (policy.Set is { } set)
+            {
+                Leaf($"Fathom:Policies:{named}:Set", new FathomPolicySetOptionsValidator().Validate(null, set), problems);
+                Resilience($"Fathom:Policies:{named}:Set", set.Resilience, options, problems);
+            }
         foreach ((string key, FathomEnvironmentOptions environment) in options.Environments)
         {
             string here = $"Fathom:Environments:{key}";
@@ -80,12 +84,16 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
 
         // How many cables out an exploration follows: the annotation says 1 to 16, and the graph is where it is read
-        // (ValidateDataAnnotations sees only the root's own members, never a section's).
+        // (the root has no generated validator of its own: this walk is what visits each section).
         if (options.Identify is { Hops: < 1 or > 16 } identify)
             problems.Add($"Fathom:Identify:Hops: {identify.Hops} is outside 1 to 16; an exploration follows at least one cable and at most sixteen");
 
+        foreach ((string receiverName, SnmpReceiverOptions receiver) in options.Receivers)
+            Leaf($"Fathom:Receivers:{receiverName}", new SnmpReceiverOptionsValidator().Validate(null, receiver), problems);
+
         foreach ((string agentName, SnmpAgentOptions agent) in options.Agents)
         {
+            Leaf($"Fathom:Agents:{agentName}", new SnmpAgentOptionsValidator().Validate(null, agent), problems);
             foreach (string network in agent.Communities.Keys)
                 if (!System.Net.IPNetwork.TryParse(network, out _)) problems.Add($"Fathom:Agents:{agentName}:Communities: '{network}' is not a network in CIDR notation");
             foreach (string network in agent.WriteCommunities.Keys)
@@ -112,6 +120,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         if (options.Security is { } security)
             for (int i = 0; i < security.Users.Count; i++)
             {
+                Leaf($"Fathom:Security:Users:{i}", new SnmpUserOptionsValidator().Validate(null, security.Users[i]), problems);
+
                 // The rule is UsmUser's own (RFC 3414 §3.1: no priv without auth, no auth without a passphrase);
                 // this only says where in the configuration the user that breaks it is.
                 try { _ = FathomSettlement.User(security.Users[i], $"Fathom:Security:Users:{i}", reader); }
@@ -220,8 +230,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
                 yield return $"Fathom:Sinks:{sink}: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for";
     }
 
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = "compiling a rule written as text is what validating it means; a configuration without one compiles nothing")]
-    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = "the members a rule may name are the sample's, listed in FathomPredicates")]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     private static void Rule(string here, FathomLogRuleOptions rule, List<string> problems)
     {
         if (string.IsNullOrWhiteSpace(rule.When)) { problems.Add($"{here}: a rule has no When"); return; }
@@ -233,6 +243,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     private static void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
     {
         if (level.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
+        if (level.Retries is { } retries and (< 0 or > 16)) problems.Add($"{here}:Retries must be 0 to 16, not {retries}");
         if (level.MaxRepetitions is { } page and < 1) problems.Add($"{here}:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
         if (level.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
         if (level.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");

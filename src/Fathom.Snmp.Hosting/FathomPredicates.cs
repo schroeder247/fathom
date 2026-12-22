@@ -38,6 +38,15 @@ public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel
 /// </summary>
 public static class FathomPredicates
 {
+    // Why the entry points that read a configuration (AddSnmp, AddFathom, FathomContext.From, FathomConfiguration.Bind)
+    // carry no RequiresDynamicCode of their own though a Where or When in the configuration is compiled from text.
+    // Not "a configuration without one compiles nothing", which is a statement about the user's data: the text
+    // compiles and runs in a native AOT binary. The tree it parses to is interpreted where code cannot be emitted,
+    // and what it may name is kept below by DynamicDependency. tools/aot-smoke publishes and runs a watch's Where,
+    // a sink's Where and a policy's condition in CI, so this is checked on every change (design review AOT-01).
+    internal const string TextRunsUnderAot = "A predicate written as text is parsed to an expression tree, which System.Linq.Expressions interprets where dynamic code is not supported; tools/aot-smoke runs a watch's, a sink's and a policy's in a native AOT binary on every change.";
+    internal const string GrammarIsKept = "The members a predicate written as text may name are the sample's and the target's, kept through trimming by the DynamicDependency attributes on FathomPredicates; tools/aot-smoke runs them in a trimmed binary on every change.";
+
     /// <summary>What a predicate may reach on each admitted type: its public properties, fields and methods.</summary>
     internal const DynamicallyAccessedMemberTypes Grammar =
         DynamicallyAccessedMemberTypes.PublicProperties | DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicMethods;
@@ -188,8 +197,8 @@ public static class FathomPredicates
     /// <summary>
     /// A predicate over samples, compiled so that it judges a failure by what it can see. One that reads the value --
     /// <see cref="SnmpVariableSample.Value"/> or its <see cref="SnmpVariableSample.Text"/> -- is about values, and a
-    /// failure, which has none, never matches it: its NULL would otherwise read as 0, and <c>Value.ToInt64() &lt; 100</c>
-    /// would hold for every target that could not be read. One that reads only where a sample came from, its object or
+    /// failure, which has none, never matches it: its NULL is no number, so <c>Value.ToInt64() &lt; 100</c> would
+    /// throw for every target that could not be read. One that reads only where a sample came from, its object or
     /// its <see cref="SnmpVariableSample.Failure"/> judges a failure as it judges a value.
     /// </summary>
     /// <param name="predicate">The predicate, as an expression tree: parsed from text, or a lambda.</param>

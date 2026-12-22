@@ -9239,7 +9239,7 @@ $refused.Exception.Message</dev:code>
         <dev:remarks>
           <maml:para>SnmpErrorException
 InvalidOperation
-agent returned error-status 17 (notWritable) at index 1</maml:para>
+agent returned error-status 17 (notWritable) at index 1 (1.3.6.1.2.1.1.1.0)</maml:para>
           <maml:para>sysDescr is read-only, so the agent answers notWritable: a non-terminating SnmpErrorException in the InvalidOperation category, which the error variable keeps.</maml:para>
         </dev:remarks>
       </command:example>

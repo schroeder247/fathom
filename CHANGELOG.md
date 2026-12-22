@@ -6,6 +6,31 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`FathomSecrets.Register<T>()`**: name a model whose properties carry `[Secret]`, and its keys are redacted,
+  encrypted and audited like the SDK's own. Naming the type is what keeps the marks in a trimmed or native AOT binary;
+  `Register(Assembly)` stays for an untrimmed application and says so.
+
+- **A failure says which device, which object, why, and whether to ask again.** Every `SnmpException` carries `Target`
+  (the device's name) and `IsTransient`; `SnmpErrorException.Object` is the object the agent's index points at, resolved
+  against the request that was actually sent; `SnmpAuthenticationException.Reason` says which v3 failure it is
+  (`WrongDigest`, `UnknownUserName`, `NotInTimeWindow`, ...) and `Counter` the usmStats object a Report named.
+
+- **`sample.IsFailure` and `sample.TryGetValue(out value)`** on `SnmpVariableSample`: the one question to ask of each
+  sample in a stream across devices. `TryGetValue` is false for a failure and for `noSuchObject`, `noSuchInstance` and
+  `endOfMibView`.
+
+- **`GetOrDefaultAsync` for strings and other reference types**: `string? name = await channel.GetOrDefaultAsync(SnmpV2Mib.SysName)`,
+  on a channel, a client and a target; on a scope it answers by device, as `GetAsync` does.
+
+- **The value types serialize whole.** System.Text.Json writes an `Oid` as its dotted text (also as a dictionary
+  key), an `SnmpValue` as `{"type":"Counter32","value":42}` (octets as `"0x…"`), and a `Varbind` as both, and reads
+  each back as the same value; an `Oid` also converts from text through `TypeDescriptor`. An OID used to come out as an
+  array of numbers and a value as its type alone.
+
+- **`SnmpValue.TryGetInt64`, `TryGetUInt64`, `TryGetOid`, `TryGetBytes`**: the conversions that answer `false`
+  rather than throw. And **exact unsigned comparisons**: `value > someUInt64` and `value == someUInt32` compare a
+  Counter64 as the number it is, and a comparison with a whole `double` is exact too.
+
 - **More ways to a module's client.** `site.GetClients<IfMib.Client>()` is one per device beneath a scope or an environment, by
   name; `factory.Create<IfMib.Client>("core-1")` takes a name known at run time; and with one device declared with its client,
   the client is injected by its type alone. `mib[oid]` is the object an OID is, or is an instance of.
@@ -42,6 +67,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **`Fathom.Snmp.Secrets.Aws`.** `AddFathomAwsSecretsManager()` registers the `aws-secrets-manager` secret store kind,
+  signed in as the AWS SDK is. The last part of a reference is a key of the secret's key/value pairs.
+- **`Fathom.Snmp.Secrets.HashiCorpVault`.** `AddFathomHashiCorpVault()` registers the `hashicorp-vault` secret store kind
+  over the KV version 2 engine, signed in with a token, AppRole or Kubernetes. The last part of a reference is the field.
 - **`Fathom.Snmp.Secrets.AzureKeyVault`.** `AddFathomAzureKeyVault()` registers the `azure-key-vault` secret store kind:
   Microsoft's own configuration provider, signed in as the process is, fetching only the secrets the configuration refers to.
 
@@ -594,8 +623,14 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 ## Changed
 
 - **The site's front page starts at the front door.** What Fathom is in two sentences, the three ways in (C#,
-  PowerShell, the command line) as cards to their quickstarts, what it does in six lines, then one short example and a
-  shorter "find your way" table. The lab-device block is folded under the example.
+  PowerShell, the command line) as cards to their quickstarts, what it does, then one short example whose first read is a typed MIB read
+  (`GetAsync(SnmpV2Mib.SysName)`) at one device and at the whole environment, and a shorter "find your way" table.
+  The lab-device block is folded under the example.
+
+- **Every shared part says what it promises about threads and ownership**, and a test holds each sentence: a channel,
+  the engine, the channel factory, a context, the data plane and a monitor are safe to share; a receiver has one reader;
+  what you minted or opened is yours to dispose, and what a container injected by name is the container's.
+
 - **The documentation has three homes.** The README is a short front door with a quickstart; the
   [docs site](https://schroeder247.github.io/fathom/) is the learning path and reference; the new
   [wiki](https://github.com/schroeder247/fathom/wiki) holds the FAQ, a glossary, a Net-SNMP translation table, the
@@ -627,6 +662,59 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A bound written on the configuration is enforced** (design review AOT-02). An agent's `Concurrency` (1 to 4096)
+  and `Bind`, a receiver's `Bind`, a user's `Name`, a policy's `Retries`, `MaxRepetitions`, `InFlight` and `Rate`, and
+  a level's `Retries` (0 to 16) were annotated and checked by nothing: `Agents:edge:Concurrency: 5000000` started. Each
+  is now refused at start, naming its place, by the validator the framework generates from the annotation. The
+  reflective `ValidateDataAnnotations()` on the root, which saw none of them, is gone, and with it the
+  `Microsoft.Extensions.Options.DataAnnotations` dependency.
+
+- **A secret stays masked in a trimmed or native AOT binary** (AOT-03). The set of secret keys was filled by scanning
+  each assembly for `[Secret]`, which finds only what a trimmer kept, so a key could drop out and its value be shown
+  by `context["...:Community"]`. The SDK now names its marked models, which keeps them.
+
+- **The native AOT check covers every package that claims it** (AOT-01, AOT-04). `tools/aot-smoke` references and
+  roots all nine AOT-compatible packages, so the compiler analyses each one's whole public surface, and runs a typed
+  table read, a watch's, a sink's and a policy's condition written as text, a secret read by key and as JSON, and a
+  refused bound. The six places that read a configuration without a dynamic-code warning now say why that holds
+  (the text is interpreted under AOT, and CI runs it) instead of "a configuration without one compiles nothing".
+
+- **What `AddSnmp` leaves no longer depends on the order or the number of calls.** In a plain `ServiceCollection`,
+  `AddSnmp()` before the configuration was registered silently read nothing from it; whether code or the file won for a
+  target, an agent or a receiver depended on which verb came first; and every `AddSnmpTarget`, `AddSnmpAgent` or
+  `AddSnmpChannelDecorator` registered another validator and another copy of a dozen services. The configuration is
+  now read when the options are made, code always speaks after the file, and the registrations are made once.
+
+- **A write to a context is read back at once, even while a followed file is being taken.** `Add-FathomWatch`, or `context.Set(...)`, made
+  while a save to the file was still being heard on another thread could return before the configuration showed it.
+- **An injected channel or client names with the MIBs loaded now.** The channel factory kept the MIB it was built with, so a module
+  added to a followed `Mibs:Directories` folder was known to the container and unknown to every channel and client already injected,
+  and to every one made after it.
+- **A device's breaker survives a change that is not about it.** A target that names a `Resilience` pipeline got a
+  new pipeline, and so a closed breaker and a fresh rate limiter, on every reload of anything in the configuration, and
+  the old one was kept for the life of the process. A pipeline is now rebuilt only when the words of the target or of a
+  pipeline it names change, and the ones a device's earlier words built are let go.
+
+- **An agent and a trap receiver injected by name are the ones running now.** After a reload changed an agent's words,
+  `[FromKeyedServices("sim")] ISnmpListener` was the closed listener, and a receiver's changed words (`Bind`, `Buffer`)
+  were never taken at all. Both are now views that follow the name, and receivers follow the configuration as agents do:
+  one `await foreach` over an injected receiver reads on across the change and ends when the name is taken out. A
+  receiver a change cannot open is logged by name (event 1509) and the others keep receiving. Disposing either view
+  ends nothing; the factory closes what it opened.
+
+- **Disposing an injected channel ends nothing.** `await using var channel = provider.GetRequiredKeyedService<ISnmpChannel>("core-1")`
+  used to make that name throw `ObjectDisposedException` for everyone else in the process when no tree was composed.
+  The injected channel is the container's: disposing it is harmless, what was minted for it is released when the
+  configuration it was minted under is replaced, and at the container's end. A channel from
+  `ISnmpChannelFactory.Create` is still the caller's own to dispose.
+
+- **A reload that does not validate no longer stops what was injected.** With `services.AddSnmp(...)` or
+  `services.AddFathom(...)` over a configuration that reloads, one typo in the file used to make every injected channel,
+  client, agent and receiver throw from every call until the file was fixed. The last configuration that validated now
+  stays in force for every reader of `IOptionsMonitor<FathomConfiguration>`: the refusal is said once (event 1027), the
+  change that validates again is taken (1028), and the health check is `Degraded` with the reason in between. A host that
+  starts on an invalid configuration is still refused at once.
 
 - **A reload binds the configuration once.** Hearing whether the options refuse a change made the whole configuration a second
   time, on every reload of a host composed with `AddFathom()`. With 2,000 targets a reload is about a fifth faster.
@@ -1308,6 +1396,35 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **An agent or a receiver with no `Bind` is refused at start**, also one registered with a factory
+  (`AddSnmpAgent("sim", provider => ...)` needs `agent => agent.Bind = "..."` or `Agents:sim:Bind`). The annotation
+  always said so; an empty `Bind` used to resolve the empty host name, which binds whatever address the machine's own
+  name answers to.
+
+- **A mistake in the program beneath a scope is thrown, not said as failure samples.** A read, walk or write across a
+  scope used to turn anything a device's channel threw into failure samples, so an `ObjectDisposedException` or a null
+  in a decorator looked like a device that did not answer, and a typed read silently left the device out. Only what a
+  device or the network can cause is an answer now (`SnmpException`, a socket, stream, handshake or timeout failure);
+  anything else reaches the caller.
+
+- **Channel decorators wrap first-registered-outermost, as documented.** Two decorators registered with
+  `ConfigureChannelDefaults` or `AddSnmpChannelDecorator` used to wrap in the reverse order, and a device's own
+  (`AddSnmpTarget(...).AddDecorator(...)`) sat outside the defaults. Now the first registered sees a request first, and
+  the defaults sit outside a device's own, so a default guard such as `AsReadOnly()` cannot be stepped around.
+  Only a host with two or more decorators sees a difference.
+
+- **`SnmpValue`'s conversions check.** `ToInt64`, `ToInt32`, `ToUInt32`, `ToUInt64`, `ToTimeSpan`, `ToOid`,
+  `ToByteArray`, `ToIPAddress`, the explicit casts and `As<T>()` for those types throw `InvalidCastException` for a
+  value that is not what was asked for (a string, NULL or `noSuchInstance` read as a number used to be 0; a number read
+  as an OID used to be the empty OID) and `OverflowException` for a number that does not fit (a Gauge32 of
+  3 000 000 000 through `ToInt32()` used to be negative). Any number converts to any numeric type it fits. A query
+  written `Value.ToInt64() > 1000` over values that are not all numbers now throws: write `Value > 1000`, which holds
+  for no string. `AsInt64`, `AsUInt64`, `AsOid` and `AsBytes` stay as the unchecked views.
+- **`default(SnmpValue)` is NULL**, not INTEGER 0, and equals `SnmpValue.Null`.
+- **Values copy the arrays they are made from.** `new Oid(uint[])`, `SnmpValue.OctetString(byte[])`, `Opaque(byte[])`,
+  `IpAddress(byte[])` and `FromParts` copy, and `Deconstruct` hands out a copy: changing the array afterwards no
+  longer changes the value (or a dictionary key).
 
 - **`Observe` is `Watch`**, everywhere, with no alias: `IFathomPollable.Watch(plan)`. The typed table form with an interval is for a
   node composed by hand; a node the configuration composed refuses an interval, because its `Variables` say it.

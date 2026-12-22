@@ -30,15 +30,23 @@ public enum SnmpVersion : byte
 /// </summary>
 [CollectionBuilder(typeof(Oid), nameof(Create))]
 [DebuggerDisplay("{ToString(),nq}")]
+[System.Text.Json.Serialization.JsonConverter(typeof(OidJsonConverter))]
+[System.ComponentModel.TypeConverter(typeof(OidTypeConverter))]
 public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOperators<Oid, Oid, bool>, IReadOnlyList<uint>, IParsable<Oid>, ISpanParsable<Oid>, ISpanFormattable, IUtf8SpanParsable<Oid>, IUtf8SpanFormattable
 {
     private readonly uint[]? _arcs;
 
-    /// <summary>Wrap an arc array (not copied — treat as immutable).</summary>
-    public Oid(uint[] arcs) => _arcs = arcs;
+    /// <summary>An OID of these arcs. The array is copied: an OID is a key, and a key does not change when its maker reuses a buffer.</summary>
+    /// <param name="arcs">The arcs.</param>
+    public Oid(uint[] arcs) => _arcs = arcs is null ? null : [.. arcs];
+
+    private Oid(uint[] arcs, bool owned) => _arcs = owned ? arcs : [.. arcs];
+
+    /// <summary>An OID over an array its maker has just made and will not touch again: not copied. The codec's and the parser's door.</summary>
+    internal static Oid Wrap(uint[] arcs) => new(arcs, owned: true);
 
     /// <summary>Build an OID from arcs — enables collection-expression syntax: <c>Oid o = [1, 3, 6, 1];</c></summary>
-    public static Oid Create(ReadOnlySpan<uint> arcs) => new(arcs.ToArray());
+    public static Oid Create(ReadOnlySpan<uint> arcs) => Wrap(arcs.ToArray());
 
     /// <summary>The arcs, as a read-only span.</summary>
     public ReadOnlySpan<uint> Arcs => _arcs;
@@ -120,7 +128,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
             if (part.IsEmpty || !uint.TryParse(part, CultureInfo.InvariantCulture, out arcs[idx++])) return false;
             start = i + 1;
         }
-        result = new Oid(arcs);
+        result = Oid.Wrap(arcs);
         return true;
     }
 
@@ -130,7 +138,7 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
         var arcs = new uint[Length + 1];
         Arcs.CopyTo(arcs);
         arcs[Length] = arc;
-        return new Oid(arcs);
+        return Oid.Wrap(arcs);
     }
 
     /// <summary>
@@ -146,12 +154,12 @@ public readonly struct Oid : IEquatable<Oid>, IComparable<Oid>, IComparisonOpera
         var arcs = new uint[Length + suffix.Length];
         Arcs.CopyTo(arcs);
         suffix.Arcs.CopyTo(arcs.AsSpan(Length));
-        return new Oid(arcs);
+        return Oid.Wrap(arcs);
     }
 
     /// <summary>The arcs after <paramref name="prefix"/> (the instance/index suffix), or empty if not a prefix.</summary>
     public Oid Suffix(Oid prefix)
-        => StartsWith(prefix) ? new Oid(Arcs[prefix.Length..].ToArray()) : default;
+        => StartsWith(prefix) ? Oid.Wrap(Arcs[prefix.Length..].ToArray()) : default;
 
     /// <summary>Whether this OID starts with <paramref name="prefix"/> (subtree containment).</summary>
     public bool StartsWith(Oid prefix) => Arcs.StartsWith(prefix.Arcs); // vectorized MemoryExtensions
@@ -296,8 +304,10 @@ public static class SmiTypeExtensions
 /// common numeric/exception values are allocation-free.
 /// </summary>
 [DebuggerDisplay("{Type}: {ToString(),nq}")]
+[System.Text.Json.Serialization.JsonConverter(typeof(SnmpValueJsonConverter))]
 public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFormattable, IUtf8SpanFormattable,
-    IComparisonOperators<SnmpValue, int, bool>, IComparisonOperators<SnmpValue, long, bool>, IComparisonOperators<SnmpValue, double, bool>
+    IComparisonOperators<SnmpValue, int, bool>, IComparisonOperators<SnmpValue, long, bool>, IComparisonOperators<SnmpValue, double, bool>,
+    IComparisonOperators<SnmpValue, uint, bool>, IComparisonOperators<SnmpValue, ulong, bool>
 {
     private readonly long _num;
     private readonly object? _ref;   // byte[] for OctetString/Opaque/IpAddress; uint[] for OID
@@ -361,7 +371,12 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 
     private int? Order(long other) => Number is { } number ? number.CompareTo((Int128)other) : null;
 
-    private int? Order(double other) => Number is { } number && !double.IsNaN(other) ? ((double)number).CompareTo(other) : null;
+    private int? Order(ulong other) => Number is { } number ? number.CompareTo((Int128)other) : null;
+
+    // Exactly when the double is a whole number (a Counter64 past 2^53 is not rounded to its neighbour), else as doubles.
+    private int? Order(double other) => Number is not { } number || double.IsNaN(other) ? null
+        : double.IsInteger(other) && Math.Abs(other) < 1e38 ? number.CompareTo((Int128)other)
+        : ((double)number).CompareTo(other);
 
     // int as well as long: an expression tree binds an operator by its exact operand types, and a text predicate's
     // literal (Value > 90) is an int -- so without these a rule written as text would not find the long ones.
@@ -405,6 +420,36 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// <summary>Whether a numeric value is at least the number.</summary>
     public static bool operator >=(SnmpValue left, double right) => left.Order(right) >= 0;
 
+    // uint: a Gauge32 or Counter32 compared with the number it was read into. Both unsigned widths are stated, since a uint converts as well to long as to ulong and would otherwise be ambiguous.
+
+    /// <summary>Whether a numeric value is the number; a value that is no number is none.</summary>
+    public static bool operator ==(SnmpValue left, uint right) => left.Order((ulong)right) == 0;
+    /// <summary>Whether the value is not that number (also when it is no number).</summary>
+    public static bool operator !=(SnmpValue left, uint right) => left.Order((ulong)right) != 0;
+    /// <summary>Whether a numeric value is below the number.</summary>
+    public static bool operator <(SnmpValue left, uint right) => left.Order((ulong)right) < 0;
+    /// <summary>Whether a numeric value is above the number.</summary>
+    public static bool operator >(SnmpValue left, uint right) => left.Order((ulong)right) > 0;
+    /// <summary>Whether a numeric value is at most the number.</summary>
+    public static bool operator <=(SnmpValue left, uint right) => left.Order((ulong)right) <= 0;
+    /// <summary>Whether a numeric value is at least the number.</summary>
+    public static bool operator >=(SnmpValue left, uint right) => left.Order((ulong)right) >= 0;
+
+    // ulong: a Counter64 compared exactly, past long's range and past a double's precision. Both unsigned widths are stated, since a uint converts as well to long as to ulong and would otherwise be ambiguous.
+
+    /// <summary>Whether a numeric value is the number; a value that is no number is none.</summary>
+    public static bool operator ==(SnmpValue left, ulong right) => left.Order((ulong)right) == 0;
+    /// <summary>Whether the value is not that number (also when it is no number).</summary>
+    public static bool operator !=(SnmpValue left, ulong right) => left.Order((ulong)right) != 0;
+    /// <summary>Whether a numeric value is below the number.</summary>
+    public static bool operator <(SnmpValue left, ulong right) => left.Order((ulong)right) < 0;
+    /// <summary>Whether a numeric value is above the number.</summary>
+    public static bool operator >(SnmpValue left, ulong right) => left.Order((ulong)right) > 0;
+    /// <summary>Whether a numeric value is at most the number.</summary>
+    public static bool operator <=(SnmpValue left, ulong right) => left.Order((ulong)right) <= 0;
+    /// <summary>Whether a numeric value is at least the number.</summary>
+    public static bool operator >=(SnmpValue left, ulong right) => left.Order((ulong)right) >= 0;
+
     /// <summary>How a numeric value orders against a number: negative, zero or positive; <see langword="null"/> when it is no number.</summary>
     /// <param name="other">The number.</param>
     public int? CompareTo(long other) => Order(other);
@@ -419,13 +464,19 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 
     private SnmpValue(SmiType type, long num, object? @ref)
     {
-        Type = type;
+        _kind = (byte)(type + 1);
         _num = num;
         _ref = @ref;
     }
 
-    /// <summary>The SMI type of this value.</summary>
-    public SmiType Type { get; }
+    // The type, kept one above its number, so that the all-zero value says "no type" and not the enum's first member.
+    private readonly byte _kind;
+
+    /// <summary>
+    /// The SMI type of this value. <see langword="default"/> is <see cref="SmiType.Null"/>: a value nobody made is
+    /// no value, not an INTEGER 0 that reads like a real answer (design review API-01).
+    /// </summary>
+    public SmiType Type => _kind == 0 ? SmiType.Null : (SmiType)(_kind - 1);
 
     /// <summary>
     /// This value's two parts — the number and the bytes — for a store that must round-trip it exactly.
@@ -449,7 +500,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         number = _num;
         payload = _ref switch
         {
-            byte[] bytes => bytes,
+            byte[] bytes => [.. bytes],
             uint[] arcs => System.Runtime.InteropServices.MemoryMarshal.AsBytes(arcs.AsSpan()).ToArray(),
             _ => null,
         };
@@ -463,15 +514,15 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     {
         SmiType.ObjectIdentifier when payload is not null
             => new SnmpValue(type, 0, System.Runtime.InteropServices.MemoryMarshal.Cast<byte, uint>(payload).ToArray()),
-        _ => new SnmpValue(type, number, payload),
+        _ => new SnmpValue(type, number, payload is null ? null : (byte[])[.. payload]),
     };
 
     /// <summary>A signed INTEGER.</summary>
     public static SnmpValue Integer(long value) => new(SmiType.Integer, value, null);
     /// <summary>A NULL.</summary>
     public static SnmpValue Null { get; } = new(SmiType.Null, 0, null);
-    /// <summary>An OCTET STRING (bytes not copied — treat as immutable).</summary>
-    public static SnmpValue OctetString(byte[] bytes) => new(SmiType.OctetString, 0, bytes);
+    /// <summary>An OCTET STRING. The bytes are copied.</summary>
+    public static SnmpValue OctetString(byte[] bytes) => new(SmiType.OctetString, 0, Copy(bytes));
     /// <summary>
     /// An OCTET STRING holding <paramref name="text"/>'s UTF-8 octets: an <c>SnmpAdminString</c> as RFC 3411 §5 defines it,
     /// and a <c>DisplayString</c> (RFC 2579) when the text is ASCII — what <c>sysName</c>, <c>sysDescr</c> and
@@ -480,10 +531,16 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// <param name="text">The text.</param>
     public static SnmpValue OctetString(string text)
         => new(SmiType.OctetString, 0, System.Text.Encoding.UTF8.GetBytes(text ?? throw new ArgumentNullException(nameof(text))));
-    /// <summary>An Opaque.</summary>
-    public static SnmpValue Opaque(byte[] bytes) => new(SmiType.Opaque, 0, bytes);
-    /// <summary>An IpAddress (4 bytes).</summary>
-    public static SnmpValue IpAddress(byte[] four) => new(SmiType.IpAddress, 0, four);
+    /// <summary>An Opaque. The bytes are copied.</summary>
+    public static SnmpValue Opaque(byte[] bytes) => new(SmiType.Opaque, 0, Copy(bytes));
+    /// <summary>An IpAddress (4 bytes). The bytes are copied.</summary>
+    public static SnmpValue IpAddress(byte[] four) => new(SmiType.IpAddress, 0, Copy(four));
+
+    // A value is immutable, so it does not share the array it was made from (design review API-03).
+    private static byte[] Copy(byte[] bytes) => [.. bytes ?? throw new ArgumentNullException(nameof(bytes))];
+
+    /// <summary>A value over octets its maker has just made and will not touch again: not copied. The decoder's door.</summary>
+    internal static SnmpValue Owned(SmiType type, byte[] octets) => new(type, 0, octets);
 
     /// <summary>
     /// An IpAddress from an <see cref="IPAddress"/>, refusing anything SMI cannot carry.
@@ -534,14 +591,70 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         _ => 0,   // NULL and the v2 exception values carry no content
     });
 
-    /// <summary>Read the value as a signed integer (Integer).</summary>
+    /// <summary>
+    /// The number field as it is, whatever the type: the unchecked view, for code that has already looked at
+    /// <see cref="Type"/>. Zero for a value that is no number. Prefer <see cref="ToInt64"/> or <see cref="TryGetInt64"/>, which check.
+    /// </summary>
     public long AsInt64() => _num;
-    /// <summary>Read the value as an unsigned integer (Counter/Gauge/TimeTicks/Counter64).</summary>
+    /// <summary>The number field as unsigned, whatever the type: unchecked, as <see cref="AsInt64"/>. Prefer <see cref="ToUInt64"/> or <see cref="TryGetUInt64"/>.</summary>
     public ulong AsUInt64() => unchecked((ulong)_num);
-    /// <summary>Read the raw bytes (OctetString/Opaque/IpAddress).</summary>
+    /// <summary>The raw bytes (OctetString/Opaque/IpAddress) as a view; empty for any other type.</summary>
     public ReadOnlySpan<byte> AsBytes() => _ref as byte[];
-    /// <summary>Read the value as an OID.</summary>
-    public Oid AsOid() => _ref is uint[] arcs ? new Oid(arcs) : default;
+    /// <summary>The OID, or the empty OID for a value that is not one: unchecked. Prefer <see cref="ToOid"/> or <see cref="TryGetOid"/>.</summary>
+    public Oid AsOid() => _ref is uint[] arcs ? Oid.Wrap(arcs) : default;
+
+    /// <summary>The value as a signed 64-bit integer, when it is a number that fits one.</summary>
+    /// <param name="value">The number, or zero.</param>
+    /// <returns><see langword="false"/> for a value that is no number (a string, an OID, NULL, an exception) or a Counter64 past <see cref="long.MaxValue"/>.</returns>
+    public bool TryGetInt64(out long value)
+    {
+        if (Number is { } number && number <= long.MaxValue)
+        {
+            value = (long)number;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
+    /// <summary>The value as an unsigned 64-bit integer, when it is a number that is not negative.</summary>
+    /// <param name="value">The number, or zero.</param>
+    /// <returns><see langword="false"/> for a value that is no number, or a negative INTEGER.</returns>
+    public bool TryGetUInt64(out ulong value)
+    {
+        if (Number is { } number && number >= 0)
+        {
+            value = (ulong)number;
+            return true;
+        }
+
+        value = 0;
+        return false;
+    }
+
+    /// <summary>The value as an OID, when it is an OBJECT IDENTIFIER.</summary>
+    /// <param name="value">The OID, or the empty one.</param>
+    public bool TryGetOid(out Oid value)
+    {
+        value = AsOid();
+        return Type is SmiType.ObjectIdentifier;
+    }
+
+    /// <summary>The value's octets, when it carries octets (OCTET STRING, Opaque, IpAddress).</summary>
+    /// <param name="value">The octets as a view, or empty.</param>
+    public bool TryGetBytes(out ReadOnlySpan<byte> value)
+    {
+        value = AsBytes();
+        return Type is SmiType.OctetString or SmiType.Opaque or SmiType.IpAddress;
+    }
+
+    // The checked conversions' one refusal and one range check: a value that is no number has no number to give,
+    // and a number that does not fit is not silently another number.
+    private Int128 Numeric(Type target) => Number ?? throw CannotConvert(target);
+
+    private static T Fit<T>(Int128 number) where T : System.Numerics.INumber<T> => T.CreateChecked(number);
+
     /// <summary>Whether this is one of the SNMPv2 exception markers.</summary>
     public bool IsException => Type is SmiType.NoSuchObject or SmiType.NoSuchInstance or SmiType.EndOfMibView;
 
@@ -882,14 +995,25 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// <summary>The boxing shim <see cref="ConvertTo"/> binds to — <c>As&lt;T&gt;</c> in delegate shape.</summary>
     private static object BoxedAs<T>(SnmpValue value) => value.As<T>()!;
 
-    /// <summary>Cast an INTEGER to a signed integer.</summary>
-    public static explicit operator long(SnmpValue v) => v.AsInt64();
-    /// <summary>Cast an INTEGER to a 32-bit signed integer.</summary>
-    public static explicit operator int(SnmpValue v) => (int)v.AsInt64();
-    /// <summary>Cast a Counter32/Gauge32/TimeTicks to a 32-bit unsigned integer.</summary>
-    public static explicit operator uint(SnmpValue v) => (uint)v.AsUInt64();
-    /// <summary>Cast a Counter64 (or any unsigned) to a 64-bit unsigned integer.</summary>
-    public static explicit operator ulong(SnmpValue v) => v.AsUInt64();
+    // The numeric casts check (design review API-01): a value that is no number is an InvalidCastException, and a
+    // number that does not fit the target is an OverflowException -- never 0, and never a wrapped number.
+
+    /// <summary>Cast a number to a signed 64-bit integer.</summary>
+    /// <exception cref="InvalidCastException">The value is no number.</exception>
+    /// <exception cref="OverflowException">A Counter64 past <see cref="long.MaxValue"/>.</exception>
+    public static explicit operator long(SnmpValue v) => Fit<long>(v.Numeric(typeof(long)));
+    /// <summary>Cast a number to a 32-bit signed integer.</summary>
+    /// <exception cref="InvalidCastException">The value is no number.</exception>
+    /// <exception cref="OverflowException">The number does not fit.</exception>
+    public static explicit operator int(SnmpValue v) => Fit<int>(v.Numeric(typeof(int)));
+    /// <summary>Cast a number to a 32-bit unsigned integer.</summary>
+    /// <exception cref="InvalidCastException">The value is no number.</exception>
+    /// <exception cref="OverflowException">The number is negative or does not fit.</exception>
+    public static explicit operator uint(SnmpValue v) => Fit<uint>(v.Numeric(typeof(uint)));
+    /// <summary>Cast a number to a 64-bit unsigned integer.</summary>
+    /// <exception cref="InvalidCastException">The value is no number.</exception>
+    /// <exception cref="OverflowException">The number is negative.</exception>
+    public static explicit operator ulong(SnmpValue v) => Fit<ulong>(v.Numeric(typeof(ulong)));
     /// <summary>Cast an OCTET STRING to text.</summary>
     /// <remarks>
     /// The value AS TEXT, which is <see cref="ToString()"/> — not the payload bytes decoded as a string.
@@ -899,14 +1023,19 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// the RFC 2579 DISPLAY-HINT is applied.
     /// </remarks>
     public static explicit operator string(SnmpValue v) => v.ToString();
-    /// <summary>Cast to raw bytes.</summary>
-    public static explicit operator byte[](SnmpValue v) => v.AsBytes().ToArray();
+    /// <summary>Cast a value that carries octets (OCTET STRING, Opaque, IpAddress) to a copy of them.</summary>
+    /// <exception cref="InvalidCastException">The value carries no octets.</exception>
+    public static explicit operator byte[](SnmpValue v) => v.TryGetBytes(out ReadOnlySpan<byte> bytes) ? bytes.ToArray() : throw v.CannotConvert(typeof(byte[]));
     /// <summary>Cast an OBJECT IDENTIFIER value to an <see cref="Oid"/>.</summary>
-    public static explicit operator Oid(SnmpValue v) => v.AsOid();
-    /// <summary>Cast a TimeTicks to a duration.</summary>
-    public static explicit operator TimeSpan(SnmpValue v) => TimeSpan.FromMilliseconds(v.AsUInt64() * 10);
-    /// <summary>Cast an IpAddress to an <see cref="IPAddress"/>.</summary>
-    public static explicit operator IPAddress(SnmpValue v) => new(v.AsBytes().ToArray());
+    /// <exception cref="InvalidCastException">The value is not an OBJECT IDENTIFIER.</exception>
+    public static explicit operator Oid(SnmpValue v) => v.TryGetOid(out Oid oid) ? oid : throw v.CannotConvert(typeof(Oid));
+    /// <summary>Cast a count of hundredths of a second (TimeTicks, or the INTEGER of a TimeInterval) to a duration.</summary>
+    /// <exception cref="InvalidCastException">The value is no number.</exception>
+    public static explicit operator TimeSpan(SnmpValue v) => TimeSpan.FromMilliseconds((double)v.Numeric(typeof(TimeSpan)) * 10);
+    /// <summary>Cast an address of four or sixteen octets to an <see cref="IPAddress"/>.</summary>
+    /// <exception cref="InvalidCastException">The value is not four or sixteen octets.</exception>
+    public static explicit operator IPAddress(SnmpValue v)
+        => v.TryGetBytes(out ReadOnlySpan<byte> bytes) && bytes.Length is 4 or 16 ? new IPAddress(bytes) : throw v.CannotConvert(typeof(IPAddress));
 
     // CA2225 named alternates for the explicit casts above — the FDG names (ToInt32/ToByteArray/…), each a
     // one-line forward to the operator that owns the conversion, so a language without user-defined
@@ -953,6 +1082,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
     /// a response budget actually spends, so an agent honouring <c>maxMsgSize</c> sums this rather than
     /// approximating it.
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public int EncodedLength => Fathom.Asn.BerLength.Tlv(Oid.EncodedLength + Value.EncodedLength);
 
     /// <summary>The canonical, round-trippable text form: <c>&lt;oid&gt; = &lt;Type&gt;: &lt;value&gt;</c>.</summary>
@@ -1022,7 +1152,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         return true;
     }
 
-    private static string Encode(SnmpValue v) => v.Type switch
+    internal static string Encode(SnmpValue v) => v.Type switch
     {
         SmiType.Integer => $"INTEGER: {v.AsInt64()}",
         SmiType.Counter32 => $"Counter32: {v.AsUInt64()}",
@@ -1040,7 +1170,7 @@ public readonly record struct Varbind(Oid Oid, SnmpValue Value)
         _ => $"{v.Type}:",
     };
 
-    private static bool TryDecode(string token, string payload, out SnmpValue value)
+    internal static bool TryDecode(string token, string payload, out SnmpValue value)
     {
         value = SnmpValue.Null;
         try

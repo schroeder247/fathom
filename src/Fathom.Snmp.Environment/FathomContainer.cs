@@ -320,6 +320,17 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     int ISnmpFanOut.Devices => this is FathomTargetNode ? 1 : Leaves(true, static (_, v) => v, [], static _ => true).Count();
 
     /// <summary>
+    /// Whether a failure is a device's answer: what a peer or the network can cause (<see cref="SnmpException"/>, which
+    /// is every protocol failure; a socket, a stream or a handshake that failed; a timeout; the leaf's own deadline). Those
+    /// become failure samples and the read goes on. Anything else is a mistake in the program (a disposed object, a bad
+    /// argument, a null) and is thrown to the reader: said as samples, a typed read across a scope would leave the
+    /// device out and the mistake would look like a device that did not answer (design review API-04).
+    /// </summary>
+    private static bool IsTheDevices(Exception failed, CancellationToken reader) => failed
+        is SnmpException or System.Net.Sockets.SocketException or IOException or TimeoutException or System.Security.Authentication.AuthenticationException
+        || (failed is OperationCanceledException && !reader.IsCancellationRequested);
+
+    /// <summary>
     /// <b>A leaf's answer, its failure included.</b> A leaf that fails -- before it returns a sequence, or after some of
     /// it -- answers with a failure for each object it was asked (<see cref="SnmpVariableSample.Failure"/>), by its own
     /// clock, and the read goes on with its siblings: a faulted source ends that source only (PHILOSOPHY-APPLIED §6.1),
@@ -340,20 +351,18 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         Exception? failure = null;
         try
         {
-#pragma warning disable CA1031 // whatever a leaf throws is its answer, said as samples; only the reader leaving ends the read
             try { reading = ask(cancellationToken).GetAsyncEnumerator(cancellationToken); }
-            catch (Exception failed) when (failed is not OperationCanceledException || !cancellationToken.IsCancellationRequested) { failure = failed; }
+            catch (Exception failed) when (IsTheDevices(failed, cancellationToken)) { failure = failed; }
 
             while (reading is not null && failure is null)
             {
                 bool more;
                 try { more = await reading.MoveNextAsync().ConfigureAwait(false); }
-                catch (Exception failed) when (failed is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                catch (Exception failed) when (IsTheDevices(failed, cancellationToken))
                 {
                     failure = failed;
                     break;
                 }
-#pragma warning restore CA1031
 
                 if (!more) break;
                 yield return reading.Current;
