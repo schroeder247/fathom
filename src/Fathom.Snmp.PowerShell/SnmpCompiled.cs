@@ -12,7 +12,7 @@ namespace Fathom.PowerShell;
 /// <b>The SDK's typed reads, reached from a shell that has no generics.</b> A name resolves to a compiled handle
 /// in the context's <see cref="MibTypes"/>; the read is then the SDK's own generic verb, closed over the handle's
 /// type arguments — <see cref="SnmpTypedObjects.Keyed{TRow, TKey}"/>, <see cref="SnmpTypedObjects.Shape{TRow}"/>,
-/// <c>GetValueAsync&lt;TGroup&gt;</c>, <c>SnapshotAsync&lt;TSnapshot&gt;</c> — so what the shell emits is exactly
+/// <c>GetAsync&lt;TGroup&gt;</c>, <c>GetAsync&lt;TSnapshot&gt;</c> — so what the shell emits is exactly
 /// what C# gets.
 /// </summary>
 /// <remarks>
@@ -25,10 +25,10 @@ internal static class SnmpCompiled
     private static readonly MethodInfo KeyedMethod = typeof(SnmpTypedObjects).GetMethod(nameof(SnmpTypedObjects.Keyed))!;
     private static readonly MethodInfo ShapeMethod = typeof(SnmpTypedObjects).GetMethod(nameof(SnmpTypedObjects.Shape))!;
     private static readonly MethodInfo GroupMethod = typeof(SnmpTypedObjects).GetMethods()
-        .Single(m => m.Name == nameof(SnmpTypedObjects.GetValueAsync) && m.GetGenericArguments().Length == 1
+        .Single(m => m.Name == nameof(SnmpTypedObjects.GetAsync) && m.GetGenericArguments().Length == 1
             && m.GetParameters()[1].ParameterType.IsGenericType && m.GetParameters()[1].ParameterType.GetGenericTypeDefinition() == typeof(MibGroup<>));
     private static readonly MethodInfo SnapshotMethod = typeof(SnmpSnapshot).GetMethods()
-        .Single(m => m.Name == nameof(SnmpSnapshot.SnapshotAsync) && m.IsGenericMethodDefinition && m.GetParameters()[0].ParameterType == typeof(ISnmpQueryable)
+        .Single(m => m.Name == nameof(SnmpSnapshot.GetAsync) && m.IsGenericMethodDefinition && m.GetParameters()[0].ParameterType == typeof(ISnmpQueryable)
             && m.GetParameters()[1].ParameterType == typeof(IProgress<SnmpReadProgress>));
 
     private static readonly ConcurrentDictionary<(MethodInfo, Type), MethodInfo> Closed = new();
@@ -38,7 +38,7 @@ internal static class SnmpCompiled
 
     /// <summary>
     /// A walk shaped by the compiled table: an <c>IReadOnlyDictionary&lt;TKey, TRow&gt;</c> for a keyed table, an
-    /// <c>IReadOnlyList&lt;TRow&gt;</c> otherwise — what <c>TableAsync</c> answers in C#.
+    /// <c>IReadOnlyList&lt;TRow&gt;</c> otherwise — what <c>GetAsync</c> answers in C#.
     /// </summary>
     /// <param name="table">A <see cref="MibTable{TRow}"/> or <see cref="MibTable{TRow, TKey}"/>.</param>
     /// <param name="walk">What the agent returned.</param>
@@ -56,14 +56,14 @@ internal static class SnmpCompiled
     public static IEnumerable Rows(object shaped)
         => shaped.GetType().GetProperty("Values")?.GetValue(shaped) as IEnumerable ?? (IEnumerable)shaped;
 
-    /// <summary>A group of scalars read with one GET, as its record: <c>GetValueAsync(SnmpV2Mib.System)</c>.</summary>
+    /// <summary>A group of scalars read with one GET, as its record: <c>GetAsync(SnmpV2Mib.System)</c>.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="group">A <see cref="MibGroup{TGroup}"/>.</param>
     /// <param name="cancellationToken">Reaches the socket.</param>
     public static Task<object> GroupAsync(ISnmpQueryable source, MibObject group, CancellationToken cancellationToken)
         => AwaitAsync(Invoke(Close(GroupMethod, group.GetType()), source, group, cancellationToken));
 
-    /// <summary>A module read whole into its compiled snapshot: <c>SnapshotAsync&lt;IfMib.Snapshot&gt;()</c>.</summary>
+    /// <summary>A module read whole into its compiled snapshot: <c>GetAsync&lt;IfMib.Snapshot&gt;()</c>.</summary>
     /// <param name="source">What to read.</param>
     /// <param name="snapshot">The module's <c>Snapshot</c> type.</param>
     /// <param name="progress">Where the read reports its GET and walks.</param>

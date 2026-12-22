@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 
 namespace Fathom;
 
@@ -77,6 +78,10 @@ public static class SnmpNaming
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
             => inner.WalkAsync(mib.Resolve(root), cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+            IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+            => SnmpWrites.Through(inner, mib, "node", values, cancellationToken);
 
         public FathomMonitor Observe(FathomPollPlan plan)
         {

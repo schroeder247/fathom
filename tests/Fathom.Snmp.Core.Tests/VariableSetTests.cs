@@ -187,7 +187,7 @@ public class VariableSetTests
     {
         var agent = new Agent(("1.3.6.1.2.1.1.1.0", "a switch"), ("1.3.6.1.2.1.1.5.0", "core-1"));
 
-        SnmpVariableSet snapshot = await agent.SnapshotAsync("system", Mib);
+        SnmpVariableSet snapshot = await agent.GetSubtreeAsync("system", Mib);
 
         Assert.Equal(2, snapshot.Count);
         Assert.Equal("core-1", snapshot.Get<string>("sysName.0"));
@@ -203,7 +203,7 @@ public class VariableSetTests
             Core1 with { Name = "core-2" }, new Device(("1.3.6.1.2.1.1.5.0", "core-2")));
         await using var env = new FathomEnvironment([core1, core2], mib: Mib);
 
-        SnmpVariableSetCollection sets = await env.SnapshotAsync("system");
+        SnmpVariableSetCollection sets = await env.GetSubtreeAsync("system");
 
         Assert.Equal(2, sets.Count);
         Assert.Equal("core-1", sets["core-1"].Get<string>("sysName.0"));
@@ -221,7 +221,7 @@ public class VariableSetTests
             Core1 with { Name = "core-2" }, new Device(("1.3.6.1.2.1.1.5.0", "core-2"), ("1.3.6.1.2.1.1.4.0", "noc@two")));
         await using var env = new FathomEnvironment([core1, core2], mib: Mib);
 
-        SnmpVariableSetCollection names = (await env.SnapshotAsync("system", Mib)).Subtree("sysName");
+        SnmpVariableSetCollection names = (await env.GetSubtreeAsync("system", Mib)).Subtree("sysName");
 
         Assert.Equal(["core-1", "core-2"], names.Select(set => set.Target!.Name));
         Assert.All(names, set => Assert.Single(set));
@@ -242,8 +242,8 @@ public class VariableSetTests
             Core1 with { Name = "core-2" }, new Device(("1.3.6.1.2.1.1.5.0", "core-2")));
         await using var env = new FathomEnvironment([core1, core2], mib: Mib);
 
-        SnmpVariableSetCollection snapshot = await env.SnapshotAsync("system", Mib);
-        SnmpVariableSetCollection read = await env.ReadAsync(["sysName.0"], Mib);
+        SnmpVariableSetCollection snapshot = await env.GetSubtreeAsync("system", Mib);
+        SnmpVariableSetCollection read = await env.GetVariablesAsync(["sysName.0"], Mib);
 
         Assert.Equal(["core-1", "core-2"], snapshot.Select(set => set.Target!.Name));
         Assert.Equal("core-1", snapshot["core-1"].Get<string>("sysName.0"));
@@ -267,9 +267,9 @@ public class VariableSetTests
         ISnmpQueryable plain = env;
 
         InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(
-            async () => await plain.SnapshotAsync("system", Mib));
+            async () => await plain.GetSubtreeAsync("system", Mib));
 
-        Assert.Contains("one set per target", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("answers one per target", refused.Message, StringComparison.Ordinal);
     }
 
     /// <summary>A target is a scope of one, and its read is its set — not a collection of one.</summary>
@@ -279,7 +279,7 @@ public class VariableSetTests
         await using var core1 = new FathomTargetNode(
             Core1, new Device(("1.3.6.1.2.1.1.5.0", "core-1")));
 
-        SnmpVariableSet snapshot = await core1.SnapshotAsync("system", Mib);
+        SnmpVariableSet snapshot = await core1.GetSubtreeAsync("system", Mib);
 
         Assert.Equal("core-1", snapshot.Get<string>("sysName.0"));
     }

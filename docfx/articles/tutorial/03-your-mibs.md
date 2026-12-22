@@ -101,32 +101,16 @@ Names are strings. Compiled, the same MIB becomes C#: a table is a dictionary of
 column is a typed property, and an enumeration is an `enum`. The standard modules already ship this way in
 `Fathom.Mibs` (`IfMib`, `SnmpV2Mib`, and others); your vendor's MIB gets the same treatment in one of two ways.
 
-**At build time.** Reference the generator as an analyzer, give the compiler the `.mib` file, and declare its class. The generator reads the module during
-the build, so a typo is a compile error:
-
-```xml
-<ItemGroup>
-  <ProjectReference Include="../Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  <AdditionalFiles Include="Mibs/*.mib" />
-</ItemGroup>
-```
-
-The generator is not in the NuGet packages yet: build-time typing needs the Fathom source checkout beside your project,
-and the path above is relative to it. From the packages, compile at run time instead (below); a `[MibModule]` class with
-no generator referenced stays empty, and the compiler then says the member you used does not exist.
-
-<!-- snippet: mibs-as-types-any-module -->
-```csharp
-[MibModule("ACME-FAN-MIB")]
-public static partial class AcmeFanMib;
-```
+**At build time.** Put the `.mib` file anywhere in your project. The `Fathom.Snmp` packages bring the generator, which reads
+every `.mib` file during the build and makes each module a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`. There is
+nothing to declare, and a typo in your code is a compile error.
 
 Then read through the types. The compiled module carries its own names, so this read works with or without the
 `Mibs` section:
 
 <!-- snippet: tutorial-your-mibs-typed -->
 ```csharp
-IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> fans = await core.TableAsync(AcmeFanMib.AcmeFanTable);   // keyed by (tray, slot)
+IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry> fans = await core.GetAsync(AcmeFanMib.AcmeFanTable);   // keyed by (tray, slot)
 foreach (((int tray, int slot), AcmeFanMib.AcmeFanEntry fan) in fans)
     Console.WriteLine($"tray {tray}, slot {slot}: {fan.AcmeFanSpeed} rpm");
 ```

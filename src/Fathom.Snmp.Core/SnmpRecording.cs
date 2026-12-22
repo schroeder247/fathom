@@ -15,7 +15,7 @@ namespace Fathom;
 /// LibreNMS keeps a thousand devices in, so a recording made here plays there and one made there plays here.
 /// </summary>
 /// <remarks>
-/// A snapshot of a real agent (<c>SnmpSnapshot.SnapshotAsync</c>)
+/// A snapshot of a real agent (<c>SnmpSnapshot.GetAsync</c>)
 /// written with <see cref="WriteSnmprec"/> is a fixture: read back with <see cref="ReadSnmprec"/> and served
 /// (<see cref="SnmpServe.Serve(SnmpVariableSet, IPEndPoint?, string?, string?, ISnmpCodec?, Microsoft.Extensions.Logging.ILogger?)"/>),
 /// it answers as the device did. snmpsim's variation modules (a tag such as <c>2:numeric</c>) make values move; a

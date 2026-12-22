@@ -90,7 +90,7 @@ internal static class ExtendFathom
     public static async Task<string> ExportAsync(ISnmpChannel channel, SnmpMib mib)
     {
         #region extend-fathom-export
-        string profile = new DatadogProfileExporter("core-1").Export(await channel.SnapshotAsync("1.3.6.1.2.1"), mib);
+        string profile = new DatadogProfileExporter("core-1").Export(await channel.GetSubtreeAsync("1.3.6.1.2.1"), mib);
         #endregion
         return profile;
     }

@@ -11,7 +11,7 @@ as `[FromKeyedServices("github")] HttpClient` is.
   bare `ServiceCollection`.
 - The `Fathom.Snmp.Environment` package (and `Fathom.Snmp.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
   and `using Microsoft.Extensions.DependencyInjection;`.
-- For the typed client: a compiled module, `AcmeFanMib`, declared as in [MIBs as types](../reference/mibs-as-types.md#any-module-one-line).
+- For the typed client: a compiled module, `AcmeFanMib`, from its `.mib` file as in [MIBs as types](../reference/mibs-as-types.md#your-own-module-the-file-is-enough).
 - **Minimum:** `AddFathom()` and one target; every other line on this page is optional.
 - **Fits into:** any class the container builds — a controller, a minimal API handler, a hosted service.
 
@@ -87,7 +87,7 @@ Its channel, untyped — any object, named as far as the MIB knows; the device n
 ```csharp
 public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
 {
-    public async Task<string> NameAsync() => (await core.ReadAsync(["sysName"])).Get<string>("sysName");
+    public async Task<string> NameAsync() => (await core.GetVariablesAsync(["sysName"])).Get<string>("sysName");
 }
 ```
 
@@ -114,7 +114,7 @@ read that answers once per target:
 public sealed class SiteReport([FromKeyedServices("lab")] IFathomEnvironment lab)
 {
     public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
-        => await lab["dallas"].TableAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
+        => await lab["dallas"].GetAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
 
     public Dictionary<string, AcmeFanMib.Client> Clients()
         => lab["dallas"].ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per fan
@@ -127,7 +127,7 @@ The root is every environment at once — one read across the whole estate, answ
 ```csharp
 public sealed class Estate(FathomEnvironments environments)
 {
-    public async Task<IReadOnlyDictionary<string, string>> NamesAsync() => await environments.GetValueAsync(SnmpV2Mib.SysName);   // every target, by name
+    public async Task<IReadOnlyDictionary<string, string>> NamesAsync() => await environments.GetAsync(SnmpV2Mib.SysName);   // every target, by name
 }
 ```
 
@@ -158,7 +158,7 @@ WebApplication app = builder.Build();
 app.MapFathom();                                               // the built-in tree, reads and data plane
 
 app.MapGet("/core/name", async ([FromKeyedServices("core-1")] ISnmpChannel core) =>
-    (await core.ReadAsync(["sysName"])).Get<string>("sysName"));
+    (await core.GetVariablesAsync(["sysName"])).Get<string>("sysName"));
 
 app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, int slot, FathomEnvironments environments) =>
     environments.Targets.TryGetValue(name, out IFathomTargetNode? node)
@@ -167,7 +167,7 @@ app.MapGet("/fans/{name}/{tray:int}/{slot:int}", async (string name, int tray, i
 
 app.MapGet("/sites/{site}/speeds", async (string site, [FromKeyedServices("lab")] IFathomEnvironment lab) =>
     lab.TryGetValue(site, out IFathomScope? scope)
-        ? Results.Ok((await scope.TableAsync(AcmeFanMib.AcmeFanTable)).ToDictionary(fan => fan.Key, fan => fan.Value.Values.Select(row => row.AcmeFanSpeed).ToArray()))
+        ? Results.Ok((await scope.GetAsync(AcmeFanMib.AcmeFanTable)).ToDictionary(fan => fan.Key, fan => fan.Value.Values.Select(row => row.AcmeFanSpeed).ToArray()))
         : Results.NotFound());
 
 app.Run();

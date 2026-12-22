@@ -19,7 +19,7 @@ FathomConfiguration configuration = Configuration();
 #region index-read-one-device
 await using FathomContext context = FathomContext.From(configuration);
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].SnapshotAsync("system");
+SnmpVariableSet system = await context.Environments.Targets["core-1"].GetSubtreeAsync("system");
 Console.WriteLine(system.Get<string>("sysName"));
 Console.WriteLine(system.Get<string>("sysDescr"));
 #endregion

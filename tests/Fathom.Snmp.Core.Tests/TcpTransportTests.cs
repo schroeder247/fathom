@@ -33,8 +33,8 @@ public sealed class TcpTransportTests
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
 
-        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
-        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet read = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
@@ -49,7 +49,7 @@ public sealed class TcpTransportTests
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new V3SnmpChannel(exchange, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(), Target(listener.EndPoint, user));
 
-        SnmpVariableSet read = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet read = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
     }
@@ -62,7 +62,7 @@ public sealed class TcpTransportTests
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new SnmpChannel(Target(listener.EndPoint) with { Timeout = TimeSpan.FromMilliseconds(300) }, exchange, new BerSnmpCodec());
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>A stream that stops framing is closed (event 1618), and the listener goes on serving others.</summary>
@@ -80,7 +80,7 @@ public sealed class TcpTransportTests
 
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
-        Assert.Equal("a switch", (await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", (await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>
@@ -113,11 +113,11 @@ public sealed class TcpTransportTests
         await using var listener = new TcpSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), logger: log, timeProvider: clock);
         await using var exchange = new TcpSnmpExchange();
         await using var channel = new SnmpChannel(Target(listener.EndPoint), exchange, new BerSnmpCodec());
-        await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
         clock.Advance(TcpListenerDeadline * 6);
         await Task.Delay(200, TestContext.Current.CancellationToken);
-        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
         Assert.Single(log.Collector.GetSnapshot(), record => record.Id.Id == 1614);
@@ -289,7 +289,7 @@ public sealed class TcpTransportTests
         await using var exchange = new TcpSnmpExchange(log);
         await using var channel = new SnmpChannel(Target(closed), exchange, new BerSnmpCodec());
 
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
         Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1308);
     }
 }

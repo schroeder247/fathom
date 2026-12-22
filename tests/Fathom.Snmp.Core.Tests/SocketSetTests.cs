@@ -25,7 +25,7 @@ public sealed class SocketSetTests
         var target = new SnmpTarget { Name = "loop", EndPoint = new IPEndPoint(IPAddress.Loopback, listener.EndPoint.Port), Retries = 0 };
         await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
 
-        SnmpVariableSet read = await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]);
+        SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
 
         Assert.Equal("everywhere", read.Get<string>("1.3.6.1.2.1.1.5.0"));
     }

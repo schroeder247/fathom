@@ -106,7 +106,7 @@ public sealed record MibColumn<TRow, T>(string Name, Oid Oid, string Module, Smi
 
 /// <summary>
 /// <b>A conceptual table: rows, walked with GETBULK.</b> A table whose INDEX can key a dictionary is a
-/// <see cref="MibTable{TRow, TKey}"/>, and <c>await device.TableAsync(IfMib.IfTable)</c> is its rows by that key;
+/// <see cref="MibTable{TRow, TKey}"/>, and <c>await device.GetAsync(IfMib.IfTable)</c> is its rows by that key;
 /// one whose INDEX cannot (a part compares by reference) is this, and its read is a list in index order. A watch
 /// that names either is a walk; an exporter emits a discovery rule.
 /// </summary>
@@ -145,7 +145,7 @@ public record MibTable<TRow>(string Name, Oid Oid, string Module, Oid Entry)
 
 /// <summary>
 /// <b>A conceptual table keyed by its typed INDEX</b> (RFC 2578 §7.7): <c>IfMib.IfTable</c> is a
-/// <c>MibTable&lt;IfEntry, int&gt;</c>, so <c>await device.TableAsync(IfMib.IfTable)</c> is an
+/// <c>MibTable&lt;IfEntry, int&gt;</c>, so <c>await device.GetAsync(IfMib.IfTable)</c> is an
 /// <see cref="IReadOnlyDictionary{TKey, TValue}"/> of <c>int</c> to <c>IfEntry</c> — the same collection a module
 /// snapshot's <c>IfTable</c> is — iterated in index order.
 /// </summary>
@@ -249,7 +249,7 @@ public sealed record MibModuleReference(string Name, Oid? Identity) : IReadOnlyC
 /// <summary>
 /// <b>A MIB module, compiled into an object</b> — what a generated module's <c>Snapshot</c> is: every scalar a
 /// property, every table a dictionary keyed by its typed INDEX. One explicit read fills it
-/// (<c>await device.SnapshotAsync&lt;IfMib.Snapshot&gt;()</c>); from there it is plain objects, never a property
+/// (<c>await device.GetAsync&lt;IfMib.Snapshot&gt;()</c>); from there it is plain objects, never a property
 /// that goes to the wire.
 /// </summary>
 /// <typeparam name="TSelf">The snapshot type itself.</typeparam>
@@ -272,7 +272,7 @@ public interface IMibSnapshot<TSelf> where TSelf : IMibSnapshot<TSelf>
 
 /// <summary>
 /// <b>A row of <typeparamref name="TRow"/>, named by its INDEX values</b> — what a generated row's <c>Key(...)</c>
-/// returns: <c>IfMib.IfEntry.Key(ifIndex: 3)</c>. It knows its table, so <c>RowAsync(key)</c> needs nothing else,
+/// returns: <c>IfMib.IfEntry.Key(ifIndex: 3)</c>. It knows its table, so <c>GetAsync(key)</c> needs nothing else,
 /// and a column of another table will not take it.
 /// </summary>
 /// <typeparam name="TRow">The row type the key belongs to.</typeparam>

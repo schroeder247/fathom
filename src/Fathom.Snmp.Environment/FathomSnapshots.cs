@@ -22,7 +22,7 @@ public static class FathomSnapshots
     /// <param name="branch">The subtree to walk on each target.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static async ValueTask<SnmpVariableSetCollection> SnapshotAsync(
+    public static async ValueTask<SnmpVariableSetCollection> GetSubtreeAsync(
         this IFathomScope scope,
         SnmpObjectReference branch,
         SnmpMib? mib = null,
@@ -38,7 +38,7 @@ public static class FathomSnapshots
     /// <param name="objects">What to ask each target for.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static async ValueTask<SnmpVariableSetCollection> ReadAsync(
+    public static async ValueTask<SnmpVariableSetCollection> GetVariablesAsync(
         this IFathomScope scope,
         IReadOnlyList<SnmpObjectReference> objects,
         SnmpMib? mib = null,
@@ -54,24 +54,24 @@ public static class FathomSnapshots
     /// <param name="branch">The subtree to walk.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<SnmpVariableSet> SnapshotAsync(
+    public static ValueTask<SnmpVariableSet> GetSubtreeAsync(
         this IFathomTargetNode target,
         SnmpObjectReference branch,
         SnmpMib? mib = null,
         CancellationToken cancellationToken = default)
-        => ((ISnmpQueryable)target).SnapshotAsync(branch, mib, cancellationToken);
+        => ((ISnmpQueryable)target).GetSubtreeAsync(branch, mib, cancellationToken);
 
     /// <summary>Read the named objects from one target: its set.</summary>
     /// <param name="target">The target.</param>
     /// <param name="objects">What to ask for.</param>
     /// <param name="mib">How to name the OIDs; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<SnmpVariableSet> ReadAsync(
+    public static ValueTask<SnmpVariableSet> GetVariablesAsync(
         this IFathomTargetNode target,
         IReadOnlyList<SnmpObjectReference> objects,
         SnmpMib? mib = null,
         CancellationToken cancellationToken = default)
-        => ((ISnmpQueryable)target).ReadAsync(objects, mib, cancellationToken);
+        => ((ISnmpQueryable)target).GetVariablesAsync(objects, mib, cancellationToken);
 
     /// <summary>Read a whole module from every target in a scope: one compiled object per target, by name.</summary>
     /// <remarks>
@@ -84,7 +84,7 @@ public static class FathomSnapshots
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static async ValueTask<IReadOnlyDictionary<string, TSnapshot>> SnapshotAsync<TSnapshot>(this IFathomScope scope, CancellationToken cancellationToken = default)
+    public static async ValueTask<IReadOnlyDictionary<string, TSnapshot>> GetAsync<TSnapshot>(this IFathomScope scope, CancellationToken cancellationToken = default)
         where TSnapshot : IMibSnapshot<TSnapshot>
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -119,9 +119,9 @@ public static class FathomSnapshots
     /// <typeparam name="TSnapshot">The module's generated <c>Snapshot</c>.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<TSnapshot> SnapshotAsync<TSnapshot>(this IFathomTargetNode target, CancellationToken cancellationToken = default)
+    public static ValueTask<TSnapshot> GetAsync<TSnapshot>(this IFathomTargetNode target, CancellationToken cancellationToken = default)
         where TSnapshot : IMibSnapshot<TSnapshot>
-        => ((ISnmpQueryable)target).SnapshotAsync<TSnapshot>(cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync<TSnapshot>(cancellationToken);
 
     // One GET for the module's scalars, one walk per table; the walks' samples together, since each table's
 

@@ -14,7 +14,7 @@ internal static class Troubleshoot
         #region troubleshoot-catch-the-family
         try
         {
-            await core.ReadAsync(["sysName"]);
+            await core.GetVariablesAsync(["sysName"]);
         }
         catch (SnmpException failure)
         {
@@ -49,7 +49,7 @@ internal static class Troubleshoot
     public static async Task ReproduceAsync(IFathomTargetNode core, ISnmpChannelFactory factory)
     {
         #region troubleshoot-reproduce
-        SnmpVariableSet set = await core.SnapshotAsync("system");
+        SnmpVariableSet set = await core.GetSubtreeAsync("system");
         await using ISnmpListener replica = set.Serve();
         ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint = replica.EndPoint, Community = "public" });
         #endregion

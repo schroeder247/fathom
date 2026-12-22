@@ -139,7 +139,7 @@ public sealed class HostingTests
 
         ISnmpListener sim = context.Services.GetRequiredKeyedService<ISnmpListener>("sim");
         ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
-        Assert.Equal("sim", (await channel.ReadAsync(["sysName.0"])).Get<string>("sysName.0"));
+        Assert.Equal("sim", (await channel.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
     }
 
     /// <summary>

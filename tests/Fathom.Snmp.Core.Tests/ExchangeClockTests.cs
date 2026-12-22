@@ -27,7 +27,7 @@ public sealed class ExchangeClockTests
             new SnmpTarget { Name = "silent", EndPoint = silent.LocalEndPoint!, Timeout = TimeSpan.FromMinutes(5), Retries = 0 },
             exchange, new BerSnmpCodec(), clock: clock);
 
-        Task read = channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")], SnmpMib.Default).AsTask();
+        Task read = channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")], SnmpMib.Default).AsTask();
         // Five minutes of the fake clock, in steps, until the read gives up: the timer is armed once the request is sent.
         for (int step = 0; step < 200 && !read.IsCompleted; step++)
         {

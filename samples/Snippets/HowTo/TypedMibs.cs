@@ -24,7 +24,7 @@ internal static class TypedMibs
     public static async Task CompiledTypesAsync(IFathomTargetNode core)
     {
         #region typed-mibs-compiled-types
-        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await core.TableAsync(IfMib.IfTable);   // keyed by ifIndex
+        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await core.GetAsync(IfMib.IfTable);   // keyed by ifIndex
         foreach (IfMib.IfEntry row in rows.Values)
             Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
         #endregion
@@ -42,8 +42,8 @@ internal static class TypedMibs
     public static async Task BoundTypeAsync(IFathomTargetNode core)
     {
         #region typed-mibs-bound-type-read
-        IReadOnlyList<Uplink> uplinks = await core.TableAsync<Uplink>();
-        SnmpTable shaped = await core.TableAsync("ifTable");            // the same rows, untyped
+        IReadOnlyList<Uplink> uplinks = await core.GetTableAsync<Uplink>();
+        SnmpTable shaped = await core.GetTableAsync("ifTable");            // the same rows, untyped
         #endregion
     }
 

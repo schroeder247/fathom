@@ -94,7 +94,7 @@ readable at any time.
 ```csharp
 try
 {
-    await channel.ReadAsync(["sysName"]);
+    await channel.GetVariablesAsync(["sysName"]);
 }
 catch (SnmpUnreachableException silent)
 {

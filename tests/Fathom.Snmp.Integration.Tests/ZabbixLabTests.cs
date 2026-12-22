@@ -99,7 +99,7 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
             // Fathom's own reading of the same plan on the same agent: scalars by name, the table by walk.
             SnmpTarget target = context.Environments.Targets.Select(node => node.Target).Single(t => t.Name == $"agent-{Lab.Agents.ToList().IndexOf(address) + 1:00}");
             await using ISnmpChannel channel = context.Channels.Create(target);
-            SnmpVariableSet scalars = await channel.ReadAsync(["sysUpTime.0", "sysName.0"]);
+            SnmpVariableSet scalars = await channel.GetVariablesAsync(["sysUpTime.0", "sysName.0"]);
             var rows = new List<SnmpVariableSample>();
             await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable"))) rows.Add(sample);
             SnmpTable table = SnmpTable.Shape(mib, "ifTable", rows);

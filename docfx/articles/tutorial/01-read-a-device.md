@@ -41,14 +41,14 @@ Fathom:
 
 `FathomContext.From` realises the configuration: the environment tree, the MIB that names every object, and the
 sockets every read shares. `context.Environments.Targets["core-1"]` is the device wherever the tree put it, and
-`ReadAsync` reads any objects by name in one request:
+`GetVariablesAsync` reads any objects by name in one request:
 
 <!-- snippet: tutorial-read-a-device-read -->
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
 IFathomTargetNode core = context.Environments.Targets["core-1"];
 
-SnmpVariableSet system = await core.ReadAsync(["sysName", "sysDescr", "sysUpTime"]);
+SnmpVariableSet system = await core.GetVariablesAsync(["sysName", "sysDescr", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")}: {system.Get<string>("sysDescr")}, up {system.Get<TimeSpan>("sysUpTime")}");
 ```
 
@@ -69,8 +69,8 @@ string at all:
 
 <!-- snippet: tutorial-read-a-device-typed -->
 ```csharp
-string name = await core.GetValueAsync(SnmpV2Mib.SysName);
-int interfaces = await core.GetValueAsync(IfMib.IfNumber);
+string name = await core.GetAsync(SnmpV2Mib.SysName);
+int interfaces = await core.GetAsync(IfMib.IfNumber);
 Console.WriteLine($"{name} has {interfaces} interfaces");
 ```
 
@@ -82,8 +82,8 @@ core-1 has 2 interfaces
 
 ## What you have
 
-`core` is a node of the tree, and every node reads the same way: `ReadAsync`, `GetValueAsync`, `WalkAsync`,
-`TableAsync` and `SnapshotAsync`, on one device or, in the next step, on a whole environment at once. Channels, OIDs
+`core` is a node of the tree, and every node reads the same way: `GetVariablesAsync`, `GetAsync`, `WalkAsync`,
+`GetTableAsync` and `GetSubtreeAsync`, on one device or, in the next step, on a whole environment at once. Channels, OIDs
 and the exchange are underneath, and you never had to name them; [step 10](10-channels-by-hand.md) opens that
 layer for when you want to build on it directly.
 

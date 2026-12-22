@@ -38,7 +38,7 @@ internal static class Quickstart
     {
         #region quickstart-read-by-name
         await using FathomContext context = FathomContext.From(configuration);
-        SnmpVariableSet read = await context.Environments.Targets["core-1"].ReadAsync(["sysName"]);
+        SnmpVariableSet read = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName"]);
         Console.WriteLine(read.Get<string>("sysName"));
         #endregion
         await steps(context);
@@ -47,7 +47,7 @@ internal static class Quickstart
     public static async Task WalkATableAsync(FathomContext context)
     {
         #region quickstart-walk-a-table
-        SnmpTable ifTable = await context.Environments.Targets["core-1"].TableAsync("ifTable");
+        SnmpTable ifTable = await context.Environments.Targets["core-1"].GetTableAsync("ifTable");
         Console.WriteLine($"{ifTable.Count} row(s); first ifDescr = {ifTable[0]["ifDescr"].As<string>()}");
         #endregion
     }

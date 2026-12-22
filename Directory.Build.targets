@@ -32,4 +32,9 @@ Evaluated AFTER each project body: the conditions here read what the project dec
   <ItemGroup Condition="'$(IsPackable)' != 'false' and '$(IsTestProject)' != 'true' and '$(OutputType)' != 'Exe' and '$(IsRoslynComponent)' != 'true'">
     <None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="" Visible="false" />
   </ItemGroup>
+  <!-- The MIB generator ships inside Fathom.Snmp.Core (analyzers/dotnet/cs), and NuGet leaves a dependency's analyzers out
+       by default: said here, so a project that installs any package above Core compiles its MIBs too. -->
+  <ItemGroup Condition="'$(IsPackable)' != 'false' and '$(IsRoslynComponent)' != 'true'">
+    <ProjectReference Update="@(ProjectReference)" PrivateAssets="none" />
+  </ItemGroup>
 </Project>

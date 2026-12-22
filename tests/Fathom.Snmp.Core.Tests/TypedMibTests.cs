@@ -92,7 +92,7 @@ public sealed class TypedMibTests
         ], SnmpMib.Default).Serve();
         await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
 
-        IReadOnlyDictionary<int, IfMib.IfEntry> table = await context.Environments["lab"].Targets["sw-1"].TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> table = await context.Environments["lab"].Targets["sw-1"].GetAsync(IfMib.IfTable);
 
         Assert.Equal([7, 12], table.Keys);
         Assert.Equal(new Counter32(500), table[7].IfInOctets);
@@ -127,8 +127,8 @@ public sealed class TypedMibTests
         await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
         IFathomTargetNode device = context.Environments["lab"].Targets["sw-1"];
 
-        IReadOnlyDictionary<int, IfMib.IfEntry> table = await device.TableAsync(IfMib.IfTable);
-        IfMib.Snapshot snapshot = await device.SnapshotAsync<IfMib.Snapshot>();
+        IReadOnlyDictionary<int, IfMib.IfEntry> table = await device.GetAsync(IfMib.IfTable);
+        IfMib.Snapshot snapshot = await device.GetAsync<IfMib.Snapshot>();
 
         Assert.Equal(snapshot.IfTable.Keys, table.Keys);
         Assert.Equal(snapshot.IfTable[12], table[12]);
@@ -151,14 +151,14 @@ public sealed class TypedMibTests
         await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
         IFathomTargetNode device = context.Environments["lab"].Targets["sw-1"];
 
-        IReadOnlyDictionary<int, IfMib.IfEntry> read = await device.TableAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> read = await device.GetAsync(IfMib.IfTable);
 
         Assert.Equal(ports, read.Values);
         Assert.Equal([1, 2], read.Keys);                                                                   // keyed by ifIndex, in index order
         Assert.Equal(IfMib.IfOperStatusValue.Down, read[2].IfOperStatus);
-        Assert.Equal(PhysicalAddress.Parse("AA-BB-CC-DD-EE-01"), await device.GetValueAsync(IfMib.IfPhysAddress, Oid.Parse("1")));   // one cell, typed
-        Assert.Equal(ports[1], await device.RowAsync(IfMib.IfTable, Oid.Parse("2")));                                          // one row, typed
-        SnmpProtocolException missing = await Assert.ThrowsAsync<SnmpProtocolException>(async () => await device.RowAsync(IfMib.IfTable, Oid.Parse("9")));
+        Assert.Equal(PhysicalAddress.Parse("AA-BB-CC-DD-EE-01"), await device.GetAsync(IfMib.IfPhysAddress, Oid.Parse("1")));   // one cell, typed
+        Assert.Equal(ports[1], await device.GetAsync(IfMib.IfTable, Oid.Parse("2")));                                          // one row, typed
+        SnmpProtocolException missing = await Assert.ThrowsAsync<SnmpProtocolException>(async () => await device.GetAsync(IfMib.IfTable, Oid.Parse("9")));
         Assert.Contains("no row indexed 9", missing.Message, StringComparison.Ordinal);
     }
 
@@ -179,15 +179,15 @@ public sealed class TypedMibTests
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
         IFathomTargetNode device = context.Environments["lab"].Targets["core-1"];
 
-        SnmpV2Mib.SystemGroup read = await device.GetValueAsync(SnmpV2Mib.System);
+        SnmpV2Mib.SystemGroup read = await device.GetAsync(SnmpV2Mib.System);
 
         Assert.Equal("core-1", read.SysName);
         Assert.Equal(TimeSpan.FromHours(1), read.SysUpTime);
         Assert.Equal(Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), read.SysObjectID);
         Assert.Equal(72, read.SysServices);
         Assert.Null(read.SysContact);                                                               // not served: absent, not ""
-        Assert.Equal("core-1", await device.GetValueAsync(SnmpV2Mib.SysName));                          // one scalar, typed
-        Assert.Equal(TimeSpan.FromHours(1), await device.GetValueAsync(SnmpV2Mib.SysUpTime));
+        Assert.Equal("core-1", await device.GetAsync(SnmpV2Mib.SysName));                          // one scalar, typed
+        Assert.Equal(TimeSpan.FromHours(1), await device.GetAsync(SnmpV2Mib.SysUpTime));
     }
 
     /// <summary>
@@ -209,7 +209,7 @@ public sealed class TypedMibTests
         await using ISnmpListener agent = served.Serve();
         await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
 
-        LldpMib.LldpLocalSystemDataGroup read = await context.Environments["lab"].Targets["core-1"].GetValueAsync(LldpMib.LldpLocalSystemData);
+        LldpMib.LldpLocalSystemDataGroup read = await context.Environments["lab"].Targets["core-1"].GetAsync(LldpMib.LldpLocalSystemData);
 
         Assert.True(typeof(LldpMib.LldpSystemCapabilitiesMap).IsDefined(typeof(FlagsAttribute), inherit: false));
         Assert.Equal([0x28], served["lldpLocSysCapSupported.0"].AsBytes().ToArray());

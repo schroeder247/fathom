@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using Microsoft.Extensions.Configuration;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Fathom.Snmp;
 
 namespace Fathom;
 
@@ -24,7 +25,7 @@ namespace Fathom;
 /// type or a predicate instead.
 /// </para>
 /// </remarks>
-public class FathomContainer : IFathomNode, IMibNaming
+public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
 {
     private readonly FathomTier _tier;
     private SnmpMib? _mib;
@@ -266,6 +267,24 @@ public class FathomContainer : IFathomNode, IMibNaming
             [.. Leaves(asked, static (mib, r) => mib.Resolve(r), [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.WalkAsync(leaf.Ask, stop), [leaf.Ask], leaf.Node, cancellationToken)))],
             cancellationToken);
     }
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The same fan-out as a read: every device beneath is written at once, by its own channel, and one that refuses or
+    /// does not answer says so as samples while the others are written.
+    /// </remarks>
+    public virtual IAsyncEnumerable<SnmpVariableSample> SetAsync(
+        IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        SnmpObjectReference[] written = [.. values.Select(value => new SnmpObjectReference(value.Oid))];
+        return GatherAsync(
+            [.. Leaves(values, static (_, v) => v, [], static _ => true).Select(leaf => leaf.Stamped(AnsweredAsync(stop => leaf.Node.SetAsync(leaf.Ask, stop), written, leaf.Node, cancellationToken)))],
+            cancellationToken);
+    }
+
+    // Asked by the write that answers with one value, before it sends anything.
+    int ISnmpFanOut.Devices => this is FathomTargetNode ? 1 : Leaves(true, static (_, v) => v, [], static _ => true).Count();
 
     /// <summary>
     /// <b>A leaf's answer, its failure included.</b> A leaf that fails -- before it returns a sequence, or after some of

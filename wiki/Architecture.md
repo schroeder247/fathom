@@ -136,7 +136,7 @@ holds that.
 | `Fathom.Snmp.Environment` | `AddFathom` and `FathomContext`: the tree, monitors, the data plane, watches, policies, sinks, telemetry |
 | `Fathom.Snmp.Configuration` | every source a configuration is read from: `AddYamlFile`, `AddFathomConfiguration` |
 | `Fathom.Snmp.Configuration.Generator` | the source generator that folds every options section into the graph |
-| `Fathom.Snmp.Mib.Generator` | the source generator that fills a `[MibModule("X")]` class from a `.mib` file |
+| `Fathom.Snmp.Mib.Generator` | the source generator that makes each `.mib` file in a project a C# class |
 | `Fathom.Snmp.Mib.Runtime` | compiles MIB modules into typed, signed assemblies at run time (`Import-SnmpMib`) |
 | `Fathom.Snmp.Templates` | `ZabbixTemplateExporter`, `ZabbixTemplateImporter`, `PrometheusTemplateExporter` |
 | `Fathom.Snmp.Compute` | mergeable aggregates over a series (moments, correlation), vectorized with `TensorPrimitives` |

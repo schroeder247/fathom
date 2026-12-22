@@ -34,8 +34,8 @@ public sealed class AddressFamilyTests
             await using var overSix = new SnmpChannel(new SnmpTarget { Name = "six", EndPoint = six.EndPoint, Retries = 0 }, exchange, codec);
             await using var overFour = new SnmpChannel(new SnmpTarget { Name = "four", EndPoint = four.EndPoint, Retries = 0 }, exchange, codec);
 
-            Assert.Equal("six", (await overSix.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
-            Assert.Equal("six", (await overFour.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+            Assert.Equal("six", (await overSix.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+            Assert.Equal("six", (await overFour.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
         }
     }
 
@@ -52,7 +52,7 @@ public sealed class AddressFamilyTests
         await using var exchange = new UdpSnmpExchange(new SnmpExchangeOptions { Sockets = 1 });
         await using var channel = new SnmpChannel(
             new SnmpTarget { Name = "silent", EndPoint = agent.LocalEndPoint!, Retries = 0, Timeout = TimeSpan.FromSeconds(2) }, exchange, new BerSnmpCodec());
-        Task reading = channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]).AsTask();
+        Task reading = channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]).AsTask();
 
         SocketReceiveFromResult asked = await agent.ReceiveFromAsync(new byte[1500], new IPEndPoint(IPAddress.Any, 0), TestContext.Current.CancellationToken);
         int port = ((IPEndPoint)asked.RemoteEndPoint).Port;
@@ -90,7 +90,7 @@ public sealed class AddressFamilyTests
                 await using var exchange = new UdpSnmpExchange(new SnmpExchangeOptions { Sockets = 1 });
                 await using var channel = new SnmpChannel(new SnmpTarget { Name = "four", EndPoint = agent.EndPoint, Retries = 0 }, exchange, new BerSnmpCodec());
 
-                Assert.Equal("four", (await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+                Assert.Equal("four", (await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
             }
         }
         finally

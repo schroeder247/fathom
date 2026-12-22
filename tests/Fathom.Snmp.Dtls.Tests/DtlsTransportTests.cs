@@ -52,7 +52,7 @@ public sealed class DtlsTransportTests
         => new(new SnmpTarget { Name = "dtls", EndPoint = agent, Retries = 0, Timeout = TimeSpan.FromSeconds(15) }, exchange, new TsmCodec());
 
     private static ValueTask<SnmpVariableSet> ReadAsync(SnmpChannel channel)
-        => channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        => channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
     /// <summary>
     /// <b>A trusted chain says who issued a certificate, not whose it is</b> (design review TLS-01). The DTLS client
@@ -206,12 +206,15 @@ public sealed class DtlsTransportTests
         using X509Certificate2 server = Ecdsa("CN=agent");
         using X509Certificate2 root = Authority("CN=root-ca");
         using X509Certificate2 issuing = Authority("CN=issuing-ca", root);
+        // Two leaves, one per client: Windows caches a credential by its certificate, so the same leaf offered first
+        // without its chain and then with it could go out as the first did, alone.
         using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
+        using X509Certificate2 second = IssuedBy(issuing, "CN=ops");
         var map = new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
         await using var listener = new DtlsSnmpListener(Agent(), new IPEndPoint(IPAddress.Loopback, 0), server, map);
         await using var chained = new DtlsSnmpExchange(_ => SnmpTls.Client(ops, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server)), chain: [issuing, root]));
         await using SnmpChannel channel = Channel(listener.EndPoint, chained);
-        await using DtlsSnmpExchange bare = Exchange(ops, server);
+        await using DtlsSnmpExchange bare = Exchange(second, server);
         await using SnmpChannel alone = Channel(listener.EndPoint, bare);
 
         // Without the chain first: Windows keeps every intermediate it has seen in the process, so once the chain has been

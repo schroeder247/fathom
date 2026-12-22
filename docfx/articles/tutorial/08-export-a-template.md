@@ -28,7 +28,7 @@ templates get wrong the moment an interface is added.
 
 <!-- snippet: tutorial-export-a-template-prometheus -->
 ```csharp
-SnmpVariableSet walked = await core.SnapshotAsync("system");
+SnmpVariableSet walked = await core.GetSubtreeAsync("system");
 string module = new PrometheusTemplateExporter("acme").Export(walked, mib);
 ```
 

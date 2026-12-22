@@ -351,7 +351,7 @@ The template document.
 
 ## NOTES
 
-For a device the SDK's side is `channel.SnapshotAsync(subtree, mib)` and then `exporter.Export(set, mib)`; for a scope it is `exporter.Export(scope, context.Options, mib)`, with `new ZabbixTemplateExporter(name)` or `new PrometheusTemplateExporter(name)` as the exporter.
+For a device the SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `exporter.Export(set, mib)`; for a scope it is `exporter.Export(scope, context.Options, mib)`, with `new ZabbixTemplateExporter(name)` or `new PrometheusTemplateExporter(name)` as the exporter.
 
 ## RELATED LINKS
 

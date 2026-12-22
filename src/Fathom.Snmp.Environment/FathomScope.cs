@@ -267,6 +267,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         // already makes (MibClients.Implements<T>), also when its sysORTable says nothing.
         _reads = mib is null ? channel : Answered.Over(channel.Knowing(mib));
         Wire = channel as ISnmpChannel;
+        _writes = channel as ISnmpWritable;
         _clock = clock ?? TimeProvider.System;
         _variables = new Lazy<SnmpVariableScopeCollection>(() => new SnmpVariableScopeCollection(Children.OfType<ISnmpVariableScope>(), Mib));
         // Its loggers are named by where it is in the tree, so a policy at any level above reaches it by prefix.
@@ -295,6 +296,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
 
     private readonly ISnmpQueryable _channel;
     private readonly ISnmpQueryable _reads;
+    private readonly ISnmpWritable? _writes;
     private readonly TimeProvider _clock;
 
     /// <summary>The clock this target's polls and answers are timed by: when it said something, or failed to.</summary>
@@ -584,6 +586,14 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         IAsyncEnumerable<SnmpVariableSample> mine = _reads.WalkAsync(asked, cancellationToken).Select(sample => sample.StampedBy(Target));
         IAsyncEnumerable<SnmpVariableSample>[] others = [.. Children.Where(child => child is not SnmpVariableScope).Select(child => child.WalkAsync(asked, cancellationToken))];
         return others.Length == 0 ? mine : new[] { mine }.Concat(others).ToAsyncEnumerable().SelectMany(answer => answer);
+    }
+
+    /// <inheritdoc/>
+    /// <remarks>One SET on the device's channel, so the bindings are applied together or not at all (RFC 3416 §4.2.5), whatever its branches. A refusal is thrown.</remarks>
+    public override IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        return SnmpWrites.Through(_writes, Mib, Name, values, cancellationToken).Select(sample => sample.StampedBy(Target));
     }
 
     /// <inheritdoc/>

@@ -202,7 +202,7 @@ public class LoggingPolicyTests
         await using var channel = new SnmpChannel(
             new SnmpTarget { Name = "sim", EndPoint = served.EndPoint, Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec(), logger: log);
 
-        await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("ifInOctets.1")]);
+        await channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("ifInOctets.1")]);
 
         IReadOnlyList<FakeLogRecord> records = log.Collector.GetSnapshot();
         Assert.Contains(records, r => r.Id.Id == 1100 && r.Message.Contains("GetRequest", StringComparison.Ordinal));

@@ -19,7 +19,7 @@ internal static class ExportATemplate
     public static async Task<string> PrometheusAsync(IFathomTargetNode core, SnmpMib mib)
     {
         #region tutorial-export-a-template-prometheus
-        SnmpVariableSet walked = await core.SnapshotAsync("system");
+        SnmpVariableSet walked = await core.GetSubtreeAsync("system");
         string module = new PrometheusTemplateExporter("acme").Export(walked, mib);
         #endregion
         return module;

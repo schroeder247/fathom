@@ -386,7 +386,7 @@ public static partial class SmiParser
     {
         string trimmed = clause.Trim();
         int newline = trimmed.IndexOf('\n', StringComparison.Ordinal);
-        return newline < 0 ? trimmed : string.Concat(trimmed.AsSpan(0, newline).TrimEnd(), " ...");
+        return newline < 0 ? trimmed : trimmed[..newline].TrimEnd() + " ...";
     }
 
     private static (MibNodeKind Kind, string? Syntax, string? TypeName) Classify(string macro, string body, HashSet<string> sequences)

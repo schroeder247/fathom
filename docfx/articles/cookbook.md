@@ -156,7 +156,7 @@ Output:
 <!-- snippet: read-one-value -->
 ```csharp
 IFathomTargetNode core = environment.Scopes["dc-a"]["core-1"];
-SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet read = await core.GetVariablesAsync(["sysName", "sysUpTime"]);
 string name = read.Get<string>("sysName");
 ```
 
@@ -227,8 +227,8 @@ Output:
 
 <!-- snippet: snapshot-and-diff -->
 ```csharp
-SnmpVariableSet before = await core.SnapshotAsync("system");
-SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].SnapshotAsync("system");
+SnmpVariableSet before = await core.GetSubtreeAsync("system");
+SnmpVariableSet other = await environment.Scopes["dc-a"]["core-2"].GetSubtreeAsync("system");
 SnmpVariableDiff diff = before.Diff(other);
 ```
 
@@ -243,10 +243,10 @@ Output:
 
 <!-- snippet: table-and-typed-rows -->
 ```csharp
-SnmpTable table = await core.TableAsync("ifTable");
+SnmpTable table = await core.GetTableAsync("ifTable");
 Print($"{table.Name}: {table.Count} rows; first ifDescr = {table[0]["ifDescr"].As<string>()}");
 
-IReadOnlyList<Interface> interfaces = await core.TableAsync<Interface>();
+IReadOnlyList<Interface> interfaces = await core.GetTableAsync<Interface>();
 ```
 
 with
@@ -277,7 +277,7 @@ Output:
 
 <!-- snippet: snapshot-all -->
 ```csharp
-SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");
+SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");
 ```
 
 Output:
@@ -502,11 +502,11 @@ A proxy in two lines.
 
 <!-- snippet: serve-a-snapshot -->
 ```csharp
-SnmpVariableSet snapshot = await core.SnapshotAsync("system");
+SnmpVariableSet snapshot = await core.GetSubtreeAsync("system");
 await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
 ISnmpChannel viaProxy = channels.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
-SnmpVariableSet proxied = await viaProxy.ReadAsync(["sysName"]);
+SnmpVariableSet proxied = await viaProxy.GetVariablesAsync(["sysName"]);
 ```
 
 Output:
@@ -625,7 +625,7 @@ await using SnmpServedTwins proxies = shared.Serve();                           
 await Task.WhenAll(proxies.WhenServedAsync("core-1"), proxies.WhenServedAsync("core-2"));   // each bound when its target first reports
 
 ISnmpChannel viaTwin = channels.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = proxies.EndPoints["core-1"] });
-SnmpVariableSet throughTwin = await viaTwin.ReadAsync(["ifInOctets.1", "sysUpTime"]);
+SnmpVariableSet throughTwin = await viaTwin.GetVariablesAsync(["ifInOctets.1", "sysUpTime"]);
 ```
 
 Output:

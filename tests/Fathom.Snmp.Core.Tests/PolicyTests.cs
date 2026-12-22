@@ -518,7 +518,7 @@ public sealed class PolicyTests
 
         SnmpTarget promoted = context.Environments.Targets["core-1"].Target;
         Assert.Equal(SnmpVersion.V3, promoted.Version);
-        SnmpVariableSet read = await context.Channels.Create(promoted).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await context.Channels.Create(promoted).GetVariablesAsync(["sysName.0"]);
 
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
     }
@@ -537,7 +537,7 @@ public sealed class PolicyTests
             .Policy("loopback", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.Community = "s3cret-core"))
             .Everywhere());
 
-        SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["core-1"].Target).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["core-1"].Target).GetVariablesAsync(["sysName.0"]);
 
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
     }

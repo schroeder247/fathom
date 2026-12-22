@@ -13,7 +13,7 @@ internal static class WriteSafely
     public static async Task<Varbind> OneObjectAsync(ISnmpChannel channel)
     {
         #region write-safely-one-object
-        string now = await channel.SetValueAsync(SnmpV2Mib.SysName, "edge-9");     // one SET, typed by the MIB, awaited
+        string now = await channel.SetAsync(SnmpV2Mib.SysName, "edge-9");     // one SET, typed by the MIB, awaited
         Console.WriteLine($"sysName.0 is now {now}");
         #endregion
         return new Varbind(SnmpV2Mib.SysName.Instance.ToOid(), SnmpValue.OctetString("edge-9"));
@@ -41,6 +41,39 @@ internal static class WriteSafely
             new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("edge-9")),
             new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("DC1 rack A")),
         ])) { }
+        #endregion
+    }
+
+    public static async Task ManyAsync(IFathomEnvironment environment)
+    {
+        #region write-safely-many
+        try
+        {
+            IReadOnlyDictionary<string, string> contacts = await environment.SetAsync(SnmpV2Mib.SysContact, "noc@example.net");
+            Console.WriteLine($"{contacts.Count} devices written");
+        }
+        catch (FathomSetException partly)
+        {
+            foreach ((string device, Exception why) in partly.Failures) Console.WriteLine($"{device}: {why.Message}");
+            Console.WriteLine($"written: {string.Join(", ", partly.Written)}");
+        }
+        #endregion
+    }
+
+    public static async Task ReadOnlySiteAsync(IFathomEnvironment environment)
+    {
+        #region write-safely-read-only-site
+        IFathomScope dallas = environment["dallas"].AsReadOnly();
+
+        string name = await dallas["core-1"].GetAsync(SnmpV2Mib.SysName);               // reads as before
+        try
+        {
+            await dallas["core-1"].SetAsync(SnmpV2Mib.SysName, "edge-9");               // refused, however far down
+        }
+        catch (SnmpRefusedException refused)
+        {
+            Console.WriteLine($"{name}: {refused.Message}");
+        }
         #endregion
     }
 

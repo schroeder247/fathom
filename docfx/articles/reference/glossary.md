@@ -43,7 +43,7 @@ lookup.
 
 | Word | Type | Meaning |
 | --- | --- | --- |
-| **channel** | `ISnmpChannel` | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `ReadAsync` |
+| **channel** | `ISnmpChannel` | a client bound to one target: `GetAsync`, `WalkAsync`, `SetAsync`, `GetVariablesAsync` |
 | **exchange** | `ISnmpExchange` | one request, one reply: the shared sockets, and the target's resilience above them |
 | **PDU** | `Pdu` | one request or reply, a list of varbinds (RFC 3416) |
 | **varbind** | `Varbind` | one (OID, value) pair on the wire |

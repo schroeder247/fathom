@@ -73,7 +73,7 @@ public class TableTests
     [Fact]
     public async Task A_walk_becomes_rows_keyed_by_their_index()
     {
-        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+        SnmpTable table = await new Agent().GetTableAsync("ifTable", Mib);
 
         Assert.Equal("ifTable", table.Name);
         Assert.Equal(2, table.Count);
@@ -87,7 +87,7 @@ public class TableTests
     [Fact]
     public async Task A_row_is_its_columns_by_name()
     {
-        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+        SnmpTable table = await new Agent().GetTableAsync("ifTable", Mib);
 
         SnmpRow first = table[0];
 
@@ -102,7 +102,7 @@ public class TableTests
     [Fact]
     public async Task A_table_is_indexed_by_its_row_index()
     {
-        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+        SnmpTable table = await new Agent().GetTableAsync("ifTable", Mib);
 
         Assert.Equal("eth1", table[Oid.Parse("2")]["ifDescr"].As<string>());
         Assert.True(table.TryGetRow(Oid.Parse("1"), out SnmpRow? one));
@@ -117,7 +117,7 @@ public class TableTests
     [Fact]
     public async Task Linq_runs_over_the_rows()
     {
-        SnmpTable table = await new Agent().TableAsync("ifTable", Mib);
+        SnmpTable table = await new Agent().GetTableAsync("ifTable", Mib);
 
         string[] down =
         [
@@ -134,7 +134,7 @@ public class TableTests
     public async Task An_unknown_table_is_an_error()
     {
         SnmpUnknownObjectException failed = await Assert.ThrowsAsync<SnmpUnknownObjectException>(
-            async () => await new Agent().TableAsync("acmeNoSuchTable", Mib));
+            async () => await new Agent().GetTableAsync("acmeNoSuchTable", Mib));
 
         Assert.Contains("acmeNoSuchTable", failed.Message, StringComparison.Ordinal);
     }
@@ -145,7 +145,7 @@ public class TableTests
     [InlineData("IF-MIB::ifTable")]
     public async Task A_table_is_found_by_its_oid_or_qualified_name(string table)
     {
-        SnmpTable read = await new Agent().TableAsync(table, Mib);
+        SnmpTable read = await new Agent().GetTableAsync(table, Mib);
 
         Assert.Equal("ifTable", read.Name);
         Assert.Equal(2, read.Count);
@@ -163,7 +163,7 @@ public class TableTests
     public async Task A_name_that_is_not_a_table_is_refused_saying_what_it_is(string name)
     {
         SnmpUnknownObjectException failed = await Assert.ThrowsAsync<SnmpUnknownObjectException>(
-            async () => await new Agent().TableAsync(name, Mib));
+            async () => await new Agent().GetTableAsync(name, Mib));
 
         Assert.Contains($"'{name}' is not a table", failed.Message, StringComparison.Ordinal);
     }
@@ -188,7 +188,7 @@ public class TableTests
     [Fact]
     public async Task A_table_binds_to_a_typed_row()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(2, interfaces.Count);
         Assert.Equal("eth0", interfaces[0].Description);
@@ -201,16 +201,16 @@ public class TableTests
     [Fact]
     public async Task A_typed_read_takes_its_table_from_the_row_type()
     {
-        SnmpTable table = await new Agent().TableAsync(IfRow.Table, Mib);
+        SnmpTable table = await new Agent().GetTableAsync(IfRow.Table, Mib);
 
-        Assert.Equal(table.Count, (await new Agent().TableAsync<IfRow>(Mib)).Count);
+        Assert.Equal(table.Count, (await new Agent().GetTableAsync<IfRow>(Mib)).Count);
     }
 
     /// <summary>LINQ over typed rows is ordinary LINQ over ordinary records.</summary>
     [Fact]
     public async Task Linq_runs_over_typed_rows()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(["eth1"], interfaces.Where(i => !i.Up).Select(i => i.Description));
     }
@@ -261,7 +261,7 @@ public class GeneratedRowTests
     [Fact]
     public async Task A_generated_row_reads_a_real_walk()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(2, interfaces.Count);
         Assert.Equal("eth0", interfaces[0].IfDescr);
@@ -274,7 +274,7 @@ public class GeneratedRowTests
     [Fact]
     public async Task An_enumerated_column_becomes_an_enum()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(IfRow.IfOperStatusValue.Up, interfaces[0].IfOperStatus);
         Assert.Equal(IfRow.IfOperStatusValue.Down, interfaces[1].IfOperStatus);
@@ -288,7 +288,7 @@ public class GeneratedRowTests
     [Fact]
     public async Task A_column_the_agent_did_not_report_takes_its_default()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal("eth1", interfaces[1].IfDescr);
         Assert.Equal(0u, interfaces[1].IfSpeed);                       // never reported
@@ -321,7 +321,7 @@ public class GeneratedRowTests
     [Fact]
     public async Task Linq_runs_over_generated_rows()
     {
-        IReadOnlyList<IfRow> interfaces = await new Agent().TableAsync<IfRow>(Mib);
+        IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(
             ["eth1"],

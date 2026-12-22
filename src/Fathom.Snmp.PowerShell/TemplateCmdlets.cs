@@ -57,7 +57,7 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
         SnmpObjectReference subtree = mib.Resolve(Subtree);
         CancellationToken stopping = StoppingToken;                // Ctrl+C reaches the walk, not just the wait
         IProgress<SnmpReadProgress> progress = Bridge(Reporter, 1, -1, device.Name);
-        bool read = TryRun(async () => await channel.SnapshotAsync(subtree, mib, progress, stopping).ConfigureAwait(false), out SnmpVariableSet? walked);
+        bool read = TryRun(async () => await channel.GetSubtreeAsync(subtree, mib, progress, stopping).ConfigureAwait(false), out SnmpVariableSet? walked);
         WriteProgress(new ProgressRecord(1, $"Walking {subtree.Name} on {device.Name}", "done") { RecordType = ProgressRecordType.Completed });
         if (!read || walked is null) return;
 

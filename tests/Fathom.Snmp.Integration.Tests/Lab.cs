@@ -82,7 +82,7 @@ public static class Lab
             await using var exchange = new UdpSnmpExchange();
             var target = new SnmpTarget { Name = "probe", EndPoint = IPEndPoint.Parse($"{Agents[0]}:161"), Community = Community, Timeout = TimeSpan.FromSeconds(2), Retries = 1 };
             await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
-            return (await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Count == 1;
+            return (await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Count == 1;
         }
         catch (SnmpException) { return false; }
         catch (System.Net.Sockets.SocketException) { return false; }

@@ -39,7 +39,7 @@ internal static class SnmpSingleTarget
             if (!string.Equals(first, target, StringComparison.Ordinal))
                 throw new InvalidOperationException(
                     $"{verb} folds one target's answer, but this read reached '{first}' and '{target}'. " +
-                    $"Read one target (Targets[\"{first}\"]); a scope's own SnapshotAsync and ReadAsync answer one set per target.");
+                    $"Read one target (Targets[\"{first}\"]); a scope held as an IFathomScope answers one per target.");
         }
 
         if (failed is not null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(failed);

@@ -268,10 +268,10 @@ public class EncryptedSecretTests
             exchange, new BerSnmpCodec());
 
         await using (SnmpChannel right = Speaking("agents-own"))
-            Assert.Equal("sim", (await right.ReadAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
+            Assert.Equal("sim", (await right.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
 
         await using SnmpChannel wrong = Speaking("public");
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await wrong.ReadAsync([SnmpMib.Default.Reference("sysName.0")]));
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await wrong.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")]));
     }
 
     /// <summary>Without a container, the caller hands over the protector, or a token is refused.</summary>

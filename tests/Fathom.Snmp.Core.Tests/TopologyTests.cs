@@ -147,7 +147,7 @@ public sealed class TopologyTests
         Assert.Equal(b.EndPoint, found.ResolvedEndPoint);
         Assert.Equal("by-lldp", found.Tag("found"));
         Assert.True(root.Identity("lab", "core-1")!.Implements("LLDP-MIB"));            // exploring identifies as it goes
-        Assert.Equal("core-2", await root["lab"].Targets[found.Name].GetValueAsync(SnmpV2Mib.SysName));   // and the neighbour answers through the tree
+        Assert.Equal("core-2", await root["lab"].Targets[found.Name].GetAsync(SnmpV2Mib.SysName));   // and the neighbour answers through the tree
     }
 
     /// <summary>

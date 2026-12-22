@@ -41,7 +41,7 @@ internal static class AddSnmp
     public sealed class Inventory([FromKeyedServices("core-1")] SnmpV2Mib.Client core, [FromKeyedServices("core-2")] ISnmpChannel edge)
     {
         public async Task<string> NamesAsync()
-            => $"{await core.GetSysNameAsync()}, {(await edge.ReadAsync(["sysName"])).Get<string>("sysName")}";
+            => $"{await core.GetSysNameAsync()}, {(await edge.GetVariablesAsync(["sysName"])).Get<string>("sysName")}";
     }
     #endregion
 

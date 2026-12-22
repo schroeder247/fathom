@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 
 namespace Fathom;
 
@@ -13,10 +14,10 @@ namespace Fathom;
 /// <para>
 /// <b>A client holds a channel; it is not one.</b> As a gRPC client holds its <c>CallInvoker</c> and an Azure client its
 /// pipeline, a module client is cheap, owns nothing and is not disposable: whoever made the channel disposes it. The
-/// reads stay on the client — it is an <see cref="ISnmpQueryable"/>, so what the module does not know is read as any
-/// channel reads it (<c>fans.WalkAsync("1.3.6.1.4.1.99999")</c>), the untyped call on the same client, as
-/// <c>GetStringAsync</c> is on a typed <c>HttpClient</c>'s. Everything else a channel does — a SET, its target, its
-/// circuit — is on <see cref="Channel"/>.
+/// verbs stay on the client — it reads and writes as every level does (<see cref="ISnmpQueryable"/>,
+/// <see cref="ISnmpWritable"/>), so what the module does not know is read as any channel reads it
+/// (<c>fans.WalkAsync("1.3.6.1.4.1.99999")</c>), as <c>GetStringAsync</c> is on a typed <c>HttpClient</c>. What only a
+/// channel has — GETNEXT, its target, its circuit — is on <see cref="Channel"/>.
 /// </para>
 /// <para>
 /// Built by hand (<c>new AcmeFanMib.Client(channel)</c>, over a channel you keep and dispose), minted by a target in the
@@ -24,7 +25,7 @@ namespace Fathom;
 /// (<c>services.AddSnmp().AddClient&lt;T&gt;()</c>, over the container's keyed channel).
 /// </para>
 /// </remarks>
-public abstract class MibClient : ISnmpQueryable, IMibNaming
+public abstract class MibClient : ISnmpQueryable, ISnmpWritable, IMibNaming
 {
     /// <summary>A client of <paramref name="module"/> over <paramref name="channel"/>.</summary>
     /// <param name="channel">The target's channel; the client reads through it and leaves its disposal to whoever made it.</param>
@@ -32,7 +33,7 @@ public abstract class MibClient : ISnmpQueryable, IMibNaming
     protected MibClient(ISnmpChannel channel, MibModuleReference module)
         => Channel = (channel ?? throw new ArgumentNullException(nameof(channel))).Knowing(module ?? throw new ArgumentNullException(nameof(module)));
 
-    /// <summary>The channel the client reads through, naming what arrives with the module: a SET, a GETNEXT, the target.</summary>
+    /// <summary>The channel the client reads through, naming what arrives with the module: a GETNEXT, the target.</summary>
     public ISnmpChannel Channel { get; }
 
     /// <inheritdoc/>
@@ -42,6 +43,10 @@ public abstract class MibClient : ISnmpQueryable, IMibNaming
     /// <inheritdoc/>
     public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default)
         => Channel.WalkAsync(root, cancellationToken);
+
+    /// <inheritdoc/>
+    public IAsyncEnumerable<SnmpVariableSample> SetAsync(IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+        => Channel.SetAsync(values, cancellationToken);
 
     // A name read on the client means what the channel's MIB, the module included, says it means.
     SnmpMib? IMibNaming.NamingMib => Channel.NamesWith();

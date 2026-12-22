@@ -1,0 +1,16 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+
+Every .mib file in the project is given to the compiler, as the .NET SDK gives it every .cs file, and the generator beside
+this file makes each module a C# class. EnableDefaultMibItems=false turns the glob off for a project whose .mib files are
+data; the ones it wants typed are then its own AdditionalFiles items.
+-->
+<Project>
+  <PropertyGroup>
+    <EnableDefaultMibItems Condition="'$(EnableDefaultMibItems)' == ''">$(EnableDefaultItems)</EnableDefaultMibItems>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableDefaultMibItems)' != 'false'">
+    <AdditionalFiles Include="**/*.mib" Exclude="$(DefaultItemExcludes);$(DefaultExcludesInProjectFolder);@(AdditionalFiles)" />
+  </ItemGroup>
+</Project>

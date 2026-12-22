@@ -244,7 +244,7 @@ The recording is written to -Path.
 
 ## NOTES
 
-The SDK's side is `channel.SnapshotAsync(subtree, mib)` and then `set.SaveSnmprec(path)` (`SnmpRecording`); the CLI's is `fathom snapshot <target> --out <file>`.
+The SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `set.SaveSnmprec(path)` (`SnmpRecording`); the CLI's is `fathom snapshot <target> --out <file>`.
 
 ## RELATED LINKS
 

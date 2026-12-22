@@ -53,7 +53,7 @@ internal static class MibIndexCells
     /// <param name="cell">The cell.</param>
     public static List<SmiNamedNumber> Enumeration(string? cell)
     {
-        if (string.IsNullOrEmpty(cell)) return [];
+        if (cell is not { Length: > 0 }) return [];
         var numbers = new List<SmiNamedNumber>();
         foreach (string pair in cell.Split(',', StringSplitOptions.RemoveEmptyEntries))
         {
@@ -73,7 +73,7 @@ internal static class MibIndexCells
     /// <param name="cell">The cell.</param>
     public static List<SmiIndex> Index(string? cell)
     {
-        if (string.IsNullOrEmpty(cell)) return [];
+        if (cell is not { Length: > 0 }) return [];
         var index = new List<SmiIndex>();
         foreach (string entry in cell.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             index.Add(entry.StartsWith("IMPLIED ", StringComparison.Ordinal)

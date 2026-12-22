@@ -3,21 +3,19 @@
 namespace Fathom;
 
 /// <summary>
-/// <b>Compile every MIB module the project gives the compiler.</b> With
-/// <c>[assembly: MibModules(Namespace = "Acme.Mibs")]</c> and the files as <c>&lt;AdditionalFiles Include="mibs/**/*.mib" /&gt;</c>,
-/// each module in them becomes a class — <c>ACME-MIB</c> is <c>Acme.Mibs.AcmeMib</c> — with its handles, its rows
-/// and their typed keys, and its <c>Snapshot</c>, exactly as <c>[MibModule("ACME-MIB")]</c> on a class of your own
-/// would give it.
+/// <b>Where the project's MIB modules go, and which.</b> Every module in the project's <c>.mib</c> files is a class
+/// without being asked for — <c>ACME-FAN-MIB</c> is <c>Fathom.Mibs.AcmeFanMib</c> — with its handles, its rows and their
+/// typed keys, its client and its <c>Snapshot</c>. <c>[assembly: MibModules(Namespace = "Acme.Mibs")]</c> puts them in a
+/// namespace of your own, and <see cref="Include"/> compiles some of them.
 /// </summary>
 /// <remarks>
-/// One declaration for the directory rather than one per module: the generator still emits nothing nobody
-/// asked for, and dropping a vendor's MIB into the folder is all a new module takes. A module a class already
-/// declares with <see cref="MibModuleAttribute"/> is that class's, and is not emitted twice.
+/// A module a class already declares with <see cref="MibModuleAttribute"/> is that class's, and is not emitted twice; nor
+/// is one the namespace already holds from a reference, as <c>Fathom.Mibs</c> holds <c>IfMib</c>.
 /// </remarks>
 [AttributeUsage(AttributeTargets.Assembly, AllowMultiple = false, Inherited = false)]
 public sealed class MibModulesAttribute : Attribute
 {
-    /// <summary>The namespace the compiled modules are emitted in; the assembly's root namespace when not given.</summary>
+    /// <summary>The namespace the compiled modules are emitted in; <c>Fathom.Mibs</c>, beside the standard modules, when not given.</summary>
     public string? Namespace { get; init; }
 
     /// <summary>

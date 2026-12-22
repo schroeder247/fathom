@@ -10,7 +10,7 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>Serving is reading, backwards.</b> An agent answers the same four verbs a channel asks, over a
-/// variable set — so a device captured with <c>SnapshotAsync</c> can be served straight back, which is what
+/// variable set — so a device captured with <c>GetAsync</c> can be served straight back, which is what
 /// makes simulation and proxying possible without a second model of anything.
 /// </summary>
 public class AgentTests
@@ -572,7 +572,7 @@ public class ServeTests
             exchange,
             new BerSnmpCodec());
 
-        SnmpVariableSet read = await channel.ReadAsync(
+        SnmpVariableSet read = await channel.GetVariablesAsync(
             [Mib.Reference("sysDescr.0"), Mib.Reference("sysName.0")], Mib);
 
         Assert.Equal("a captured switch", read.Get<string>("sysDescr.0"));
@@ -610,7 +610,7 @@ public class ServeTests
             exchange,
             new BerSnmpCodec());
 
-        SnmpTable table = await channel.TableAsync("ifTable", Mib);
+        SnmpTable table = await channel.GetTableAsync("ifTable", Mib);
 
         Assert.Equal(2, table.Count);
         Assert.Equal(500u, table[Oid.Parse("1")].Get<uint>("ifInOctets"));
@@ -661,7 +661,7 @@ public class ServeTests
             async () => await channel.SetAsync([Renamed]).ToListAsync());
 
         Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
-        Assert.Equal("core-1", (await channel.ReadAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
+        Assert.Equal("core-1", (await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
     }
 
     /// <summary>And a served set that names a write community accepts a write carrying it.</summary>
@@ -675,7 +675,7 @@ public class ServeTests
 
         await writer.SetAsync([Renamed]).ToListAsync();
 
-        Assert.Equal("renamed", (await reader.ReadAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
+        Assert.Equal("renamed", (await reader.GetVariablesAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
     }
 }
 
@@ -812,7 +812,7 @@ public class AgentCompositionTests
                 exchange,
                 new BerSnmpCodec());
 
-            SnmpVariableSet read = await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")]);
+            SnmpVariableSet read = await channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")]);
             Assert.Equal("simulated", read.Get<string>("sysName.0"));
         }
     }
@@ -860,11 +860,11 @@ public class AgentCompositionTests
             };
 
             await using (var right = new SnmpChannel(Speaking("s3cret"), exchange, new BerSnmpCodec()))
-                Assert.Equal("closed", (await right.ReadAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
+                Assert.Equal("closed", (await right.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
 
             await using var wrong = new SnmpChannel(Speaking("public"), exchange, new BerSnmpCodec());
             await Assert.ThrowsAsync<SnmpUnreachableException>(
-                async () => await wrong.ReadAsync([SnmpMib.Default.Reference("sysName.0")]));
+                async () => await wrong.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")]));
         }
     }
 

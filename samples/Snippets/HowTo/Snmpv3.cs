@@ -25,7 +25,7 @@ internal static class Snmpv3
             User = user,
         });
 
-        SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
+        SnmpVariableSet read = await channel.GetVariablesAsync(["sysName"]);
         Console.WriteLine(read.Get<string>("sysName"));
         #endregion
         return user;
@@ -84,7 +84,7 @@ internal static class Snmpv3
             new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
             exchange,
             new TsmCodec());
-        SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+        SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
         #endregion
         Console.WriteLine(system.Count);
     }
@@ -161,7 +161,7 @@ internal static class Snmpv3
             new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
             exchange,
             new TsmCodec());
-        SnmpVariableSet system = await channel.ReadAsync(["sysDescr.0", "sysUpTime.0"]);
+        SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
         #endregion
         Console.WriteLine(system.Count);
     }

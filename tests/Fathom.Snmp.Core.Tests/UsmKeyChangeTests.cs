@@ -106,9 +106,9 @@ public sealed class UsmKeyChangeTests
         await channel.ChangeKeysAsync(after, cancellationToken: TestContext.Current.CancellationToken);
 
         await using V3SnmpChannel renewed = Channel(agent, after);
-        Assert.Equal("a switch", (await renewed.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", (await renewed.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
         await using V3SnmpChannel stale = Channel(agent, before);
-        await Assert.ThrowsAnyAsync<SnmpException>(async () => await stale.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
+        await Assert.ThrowsAnyAsync<SnmpException>(async () => await stale.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class UsmKeyChangeTests
 
         Assert.Equal(SnmpErrorStatus.AuthorizationError, refused.ErrorStatus);
         await using V3SnmpChannel still = Channel(agent, reader);
-        Assert.Equal("a switch", (await still.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", (await still.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>A write view that leaves the key columns out refuses the change <c>noAccess</c>; one that holds them allows it.</summary>
@@ -170,7 +170,7 @@ public sealed class UsmKeyChangeTests
 
         Assert.Equal(SnmpErrorStatus.NoAccess, refused.ErrorStatus);
         await using V3SnmpChannel still = Channel(agent, audit);
-        Assert.Equal("a switch", (await still.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
+        Assert.Equal("a switch", (await still.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>A value that is not twice the key's length is <c>wrongLength</c>, and a row at another engine <c>noCreation</c>.</summary>

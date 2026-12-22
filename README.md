@@ -72,7 +72,7 @@ Fathom:
 IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
 await using FathomContext context = FathomContext.From(file);
 
-SnmpVariableSet system = await context.Environments.Targets["core-1"].ReadAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet system = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
 ```
 

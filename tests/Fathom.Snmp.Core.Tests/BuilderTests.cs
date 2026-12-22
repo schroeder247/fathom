@@ -36,7 +36,7 @@ public sealed class BuilderTests
             new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = community, Timeout = timeout, Retries = 0 },
             exchange,
             new BerSnmpCodec());
-        return await channel.ReadAsync([.. objects.Select(name => SnmpMib.Default.Reference(name))]);
+        return await channel.GetVariablesAsync([.. objects.Select(name => SnmpMib.Default.Reference(name))]);
     }
 
     [Fact]

@@ -77,7 +77,7 @@ with the YAML (creating the template group, the template, its items and its disc
 rule to shorten the wait. The test waits until discovery has created the per-row `ifTable` items and every
 item has a value.
 
-**Fathom's reading.** The same agent, through a channel from the context: `ReadAsync` for the two scalars
+**Fathom's reading.** The same agent, through a channel from the context: `GetVariablesAsync` for the two scalars
 and `WalkAsync` shaped by `SnmpTable.Shape` for the table.
 
 **The comparison.** For every Zabbix item whose key Fathom exported (`sysName`, `ifDescr[2]`, ...) the key

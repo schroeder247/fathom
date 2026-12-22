@@ -144,7 +144,7 @@ internal static class SnmpArp
         List<PSObject> entries = [];
         // INDEX { ipNetToPhysicalIfIndex, ipNetToPhysicalNetAddressType, ipNetToPhysicalNetAddress }: each row's key,
         // typed; the address is its octets, written as its type says (10.0.0.1, fe80::1%4).
-        foreach (((int ifIndex, _, SnmpInetAddress address), IpMib.IpNetToPhysicalEntry row) in device.TableAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult())
+        foreach (((int ifIndex, _, SnmpInetAddress address), IpMib.IpNetToPhysicalEntry row) in device.GetAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult())
         {
             var entry = new PSObject();
             entry.Properties.Add(new PSNoteProperty("Target", target));

@@ -48,7 +48,7 @@ itself wherever a read across many targets must survive one bad one.
 ```csharp
 try
 {
-    await core.ReadAsync(["sysName"]);
+    await core.GetVariablesAsync(["sysName"]);
 }
 catch (SnmpException failure)
 {
@@ -176,11 +176,11 @@ normal: a row need not implement every column, and `SnmpRow.TryGetValue` is the 
 
 ## 6. Reproduce it without the device
 
-Serve what `SnapshotAsync` read from the device, and the fault is on loopback:
+Serve what `GetSubtreeAsync` read from the device, and the fault is on loopback:
 
 <!-- snippet: troubleshoot-reproduce -->
 ```csharp
-SnmpVariableSet set = await core.SnapshotAsync("system");
+SnmpVariableSet set = await core.GetSubtreeAsync("system");
 await using ISnmpListener replica = set.Serve();
 ISnmpChannel local = factory.Create(new SnmpTarget { Name = "replica", EndPoint = replica.EndPoint, Community = "public" });
 ```

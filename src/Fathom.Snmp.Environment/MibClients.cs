@@ -35,13 +35,22 @@ public static class MibClients
     /// </summary>
     /// <param name="node">The target.</param>
     /// <exception cref="NotSupportedException">The node reaches its device through something that is not a channel.</exception>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "a lent channel closes nothing when disposed: the node owns the wire")]
     internal static ISnmpChannel Lend(IFathomTargetNode node)
     {
         ArgumentNullException.ThrowIfNull(node);
-        while (node is FathomDecoratedTargetNode decorated) node = decorated.Undecorated;
+        // What the node was decorated with goes with its channel, innermost first: a client minted by a read-only target cannot write.
+        Stack<Func<ISnmpChannel, ISnmpChannel>> decorations = new();
+        while (node is FathomDecoratedTargetNode decorated)
+        {
+            if (decorated.WireDecoration is { } decoration) decorations.Push(decoration);
+            node = decorated.Undecorated;
+        }
+
         ISnmpChannel wire = (node as FathomTargetNode)?.Wire
             ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel, so it has no channel to lend");
-        return new Lent(wire);
+        return decorations.Aggregate((ISnmpChannel)new Lent(wire), static (channel, decorate) => decorate(channel));
     }
 
     // A channel the client reads through and leaves to its owner to close.

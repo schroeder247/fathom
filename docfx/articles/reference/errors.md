@@ -16,7 +16,8 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 | `SnmpRequestIdInUseException` | Fathom.Snmp.Wire | a request would leave under an id another request to the same target is waiting on; nothing was sent | the channels draw another id and never let it out; a caller handing an exchange its own ids does the same |
 | `SnmpErrorException` | Fathom.Snmp.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` and `ErrorIndex` name the varbind; the constants are on `SnmpErrorStatus` |
 | `SnmpAuthenticationException` | Fathom.Snmp.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network |
-| `SnmpRefusedException` | Fathom.Snmp.Core | a decorator refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
+| `SnmpRefusedException` | Fathom.Snmp.Core | a guard on a channel or on any level above it refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
+| `FathomSetException` | Fathom.Snmp.Environment | a typed `SetAsync` on a scope or an environment that not every device took, thrown after all were tried | `Failures` says which devices and why; `Written` which ones hold the new value |
 | `SnmpUnknownObjectException` | Fathom.Snmp.Core | a name the MIB could not resolve; `ObjectName` says which | import the module, or use the OID |
 | `SmiImportException` | Fathom.Snmp.Core | a MIB module could not be imported; `Diagnostics` lists every `SmiDiagnostic` | not an `SnmpException`: a build-time failure of the corpus, not a wire failure |
 
@@ -28,9 +29,9 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
   again next tick.
 - **A target that fails in a read across a scope** is that target's answer, not the end of the read: one sample for
   each object asked, with its `Failure`, stamped with the target, and the read goes on with the others. A read of one
-  target throws, and so does a fold of one target's answer (`GetValueAsync`, `TableAsync`); a scope's
-  `SnapshotAsync` and `ReadAsync` give the failed target a set whose `Failure` says why, and a typed read of every
-  target -- `GetValueAsync`, `TableAsync`, a module's `SnapshotAsync<TSnapshot>` -- leaves it out. A module's read asks
+  target throws, and so does a fold of one target's answer (`GetAsync`, `GetTableAsync`); a scope's
+  `GetSubtreeAsync` and `GetVariablesAsync` give the failed target a set whose `Failure` says why, and a typed read of every
+  target -- `GetAsync`, `GetTableAsync`, a module's `GetAsync<TSnapshot>` -- leaves it out. A module's read asks
   it once, not once a table. A text filter that reads the value never matches a failure.
 - **A configuration that will not compose** is logged (event 1009) and the tree stays as it was. A configuration that
   will not *bind* throws `OptionsValidationException` at start, naming the key.
@@ -46,7 +47,7 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 ```csharp
 try
 {
-    SnmpVariableSet read = await channel.ReadAsync(["sysName"]);
+    SnmpVariableSet read = await channel.GetVariablesAsync(["sysName"]);
 }
 catch (SnmpUnreachableException unreachable)
 {

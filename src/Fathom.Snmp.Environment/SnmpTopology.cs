@@ -70,10 +70,10 @@ public static class SnmpTopology
         ArgumentNullException.ThrowIfNull(device);
         string target = device is IFathomTargetNode node ? node.Target.Name : "device";
 
-        IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.TableAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
+        IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.GetAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
         if (remote.Count == 0) return [];
-        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.TableAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
-        IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.TableAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.GetAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.GetAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
         return Neighbors(target, remote, ports, addresses);
     }
 

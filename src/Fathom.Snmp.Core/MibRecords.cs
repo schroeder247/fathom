@@ -195,7 +195,7 @@ public abstract record MibGroupRecord<[DynamicallyAccessedMembers(MibPlan.Member
 /// <summary>
 /// <b>A MIB module, compiled into an object</b>: every scalar a property, every table a <see cref="MibTableRows{TKey, TRow}"/>
 /// keyed by its typed INDEX (or a <see cref="MibTableRows{TRow}"/> when the INDEX cannot key a dictionary). One
-/// <c>SnapshotAsync</c> fills it — a GET for the scalars, a walk per table.
+/// <c>GetAsync</c> fills it — a GET for the scalars, a walk per table.
 /// </summary>
 /// <typeparam name="TSelf">The snapshot type itself.</typeparam>
 [SuppressMessage("Design", "CA1000:Do not declare static members on generic types", Justification = "The statics implement IMibSnapshot<TSelf>'s static abstracts.")]

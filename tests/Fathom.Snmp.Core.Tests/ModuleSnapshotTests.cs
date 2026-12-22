@@ -44,7 +44,7 @@ public sealed class ModuleSnapshotTests
         await using ISnmpListener agent = Switch("core-1", ports: 2).Serve();
         using FathomContext context = FathomContext.From(Site(("core-1", agent.EndPoint)));
 
-        IfMib.Snapshot ifMib = await context.Environments["lab"]["dallas"]["core-1"].SnapshotAsync<IfMib.Snapshot>();
+        IfMib.Snapshot ifMib = await context.Environments["lab"]["dallas"]["core-1"].GetAsync<IfMib.Snapshot>();
 
         Assert.Equal(2, ifMib.IfNumber);
         Assert.Equal("eth2", ifMib.IfTable[2].IfDescr);                                            // keyed by ifIndex, an int
@@ -58,7 +58,7 @@ public sealed class ModuleSnapshotTests
         await using ISnmpListener agent = Switch("core-1", ports: 1).Serve();
         using FathomContext context = FathomContext.From(Site(("core-1", agent.EndPoint)));
 
-        IpMib.Snapshot ipMib = await context.Environments.Targets["core-1"].SnapshotAsync<IpMib.Snapshot>();
+        IpMib.Snapshot ipMib = await context.Environments.Targets["core-1"].GetAsync<IpMib.Snapshot>();
 
         IpMib.IpNetToPhysicalEntry arp = ipMib.IpNetToPhysicalTable[(1, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
         Assert.Equal(System.Net.NetworkInformation.PhysicalAddress.Parse("00-1A-2B-3C-4D-5E"), arp.IpNetToPhysicalPhysAddress);
@@ -71,7 +71,7 @@ public sealed class ModuleSnapshotTests
         await using ISnmpListener core2 = Switch("core-2", ports: 4).Serve();
         using FathomContext context = FathomContext.From(Site(("core-1", core1.EndPoint), ("core-2", core2.EndPoint)));
 
-        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>();
+        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
 
         Assert.Equal(2, modules["core-1"].IfTable.Count);
         Assert.Equal(4, modules["core-2"].IfTable.Count);                                          // never merged across devices
@@ -90,7 +90,7 @@ public sealed class ModuleSnapshotTests
         using System.Net.Sockets.Socket silent = Silent();
         using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
 
-        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
 
         Assert.Equal(["core-1"], modules.Keys);
         Assert.Equal(2, modules["core-1"].IfTable.Count);
@@ -108,7 +108,7 @@ public sealed class ModuleSnapshotTests
         using System.Net.Sockets.Socket silent = Silent();
         using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
 
-        await context.Environments["lab"]["dallas"].SnapshotAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+        await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
 
         int datagrams = 0;
         byte[] buffer = new byte[2048];

@@ -127,7 +127,7 @@ foreach ((string leaf, DateTimeOffset at) in firstTick.OrderBy(p => p.Value))
 
 Layer("8. A device by its name, a keyed service — declared outside any environment, so no variable pulls it; its community came from a secret file");
 ISnmpChannel labCore1 = services.GetRequiredKeyedService<ISnmpChannel>("lab-core-1");
-SnmpVariableSet viaName = await labCore1.ReadAsync(["sysName"]);
+SnmpVariableSet viaName = await labCore1.GetVariablesAsync(["sysName"]);
 Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaName.Get<string>("sysName")}");
 Print($"the secret file overrode the YAML's placeholder: {services.GetRequiredService<IConfiguration>()["Fathom:Targets:lab-core-1:Community"] == "public"} (the read above answered only because it did)");
 
@@ -146,7 +146,7 @@ await foreach (SnmpNotification trap in traps)
 Layer("10. The agent the configuration declares, bound when the host started, resolved by its name as a keyed service");
 ISnmpListener sim = services.GetRequiredKeyedService<ISnmpListener>("sim");
 ISnmpChannel toSim = services.GetRequiredService<ISnmpChannelFactory>().Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
-Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.ReadAsync(["sysName"])).Get<string>("sysName")}");
+Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.GetVariablesAsync(["sysName"])).Get<string>("sysName")}");
 
 Layer("11. The plane: what the tree's variables pull, one instance for every consumer that asks; a watch is a view of it");
 FathomDataPlane watched = services.GetRequiredService<FathomDataPlane>();

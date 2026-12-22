@@ -140,7 +140,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | `Where` returns a scope, so every verb survives narrowing and it narrows again | Otherwise every operation on "some of the environment" is written twice | `ScopeTests` |
 | Narrowing **prunes**, keeping stamps and intermediate policy, and shares the nodes | Flattening loses the scope stamp; rebuilding the nodes doubles a poll rate | `ScopeTests` |
 | A device's variables as an object: index by name, `Subtree`, `Diff` | Comparing two instants is otherwise a loop every caller writes | `VariableSetTests` |
-| `SnapshotAsync` on the *interface* — a channel, a branch, a target or a scope | A verb on one rung is a verb the neighbouring rungs lack | `VariableSetTests` |
+| `GetSubtreeAsync` on the *interface* — a channel, a branch, a target or a scope | A verb on one rung is a verb the neighbouring rungs lack | `VariableSetTests` |
 | Values typed by the MIB, not guessed | `SnmpValue.From(500u, null)` yields the *text* "500", which reads back as zero | `VariableSetTests` |
 
 ## The MIB tier
@@ -196,7 +196,7 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 |---|---|---|
 | A walk becomes rows keyed by index, columns by name | The wire has no rows; counting arcs and hoping the vendor matched the RFC is what callers do instead | `TableTests` |
 | The index is an OID, not an int | An address table is keyed by an address; a compound INDEX is several values | `TableTests` |
-| `TableAsync<TRow>()` — the row type names its own table | A call site that names the type has already named the table | `TableTests` |
+| `GetTableAsync<TRow>()` — the row type names its own table | A call site that names the type has already named the table | `TableTests` |
 | Row records generated from the MIB module itself, with real enums | ASN.1 already describes classes and data, so the module is the declaration: no descriptor beside it to rot, and `ifOperStatus` reads as `Up` rather than as `1` | `GeneratedRowTests`, `TypedMibTests` (the compiled enum and record against the module on disk) |
 | A column the agent did not report takes its default | A sparse row is normal; failing on the first absent column is unusable against real devices | `GeneratedRowTests` |
 

@@ -24,7 +24,7 @@ internal sealed partial class CliApp
         if (parse.GetValue(_syntax.SnapshotOut) is not { } path)
         {
             await using CliSource read = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
-            (await read.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false)).WriteSnmprec(_out);
+            (await read.Source.GetSubtreeAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false)).WriteSnmprec(_out);
             return CliExit.Done;
         }
 
@@ -50,7 +50,7 @@ internal sealed partial class CliApp
         try
         {
             await using CliSource at = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
-            SnmpVariableSet answered = await at.Source.SnapshotAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
+            SnmpVariableSet answered = await at.Source.GetSubtreeAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
             file.SetLength(0);
             await using (var writer = new StreamWriter(file, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), leaveOpen: true))
                 answered.WriteSnmprec(writer);

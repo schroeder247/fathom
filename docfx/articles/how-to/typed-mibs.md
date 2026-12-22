@@ -10,7 +10,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 
 - **Minimum:** `SnmpMib.Default` — the corpus, the generated types and a hand-written binding all work with
   no device and no container.
-- **Fits into:** `TableAsync<TRow>` on any `ISnmpQueryable`, the configuration's `Mibs:` section, and the
+- **Fits into:** `GetTableAsync<TRow>` on any `ISnmpQueryable`, the configuration's `Mibs:` section, and the
   corpus following its files (§6).
 
 ## 1. Explore the corpus
@@ -41,9 +41,8 @@ and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
 ## 2. The standard modules are already types
 
 `Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
-types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module is one line,
-`[MibModule("CISCO-MEMORY-POOL-MIB")] public static partial class CiscoMemoryPoolMib;`, with the `.mib`
-file given to the compiler. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
+types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module joins them when its `.mib` file is in
+your project. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
 older, per-table way, which still works.
 
 ## 2a. Use the compiled types
@@ -55,7 +54,7 @@ and says the same thing in C#. `ifTable` is `IfMib.IfTable`, its rows are `IfMib
 
 <!-- snippet: typed-mibs-compiled-types -->
 ```csharp
-IReadOnlyDictionary<int, IfMib.IfEntry> rows = await core.TableAsync(IfMib.IfTable);   // keyed by ifIndex
+IReadOnlyDictionary<int, IfMib.IfEntry> rows = await core.GetAsync(IfMib.IfTable);   // keyed by ifIndex
 foreach (IfMib.IfEntry row in rows.Values)
     Console.WriteLine($"{row.IfDescr}: {row.IfInOctets} octets in, {row.IfOperStatus}");
 ```
@@ -72,20 +71,11 @@ a refactor.
 
 ## 3. Compile your own module
 
-Give the compiler the MIB. There is no descriptor to write and none to keep in step, because the module is
+Put the MIB in the project. There is no descriptor to write and none to keep in step, because the module is
 the declaration: the generator reads it with `SmiParser`, the same parser the corpus uses at run time
 (§5), so a module and its types cannot disagree.
 
-```xml
-<ItemGroup>
-  <ProjectReference Include="../Fathom.Snmp.Mib.Generator/Fathom.Snmp.Mib.Generator.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
-  <AdditionalFiles Include="Mibs/*.mib" />
-</ItemGroup>
-```
-
-The generator is not in the NuGet packages yet: this needs the Fathom source checkout, with the path relative to it. From
-the packages, compile the MIB at run time instead ([§5a](#5a-compile-vendor-mib-text-into-types-at-run-time)). A
-convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
+The packages bring the generator and give it every `.mib` file in the project. A convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
 `StorageType`), type the column as the wire carries it, as the run-time compiler does.
 
 `Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:
@@ -127,7 +117,7 @@ myQueueState OBJECT-TYPE
 END
 ```
 
-What comes out: `[MibModule("MY-APP-MIB")] public static partial class MyAppMib;` gains `MyAppMib.MyQueueTable`
+What comes out: `Fathom.Mibs.MyAppMib`, with `MyAppMib.MyQueueTable`
 and its row `MyAppMib.MyQueueEntry`; a `[MibTable("myQueueTable")] public partial record MyQueueRow;` you declare
 is filled with the properties `MyQueueName` (`string`), `MyQueueDepth` (`uint`) and `MyQueueState` (the nested
 `enum MyQueueStateValue { Idle = 1, Busy = 2 }`) and implements `IMibRowBound<MyQueueRow>`. Columns are named
@@ -163,12 +153,12 @@ public sealed record Uplink(string Name, ulong InOctets) : IMibRowBound<Uplink>
 }
 ```
 
-`TableAsync<TRow>` reads the table the type names and binds every row:
+`GetTableAsync<TRow>` reads the table the type names and binds every row:
 
 <!-- snippet: typed-mibs-bound-type-read -->
 ```csharp
-IReadOnlyList<Uplink> uplinks = await core.TableAsync<Uplink>();
-SnmpTable shaped = await core.TableAsync("ifTable");            // the same rows, untyped
+IReadOnlyList<Uplink> uplinks = await core.GetTableAsync<Uplink>();
+SnmpTable shaped = await core.GetTableAsync("ifTable");            // the same rows, untyped
 ```
 
 `SnmpTable.Shape(mib, "ifTable", walk)` shapes samples you already hold, so a stored walk binds the same

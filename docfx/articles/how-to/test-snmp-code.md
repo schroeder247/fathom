@@ -23,7 +23,7 @@ SnmpVariableSet values = SnmpVariableSet.From(
 await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
 ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
-string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");
+string name = (await channel.GetVariablesAsync(["sysName"])).Get<string>("sysName");
 ```
 
 `name` is `fixture-1`, and the bytes crossed a real socket, so the codec, the correlation and the timeout
@@ -38,7 +38,7 @@ await using FathomContext context = FathomContext.From(new FathomConfiguration()
 ### Record a real device, and replay it
 
 A served set needs writing by hand; a recording does not. `fathom snapshot 10.0.0.1 --out edge-1.snmprec` (or
-`Export-SnmpSnapshot`, or `channel.SnapshotAsync(...)` and `set.SaveSnmprec(path)`) records what a real device
+`Export-SnmpSnapshot`, or `channel.GetSubtreeAsync(...)` and `set.SaveSnmprec(path)`) records what a real device
 answers in snmpsim's `.snmprec` format, and the recording is served the same way:
 
 <!-- snippet: test-snmp-code-replay-a-recording -->

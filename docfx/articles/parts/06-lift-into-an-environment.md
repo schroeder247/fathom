@@ -51,7 +51,7 @@ SnmpV2Mib.Client core1 = provider.GetRequiredKeyedService<SnmpV2Mib.Client>("cor
 Console.WriteLine(await core1.GetSysNameAsync());
 
 FathomEnvironments environments = provider.GetRequiredService<FathomEnvironments>();
-foreach ((string name, string sysName) in await environments["lab"]["core"].GetValueAsync(SnmpV2Mib.SysName))
+foreach ((string name, string sysName) in await environments["lab"]["core"].GetAsync(SnmpV2Mib.SysName))
     Console.WriteLine($"{name}: {sysName}");
 ```
 

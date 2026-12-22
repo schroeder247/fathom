@@ -46,8 +46,8 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 ```
 
 - **Every node reads.** `GetAsync` and `WalkAsync` at any depth return one merged stream of
-  `SnmpVariableSample`, each stamped with `Environment`, `Scope` and `Target`. `ReadAsync`, `SnapshotAsync`
-  and `TableAsync` are the same read shaped as a `SnmpVariableSet` or an `SnmpTable`.
+  `SnmpVariableSample`, each stamped with `Environment`, `Scope` and `Target`. `GetVariablesAsync`, `GetSubtreeAsync`
+  and `GetTableAsync` are the same read shaped as a `SnmpVariableSet` or an `SnmpTable`.
 - **Every node watches.** `Observe(FathomPollPlan)` returns an `FathomMonitor`: the plan travels down and every
   level refines it; each branch polls on its own `PeriodicTimer`; the samples travel up. There is no
   scheduler. `Current` is the latest sample of every object; `Status` is what the polls know about

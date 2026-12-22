@@ -22,7 +22,7 @@ internal static class TestSnmpCode
         await using ISnmpListener device = values.Serve();                           // loopback, any free port
 
         ISnmpChannel channel = factory.Create(new SnmpTarget { Name = "fixture", EndPoint = device.EndPoint, Community = "public" });
-        string name = (await channel.ReadAsync(["sysName"])).Get<string>("sysName");
+        string name = (await channel.GetVariablesAsync(["sysName"])).Get<string>("sysName");
         #endregion
         return name;
     }

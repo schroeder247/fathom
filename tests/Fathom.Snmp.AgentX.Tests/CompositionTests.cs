@@ -38,7 +38,7 @@ public sealed class CompositionTests
     {
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new SnmpChannel(new SnmpTarget { Name = "main", EndPoint = agent, Community = "public", Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec());
-        return await channel.ReadAsync([.. oids.Select(oid => SnmpMib.Default.Reference(oid))]);
+        return await channel.GetVariablesAsync([.. oids.Select(oid => SnmpMib.Default.Reference(oid))]);
     }
 
     [Fact]

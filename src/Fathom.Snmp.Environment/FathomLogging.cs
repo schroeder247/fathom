@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 
 namespace Fathom;
@@ -149,7 +150,7 @@ public static class FathomLogging
         }
     }
 
-    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, IFathomCircuit, IAsyncDisposable
+    private sealed class LoggedQueryable(ISnmpQueryable inner, ILogger logger, string name) : ISnmpQueryable, ISnmpWritable, IFathomCircuit, IAsyncDisposable
     {
         private readonly FathomFailureStreak _streak = new();
 
@@ -175,6 +176,14 @@ public static class FathomLogging
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
             => ObservedAsync(inner.WalkAsync(root, cancellationToken), logger, name, "walk", root.Name, cancellationToken, _streak);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+            IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+        {
+            ArgumentNullException.ThrowIfNull(values);
+            return ObservedAsync(SnmpWrites.Through(inner as ISnmpWritable, null, name, values, cancellationToken), logger, name, "set",
+                values.Count == 1 ? values[0].Oid.ToString() : $"{values.Count} objects", cancellationToken, _streak);
+        }
     }
 
     /// <summary>
@@ -199,6 +208,10 @@ public static class FathomLogging
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(
             SnmpObjectReference root, CancellationToken cancellationToken = default)
             => _queries.WalkAsync(root, cancellationToken);
+
+        public IAsyncEnumerable<SnmpVariableSample> SetAsync(
+            IReadOnlyList<Varbind> values, CancellationToken cancellationToken = default)
+            => _queries.SetAsync(values, cancellationToken);
 
         public FathomMonitor Observe(FathomPollPlan plan)
         {

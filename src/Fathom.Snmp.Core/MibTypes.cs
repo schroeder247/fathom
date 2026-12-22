@@ -225,7 +225,7 @@ public sealed class MibTypes : IReadOnlyDictionary<string, MibModuleTypes>, IDis
 /// <summary>One module, as the types the build (or a run-time compile) made of it.</summary>
 /// <param name="Module">The module.</param>
 /// <param name="Class">The generated class: <c>IfMib</c>.</param>
-/// <param name="Snapshot">Its <c>Snapshot</c> record — what <c>SnapshotAsync&lt;TSnapshot&gt;</c> fills — when it has one.</param>
+/// <param name="Snapshot">Its <c>Snapshot</c> record — what <c>GetAsync&lt;TSnapshot&gt;</c> fills — when it has one.</param>
 /// <param name="Tables">Its table handles, by descriptor.</param>
 /// <param name="Groups">Its group handles, by descriptor.</param>
 public sealed record MibModuleTypes(MibModuleReference Module, Type Class, Type? Snapshot, IReadOnlyDictionary<string, MibObject> Tables, IReadOnlyDictionary<string, MibObject> Groups);

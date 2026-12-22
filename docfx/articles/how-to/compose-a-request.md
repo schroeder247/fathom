@@ -58,12 +58,12 @@ await using ISnmpChannel channel = factory.Create(target);
 
 ## 1. Read several objects in one PDU
 
-`ReadAsync` takes any number of objects, asks for them in one GET, and hands back an `SnmpVariableSet`:
+`GetVariablesAsync` takes any number of objects, asks for them in one GET, and hands back an `SnmpVariableSet`:
 keyed by OID, typed by the MIB, readable by name.
 
 <!-- snippet: compose-a-request-read-several -->
 ```csharp
-SnmpVariableSet read = await core.ReadAsync(["sysName", "sysUpTime", "sysContact"]);
+SnmpVariableSet read = await core.GetVariablesAsync(["sysName", "sysUpTime", "sysContact"]);
 
 Console.WriteLine($"{read.Get<string>("sysName")} up {read.Get<TimeSpan>("sysUpTime")}");
 ```
@@ -107,17 +107,17 @@ ifNumber.0 = 2 at 18:07:46
 ```
 
 `SnmpObjectReference` is what every verb takes: a name (`mib.Reference("sysName")`) or an OID, and a
-string converts to it implicitly, which is why `ReadAsync(["sysName"])` needs no ceremony.
+string converts to it implicitly, which is why `GetVariablesAsync(["sysName"])` needs no ceremony.
 
 ## 3. Snapshot a branch
 
-`SnapshotAsync` walks a subtree and materializes it as one `SnmpVariableSet`, the shape you diff, serve or
+`GetSubtreeAsync` walks a subtree and materializes it as one `SnmpVariableSet`, the shape you diff, serve or
 export:
 
 <!-- snippet: compose-a-request-snapshot -->
 ```csharp
-SnmpVariableSet system = await core.SnapshotAsync("system");
-SnmpVariableSet later = await core.SnapshotAsync("system");
+SnmpVariableSet system = await core.GetSubtreeAsync("system");
+SnmpVariableSet later = await core.GetSubtreeAsync("system");
 
 foreach (SnmpVariableDelta change in system.Diff(later).Changed)
     Console.WriteLine(change);                          // sysUpTimeInstance: 00:20:34.57 → 00:20:34.58
@@ -137,7 +137,7 @@ FathomEnvironments environment = context.Environments;
 await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
     Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");
 
-SnmpVariableSetCollection systems = await environment.SnapshotAsync("system");   // one set per target, by name
+SnmpVariableSetCollection systems = await environment.GetSubtreeAsync("system");   // one set per target, by name
 Console.WriteLine(systems["core-1"].Get<string>("sysDescr"));
 ```
 

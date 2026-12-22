@@ -20,7 +20,7 @@ await using var exchange = new UdpSnmpExchange();
 var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("127.0.0.1:17161"), Community = "public" };
 await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
 
-SnmpVariableSet read = await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]);
+SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
 Console.WriteLine(read.Get<string>("1.3.6.1.2.1.1.5.0"));
 ```
 
@@ -30,7 +30,7 @@ Output:
 core-1
 ```
 
-`ReadAsync` sends one GET carrying every object asked for and answers with an `SnmpVariableSet`: the
+`GetVariablesAsync` sends one GET carrying every object asked for and answers with an `SnmpVariableSet`: the
 device's variables, keyed by OID, each an `SnmpValue` that `As<T>()` converts. A device that does not
 answer within the target's `Timeout` is asked again `Retries` times with the same bytes and the same
 request id, as RFC 3413 requires, and then throws `SnmpUnreachableException` — the one thing every caller
@@ -49,7 +49,7 @@ await using ServiceProvider provider = new ServiceCollection().AddFathom().Build
 ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
 await using ISnmpChannel channel = factory.Create(target);
-Console.WriteLine((await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+Console.WriteLine((await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
 ```
 
 Output:
@@ -68,12 +68,12 @@ target and the engine applies. Two targets with the same values are the same tar
 
 ## Read by name
 
-A channel the factory minted carries the container's corpus, so `ReadAsync` takes names, as a node of the tree does:
+A channel the factory minted carries the container's corpus, so `GetVariablesAsync` takes names, as a node of the tree does:
 
 <!-- snippet: tutorial-channels-by-hand-names -->
 ```csharp
 await using ISnmpChannel channel = factory.Create(target);
-SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
 ```
 

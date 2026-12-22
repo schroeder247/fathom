@@ -49,7 +49,7 @@ internal static class Resilience
         #region resilience-catch-an-open-circuit
         try
         {
-            await channel.ReadAsync(["sysName"]);
+            await channel.GetVariablesAsync(["sysName"]);
         }
         catch (SnmpUnreachableException silent)
         {

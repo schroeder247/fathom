@@ -6,6 +6,6 @@ using Fathom.Mibs;
 // A device served on loopback, a context composed over it, and one typed read: what a trimmed, natively compiled host does.
 await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
 await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-string name = await context.Environments["lab"].Targets["core-1"].GetValueAsync(SnmpV2Mib.SysName);
+string name = await context.Environments["lab"].Targets["core-1"].GetAsync(SnmpV2Mib.SysName);
 Console.WriteLine($"native AOT read sysName.0 = {name}");
 return name == "core-1" ? 0 : 1;

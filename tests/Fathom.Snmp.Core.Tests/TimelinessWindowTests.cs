@@ -107,7 +107,7 @@ public sealed class TimelinessWindowTests
 
         await using (V3SnmpChannel channel = Channel(exchange, user))
         {
-            SnmpVariableSet read = await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+            SnmpVariableSet read = await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
             Assert.NotEmpty(read);      // the setup is real: an honest request is answered
         }
 
@@ -138,7 +138,7 @@ public sealed class TimelinessWindowTests
 
         await using (V3SnmpChannel channel = Channel(exchange, user))
         {
-            await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+            await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
         }
 
         ReadOnlyMemory<byte> captured = exchange.Sent[^1];
@@ -177,13 +177,13 @@ public sealed class TimelinessWindowTests
         ILogger logger = new LoggerFactory([provider]).CreateLogger("Fathom.Wire");
 
         await using (V3SnmpChannel before = Channel(exchange, user, engines, clock, logger))
-            Assert.NotEmpty(await before.ReadAsync([Mib.Reference("sysName.0")], Mib));
+            Assert.NotEmpty(await before.GetVariablesAsync([Mib.Reference("sysName.0")], Mib));
 
         clock.Advance(TimeSpan.FromMinutes(20));                                               // far past the 150 s window
         exchange.Engine = new UsmEngine(EngineId, [user], engineBoots: bootsAfter, timeProvider: clock);   // restarted: clock at zero
 
         await using V3SnmpChannel after = Channel(exchange, user, engines, clock, logger);
-        SnmpVariableSet read = await after.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        SnmpVariableSet read = await after.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
 
         Assert.Equal("core-1", read.Get<string>("sysName.0"));
         FakeLogRecord warned = Assert.Single(provider.Collector.GetSnapshot(), r => r.Id.Id == 1110);
@@ -191,7 +191,7 @@ public sealed class TimelinessWindowTests
 
         // And the recovered clock is the engine's own: the next read needs no recovery at all.
         int recoveries = provider.Collector.GetSnapshot().Count(r => r.Id.Id == 1110);
-        await after.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        await after.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
         Assert.Equal(recoveries, provider.Collector.GetSnapshot().Count(r => r.Id.Id == 1110));
     }
 
@@ -213,7 +213,7 @@ public sealed class TimelinessWindowTests
         ILogger logger = new LoggerFactory([provider]).CreateLogger("Fathom.Wire");
 
         await using V3SnmpChannel channel = Channel(exchange, user, engines, clock, logger);
-        await channel.ReadAsync([Mib.Reference("sysName.0")], Mib);
+        await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib);
         byte[] staleAnswer = (await engine.ProcessAsync(exchange.Sent[^1], agent))!;   // an answer, captured now
         clock.Advance(TimeSpan.FromMinutes(20));
 
@@ -222,7 +222,7 @@ public sealed class TimelinessWindowTests
             new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Loopback, 161), Version = SnmpVersion.V3, User = user, Retries = 0 },
             logger, clock);
 
-        await Assert.ThrowsAsync<SnmpAuthenticationException>(() => replayed.ReadAsync([Mib.Reference("sysName.0")], Mib).AsTask());
+        await Assert.ThrowsAsync<SnmpAuthenticationException>(() => replayed.GetVariablesAsync([Mib.Reference("sysName.0")], Mib).AsTask());
         Assert.DoesNotContain(provider.Collector.GetSnapshot(), r => r.Id.Id == 1110);
     }
 
