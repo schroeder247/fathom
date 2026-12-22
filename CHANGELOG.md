@@ -636,6 +636,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Disposing an injected channel ends nothing.** `await using var channel = provider.GetRequiredKeyedService<ISnmpChannel>("core-1")`
+  used to make that name throw `ObjectDisposedException` for everyone else in the process when no tree was composed.
+  The injected channel is the container's: disposing it is harmless, what was minted for it is released when the
+  configuration it was minted under is replaced, and at the container's end. A channel from
+  `ISnmpChannelFactory.Create` is still the caller's own to dispose.
+
 - **A reload that does not validate no longer stops what was injected.** With `services.AddSnmp(...)` or
   `services.AddFathom(...)` over a configuration that reloads, one typo in the file used to make every injected channel,
   client, agent and receiver throw from every call until the file was fixed. The last configuration that validated now
@@ -1323,6 +1329,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **Channel decorators wrap first-registered-outermost, as documented.** Two decorators registered with
+  `ConfigureChannelDefaults` or `AddSnmpChannelDecorator` used to wrap in the reverse order, and a device's own
+  (`AddSnmpTarget(...).AddDecorator(...)`) sat outside the defaults. Now the first registered sees a request first, and
+  the defaults sit outside a device's own, so a default guard such as `AsReadOnly()` cannot be stepped around.
+  Only a host with two or more decorators sees a difference.
 
 - **`SnmpValue`'s conversions check.** `ToInt64`, `ToInt32`, `ToUInt32`, `ToUInt64`, `ToTimeSpan`, `ToOid`,
   `ToByteArray`, `ToIPAddress`, the explicit casts and `As<T>()` for those types throw `InvalidCastException` for a

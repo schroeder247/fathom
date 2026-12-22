@@ -101,20 +101,24 @@ internal sealed class SnmpChannelFactory(
     }
 
     /// <summary>
-    /// Environment-wide decorators first, then the profile's own — so registration reads top-down along the
-    /// request's path, which is the order <c>HttpMessageHandlerBuilder.CreateHandlerPipeline</c> uses.
+    /// First registered, outermost, and the defaults outside a device's own: registration reads top-down along the
+    /// request's path, the order <c>HttpMessageHandlerBuilder.CreateHandlerPipeline</c> gives handlers, so a default
+    /// guard (<c>AsReadOnly</c>) sees a request before anything a single device added can (design review DI-04).
     /// </summary>
     private ISnmpChannel Wrap(ISnmpChannel channel, string name)
     {
         // The MIB is the innermost decoration: deserialization happens on reception, before any other
         // decorator sees a sample, so a logger logs names and a subtree guard compares positions.
         channel = channel.WithMib(mib ?? SnmpMib.Default);
-        foreach (Func<ISnmpChannel, ISnmpChannel> decorate in options.CurrentValue.ChannelDecorators)
-            channel = decorate(channel);
 
+        // Wrapping builds from the inside out, so the last registered is applied first.
         if (options.CurrentValue.TargetDecorators.TryGetValue(name, out List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>? mine))
-            foreach (Func<IServiceProvider, ISnmpChannel, ISnmpChannel> decorate in mine)
-                channel = decorate(services, channel);
+            for (int index = mine.Count - 1; index >= 0; index--)
+                channel = mine[index](services, channel);
+
+        IReadOnlyList<Func<ISnmpChannel, ISnmpChannel>> defaults = [.. options.CurrentValue.ChannelDecorators];
+        for (int index = defaults.Count - 1; index >= 0; index--)
+            channel = defaults[index](channel);
 
         return channel;
     }

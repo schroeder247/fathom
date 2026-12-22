@@ -277,6 +277,7 @@ public static class SnmpServiceCollectionExtensions
         // there is one, or a target the graph declares -- as a view that follows it: one per name, owning nothing, so the
         // container keeps no disposable per resolution and a reload that recomposes the device is followed. An unknown
         // name is a clear error at resolution; the container cannot validate a key it has never seen.
+        services.TryAddSingleton<FathomNamedChannels>();
         services.TryAddKeyedSingleton<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => FathomNamedChannel.Following(provider, key));
         services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpAgentHostFactory>().Create(Named(key)));
         services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => provider.GetRequiredService<ISnmpNotificationReceiverFactory>().Create(Named(key)));
