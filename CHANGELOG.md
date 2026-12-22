@@ -21,6 +21,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **Secrets by reference.** Any secret in the configuration may be `secret://store/path`, read from a store the new
+  `Secrets:` section names. `files` and `environment` are built in; `AddFathomSecretStore(kind, add)` registers another
+  over any configuration provider. A secret that cannot be read is refused naming the key and the store, `Allow` limits
+  what a configuration may read, and every view and export shows the reference, never the value. `PUT /configuration`
+  writes no store and no new reference.
 
 - **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
   it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
@@ -552,7 +557,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   plan, the security tooling research and the alpha.2 review now live in `design/`, which the README and the
   documentation site no longer link; `docs/` holds only user and contributor pages.
 - **Two .NET release lines: the latest LTS and the latest STS.** The SDK packages target both .NET 10 (the LTS) and .NET 11 (the STS), each built against its own runtime and its own Microsoft.Extensions, ASP.NET Core, EF Core and `System.*` packages: 10.0.16 for .NET 10, 11.0.1 for .NET 11, the December 2026 servicing releases and their security fixes. A consumer on .NET 10 is never handed an 11.0 package. Where .NET 11 adds an API the code uses it on that build (`JsonSerializerOptions.GetTypeInfo<T>()`). The command line and the PowerShell module stay on the LTS, which is what PowerShell 7.6 runs and what a self-contained folder carries: the release ships runtime 10.0.16, whose notice, now with ICU's, `THIRD-PARTY-NOTICES.md` reproduces. As a .NET tool the command line rolls forward, so a machine with only .NET 11 runs it. The repository builds with the .NET 11 SDK and runs every library test on both runtimes; the analysers are 11.0's, and the language stays C# 14, the LTS's.
-- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.1, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
+- **Every package is at its latest release:** the dotnet/extensions packages (Resilience, Telemetry, Compliance, ServiceDiscovery) 11.1.0, Polly 8.7, PowerShell 7.6.11, System.CommandLine 3.0.1, YamlDotNet 18.1.2, System.Linq.Dynamic.Core 1.8.0, ML.NET 6.0, NuGet.Packaging 8.0.1, xunit.v3 4.0.4. No package the solution restores has a known vulnerability. Roslyn is the one held back on purpose: the MIB compiler uses 5.0, the version PowerShell 7.6 loads.
 - **`fathom get --next` over a scope goes past a device that does not answer**, as `get` does: what answered is printed, the dark device is named on stderr, and the exit code is the partial one, where the GETNEXT loop ended on the first device that failed.
 - **A listener names the target that reaches it**: `listener.Target`, and `listener.Target with { Community = "private" }` for anything else, rather than a target rebuilt from its endpoint. **A scope's snapshot narrows as one set does**: `SnmpVariableSetCollection.Subtree`. **`FathomPollPlan` compares as a record promises**: two plans over the same objects are equal, where the list was compared by reference.
 - **The Tour and the Cookbook name every OID by its typed object** (`SnmpV2Mib.SysName.Instance`, `IfMib.IfInOctets.Instance(i)`), not by a dotted string.

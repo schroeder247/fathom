@@ -18,6 +18,7 @@
         "Policies": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomPolicyOptions" } },
         "Receivers": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpReceiverOptions" } },
         "Resilience": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomResilienceOptions" } },
+        "Secrets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSecretStoreOptions" } },
         "Security": { "$ref": "#/$defs/SnmpSecurityOptions" },
         "Sinks": { "type": "object", "additionalProperties": { "$ref": "#/$defs/FathomSinkOptions" } },
         "Targets": { "type": "object", "additionalProperties": { "$ref": "#/$defs/SnmpTargetOptions" } },
@@ -213,6 +214,15 @@
         "User": { "type": "string" },
         "Variables": { "type": "array", "items": { "$ref": "#/$defs/SnmpVariableOptions" } },
         "Version": { "enum": ["V1", "V2c", "V3"] }
+      }
+    },
+    "FathomSecretStoreOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "Allow": { "type": "array", "items": { "type": "string" } },
+        "Kind": { "type": "string", "x-required": true },
+        "Settings": { "type": "object", "additionalProperties": { "type": "string" } }
       }
     },
     "FathomSinkOptions": {
