@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`FathomContext.GetConfigurationToSave(out elsewhere)`**: the configuration to write into the file a context follows,
+  and the keys left out because another source supplies them, each with that source.
+
 - **Docs: the C# pages are programs you can follow.** The quickstart's device answers `sysUpTime`, so its watch prints
   instead of waiting forever; the front page serves its device before it reads it; each tutorial step says what its
   `Program.cs` starts with, shows every `using`, project and package it needs, and never declares a name twice; the watch
@@ -672,6 +675,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **A YAML file with a circular alias is refused** naming the key and line, where it ran the process out of stack: one bad
+  save of a followed file ended the shell or the service.
+- **`Remove-FathomScope` takes the scopes written by path beneath it** (`dc-a/rack-4` with `dc-a`). They stayed, and their
+  devices were polled with another level's community.
+- **`Get-FathomConfiguration -AsHashtable` keeps whole numbers whole**, so `ConvertTo-Json` writes `1` and not `1.0`, which
+  Fathom would not read back.
 
 - **A host disposed without being stopped ends quietly.** A short program that started a host with `AddFathom()` and let it go
   logged a failed BackgroundService at Critical on its way out.
@@ -1437,6 +1447,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A setting said in the wrong shape stops the start.** A value where a section or a list belongs (`Discover: 10.0.0.0/30`,
+  `Variables: [ sysName ]`, `Targets: core-1`), keys beneath a word that is one value (`Rate: { PerSecond: 50 }`), and a
+  number for a word that is one of a few names are refused by their key. All of them were ignored, or misread, without a
+  word. `Version` takes `1`, `2c` and `3` as snmpget does; `Version: 1` used to speak v2c, and `Version: 2` put a version
+  that does not exist on the wire.
+- **`Save-FathomContext` writes the file's own keys and the ones written in place**, and no longer what an environment
+  variable, the credentials directory or an `X.Production.yaml` lays over the file: those secrets were copied into it.
+  `Export-FathomConfiguration -IncludeSecret` still writes everything in force.
 
 - **Every property of a generated row, group, snapshot and notification is nullable**, INDEX parts excepted: `port.IfInOctets` is a
   `Counter32?`. Write `?? 0` where a missing value may count as zero. `SnmpNeighbor.ChassisIdSubtype` is nullable for the same reason.

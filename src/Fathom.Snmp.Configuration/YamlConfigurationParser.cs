@@ -89,7 +89,22 @@ internal static class YamlConfigurationParser
     private sealed class Walk
     {
         private readonly HashSet<YamlNode> _seen = new(ReferenceEqualityComparer.Instance);
+        private readonly HashSet<YamlNode> _open = new(ReferenceEqualityComparer.Instance);
         private long _read;
+
+        /// <summary>
+        /// Go into a mapping or a sequence. One already being read is named again inside itself: its content has no end, and
+        /// following it ran the process out of stack, which nothing can catch (beta PSX-001).
+        /// </summary>
+        public void Enter(YamlNode node, string? path)
+        {
+            if (!_open.Add(node))
+                throw new FormatException(
+                    $"The YAML at '{path}' is an alias of the {Kind(node)} it is inside (line {node.Start.Line}, column {node.Start.Column}): "
+                    + "what it says would never end; write out the part meant");
+        }
+
+        public void Leave(YamlNode node) => _open.Remove(node);
 
         public void Read(YamlNode node, string path)
         {
@@ -113,8 +128,10 @@ internal static class YamlConfigurationParser
                 Set(data, path, string.Empty);                                      // [] -- as the JSON provider reads it
                 break;
             case YamlSequenceNode sequence:
+                walk.Enter(sequence, path);
                 for (int index = 0; index < sequence.Children.Count; index++)
                     Node(sequence.Children[index], ConfigurationPath.Combine(path, index.ToString(CultureInfo.InvariantCulture)), data, walk);
+                walk.Leave(sequence);
                 break;
             case YamlScalarNode scalar:
                 Set(data, path, Scalar(scalar));
@@ -130,12 +147,15 @@ internal static class YamlConfigurationParser
             return;
         }
 
+        walk.Enter(mapping, path);
         foreach ((YamlNode key, YamlNode value) in mapping.Children)
         {
             if (key is not YamlScalarNode { Value: { } name })
                 throw new FormatException($"A key under '{path ?? "the top level"}' is a {Kind(key)}; a configuration key is text.");
             Node(value, path is null ? name : ConfigurationPath.Combine(path, name), data, walk);
         }
+
+        walk.Leave(mapping);
     }
 
     // The YAML 1.2 core schema's null and bool, for a plain scalar; every other scalar is its text.

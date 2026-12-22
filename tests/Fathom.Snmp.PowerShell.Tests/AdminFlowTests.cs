@@ -341,6 +341,65 @@ public sealed class AdminFlowTests : IAsyncLifetime
         finally { Ended(folder); }
     }
 
+    /// <summary>
+    /// A secret laid over the file is not saved into it (beta PSX-003): the overlay's community is in force and stays the
+    /// overlay's, and a copy written elsewhere says what it lacks.
+    /// </summary>
+    [Fact]
+    public void Save_leaves_a_secret_laid_over_the_file_where_it_is()
+    {
+        (string file, string folder) = Followed(TwoTargets);
+        try
+        {
+            Invoke("$ctx.Dispose()");
+            File.WriteAllText(Path.Combine(folder, "fathom.Production.yaml"), "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Community: laid-over }\n");
+            Assert.Empty(Invoke($"$ctx = New-FathomContext -Path '{file}'; Set-FathomEnvironment lab -Interval 30s -Context $ctx; Save-FathomContext -Context $ctx").Errors);
+
+            string saved = File.ReadAllText(file);
+            Assert.DoesNotContain("laid-over", saved, StringComparison.Ordinal);
+            Assert.Contains("00:00:30", saved, StringComparison.Ordinal);
+            Assert.Equal("laid-over", Assert.Single(Invoke("(Get-FathomConfiguration -AsHashtable -IncludeSecret -Context $ctx).Environments.lab.Targets.'core-1'.Community").Output).ToString());
+
+            string copy = Path.Combine(folder, "copy.json");
+            string warned = Assert.Single(Invoke($"Save-FathomContext -Path '{copy}' -Context $ctx 3>&1").Output).ToString();
+            Assert.Contains("Environments:lab:Targets:core-1:Community", warned, StringComparison.Ordinal);
+            Assert.DoesNotContain("laid-over", warned + File.ReadAllText(copy), StringComparison.Ordinal);
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>The hashtable goes to JSON and comes back a context: its whole numbers are whole (beta PSX-004).</summary>
+    [Fact]
+    public void The_configuration_as_a_hashtable_goes_to_JSON_and_back()
+    {
+        (string file, string folder) = Followed(TwoTargets);
+        try
+        {
+            Assert.Empty(Invoke($$"""
+                Set-FathomEnvironment lab -Retries 1 -Context $ctx | Out-Null
+                @{ Fathom = (Get-FathomConfiguration -AsHashtable -IncludeSecret -Context $ctx) } | ConvertTo-Json -Depth 20 | Set-Content '{{file}}.json'
+                (New-FathomContext -Path '{{file}}.json').Dispose()
+                """).Errors);
+        }
+        finally { Ended(folder); }
+    }
+
+    /// <summary>A scope is taken out with everything beneath it, however that is written (beta PSX-020).</summary>
+    [Fact]
+    public void Remove_FathomScope_takes_the_scopes_written_by_path_beneath_it()
+    {
+        (_, string folder) = Followed(
+            "Fathom:\n  Environments:\n    lab:\n      Scopes:\n        dc-a: { Community: secret-a }\n        dc-a/rack-4: { Targets: { e1: { Address: 10.0.0.1 } } }\n        dc-ab: { Targets: { e2: { Address: 10.0.0.2 } } }\n");
+        try
+        {
+            Assert.Empty(Invoke("Remove-FathomScope lab dc-a -Confirm:$false -Context $ctx").Errors);
+
+            Assert.Equal(["dc-ab"], Invoke("(Get-FathomScope -Context $ctx).Path").Output.Select(path => path.ToString()));
+            Assert.Equal(["e2"], Invoke("(Get-SnmpTarget -Context $ctx).Name").Output.Select(name => name.ToString()));
+        }
+        finally { Ended(folder); }
+    }
+
     /// <summary>What a save would undo -- a file that no longer validates, a list both sides wrote -- is refused, and -Force writes it (beta PSX-002).</summary>
     [Theory]
     [InlineData("Set-FathomEnvironment lab -Retries 2 -Context $ctx", TwoTargets + "        hand: { Address: 10.0.0.9, Timeout: banana }\n", "banana")]

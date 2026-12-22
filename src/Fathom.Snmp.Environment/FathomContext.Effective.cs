@@ -73,6 +73,55 @@ public sealed partial class FathomContext
     }
 
     /// <summary>
+    /// <b>The configuration to save into the file it follows</b>: what that file says, with the keys written in place over
+    /// it, and nothing another source supplies. A context laid over a file by environment variables, a credentials directory
+    /// or an <c>X.Production.yaml</c> has those keys in force and not in its file, most often because they are secrets that
+    /// were to be kept out of it (beta PSX-003). A context that follows nothing is its own source, and saves whole.
+    /// </summary>
+    /// <param name="elsewhere">
+    /// The keys in force that are left out because another source supplies them, each with that source and its value, a
+    /// secret as the host's redactor renders it. A key the file says too, and another source wins, is not among them: the
+    /// file keeps its own.
+    /// </param>
+    /// <returns>The configuration, its secrets withheld from a view as <see cref="Options"/> withholds them and carried by <see cref="FathomConfiguration.ToDictionary"/>.</returns>
+    public FathomConfiguration GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)
+    {
+        elsewhere = [];
+        if (_origin is not { } origin || Followed(origin) is not { } file) return Options;
+
+        IConfigurationProvider[] over = [.. origin.Providers.SkipWhile(provider => !ReferenceEquals(provider, file)).Skip(1)];
+        IConfigurationProvider[] beneath = [.. origin.Providers.TakeWhile(provider => !ReferenceEquals(provider, file))];
+        var saved = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var left = new List<FathomEffectiveValue>();
+        foreach ((string key, string? value) in _configuration.AsEnumerable(makePathsRelative: true))
+        {
+            if (value is null) continue;
+            string full = ConfigurationPath.Combine(FathomConfiguration.Section, key);
+            string? said = null;
+            bool layered = over.LastOrDefault(provider => provider.TryGet(full, out said)) is not null;
+            bool own = file.TryGet(full, out string? here);
+            if (!layered && !own) layered = beneath.LastOrDefault(provider => provider.TryGet(full, out said)) is not null;
+
+            // Written in place, and not merely copied: a list is written whole, what another source says in it included.
+            if (_writable.TryGet(key, out string? written) && !(layered && string.Equals(written, said, StringComparison.Ordinal))) saved[key] = written;
+            else if (own) saved[key] = here;
+            else if (layered) left.Add(new FathomEffectiveValue(key, Shown(key, value, Redactor), SourceOf(key) is var source && source != "set in place" ? source : BaseSourceOf(key)));
+            else saved[key] = value;
+        }
+
+        elsewhere = left;
+        // Bound and not validated: without what the other sources supply it may not stand alone, and is not meant to.
+        var configuration = new FathomConfiguration();
+        FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(new ConfigurationBuilder().AddInMemoryCollection(saved).Build(), _claimed), configuration);
+        return FathomConfiguration.ToRedactedView(configuration, Redactor);
+
+        // The file a person named: the first of the files, the later ones being laid over it; else the first source to say anything.
+        static IConfigurationProvider? Followed(IConfigurationRoot origin)
+            => origin.Providers.OfType<FileConfigurationProvider>().FirstOrDefault()
+                ?? origin.Providers.FirstOrDefault(provider => provider.GetChildKeys([], FathomConfiguration.Section).Any());
+    }
+
+    /// <summary>
     /// <b>One target's settled words, each with where it came from in the cascade</b> — the default, an environment,
     /// a scope, the target's own row, or a policy — exactly as composition settled them: the reach words carry their
     /// origins through the cascade, a policy says which words it set, and a watch says why it is in force.

@@ -35,20 +35,75 @@ internal static class FathomConfigurationKeys
     }
 
     /// <summary>
-    /// Refuse a reference to a secret at a key that is not one, in any section, a claimed one's included: nothing reads
-    /// it there, so its text would be used as the name, the path or the setting it stands for — and were it read, the
-    /// secret would show wherever that key does.
+    /// Refuse what the binder takes without a word and nothing reads as it was meant:
+    /// <list type="bullet">
+    /// <item>keys beneath a word that is one value (<c>Rate: { PerSecond: 50 }</c>), and a value where a section or a list
+    /// belongs (<c>Discover: 10.0.0.0/30</c>, <c>Variables: [ sysName ]</c>): the binder skips both, so the word is not said
+    /// at all (beta PSX-005, BRK-005);</item>
+    /// <item>a reference to a secret at a key that is not one, in any section, a claimed one's included: its text would be
+    /// used as the name, the path or the setting it stands for — and were it read, the secret would show wherever that
+    /// key does.</item>
+    /// </list>
     /// </summary>
     /// <param name="section">The configuration's section, whole.</param>
-    /// <exception cref="InvalidOperationException">A reference stands where no secret does.</exception>
+    /// <exception cref="InvalidOperationException">Something is said in a shape that nothing reads, each named by its key.</exception>
     public static void Refuse(IConfiguration section)
     {
-        string[] misplaced = [.. section.AsEnumerable(makePathsRelative: section is IConfigurationSection)
-            .Where(said => FathomSecretReference.Is(said.Value) && !FathomConfiguration.IsSecretKey(said.Key)
-                && !IsSetting(said.Key))
-            .Select(said => $"{FathomConfiguration.Section}:{said.Key} is not a secret, so it cannot refer to one ({said.Value}); a reference stands where a community, a v3 passphrase or a key does")];
-        if (misplaced.Length > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, misplaced));
+        var refused = new List<string>();
+        // What each key is, by its path: a section is enumerated before what is in it, so a key's owner is always here
+        // first. A key not in it is another part's section, or is beneath one already refused.
+        var shapes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase) { [string.Empty] = typeof(FathomConfiguration) };
+        if (section is IConfigurationSection whole && Valued(whole) is { } valued) refused.Add(valued);
+
+        foreach ((string key, string? value) in section.AsEnumerable(makePathsRelative: section is IConfigurationSection))
+        {
+            if (FathomSecretReference.Is(value) && !FathomConfiguration.IsSecretKey(key) && !IsSetting(key))
+                refused.Add($"{FathomConfiguration.Section}:{key} is not a secret, so it cannot refer to one ({value}); a reference stands where a community, a v3 passphrase or a key does");
+            else if (key.Length > 0 && Misshapen(key, value, shapes) is { } misshapen)
+                refused.Add(misshapen);
+        }
+
+        if (refused.Count > 0) throw new InvalidOperationException(string.Join(Environment.NewLine, refused));
     }
+
+    /// <summary>What to say of a <c>Fathom</c> that is a value (<c>Fathom: hello</c>) and so describes nothing; <see langword="null"/> when it is a section.</summary>
+    /// <param name="section">The <c>Fathom</c> section.</param>
+    public static string? Valued(IConfigurationSection section)
+        => section.Value is { Length: > 0 } text ? $"{section.Path} is a section, and here it is the value '{text}'; its words go beneath it" : null;
+
+    // What is wrong with the shape a key is said in, or null; the key's own type is kept in shapes for what is beneath it.
+    private static string? Misshapen(string key, string? value, Dictionary<string, Type> shapes)
+    {
+        string parent = ConfigurationPath.GetParentPath(key) ?? string.Empty;
+        if (!shapes.TryGetValue(parent, out Type? owner) || Info(owner) is not { } info) return null;
+        if (info.Kind == JsonTypeInfoKind.None)
+        {
+            shapes.Remove(parent);                                           // said once, however much is beneath it
+            return $"{FathomConfiguration.Section}:{parent} is one value, and here it has '{ConfigurationPath.GetSectionKey(key)}' beneath it; say the value itself";
+        }
+
+        Type? type = info.Kind == JsonTypeInfoKind.Object
+            ? info.Properties.FirstOrDefault(property => string.Equals(property.Name, ConfigurationPath.GetSectionKey(key), StringComparison.OrdinalIgnoreCase))?.PropertyType
+            : info.ElementType;
+        if (type is null) return null;                                       // another part's section, or a word the binder has refused
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        shapes[key] = type;
+        if (value is not { Length: > 0 }) return null;
+
+        return Info(type)?.Kind switch
+        {
+            JsonTypeInfoKind.Object when Written(type) is { } words => $"{FathomConfiguration.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it, as {{ {words} }}",
+            JsonTypeInfoKind.Object => $"{FathomConfiguration.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it",
+            JsonTypeInfoKind.Enumerable => $"{FathomConfiguration.Section}:{key} is a list, and here it is the value '{value}'; say it as a list, [ {value} ]",
+            JsonTypeInfoKind.Dictionary => $"{FathomConfiguration.Section}:{key} is a section of named items, and here it is the value '{value}'; each goes beneath it by its name",
+            _ => null,
+        };
+    }
+
+    // How an item most often mistaken for a value is written: a variable by its objects, a target by its address.
+    private static string? Written(Type type) => type == typeof(SnmpVariableOptions) ? "Objects: [ … ]"
+        : type == typeof(SnmpTargetOptions) ? "Address: …"
+        : null;
 
     // A kind's own words: a sink's may be secrets, as its kind says, and a store's may not and are refused with their reason.
     private static bool IsSetting(string key)
@@ -153,7 +208,7 @@ internal static class FathomConfigurationKeys
         foreach (string prefix in (string[])["Fathom", "Snmp"]) if (name.StartsWith(prefix, StringComparison.Ordinal) && name.Length > prefix.Length) name = name[prefix.Length..];
         if (name.EndsWith("Options", StringComparison.Ordinal)) name = name[..^"Options".Length];
         if (name.Length == 0 || type == typeof(FathomConfiguration)) return "the configuration";
-        string word = string.Concat(char.ToLowerInvariant(name[0]).ToString(), name[1..]);
+        string word = string.Concat(name.Select((letter, at) => char.IsUpper(letter) ? $"{(at == 0 ? "" : " ")}{char.ToLowerInvariant(letter)}" : letter.ToString()));
         return $"{("aeiou".Contains(word[0], StringComparison.Ordinal) ? "an" : "a")} {word}";
     }
 

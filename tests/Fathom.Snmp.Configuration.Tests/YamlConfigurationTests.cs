@@ -208,6 +208,30 @@ public sealed class YamlConfigurationTests
         Assert.Contains("Fathom:b:1=sysUpTime", read);
     }
 
+    /// <summary>
+    /// An alias of what it is inside has no end: it was followed until the process ran out of stack, which nothing can
+    /// catch (beta PSX-001). It is refused where it stands, as any YAML that does not parse is.
+    /// </summary>
+    [Theory]
+    [InlineData("Fathom: &a\n  Environments: *a\n", "Fathom:Environments")]
+    [InlineData("&a\nFathom: *a\n", "Fathom")]
+    [InlineData("Fathom:\n  Watches: &w [ sysName, *w ]\n", "Fathom:Watches:1")]
+    [InlineData("Fathom: &a\n  lab: { Scopes: [ { x: *a } ] }\n", "Fathom:lab:Scopes:0:x")]
+    public void An_alias_of_what_it_is_inside_is_refused_naming_the_key(string yaml, string key)
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => new ConfigurationBuilder().AddYamlStream(Utf8(yaml)).Build());
+
+        Assert.Contains($"'{key}'", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("would never end", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A key that is an alias of the mapping it is a key of is no key either, and is refused as quietly.</summary>
+    [Theory]
+    [InlineData("Fathom: &a\n  ? *a\n  : x\n")]
+    [InlineData("Fathom: &a\n  ? [ *a ]\n  : x\n")]
+    public void An_alias_of_a_mapping_as_its_own_key_is_refused(string yaml)
+        => Assert.Throws<FormatException>(() => new ConfigurationBuilder().AddYamlStream(Utf8(yaml)).Build());
+
     // The map a builder reads, as its own enumeration reports it, or the type of what it refused.
     private static List<string> Read(Action<IConfigurationBuilder> add)
     {

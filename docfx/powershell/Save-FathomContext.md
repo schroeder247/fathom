@@ -20,7 +20,9 @@ Save-FathomContext [[-Path] <String>] [-Context <FathomContext>] [-Force] [-What
 
 ## DESCRIPTION
 
-Save-FathomContext writes the context's whole configuration, credentials included, to the file the context was read from, or to -Path. Keys written in place (by Set-FathomContext, or by the context's own Set) go into the file, and the context reads the file again. After that, the file is the whole configuration and nothing is written over it, so IsModified is False.
+Save-FathomContext writes the context's configuration, credentials included, to the file the context was read from, or to -Path. Keys written in place (by Set-FathomContext, or by the context's own Set) go into the file, and the context reads the file again. After that, nothing is written over the file, so IsModified is False.
+
+What another source lays over the file stays there: a secret from an environment variable or the credentials directory, or a word of fathom.Production.yaml, is not copied into the file, and where the file says that key too it keeps its own value. -Verbose names each key left out, and a file given by -Path, which is not read together with those sources, gets a warning that names them. Export-FathomConfiguration -IncludeSecret writes everything in force.
 
 The file is replaced whole or not at all: a full disk or an interruption leaves the old one as it was. If somebody else saved the file meanwhile, their change is read first and kept beside yours. When both changed the same key, or the file as it stands does not validate, Save-FathomContext refuses and names what would be lost; -Force writes over it.
 
