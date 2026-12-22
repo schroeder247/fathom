@@ -84,7 +84,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
   subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
-
+- **`fathom trap` and `fathom traps`: notifications from the CLI** (beta NET-001). `fathom trap <manager> <notification>
+  [<object> <value>]...` sends a trap, or with `--inform` an inform it waits to see acknowledged (exit 3 when none is),
+  its payload typed by the MIB as `set` types a value and the manager reached with the options every read takes (port
+  162 unless the address gives one). `fathom traps` prints each trap and inform it hears, acknowledging informs, until
+  Ctrl-C or `--first` have arrived: on the configuration's receiver, or where `--listen` says (0.0.0.0:162 without
+  either), in any stream format. `Send-SnmpTrap` and `Receive-SnmpTrap` from a shell, and snmptrap and snmptrapd's place.
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,

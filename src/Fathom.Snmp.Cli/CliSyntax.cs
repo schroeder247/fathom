@@ -231,6 +231,25 @@ internal sealed class CliSyntax
 
     public Option<string> Listen { get; } = new("--listen") { Description = "Where to answer, address:port.", DefaultValueFactory = _ => "127.0.0.1:1161" };
 
+    public Argument<string> Manager { get; } = new("manager") { Description = "Where the notification goes: an address (host, host:port, [v6]:port; port 162 unless given), or with a configuration a target's name." };
+
+    public Argument<string> Notification { get; } = new("notification") { Description = "The notification, by its MIB name (linkDown, coldStart) or a dotted OID: its snmpTrapOID.0." };
+
+    public Argument<string[]> Payload { get; } = new("object value") { Description = "Pairs of an object and the value it carries, typed by the MIB (ifIndex.2 2 ifOperStatus.2 down).", Arity = ArgumentArity.ZeroOrMore };
+
+    public Option<bool> Inform { get; } = new("--inform") { Description = "Send an InformRequest, which the manager acknowledges (retransmitted up to --retries), rather than a trap." };
+
+    public Argument<string?> Receiver { get; } = new("receiver") { Description = "With a configuration, one of its Receivers: by name; the only one it declares when omitted.", Arity = ArgumentArity.ZeroOrOne };
+
+    public Option<string?> TrapListen { get; } = new("--listen") { Description = "Where to listen, address:port (0.0.0.0:162 when the configuration declares no receiver; port 162 unless given).", HelpName = "address" };
+
+    public Option<int?> First { get; } = new("--first")
+    {
+        Description = "Stop after this many notifications; at Ctrl-C when omitted.",
+        HelpName = "n",
+        CustomParser = result => ParseCount(result, "--first", minimum: 1),
+    };
+
     public Option<string?> ServeCommunity { get; } = new("--community") { Description = $"The community it answers (default: {CliReach.CommunityVariable} when set, else public).", HelpName = "text" };
 
     public Option<string?> AgentXMaster { get; } = new("--agentx-master")
@@ -369,6 +388,19 @@ internal sealed class CliSyntax
             "fathom serve edge-1.snmprec --agentx-master tcp:127.0.0.1:7705",
             "fathom serve ups.snmprec --subagent-of unix:/var/agentx/master --subtree 1.3.6.1.2.1.33");
 
+        Command trap = Define("trap", "Send a trap, or with --inform an acknowledged inform, to a manager: the notification by its MIB name, its payload typed by the MIB (Send-SnmpTrap).", verbs.TrapAsync,
+            [Manager, Notification, Payload], [Inform, ValueType, .. reach, Config, Mibs],
+            "fathom trap 10.0.0.5 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down",
+            "fathom trap 10.0.0.5:1162 coldStart --community lab",
+            "fathom trap nms-1 linkUp ifIndex.2 2 --inform --config fathom.yaml",
+            "fathom trap 10.0.0.5 1.3.6.1.4.1.9999.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --user ops --auth-protocol SHA-256");
+        Command traps = Define("traps", "Print every trap and inform a receiver hears, acknowledging each inform, until Ctrl-C or --first have arrived (Receive-SnmpTrap).", verbs.TrapsAsync,
+            [Receiver], [TrapListen, First, Config, Mibs, Output],
+            "sudo fathom traps",
+            "fathom traps --listen 0.0.0.0:1162 --output jsonl | jq .notification",
+            "fathom traps --listen 127.0.0.1:1162 --first 1",
+            "fathom traps nms --config fathom.yaml");
+
         Command show = Define("show", "The configuration in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfiguration).", verbs.ConfigShowAsync,
             [], [ShowTarget, Config, Mibs, Output],
             "fathom config show --config fathom.yaml",
@@ -423,18 +455,23 @@ internal sealed class CliSyntax
         });
         // A watch never ends, and the two formats that are written whole -- one array, one aligned table -- are
         // written when their last record is known: never, for a stream.
-        watch.Validators.Add(result =>
+        foreach (Command stream in new[] { watch, traps })
         {
-            if (Read(result, Output) is CliOutputFormat.Json or CliOutputFormat.Table)
-                result.AddError("watch is a stream with no last record, which --output json (one array) and table (aligned to the widest row) wait for: use --output jsonl, csv or text");
-        });
-        foreach (Command reaching in new[] { get, walk, table, set, probe, export, snapshot })
+            stream.Validators.Add(result =>
+            {
+                if (Read(result, Output) is CliOutputFormat.Json or CliOutputFormat.Table && Read(result, First) is null)
+                    result.AddError($"{stream.Name} is a stream with no last record, which --output json (one array) and table (aligned to the widest row) wait for: use --output jsonl, csv or text, or end it with --first");
+            });
+        }
+
+        foreach (Command reaching in new[] { get, walk, table, set, probe, export, snapshot, trap })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording, Manager, Notification })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
+        Payload.Validators.Add(NoOptionsInObjects);
         Format.AcceptOnlyFromAmong("zabbix", "prometheus");
 
         // What a word may be, for a shell to offer: the enumerated values of the options whose parsers read them, and
@@ -446,7 +483,7 @@ internal sealed class CliSyntax
         Offer(AuthProtocol, [.. Enum.GetNames<AuthProtocol>().Where(name => name != nameof(Snmp.AuthProtocol.None))]);
         Offer(PrivProtocol, [.. Enum.GetNames<PrivProtocol>().Where(name => name != nameof(Snmp.PrivProtocol.None))]);
         Offer(ValueType, [.. ValueTypes.Keys.Where(name => name.Length > 1)]);
-        foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments })
+        foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments, Notification, Payload })
             named.CompletionSources.Add(context => CliApp.Names(context.WordToComplete));
 
         Command explain = new("help", "Explain a command, with examples: fathom help <command>.");
@@ -456,7 +493,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, export, snapshot, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, trap, traps, export, snapshot, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("translate", "translate is not a command; use fathom resolve"),
