@@ -69,5 +69,8 @@
     <!-- The layers above are Fathom's own, split for what a consumer installs rather than for what they may see. -->
     <InternalsVisibleTo Include="Fathom.Snmp.Hosting" />
     <InternalsVisibleTo Include="Fathom.Snmp.Environment" />
+    <!-- The compiler's span and duration are made the way every package's are (FathomTelemetry), and it reads the corpus
+         row's cells with the core's own reader. -->
+    <InternalsVisibleTo Include="Fathom.Snmp.Mib.Runtime" />
   </ItemGroup>
 </Project>

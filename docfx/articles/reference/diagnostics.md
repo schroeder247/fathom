@@ -341,6 +341,7 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 | `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
 | `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
 | `Fathom.Snmp.Core` | `snmp.exchange` (one datagram's exchange), `fathom.mib.import` | `fathom.exchange.retransmits`, `fathom.exchange.pending`, `fathom.reads`, `fathom.usm.stats`, `fathom.usm.engine_boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
+| `Fathom.Snmp.Mib.Runtime` | `fathom.mib.compile` (tagged `fathom.mib.source`, the file's name) | `fathom.mib.compile.duration` |
 
 - **Durations are in seconds and include failures.** `fathom.poll.duration` counts every tick; a failed one carries
   `error.type`, so the ticks that failed are that histogram's count where the tag is present. There is no separate counter.
@@ -358,6 +359,11 @@ Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuratio
 an alert written in code names them. Fathom's tags carry its namespace on metrics and spans alike; `error.type`,
 `server.address` and `server.port` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
 folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
+
+`fathom` sends all of it when `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector:
+[Use the CLI](../how-to/cli.md#send-telemetry-to-a-collector). The PowerShell module carries no exporter: a session holds one
+version of an assembly, and every OpenTelemetry release has the same assembly version, so a second module's copy could not
+be told from the module's own. An exporter the session loads itself hears the module by the same wildcard.
 
 AgentX measures on a meter of its own, `Fathom.Snmp.AgentX`: the gauges `fathom.agentx.sessions` and
 `fathom.agentx.registrations`, and the counters `fathom.agentx.dispatched` (by `fathom.agentx.pdu`), `fathom.agentx.timeouts`

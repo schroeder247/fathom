@@ -280,6 +280,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     `context.Status` always do.
   - `FathomEnvironmentMetrics` takes over the tree's instruments from `FathomMetrics`; `fathom.targets` and
     `fathom.plane.readers` are up-down counters.
+- **`fathom` sends its telemetry to a collector.** With `OTEL_EXPORTER_OTLP_ENDPOINT` set, every command exports its spans,
+  metrics and log over OTLP, secrets erased; unset, nothing is recorded. `samples/Service` does the same, and now enables
+  redaction. Compiling a MIB is a span, `fathom.mib.compile`, with `fathom.mib.compile.duration` beside it.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.
