@@ -638,6 +638,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **What `AddSnmp` leaves no longer depends on the order or the number of calls.** In a plain `ServiceCollection`,
+  `AddSnmp()` before the configuration was registered silently read nothing from it; whether code or the file won for a
+  target, an agent or a receiver depended on which verb came first; and every `AddSnmpTarget`, `AddSnmpAgent` or
+  `AddSnmpChannelDecorator` registered another validator and another copy of a dozen services. The configuration is
+  now read when the options are made, code always speaks after the file, and the registrations are made once.
+
 - **A device's breaker survives a change that is not about it.** A target that names a `Resilience` pipeline got a
   new pipeline, and so a closed breaker and a fresh rate limiter, on every reload of anything in the configuration, and
   the old one was kept for the life of the process. A pipeline is now rebuilt only when the words of the target or of a
