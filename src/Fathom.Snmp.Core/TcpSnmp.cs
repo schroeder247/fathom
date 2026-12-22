@@ -17,8 +17,10 @@ namespace Fathom;
 /// TCP delivers or fails, so a target over it wants no retransmissions (<c>Retries = 0</c>, RFC 3430 §2.3): a timeout
 /// is an agent that did not answer, not a datagram that was lost.
 /// </remarks>
-public sealed class TcpSnmpExchange : ISnmpExchange
+public sealed class TcpSnmpExchange : ISnmpExchange, ISnmpTransport
 {
+    string ISnmpTransport.Transport => "tcp";
+
     private readonly SnmpStreamExchange _sessions;
 
     /// <summary>An exchange that opens a TCP connection per agent.</summary>
