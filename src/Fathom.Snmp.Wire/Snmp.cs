@@ -362,19 +362,22 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     // predicate over a fleet never throws on the device whose object is not a number.
 
     /// <summary>The number this value is, exactly, or <see langword="null"/> when its syntax is not a number.</summary>
-    public Int128? Number => Type switch
+    /// <remarks>A <see cref="decimal"/>, which holds every counter exactly, and which a serializer that writes an object's properties, as PowerShell's ConvertTo-Json does, knows for a number.</remarks>
+    public decimal? Number => Whole is { } whole ? (decimal)whole : null;
+
+    private Int128? Whole => Type switch
     {
         SmiType.Integer => AsInt64(),
         SmiType.Counter32 or SmiType.Gauge32 or SmiType.TimeTicks or SmiType.Counter64 => AsUInt64(),
         _ => null,
     };
 
-    private int? Order(long other) => Number is { } number ? number.CompareTo((Int128)other) : null;
+    private int? Order(long other) => Whole is { } number ? number.CompareTo((Int128)other) : null;
 
-    private int? Order(ulong other) => Number is { } number ? number.CompareTo((Int128)other) : null;
+    private int? Order(ulong other) => Whole is { } number ? number.CompareTo((Int128)other) : null;
 
     // Exactly when the double is a whole number (a Counter64 past 2^53 is not rounded to its neighbour), else as doubles.
-    private int? Order(double other) => Number is not { } number || double.IsNaN(other) ? null
+    private int? Order(double other) => Whole is not { } number || double.IsNaN(other) ? null
         : double.IsInteger(other) && Math.Abs(other) < 1e38 ? number.CompareTo((Int128)other)
         : ((double)number).CompareTo(other);
 
@@ -608,7 +611,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// <returns><see langword="false"/> for a value that is no number (a string, an OID, NULL, an exception) or a Counter64 past <see cref="long.MaxValue"/>.</returns>
     public bool TryGetInt64(out long value)
     {
-        if (Number is { } number && number <= long.MaxValue)
+        if (Whole is { } number && number <= long.MaxValue)
         {
             value = (long)number;
             return true;
@@ -623,7 +626,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     /// <returns><see langword="false"/> for a value that is no number, or a negative INTEGER.</returns>
     public bool TryGetUInt64(out ulong value)
     {
-        if (Number is { } number && number >= 0)
+        if (Whole is { } number && number >= 0)
         {
             value = (ulong)number;
             return true;
@@ -651,7 +654,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
 
     // The checked conversions' one refusal and one range check: a value that is no number has no number to give,
     // and a number that does not fit is not silently another number.
-    private Int128 Numeric(Type target) => Number ?? throw CannotConvert(target);
+    private Int128 Numeric(Type target) => Whole ?? throw CannotConvert(target);
 
     private static T Fit<T>(Int128 number) where T : System.Numerics.INumber<T> => T.CreateChecked(number);
 

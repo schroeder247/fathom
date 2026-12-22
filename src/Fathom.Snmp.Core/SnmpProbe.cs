@@ -18,7 +18,7 @@ namespace Fathom;
 /// <param name="RoundTrip">How long that read took, when it answered.</param>
 /// <param name="SysName">What the agent calls itself.</param>
 /// <param name="UpTime">How long the agent has been up.</param>
-/// <param name="Error">Why it did not answer, when it did not.</param>
+/// <param name="Error">Why it did not answer, or what was wrong with what it said.</param>
 public sealed record SnmpTargetProbe(
     string Target,
     IPEndPoint EndPoint,
@@ -96,11 +96,14 @@ public static class SnmpProbe
         {
             SnmpVariableSet read = await channel.GetVariablesAsync([SysName.ToString(), SysUpTime.ToString()], cancellationToken: cancellationToken).ConfigureAwait(false);
             TimeSpan roundTrip = clock.GetElapsedTime(started);
+            // It answered, whatever it said: an answer of the wrong type is a column left empty and said in Error, never a
+            // probe that throws and takes the rest of a sweep with it (beta PSX-009).
+            string? name = read.TryGetValue(SysName.ToString(), out SnmpValue named) && !named.IsException ? named.ToString() : null;
+            bool timed = read.TryGetValue(SysUpTime.ToString(), out SnmpValue up) && !up.IsException;
             return new SnmpTargetProbe(
-                target.Name, endPoint, reachable, pingRoundTrip, Answers: true, roundTrip,
-                read.TryGet(SysName.ToString(), out string? name) ? name : null,
-                read.TryGet(SysUpTime.ToString(), out TimeSpan up) ? up : null,
-                Error: null)
+                target.Name, endPoint, reachable, pingRoundTrip, Answers: true, roundTrip, name,
+                timed && up.Type is SmiType.TimeTicks ? up.As<TimeSpan>() : null,
+                Error: timed && up.Type is not SmiType.TimeTicks ? $"it answered sysUpTime.0 with {up.Type}, where its MIB says TimeTicks" : null)
             { Pinged = pinged };
         }
         catch (SnmpException failure)

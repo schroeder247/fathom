@@ -42,6 +42,12 @@ internal static class SnmpSockets
         return socket;
     }
 
+    /// <summary>Why a server cannot listen, naming where: the operating system says only that an address is in use, and a configuration has several.</summary>
+    /// <param name="failure">What the bind said.</param>
+    /// <param name="bind">Where it was asked to listen.</param>
+    public static SocketException CannotListen(SocketException failure, IPEndPoint bind)
+        => new((int)failure.SocketErrorCode, $"cannot listen on {bind}: {failure.Message}");
+
     /// <summary>The unspecified address of a socket's family.</summary>
     public static IPAddress Any(Socket socket) => socket.AddressFamily == AddressFamily.InterNetworkV6 ? IPAddress.IPv6Any : IPAddress.Any;
 

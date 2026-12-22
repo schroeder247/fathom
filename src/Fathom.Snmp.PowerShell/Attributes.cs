@@ -42,6 +42,23 @@ public sealed class PrivProtocolTransformationAttribute : ArgumentTransformation
         };
 }
 
+/// <summary>A protocol version as snmpget's <c>-v</c> takes one: <c>-Version 1</c>, <c>2c</c>, <c>3</c>. PowerShell alone reads <c>1</c> as the enumeration's number, which is v2c.</summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class SnmpVersionTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object? Transform(EngineIntrinsics engineIntrinsics, object inputData)
+    {
+        object? value = inputData is PSObject wrapped ? wrapped.BaseObject : inputData;
+        if (value is null or SnmpVersion) return value;
+        string? name = Convert.ToString(value, CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(name)) return null;                                // a CSV cell left empty
+        return SnmpVersion.TryParseName(name, out SnmpVersion version)
+            ? version
+            : throw new ArgumentTransformationMetadataException(SnmpVersion.ParseNameMessage(name));
+    }
+}
+
 /// <summary>
 /// Bind an interval the way an operator writes one. PowerShell converts a bare number to a
 /// <see cref="TimeSpan"/> of <em>ticks</em> (<c>[timespan]30</c> is 3 microseconds) and a bare string to

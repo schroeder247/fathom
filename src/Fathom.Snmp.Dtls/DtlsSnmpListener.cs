@@ -79,6 +79,11 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         {
             _socket.Bind(bind);
         }
+        catch (SocketException failure)
+        {
+            _socket.Dispose();
+            throw SnmpSockets.CannotListen(failure, bind);
+        }
         catch
         {
             _socket.Dispose();

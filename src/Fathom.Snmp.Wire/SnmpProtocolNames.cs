@@ -100,3 +100,40 @@ public static class SnmpPrivProtocolNames
             => $"'{name}' is not a privacy protocol; write DES, AES, AES-192, AES-256, AES-192C or AES-256C (or Des, Aes128, Aes192, Aes256, Aes192Reeder, Aes256Reeder), or None";
     }
 }
+
+/// <summary>
+/// <b>A protocol version by the name every SNMP tool gives it</b>: <c>1</c>, <c>2c</c>, <c>3</c>, as snmpget's <c>-v</c> takes them, or the
+/// enumeration's. The enumeration's numbers are the wire's, where version 1 is 0, so <c>1</c> read as a number is v2c.
+/// </summary>
+[SuppressMessage("Design", "CA1034:Nested types should not be visible", Justification = "C# 14 extension blocks compile to nested marker types; there is no nested type in the source")]
+public static class SnmpVersionNames
+{
+    extension(SnmpVersion)
+    {
+        /// <summary>The version <paramref name="name"/> names, or <see langword="false"/> when it names none.</summary>
+        /// <param name="name"><c>1</c>, <c>2c</c>, <c>3</c>, or the enumeration's (<c>V2c</c>).</param>
+        /// <param name="version">The version, when it names one.</param>
+        public static bool TryParseName([NotNullWhen(true)] string? name, out SnmpVersion version)
+        {
+            SnmpVersion? named = name?.Trim().ToUpperInvariant() switch
+            {
+                "1" or "V1" => SnmpVersion.V1,
+                "2C" or "V2C" => SnmpVersion.V2c,
+                "3" or "V3" => SnmpVersion.V3,
+                _ => null,
+            };
+            version = named ?? default;
+            return named is not null;
+        }
+
+        /// <summary>The version <paramref name="name"/> names.</summary>
+        /// <param name="name"><c>1</c>, <c>2c</c>, <c>3</c>, or the enumeration's (<c>V2c</c>).</param>
+        /// <exception cref="FormatException">It names none; the message lists the names that would.</exception>
+        public static SnmpVersion ParseName(string name)
+            => SnmpVersion.TryParseName(name, out SnmpVersion version) ? version : throw new FormatException(SnmpVersion.ParseNameMessage(name));
+
+        /// <summary>What a name that is no version is told: the names that would be.</summary>
+        /// <param name="name">The name given.</param>
+        public static string ParseNameMessage(string? name) => $"'{name}' is not an SNMP version; write 1, 2c or 3 (or V1, V2c, V3)";
+    }
+}

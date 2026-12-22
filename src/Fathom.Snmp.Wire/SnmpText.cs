@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Fathom.Snmp;
 
@@ -21,7 +23,7 @@ namespace Fathom.Snmp;
 /// one string and an agent would admit either as the other. A rule every caller must restate is a rule that
 /// will eventually be restated wrong.
 /// </remarks>
-public static class SnmpText
+public static partial class SnmpText
 {
     /// <summary>
     /// An identity: a community, a USM user name, a context name — anything a decision is made <i>about</i>.
@@ -67,4 +69,29 @@ public static class SnmpText
 
         return AdminString.GetString(octets);
     }
+
+    /// <summary>
+    /// <b>A device's text, made safe to show.</b> A string from a device is its bytes, and anybody can send a trap: written to
+    /// a terminal as it came, one clears the screen, renames the window or prints a line that looks like the tool's own. This is
+    /// the text with its control characters (C0, DEL and C1)
+    /// as escapes: <c>\x1B</c>, <c>\r</c>, <c>\n</c>. A tab stays. For a view, never for the value: escaped, it is no longer what the device holds.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="keepLines">Leave line breaks as they are, for text that is shown over several lines.</param>
+    public static string Escape(string text, bool keepLines = false)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        return (keepLines ? ControlsWithinLines() : Controls()).Replace(text, static control => control.Value switch
+        {
+            "\r" => "\\r",
+            "\n" => "\\n",
+            { } other => string.Create(CultureInfo.InvariantCulture, $"\\x{(int)other[0]:X2}"),
+        });
+    }
+
+    [GeneratedRegex(@"[\p{Cc}-[\t]]")]
+    private static partial Regex Controls();
+
+    [GeneratedRegex(@"\r(?!\n)|[\p{Cc}-[\t\r\n]]")]
+    private static partial Regex ControlsWithinLines();
 }

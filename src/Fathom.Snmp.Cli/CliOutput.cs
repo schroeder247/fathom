@@ -4,6 +4,7 @@ using System.Buffers;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using Fathom.Snmp;
 
 namespace Fathom.Cli;
 
@@ -85,6 +86,10 @@ internal abstract class CliRecordWriter : IAsyncDisposable
         _ => value.ToString() ?? string.Empty,
     };
 
+    /// <summary>A value as a person reads it at a terminal: <see cref="Text"/>, a device's control characters escaped. JSON and CSV carry them as they are.</summary>
+    /// <param name="value">The value.</param>
+    private static string Shown(object? value) => SnmpText.Escape(Text(value));
+
     private sealed class TextWriterOfRecords(TextWriter output, IReadOnlyList<string> columns, bool header) : CliRecordWriter
     {
         private bool _headed = !header;
@@ -97,7 +102,7 @@ internal abstract class CliRecordWriter : IAsyncDisposable
                 await output.WriteLineAsync(string.Join('\t', columns)).ConfigureAwait(false);
             }
 
-            await output.WriteLineAsync(record.Text ?? string.Join('\t', record.Values.Select(Text))).ConfigureAwait(false);
+            await output.WriteLineAsync(record.Text is { } text ? SnmpText.Escape(text, keepLines: true) : string.Join('\t', record.Values.Select(Shown))).ConfigureAwait(false);
         }
 
         public override Task CommentAsync(string line) => output.WriteLineAsync(line);
@@ -109,7 +114,7 @@ internal abstract class CliRecordWriter : IAsyncDisposable
 
         public override Task WriteAsync(CliRecord record)
         {
-            _rows.Add([.. record.Values.Select(Text)]);
+            _rows.Add([.. record.Values.Select(Shown)]);
             return Task.CompletedTask;
         }
 
