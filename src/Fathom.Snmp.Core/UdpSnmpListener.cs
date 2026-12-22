@@ -59,25 +59,31 @@ public sealed class UdpSnmpListener : ISnmpListener
     /// PDU to the same <paramref name="agent"/>, and re-encodes the response under the same credentials —
     /// so an agent never learns which version reached it.
     /// </param>
+    /// <param name="metrics">Where each request is measured; the package's own meter when <see langword="null"/>.</param>
     public UdpSnmpListener(
         ISnmpAgent agent,
         IPEndPoint bind,
         ISnmpCodec? codec = null,
         SnmpListenerOptions? options = null,
         ILogger? logger = null,
-        UsmEngine? usm = null)
+        UsmEngine? usm = null,
+        FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(bind);
 
-        _answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, logger);
+        var telemetry = new SnmpServerTelemetry(metrics, "udp");
+        _answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, logger, telemetry);
         _logger = logger;
         options ??= new SnmpListenerOptions();
+
+        // Its loops outlive whatever is starting it, so they leave that caller's span.
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();
 
         // One socket per address the bind names (every address, for an unspecified one), so a reply leaves
         // from the address the request arrived on; the queue between the sockets and the workers is the set's.
         _sockets = new SnmpSocketSet(bind, options.Queue, logger, options.ReceiveBuffer);
-        EndPoint = _sockets.EndPoint;
+        telemetry.EndPoint = EndPoint = _sockets.EndPoint;
 
         _workers =
         [

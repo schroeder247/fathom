@@ -51,6 +51,44 @@ internal sealed class SnmpClientTelemetry(SnmpTarget target, ISnmpExchange excha
         }
     }
 
+    /// <summary>A notification going out: a producer span, and a count of what was sent, or not and why.</summary>
+    /// <param name="notification">What is sent.</param>
+    /// <param name="version">The version it leaves at.</param>
+    /// <param name="send">The sending; <see langword="false"/> when an inform was not acknowledged.</param>
+    public async Task<bool> NotifyAsync(SnmpNotification notification, SnmpVersion version, Func<Task<bool>> send)
+    {
+        bool inform = notification.IsInform;
+        using Activity? activity = Start(inform ? FathomTelemetryNames.SpanInform : FathomTelemetryNames.SpanTrap, ActivityKind.Producer, version);
+        activity?.SetTag(FathomTelemetryNames.TagTrapOid, notification.TrapOid.ToString());
+        try
+        {
+            bool sent = await send().ConfigureAwait(false);
+            // The one way it answers false: an inform nobody acknowledged, after its last retransmit.
+            _metrics.NotificationSent(inform, version, Transport, target, sent ? null : FathomErrorType.Timeout);
+            if (!sent) activity?.SetTag(FathomTelemetryNames.TagErrorType, FathomErrorType.Timeout).SetStatus(ActivityStatusCode.Error, "the inform was not acknowledged");
+            return sent;
+        }
+        catch (Exception failure)
+        {
+            _metrics.NotificationSent(inform, version, Transport, target, FathomErrorType.Of(failure));
+            activity.Fail(failure);
+            throw;
+        }
+    }
+
+    /// <summary>A request is sent again: counted, and an event on the operation whose request it is.</summary>
+    /// <param name="metrics">Where it is counted.</param>
+    /// <param name="target">Who did not answer.</param>
+    /// <param name="attempt">Which retransmit, from 1.</param>
+    public static void Retransmitted(FathomMetrics? metrics, SnmpTarget target, int attempt)
+    {
+        metrics?.Retransmitted(target);
+        Current?.AddEvent(new ActivityEvent(FathomTelemetryNames.EventRetransmit, tags: new ActivityTagsCollection { [FathomTelemetryNames.TagAttempt] = attempt }));
+    }
+
+    /// <summary>A request is sent again, by the sender this measures.</summary>
+    public void Retransmitted(int attempt) => Retransmitted(_metrics, target, attempt);
+
     /// <summary>One request of an operation is being waited on, until disposed: counted as active, and on the operation's span.</summary>
     public FathomMetrics.ActiveRequest Request()
     {
@@ -113,7 +151,7 @@ internal sealed class SnmpClientTelemetry(SnmpTarget target, ISnmpExchange excha
     private string? Transport => (exchange as ISnmpTransport)?.Transport;
 
     // The tags a sampler may decide by are there when it is asked.
-    private Activity? Start(string operation)
+    private Activity? Start(string operation, ActivityKind kind = ActivityKind.Client, SnmpVersion? version = null)
     {
         if (!FathomTracing.Source.HasListeners()) return null;
         var tags = new TagList
@@ -121,10 +159,10 @@ internal sealed class SnmpClientTelemetry(SnmpTarget target, ISnmpExchange excha
             { FathomTelemetryNames.TagTarget, target.Name },
             { FathomTelemetryNames.TagServerAddress, target.ResolvedEndPoint.Address.ToString() },
             { FathomTelemetryNames.TagServerPort, target.ResolvedEndPoint.Port },
-            { FathomTelemetryNames.TagVersion, FathomMetrics.VersionOf(target.Version) },
+            { FathomTelemetryNames.TagVersion, FathomMetrics.VersionOf(version ?? target.Version) },
         };
         if (Transport is { } transport) tags.Add(FathomTelemetryNames.TagNetworkTransport, transport);
-        return FathomTracing.Source.StartActivity(operation, ActivityKind.Client, parentContext: default, tags);
+        return FathomTracing.Source.StartActivity(operation, kind, parentContext: default, tags);
     }
 }
 

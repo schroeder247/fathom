@@ -15,8 +15,11 @@ namespace Fathom;
 /// <param name="agent">What answers.</param>
 /// <param name="transport">The transport's name, as the log says it.</param>
 /// <param name="logger">Where an undecodable message or a faulting agent is said.</param>
-internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport, ILogger logger)
+/// <param name="telemetry">Where each request is measured.</param>
+internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport, ILogger logger, SnmpServerTelemetry telemetry)
 {
+    private readonly ISnmpAgent _agent = telemetry.Observe(agent);
+
     /// <summary>The encoded answer to <paramref name="message"/> from <paramref name="from"/>, known as <paramref name="name"/>; null to send none.</summary>
     public async ValueTask<ReadOnlyMemory<byte>?> AnswerAsync(ReadOnlyMemory<byte> message, IPEndPoint from, string name, CancellationToken token)
     {
@@ -28,13 +31,14 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
         catch (Exception undecodable) when (undecodable is FormatException or Fathom.Asn.BerException or SnmpException)
         {
             Log.Undecodable(logger, transport, from, undecodable.Message);
+            telemetry.Refused(SnmpServerTelemetry.Undecodable);
             return null;
         }
 
         ScopedPdu scoped = request.ScopedPdu!;
         try
         {
-            SnmpMessage? reply = await agent.HandleAsync(
+            SnmpMessage? reply = await _agent.HandleAsync(
                 new SnmpMessage { Version = SnmpVersion.V3, Community = string.Empty, Pdu = scoped.Pdu },
                 new SnmpRequestContext
                 {

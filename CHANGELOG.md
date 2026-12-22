@@ -15,6 +15,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   rather than throw. And **exact unsigned comparisons**: `value > someUInt64` and `value == someUInt32` compare a
   Counter64 as the number it is, and a comparison with a whole `double` is exact too.
 
+- **More ways to a module's client.** `site.GetClients<IfMib.Client>()` is one per device beneath a scope or an environment, by
+  name; `factory.Create<IfMib.Client>("core-1")` takes a name known at run time; and with one device declared with its client,
+  the client is injected by its type alone. `mib[oid]` is the object an OID is, or is an instance of.
 - **Ask whether a v3 device is known, without asking the device.** `UsmEngineCache.TryGetValue(endPoint, user, out var engine)` says
   what discovery learned, and `engine.IsAuthenticated` whether the device took the user's key: what the CLI says after a timeout.
 - **Traps are MIB types.** `IfMib.LinkDown` is the notification and `IfMib.LinkDownNotification` a record of the objects it
@@ -48,6 +51,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   project outside the repository (`tools/package-smoke`).
 - **`Api:WritePolicy`, and a record of every write.** `PUT /configuration/{key}` may require its own authorization
   policy, and each write (1046) or refusal (1047) is logged with the user and the key, never the value.
+- **`Fathom.Snmp.Secrets.AzureKeyVault`.** `AddFathomAzureKeyVault()` registers the `azure-key-vault` secret store kind:
+  Microsoft's own configuration provider, signed in as the process is, fetching only the secrets the configuration refers to.
+
 - **Secrets from the shell and the command line.** The PowerShell module has a `powershell` secret store kind, any vault
   `Get-Secret` reads, and `Get-`, `Add-`, `Set-` and `Remove-FathomSecretStore`; the passphrase parameters of the
   `SnmpUser` cmdlets take a `secret://` reference as text. `fathom config validate` checks references without asking a
@@ -88,7 +94,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
   subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
-
+- **`fathom trap` and `fathom traps`: notifications from the CLI** (beta NET-001). `fathom trap <manager> <notification>
+  [<object> <value>]...` sends a trap, or with `--inform` an inform it waits to see acknowledged (exit 3 when none is),
+  its payload typed by the MIB as `set` types a value and the manager reached with the options every read takes (port
+  162 unless the address gives one). `fathom traps` prints each trap and inform it hears, acknowledging informs, until
+  Ctrl-C or `--first` have arrived: on the configuration's receiver, or where `--listen` says (0.0.0.0:162 without
+  either), in any stream format. `Send-SnmpTrap` and `Receive-SnmpTrap` from a shell, and snmptrap and snmptrapd's place.
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
   tables, the operations, communities and USM, traps and informs) opens Get started; the glossary and *Coming from
   Net-SNMP* are site pages now, the first with SNMP's own words and the second with a PowerShell column, `snmpbulkget`,
@@ -351,6 +362,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     counter no longer names its target otherwise.
   - `SnmpEngine` takes an `ILogger`, for its own sockets and any channel given none. A v3 request's log events carry its
     request-id, which was always 0.
+- **Agents, notifications, sessions and AgentX are traced and measured too.** Each request an agent answers is a server
+  span with `snmp.server.operation.duration`, over UDP, TCP, TLS and DTLS; what a listener refuses is counted in
+  `snmp.server.rejected` by why. A trap or inform is a span where it is sent and where it arrives, with
+  `snmp.notification.sent`, `snmp.notification.received` and `snmp.notification.dropped`. A session is `SNMP session_setup`
+  (on the source `Experimental.Fathom.Snmp.Core`), `snmp.session.setup.duration` and `snmp.session.active`. An AgentX PDU is a span on both sides, with
+  `fathom.agentx.dispatch.duration`.
+  - `fathom.usm.stats`, its tag `fathom.usm.counter` and `fathom.usm.engine_boots` are `snmp.usm.stats`,
+    `snmp.usm.counter` and `snmp.engine.boots`. `fathom.agentx.sessions` and `fathom.agentx.registrations` are up-down
+    counters, and `fathom.agentx.pdu` is spelled as the span is (`get_next`, not `GetNext`).
+  - A listener or a receiver made in code reports without a host, and its loop no longer joins the trace of whoever
+    started it.
 - **`FathomTelemetryNames`: every instrument, span and tag name as a constant.** A view, an alert or a dashboard written in code names them (`FathomTelemetryNames.PollDuration`, `TagNode`), and a conformance test holds the meter's instruments to the constants.
 - **`AddHealthChecks().AddFathom(name, failureStatus, tags, timeout)`.** A host registers Fathom's health check in its own words, as every `IHealthChecksBuilder` extension takes them. A readiness endpoint that selects checks by tag can now include it. It replaces the check `AddFathom` registers by itself, whichever of the two calls comes first, so there is never a duplicate name.
 - **A mistyped object name is answered with what it most likely meant.** `fathom get 10.0.0.1 sysNmae.0` and `Get-SnmpValue -Object ifDecsr.2` now say *did you mean sysName.0?* (or `ifDescr.2`). `SnmpMib.Suggest` returns the descriptors sharing the longest start with the one written (at least three letters, and at least half of it), keeping the instance. `SnmpUnknownObjectException.Suggestions` carries them for code. A name with nothing near it gets no suggestion.

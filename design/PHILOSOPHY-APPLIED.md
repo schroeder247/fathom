@@ -943,6 +943,9 @@ counter beside it. Work with no caller (a poll, a sink, an identification pass, 
 `Telemetry:PerDevice` asks. An amount that rises and falls is an observable up-down counter, not a gauge.
 A client operation is measured in the channel, not on the socket: the span is what the caller asked for, a request sent
 again is an event on it, and its duration is the time spent waiting on the device, not on the reader.
+A request served is measured around the agent, not in it, so every `ISnmpAgent` is measured alike and none knows it; a
+listener or receiver that takes no `FathomMetrics` fails a test. A session is nobody's child: its span is a root the
+operations link to, on an `Experimental.` source as .NET's connection spans are.
 
 ### 5.9n The socket is the address, and the rest of the BCL's networking used as it is meant to be (general C0, II.1)
 
@@ -1152,6 +1155,10 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   module once (ASP.NET Core's marker-service idiom), and refuses a name that is both. `AddSnmpClient<TClient>("bench", …)`
   declares a device outside the tree, returning its `ISnmpChannelBuilder` for `AddDecorator`, with
   `factory.Create<TClient>("bench")` as `GrpcClientFactory.CreateClient<T>(name)`'s place.
+- *(Reversed 2026-12-22, the maintainer: "take better designs and add to it, not delete something because Azure didn't have
+  it".)* `scope.GetClients<TClient>()`, `factory.Create<TClient>(name)` and a client by its bare type while one device is
+  declared with it are back, each over what already stood. A second generated type per module still is not: the scope's
+  typed verbs answer per device already. The entries below and in §5.9al are the reasoning they were dropped on.
 - **No client of a scope, deliberately.** A generated `ScopeClient` — the module's methods answering once per target —
   was proposed for "the same architecture all the way up" and dropped against the precedents: no Azure container
   client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`

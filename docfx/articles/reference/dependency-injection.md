@@ -41,6 +41,7 @@ All of these are singletons, built when the host starts and disposed by the cont
 | --- | --- | --- |
 | `[FromKeyedServices("core-1")] ISnmpChannel` | a target's name | `AddSnmp` |
 | `[FromKeyedServices("core-1")] IfMib.Client` | a target's name | `AddClient<T>()` on the builder, or `AddSnmpClient<T>()` |
+| `IfMib.Client`, with no key | none: the one device declared with its client | `AddSnmpClient<T>(name, address)`; with none or several, an error says how to name one |
 | `[FromKeyedServices("edge")] ISnmpListener` | an agent's name | `AddSnmp` |
 | `[FromKeyedServices("traps")] ISnmpNotificationReceiver` | a receiver's name | `AddSnmp` |
 | `[FromKeyedServices("core-1")] IFathomTargetNode` | a target's name | `AddFathom` |
@@ -52,7 +53,8 @@ resolved, with a message naming the configuration; the container cannot check a 
 
 A tree node and an environment are resolved fresh on each request, so they follow a reload. For an agent's listener
 or a receiver in a service whose configuration reloads, prefer the factory (`Create(name)`) over the keyed
-service.
+service. The channel factory does the same for a client: `factory.Create<IfMib.Client>(name)`, whose `Channel` is yours to
+dispose.
 
 ## What each add-on registers
 
@@ -65,6 +67,7 @@ service.
 | `AddSnmpMibCompiler()` | `Fathom.Snmp.Mib.Runtime` | compiling MIB text into types at run time |
 | `AddFathomSink<T>(create)` | `Fathom.Snmp.Hosting` | a sink kind of your own, named by `Kind:` in the `Sinks:` section |
 | `AddFathomSecretStore(kind, add)` | `Fathom.Snmp.Hosting` | a secret store kind of your own over any configuration provider, named by `Kind:` in the `Secrets:` section |
+| `AddFathomAzureKeyVault(client)` | `Fathom.Snmp.Secrets.AzureKeyVault` | the `azure-key-vault` secret store kind, signed in as the process is |
 | `AddUnreadFathomSecrets()` | `Fathom.Snmp.Hosting` | composing to check a configuration only: secrets keep their form and store checks, and no store is asked |
 | `AddFathomSection<T>(bind)` | `Fathom.Snmp.Hosting` | a section of your own under `Fathom:`, bound to your options and left out of the core's strict binding |
 | `AddFathomSecretProtection(passphrase)` | `Fathom.Snmp.Hosting` | reading the protected secrets an export wrote; without it a protected secret is refused at start, never sent as it is |

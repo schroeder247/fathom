@@ -106,22 +106,22 @@ public sealed class MibClientTests
     }
 
     /// <summary>
-    /// <b>A scope is its targets, so its clients are LINQ</b> — no client type of its own, as no Azure container client
-    /// performs a blob's operation on every blob: a client per target from the collection the scope already is, beside
-    /// the scope's own batched read, one answer per target, which the typed reads already give.
+    /// <b>A scope and an environment mint clients too</b>: one per device beneath, by name, beside the scope's own batched
+    /// read, one answer per target.
     /// </summary>
     [Fact]
-    public async Task A_scopes_clients_are_linq_over_its_targets()
+    public async Task A_scope_and_an_environment_mint_a_client_per_device()
     {
         await using ISnmpListener one = FanTray(), two = FanTray();
         using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Scope("dallas",
             dallas => dallas.Target("fan-1", one.EndPoint.ToString()).Target("fan-2", two.EndPoint.ToString()))));
         IFathomScope dallas = context.Environments["lab"]["dallas"];
 
-        Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());
+        IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();
         IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);
 
         Assert.Equal(["fan-1", "fan-2"], fans.Keys.Order());
+        Assert.Equal(["fan-1", "fan-2"], context.Environments["lab"].GetClients<AcmeFanMib.Client>().Keys.Order());
         Assert.Equal(4200u, (await fans["fan-2"].GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         Assert.Equal(4200u, tables["fan-1"][(2, 5)].AcmeFanSpeed);
     }
@@ -160,7 +160,9 @@ public sealed class MibClientTests
 
         Assert.Equal("chassis-7", await fan.GetAcmeFanChassisAsync());
         Assert.Equal("acmeFanSpeed.2.5", provider.GetRequiredService<SnmpMib>().Describe(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Fan)));
-        Assert.Null(provider.GetService<AcmeFanMib.Client>());                                       // a client names a device; its type alone names none
+        // No device was declared with this client, so its type alone names none, and the refusal says how to name one.
+        InvalidOperationException unnamed = Assert.Throws<InvalidOperationException>(() => provider.GetService<AcmeFanMib.Client>());
+        Assert.Contains("[FromKeyedServices(", unnamed.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -281,7 +283,7 @@ public sealed class MibClientTests
 
     /// <summary>
     /// <c>AddGrpcClient&lt;T&gt;("name", …)</c>'s shape, for many targets of one kind: keyed by its name, minted by the
-    /// factory, and decorated through the builder the verb returns — never injected by its bare type.
+    /// factory, decorated through the builder the verb returns, and injected by its type alone while it is the only one.
     /// </summary>
     [Fact]
     public async Task A_named_client_is_keyed_minted_by_the_factory_and_decorated_by_its_builder()
@@ -293,13 +295,38 @@ public sealed class MibClientTests
             .AddDecorator(channel => channel.AsReadOnly());
         await using ServiceProvider provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true, ValidateOnBuild = true });
         AcmeFanMib.Client keyed = provider.GetRequiredKeyedService<AcmeFanMib.Client>("fan-1");
-        await using ISnmpChannel channel = provider.GetRequiredService<ISnmpChannelFactory>().Create("fan-1");
-        var minted = new AcmeFanMib.Client(channel);
+        AcmeFanMib.Client minted = provider.GetRequiredService<ISnmpChannelFactory>().Create<AcmeFanMib.Client>("fan-1");
+        await using ISnmpChannel channel = minted.Channel;
 
         Assert.Equal("chassis-7", await keyed.GetAcmeFanChassisAsync());
         Assert.Equal(4200u, (await minted.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         await Assert.ThrowsAsync<SnmpRefusedException>(async () => await minted.Channel.SetAsync([new Varbind(AcmeFanMib.AcmeFanChassis.Instance.ToOid(), SnmpValue.OctetString("x"u8.ToArray()))]).ToListAsync());
-        Assert.Null(provider.GetService<AcmeFanMib.Client>());
+        Assert.Same(keyed, provider.GetRequiredService<AcmeFanMib.Client>());
+    }
+
+    /// <summary>A type says which device only while one was declared with it; otherwise the message says how to name one.</summary>
+    [Theory]
+    [InlineData(0, "no device was declared with it")]
+    [InlineData(2, "2 devices were declared with it (fan-1, fan-2)")]
+    public async Task A_client_by_type_alone_refuses_to_guess_the_device(int devices, string says)
+    {
+        var services = new ServiceCollection();
+        services.AddSnmpClient<AcmeFanMib.Client>();
+        for (int i = 1; i <= devices; i++) services.AddSnmpClient<AcmeFanMib.Client>($"fan-{i}", "127.0.0.1:1161");
+        await using ServiceProvider provider = services.BuildServiceProvider();
+
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<AcmeFanMib.Client>());
+
+        Assert.Contains(says, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("[FromKeyedServices(", refused.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>What a varbind holds is looked up by its OID: the instance's object, or a message when nothing is above it.</summary>
+    [Fact]
+    public void An_oid_indexes_the_mib()
+    {
+        Assert.Equal("ifInOctets", SnmpMib.Default[Oid.Parse("1.3.6.1.2.1.2.2.1.10.3")].Name);
+        Assert.Throws<KeyNotFoundException>(() => SnmpMib.Default[Oid.Parse("2.99.1")]);
     }
 
     /// <summary>

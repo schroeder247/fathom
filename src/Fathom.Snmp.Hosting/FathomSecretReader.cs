@@ -128,7 +128,7 @@ internal sealed class FathomSecretReader
             Asked asked = Ask(reference.Store, options, [reference.Key]);
             if (asked.Read.TryGetValue(reference.Key, out ProtectedSecret secret)) return secret;
             if (asked.Failed is { } failed)
-                throw new InvalidOperationException($"the store '{reference.Store}' ({options.Kind}) cannot be read: {failed.Message}", failed);
+                throw new InvalidOperationException($"the store '{reference.Store}' ({options.Kind}) cannot be read: {FathomSecretStores.Said(failed)}", failed);
             throw new InvalidOperationException(asked.Faults.TryGetValue(reference.Key, out string? fault)
                 ? $"the secret '{reference.Path}' in the store '{reference.Store}' ({options.Kind}) {fault}"
                 : $"the store '{reference.Store}' ({options.Kind}) has no secret '{reference.Path}'");
