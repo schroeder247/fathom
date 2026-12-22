@@ -124,6 +124,37 @@ milliseconds to seconds, so the in-flight bound, not the substrate, is what the 
 seconds per silent device and a process-wide bound of sixteen thousand, an environment where ten thousand devices
 are dark spends the whole interval waiting on them. That is what `Breaker` is for.
 
+## 5. Plan the capacity
+
+Work through four numbers before the device count grows. The example is 20,000 devices polled every 60 seconds.
+
+**Requests per second.** Each variable is one request per device per interval, more when a table needs several
+GETBULK round trips. Two variables on 20,000 devices every 60 s is about 670 requests a second on average. `Stagger`
+is what makes it an average: without it every device is asked in the same instant, and the burst of replies is what
+overflows a receive buffer. Set `Stagger` to a large part of the interval.
+
+**In flight.** A device that answers holds a slot for milliseconds. A silent one holds it for
+`Timeout × (Retries + 1)`: with a 2 s timeout and one retry, 4 s. If 5% of 20,000 devices are dark, that is 1,000
+slots held for 4 s of every tick. `Exchange:InFlight` defaults to 1,024 per processor, and `Queue` (1,024) is how many
+more may wait before a call is refused with `SnmpOverloadedException`. Size `InFlight` above the dark devices you
+expect, and set `Breaker` so a device that stays silent is left alone for the break instead of costing a timeout
+every tick.
+
+**The kernel's receive buffer.** `Exchange:ReceiveBuffer` asks for 4 MiB per socket and the kernel caps what it
+grants. On Linux raise the cap first (`net.core.rmem_max`) or the larger value is silently trimmed. Watch
+`fathom.host.udp.undelivered`: if it rises, replies are being dropped before Fathom sees them. File descriptors are
+not a constraint: every channel shares one small socket set (`Exchange:Sockets`, 2 by default), so 20,000 devices do
+not mean 20,000 sockets.
+
+**Memory and storage.** The tree costs about 7 to 8 KB per target, so 20,000 targets are roughly 160 MB before any
+samples are buffered. With a store, rows per day are `devices × instances per device × 86,400 / interval`: 20,000
+devices × 50 instances every 60 s is 1.44 billion rows a day. Decide a `Retention` and an interval per variable with
+that product in hand; fast intervals belong on the few objects that need them.
+
+The measurements on this page come from one in-process agent on loopback, as the previous section says. Treat the
+arithmetic as the plan and your own first week of `fathom.poll.duration` and `fathom.exchange.pending` as the
+truth.
+
 ## Next steps
 
 - [Run as a service](run-as-a-service.md)
