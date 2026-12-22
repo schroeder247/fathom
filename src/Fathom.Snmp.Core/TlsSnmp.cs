@@ -478,7 +478,10 @@ public static class SnmpTls
     /// <param name="chain">
     /// The CA certificates between <paramref name="certificate"/> and its root, sent with it (RFC 5246 §7.4.6), so an agent
     /// that maps clients by an issuing CA's fingerprint, as net-snmp's <c>certSecName … --ca</c> does, can match it
-    /// (beta PROTO-003). The platform builds the chain from them and leaves out a self-signed root.
+    /// (beta PROTO-003). The platform builds the chain from them and leaves out a self-signed root. On Windows the handshake
+    /// is the operating system's, which sends only the CA certificates it finds in the Windows certificate stores: there
+    /// they belong in the user's or machine's intermediate store, or the agent holds the CA in
+    /// <see cref="SnmpTlsCertificateMap.Anchors"/>.
     /// </param>
     public static SslClientAuthenticationOptions Client(
         X509Certificate2 certificate, RemoteCertificateValidationCallback? validation = null, string targetHost = "", X509Certificate2Collection? chain = null)
