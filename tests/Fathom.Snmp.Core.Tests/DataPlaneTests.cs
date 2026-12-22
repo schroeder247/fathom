@@ -241,7 +241,7 @@ public class DataPlaneTests
         await using var environment = new FathomEnvironment([FathomScope.Of("dc-a", [new FathomTargetNode(core, new Wire(named: "core-1"))])], name: "lab");
 
         SnmpVariableSample read = await environment.GetAsync(["sysName.0"]).FirstAsync();
-        await using FathomMonitor monitor = environment.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMinutes(1)));
+        await using FathomMonitor monitor = environment.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromMinutes(1)));
         SnmpVariableSample polled = await monitor.FirstAsync();
 
         Assert.Equal("core", read.Tag("role"));
@@ -259,7 +259,7 @@ public class DataPlaneTests
     {
         await using ISnmpListener agent = IdentityTests.Twin("core-1").Serve();
         FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
+        FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
         var first = new TaskCompletionSource();
         Task<int> reader = Task.Run(async () =>
         {
@@ -287,7 +287,7 @@ public class DataPlaneTests
         var core = new SnmpTarget { Name = "core-1", EndPoint = SnmpAddress.Parse("10.0.0.1") };
         await using var environment = new FathomEnvironment([FathomScope.Of("dc-a", [new FathomTargetNode(core, new Wire(named: "core-1"))])], name: "lab");
         await using var root = new FathomEnvironments([environment]);
-        FathomMonitor monitor = root.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
+        FathomMonitor monitor = root.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
         _ = await monitor.FirstAsync(TestContext.Current.CancellationToken);
         await monitor.DisposeAsync();
 

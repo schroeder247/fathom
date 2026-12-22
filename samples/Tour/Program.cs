@@ -57,9 +57,9 @@ SnmpTable table = await environment.Scopes["dc-a"]["core-2"].GetTableAsync("ifTa
 Line($"core-2 ifTable: {table.Count} rows");
 
 // ── 3. Policies travel down. The plan asks for a ten-second cadence; the configuration's levels refine it ──
-Section("Observe: the plan refines through environment -> scope -> target -> branch; dc-a says 5 s, its ifTable branch says 2 s, dc-b inherits 10 s");
+Section("Watch: the plan refines through environment -> scope -> target -> branch; dc-a says 5 s, its ifTable branch says 2 s, dc-b inherits 10 s");
 var plan = new FathomPollPlan(["sysName", "sysUpTime", "ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromSeconds(10));
-await using FathomMonitor monitor = environment.Observe(plan);
+await using FathomMonitor monitor = environment.Watch(plan);
 Line($"{monitor.Leaves} polling leaves — one per branch that matches the plan, per target");
 using (var probe = new CancellationTokenSource(TimeSpan.FromSeconds(8)))
 {

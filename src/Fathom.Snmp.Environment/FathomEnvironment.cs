@@ -68,7 +68,7 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 
 /// <summary>
 /// <b>The root: every environment the context holds, as one tree.</b> A scope over all of them, so a read at
-/// the root reaches every device in every address space and an observation at the root polls them all — and
+/// the root reaches every device in every address space and an watch at the root polls them all — and
 /// the one node that follows the configuration.
 /// </summary>
 /// <remarks>
@@ -82,7 +82,7 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 /// samples on the channel it already holds and stops seeing a removed one's.
 /// </para>
 /// <para>
-/// The data plane observes <see cref="FathomPollPlan.Declared"/> here: each target answers it with its own variables
+/// The data plane watches <see cref="FathomPollPlan.Declared"/> here: each target answers it with its own variables
 /// (<see cref="FathomTargetNode.Pulls"/>), decided when the tree was composed, and the root routes it again when the
 /// configuration changes or an observed policy appends or releases a variable.
 /// </para>
@@ -90,7 +90,7 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 public sealed partial class FathomEnvironments : FathomScope
 {
     // One route change at a time: a reconcile (the configuration changed) and a reroute (a sample put a policy in
-    // force) both replace each observation's polls, and two at once raced on the same monitor. A semaphore rather
+    // force) both replace each watch's polls, and two at once raced on the same monitor. A semaphore rather
     // than a lock: the reroute waits for it asynchronously, and a reconcile, synchronous for its callers, never holds
     // a thread-affine lock across the waits it makes.
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2213:Disposable fields should be disposed", Justification = "a SemaphoreSlim holds no handle unless AvailableWaitHandle is read, which nothing does; disposing it while a change callback may still release it would throw there")]
@@ -372,7 +372,17 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <param name="configuration">The configuration the tree was composed from, live; empty when built in code.</param>
     public FathomEnvironments(IReadOnlyList<FathomEnvironment> environments, SnmpMib? mib = null, IConfiguration? configuration = null)
         : base("fathom", environments ?? throw new ArgumentNullException(nameof(environments)), FathomTier.None, null, mib ?? SnmpMib.Default, configuration)
-        => Mib = mib ?? SnmpMib.Default;
+    {
+        Mib = mib ?? SnmpMib.Default;
+        Settle(this, Name);
+    }
+
+    // The nodes a changed configuration composed are told where they are too, before anything is routed to them.
+    private protected override void OnReplaced()
+    {
+        base.OnReplaced();
+        Settle(this, Name);
+    }
 
     /// <summary>The names the tree answers in.</summary>
     public new SnmpMib Mib { get; private set; }
@@ -441,35 +451,35 @@ public sealed partial class FathomEnvironments : FathomScope
     }
 
     /// <summary>
-    /// Observe a plan across every environment. The monitor is a live merge: it follows the tree, so a target
+    /// Watch a plan across every environment. The monitor is a live merge: it follows the tree, so a target
     /// added to the configuration later polls into it and a target removed stops, with every reader still attached.
     /// </summary>
     /// <param name="plan">What to poll, and how often — refined by each node it passes through.</param>
-    public override FathomMonitor Observe(FathomPollPlan plan) => Observe(plan, null);
+    public override FathomMonitor Watch(FathomPollPlan plan) => Watch(plan, null);
 
-    /// <summary>The same, over the leaves <paramref name="admits"/> keeps — what a watch observes: the targets it is in force at.</summary>
+    /// <summary>The same, over the leaves <paramref name="admits"/> keeps — what a watch watches: the targets it is in force at.</summary>
     /// <param name="plan">What to poll.</param>
     /// <param name="admits">Which leaves; every leaf when <see langword="null"/>.</param>
-    internal FathomMonitor Observe(FathomPollPlan plan, Func<FathomRoute, bool>? admits)
+    internal FathomMonitor Watch(FathomPollPlan plan, Func<FathomRoute, bool>? admits)
     {
         ArgumentNullException.ThrowIfNull(plan);
-        var observation = new Observation(plan, admits);
-        FathomMonitor live = FathomMonitor.Live(Routes(observation), disposed: _ => Forget(observation));
-        observation.Live = live;
-        lock (_observing) _observations.Add(observation);
+        var watch = new Observation(plan, admits);
+        FathomMonitor live = FathomMonitor.Live(Routes(watch), disposed: _ => Forget(watch));
+        watch.Live = live;
+        lock (_observing) _observations.Add(watch);
         return live;
     }
 
-    /// <summary>Change the plan a monitor this root handed out observes; its readers stay attached.</summary>
+    /// <summary>Change the plan a monitor this root handed out watches; its readers stay attached.</summary>
     /// <param name="live">The monitor.</param>
-    /// <param name="plan">The plan it should observe now.</param>
+    /// <param name="plan">The plan it should watch now.</param>
     internal async ValueTask ReplanAsync(FathomMonitor live, FathomPollPlan plan)
     {
-        Observation? observation;
-        lock (_observing) observation = _observations.Find(o => ReferenceEquals(o.Live, live));
-        if (observation is null) return;
-        observation.Plan = plan;
-        await live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+        Observation? watch;
+        lock (_observing) watch = _observations.Find(o => ReferenceEquals(o.Live, live));
+        if (watch is null) return;
+        watch.Plan = plan;
+        await live.ReplaceAsync(Routes(watch)).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -510,9 +520,9 @@ public sealed partial class FathomEnvironments : FathomScope
             int added = 0, removed = 0, kept = 0;
             Observation[] observations;
             lock (_observing) observations = [.. _observations];
-            foreach (Observation observation in observations)
+            foreach (Observation watch in observations)
             {
-                (int a, int r, int k) = observation.Live.ReplaceAsync(Routes(observation)).AsTask().GetAwaiter().GetResult();
+                (int a, int r, int k) = watch.Live.ReplaceAsync(Routes(watch)).AsTask().GetAwaiter().GetResult();
                 added += a;
                 removed += r;
                 kept += k;
@@ -533,11 +543,11 @@ public sealed partial class FathomEnvironments : FathomScope
     }
 
     /// <summary>
-    /// Route every observation again over the tree as it stands — what a sample that put a policy in force or
+    /// Route every watch again over the tree as it stands — what a sample that put a policy in force or
     /// released one asks for. A leaf whose route did not change keeps its poll; the rest start or stop under
     /// the readers already attached.
     /// </summary>
-    /// <param name="cancellationToken">Stops the re-route between one observation and the next.</param>
+    /// <param name="cancellationToken">Stops the re-route between one watch and the next.</param>
     public async ValueTask RerouteAsync(CancellationToken cancellationToken = default)
     {
         await _routing.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -545,10 +555,10 @@ public sealed partial class FathomEnvironments : FathomScope
         {
             Observation[] observations;
             lock (_observing) observations = [.. _observations];
-            foreach (Observation observation in observations)
+            foreach (Observation watch in observations)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                await observation.Live.ReplaceAsync(Routes(observation)).ConfigureAwait(false);
+                await watch.Live.ReplaceAsync(Routes(watch)).ConfigureAwait(false);
             }
         }
         finally
@@ -557,14 +567,14 @@ public sealed partial class FathomEnvironments : FathomScope
         }
     }
 
-    private IEnumerable<FathomLiveChild> Routes(Observation observation)
-        => Route(observation.Plan, [], Name)
-            .Where(route => observation.Admits is null || observation.Admits(route))
-            .Select(route => new FathomLiveChild(route.Key, route.Node, route.Observe));
+    private IEnumerable<FathomLiveChild> Routes(Observation watch)
+        => Route(watch.Plan, [], Name)
+            .Where(route => watch.Admits?.Invoke(route) ?? true)
+            .Select(route => new FathomLiveChild(route.Key, route.Node, route.Watch));
 
-    private void Forget(Observation observation)
+    private void Forget(Observation watch)
     {
-        lock (_observing) _observations.Remove(observation);
+        lock (_observing) _observations.Remove(watch);
     }
 
     private sealed class Observation(FathomPollPlan plan, Func<FathomRoute, bool>? admits)
@@ -594,7 +604,7 @@ public sealed partial class FathomEnvironments : FathomScope
         // returns (beta DEV-001), where a reader the caller never disposed waited on polls that no longer ran.
         Observation[] observations;
         lock (_observing) observations = [.. _observations];
-        foreach (Observation observation in observations) await observation.Live.DisposeAsync().ConfigureAwait(false);
+        foreach (Observation watch in observations) await watch.Live.DisposeAsync().ConfigureAwait(false);
         FathomTargetNode[] nodes = TargetNodes;
         await base.DisposeAsync().ConfigureAwait(false);
         foreach (FathomTargetNode node in nodes) await node.CloseAsync().ConfigureAwait(false);

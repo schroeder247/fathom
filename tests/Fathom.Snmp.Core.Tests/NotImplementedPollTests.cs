@@ -56,7 +56,7 @@ public sealed class NotImplementedPollTests
         var asked = new Asked();
         await using var node = new FathomTargetNode(Target("ifPromiscuousMode"), asked, clock: clock, mib: SnmpMib.Default, loggers: loggers);
 
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan([AdminStatus, Promiscuous], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan([AdminStatus, Promiscuous], TimeSpan.FromSeconds(10)));
         clock.Advance(TimeSpan.FromSeconds(10));
 
         Assert.True(await Eventually.TrueAsync(() => !asked.Names.IsEmpty));
@@ -72,7 +72,7 @@ public sealed class NotImplementedPollTests
         var asked = new Asked();
         await using var node = new FathomTargetNode(Target(), asked, clock: clock, mib: SnmpMib.Default);
 
-        await using FathomMonitor monitor = node.Observe(new FathomPollPlan([AdminStatus, Promiscuous], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor monitor = node.Watch(new FathomPollPlan([AdminStatus, Promiscuous], TimeSpan.FromSeconds(10)));
         clock.Advance(TimeSpan.FromSeconds(10));
 
         Assert.True(await Eventually.TrueAsync(() => asked.Names.Count >= 2));

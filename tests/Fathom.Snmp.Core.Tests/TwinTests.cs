@@ -102,7 +102,7 @@ public class TwinTests
         SnmpVariableSample read = await lab.GetAsync(["ifInOctets.1"]).FirstAsync();
         Assert.Equal(("lab", "dc-a", "core-1", 4242u), (read.Environment, read.Scope, read.Target, read.Value.As<uint>()));
 
-        await using FathomMonitor polled = lab.Observe(new FathomPollPlan(["sysName.0"], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor polled = lab.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromSeconds(10)));
         Task<SnmpVariableSample> first = polled.FirstAsync().AsTask();
         Assert.True(await Until(() => polled.Readers == 1), "the reader should attach");
         clock.Advance(TimeSpan.FromSeconds(10));

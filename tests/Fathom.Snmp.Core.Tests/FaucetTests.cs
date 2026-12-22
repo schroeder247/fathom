@@ -7,17 +7,17 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>One stream out per consumer.</b> A second consumer asks for its own by observing again — there is no
+/// <b>One stream out per consumer.</b> A second consumer asks for its own by watching again — there is no
 /// subscriber registry, no broadcast, and nothing in the SDK that multiplies data on anyone's behalf.
 /// </summary>
 /// <remarks>
 /// <para>
 /// The question this answers is the one that tempts every SDK into a fan-out: what happens when two
-/// dashboards want the same samples? Here they each call <c>Observe</c>, and the containment model does the
+/// dashboards want the same samples? Here they each call <c>Watch</c>, and the containment model does the
 /// rest — two independent streams, each with its own buffer, neither pacing the other.
 /// </para>
 /// <para>
-/// Each observation is the node's own poll with its own buffer; two observers of one branch are two polls.
+/// Each has its own buffer, over the one poll of the objects they both watch.
 /// Two dashboards wanting one stream share it above the SDK, with the consumer's own <c>Publish()</c>.
 /// </para>
 /// </remarks>
@@ -43,7 +43,7 @@ public class FaucetTests
             ],
             clock: clock);
 
-        await using FathomMonitor monitor = target.Observe(new FathomPollPlan(
+        await using FathomMonitor monitor = target.Watch(new FathomPollPlan(
             ["1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.2.1.0", "1.3.6.1.2.1.4.1.0"], TimeSpan.FromSeconds(10)));
 
         Assert.Equal(2, monitor.Leaves);                      // system + interfaces as one, ip on its own cadence
@@ -95,7 +95,7 @@ public class FaucetTests
     }
 
     [Fact]
-    public async Task Two_consumers_each_observe_and_each_gets_a_complete_stream()
+    public async Task Two_watchers_each_get_a_complete_stream()
     {
         var clock = new FakeTimeProvider();
         var wire = new Wire();
@@ -107,8 +107,8 @@ public class FaucetTests
 
         var plan = new FathomPollPlan(["1.3.6.1.2.1.1.1.0"], TimeSpan.FromSeconds(10));
 
-        await using FathomMonitor first = target.Observe(plan);
-        await using FathomMonitor second = target.Observe(plan);
+        await using FathomMonitor first = target.Watch(plan);
+        await using FathomMonitor second = target.Watch(plan);
 
         using var give_up = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         Task<List<int>> a = TakeAsync(first, 2, give_up.Token);
@@ -122,16 +122,15 @@ public class FaucetTests
             await Task.Delay(20);
         }
 
-        // Each consumer saw every tick it waited for -- one sample per tick from its own poll, not alternate
-        // ticks split between them. Two polls make two reads a tick, so the counters interleave: 1,2 then 3,4.
+        // Each saw every tick it waited for -- the same samples of the one poll, not alternate ticks split between them.
         Assert.Equal(2, (await a).Count);
         Assert.Equal(2, (await b).Count);
-        Assert.Equal([1, 2, 3, 4], (await a).Concat(await b).Order());
+        Assert.Equal(await a, await b);
     }
 
-    /// <summary>A second observer of one branch is a second poll: its own buffer, its own read, nothing shared.</summary>
+    /// <summary>A second watcher of one branch joins the poll: its own buffer, no read of its own.</summary>
     [Fact]
-    public async Task A_second_observer_is_its_own_poll()
+    public async Task A_second_watcher_joins_the_poll()
     {
         var clock = new FakeTimeProvider();
         var wire = new Wire();
@@ -139,13 +138,14 @@ public class FaucetTests
 
         var plan = new FathomPollPlan(["1.3.6.1.2.1.1.1.0"], TimeSpan.FromSeconds(10));
 
-        await using FathomMonitor first = branch.Observe(plan);
-        await using FathomMonitor second = branch.Observe(plan);
+        await using FathomMonitor first = branch.Watch(plan);
+        await using FathomMonitor second = branch.Watch(plan);
 
         clock.Advance(TimeSpan.FromSeconds(10));
         for (int i = 0; i < 200 && wire.Reads == 0; i++) await Task.Delay(10);
 
-        for (int i = 0; i < 200 && wire.Reads < 2; i++) await Task.Delay(10);
-        Assert.Equal(2, wire.Reads);                          // two observers, two polls, two reads
+        for (int i = 0; i < 200 && (first.Current.Count() + second.Current.Count()) < 2; i++) await Task.Delay(10);
+        Assert.Equal(1, wire.Reads);                          // two watchers, one poll, one read
+        Assert.Equal(first.Current, second.Current);
     }
 }

@@ -99,8 +99,14 @@ internal sealed class CliReach : IAsyncDisposable
         CliSyntax syntax, ParseResult parse, CliLog log, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
     {
         string? configuration = parse.CommandResult.Command.Options.Contains(syntax.Config) ? parse.GetValue(syntax.Config) : null;
-        return new CliReach(syntax, parse, configuration, Realise(configuration, parse.GetValue(syntax.Mibs) ?? [], log), environment, askSecret, listed);
+        return new CliReach(syntax, parse, configuration, Realise(configuration, parse.GetValue(syntax.Mibs) ?? [], log, Unread(syntax, parse)), environment, askSecret, listed);
     }
+
+    // config show shows a reference and never what it refers to, and config validate asks no store unless it is told to:
+    // a build that checks a file has no way into the vault it names, nor need this command know the vault's kind.
+    private static bool Unread(CliSyntax syntax, ParseResult parse)
+        => parse.CommandResult.Command.Options is var options
+            && (options.Contains(syntax.ShowTarget) || (options.Contains(syntax.Resolve) && !parse.GetValue(syntax.Resolve)));
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -113,9 +119,13 @@ internal sealed class CliReach : IAsyncDisposable
     /// The context a configuration describes -- JSON or YAML, by extension -- or, with no configuration, an empty one: no
     /// tree, but the same channel factory, MIB and resolution a configuration's context has.
     /// </summary>
-    private static FathomContext Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log)
+    private static FathomContext Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log, bool unread)
     {
-        void Composed(IServiceCollection services) => Compose(services, mibs, log);
+        void Composed(IServiceCollection services)
+        {
+            Compose(services, mibs, log);
+            if (unread) services.AddUnreadFathomSecrets();
+        }
 
         if (configuration is null) return FathomContext.From(new FathomConfiguration(), Composed);
         if (!File.Exists(configuration) && !Directory.Exists(configuration))
@@ -470,8 +480,8 @@ internal sealed class CliReach : IAsyncDisposable
         {
             SnmpUnreachableException when reached is { Version: not SnmpVersion.V3 }
                 => $"{failure.Message}; a wrong community or an access list on the agent looks the same as a host that is down: check --community (or {CommunityVariable}) and which managers the agent allows",
-            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine
-                => engine.Boots != 0 || engine.Time != 0
+            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine && (engine.IsAuthenticated || string.IsNullOrEmpty(user.EngineId))
+                => engine.IsAuthenticated
                     ? $"{failure.Message}; the agent is alive -- it answered engine discovery and authenticated '{user.UserName}' -- but did not answer the request itself: "
                       + (user.Priv is PrivProtocol.None ? "it may require privacy of this user (--priv-protocol)" : "the privacy passphrase or protocol (--priv-protocol, FATHOM_PRIV_PASSPHRASE) is the likely cause")
                     : $"{failure.Message}; the agent is alive -- it answered engine discovery -- but did not answer as '{user.UserName}': check the user's passphrases and protocols",
@@ -482,18 +492,13 @@ internal sealed class CliReach : IAsyncDisposable
         };
     }
 
-    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and its clock
-    // has moved from zero once an authenticated message of the engine's was taken. The cache has no way to ask without
-    // offering to discover, so the offer made here is one that declines.
+    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and
+    // one the user names by ID, which has answered nothing until a message it signed was taken.
     private EngineEntry? Engine(SnmpTarget target)
-    {
-        if (!target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)) return null;
-        Task<EngineEntry> held = Context.Services.GetRequiredService<UsmEngineCache>()
-            .GetOrDiscoverAsync(endPoint, target.User, static () => Task.FromException<EngineEntry>(new KeyNotFoundException()), CancellationToken.None);
-        if (held.IsCompletedSuccessfully) return held.Result;
-        _ = held.Exception;                 // observed: declining, or the discovery's own failure, is the answer "not known"
-        return null;
-    }
+        => target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)
+           && Context.Services.GetRequiredService<UsmEngineCache>().TryGetValue(endPoint, target.User, out EngineEntry? engine)
+            ? engine
+            : null;
 }
 
 /// <summary>What a command reads -- a node of the configuration's tree, or a device on a channel minted for this command -- and the channel to close after.</summary>

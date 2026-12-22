@@ -111,7 +111,7 @@ public class LoggingPolicyTests
         var clock = new FakeTimeProvider();
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
         await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Wire(t, broken: true), clock: clock, loggers: loggers);
-        await using FathomMonitor polled = lab.Observe(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor polled = lab.Watch(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
 
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1006)), "the failed tick should be logged");
@@ -144,7 +144,7 @@ public class LoggingPolicyTests
         var broken = new StrongBox<bool>(true);
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
         await using FathomEnvironments lab = FathomEnvironments.Build(Section(Lab), channels: t => new Switched(t, broken), clock: clock, loggers: loggers);
-        await using FathomMonitor polled = lab.Observe(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor polled = lab.Watch(new FathomPollPlan(["ifOperStatus.1"], TimeSpan.FromSeconds(10)));
 
         for (int tick = 1; tick <= 3; tick++)
         {

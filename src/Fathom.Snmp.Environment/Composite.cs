@@ -6,7 +6,7 @@ using Fathom.Snmp;
 namespace Fathom;
 
 /// <summary>
-/// <b>Anything that can be told to observe.</b> The plan travels <i>down</i>, each node applying its own
+/// <b>Anything that can be told to watch.</b> The plan travels <i>down</i>, each node applying its own
 /// overrides on the way past; the monitor comes back <i>up</i>, merged. One interface, both directions.
 /// </summary>
 /// <remarks>
@@ -24,10 +24,10 @@ namespace Fathom;
 /// </remarks>
 public interface IFathomPollable
 {
-    /// <summary>Begin observing <paramref name="plan"/> across everything beneath this node.</summary>
+    /// <summary>Begin watching <paramref name="plan"/> across everything beneath this node.</summary>
     /// <param name="plan">What to poll, and how often — refined by each node it passes through.</param>
     /// <returns>The merged monitor for this node's subtree.</returns>
-    FathomMonitor Observe(FathomPollPlan plan);
+    FathomMonitor Watch(FathomPollPlan plan);
 }
 
 /// <summary>
@@ -90,7 +90,7 @@ public interface IFathomNode : ISnmpQueryable, ISnmpWritable, IFathomPollable, I
 /// </summary>
 /// <remarks>
 /// Behaviour and structure are two contracts on purpose. <see cref="IFathomNode"/> is what every node does —
-/// read, walk, observe — and is all the polling path ever sees. This is what a scope <i>is</i>, which a
+/// read, walk, watch — and is all the polling path ever sees. This is what a scope <i>is</i>, which a
 /// caller navigating needs and a leaf never has. A decorator of one tier implements that tier, so wrapping the
 /// environment does not cost it its scopes.
 /// </remarks>
@@ -134,7 +134,7 @@ public interface IFathomTargetNode : IFathomScope
 
     /// <summary>
     /// The branches this target watches, in OID order, indexed by name, by OID, or by any object one of them
-    /// covers — <c>core["core-1"].Variables["ifInOctets.1"]</c> is the <c>ifTable</c> branch, and observing
+    /// covers — <c>core["core-1"].Variables["ifInOctets.1"]</c> is the <c>ifTable</c> branch, and watching
     /// it polls that branch alone.
     /// </summary>
     SnmpVariableScopeCollection Variables { get; }

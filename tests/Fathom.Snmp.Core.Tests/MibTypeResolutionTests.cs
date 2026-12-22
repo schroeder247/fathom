@@ -392,7 +392,7 @@ public sealed class MibTypeResolutionTests
 
     /// <summary>
     /// <b>Folding a module in may correct a fact and may not erase one.</b> This is the invariant, not an
-    /// example: <see cref="SnmpMib.With"/> used to shadow a node whole, so an importer that knew less
+    /// example: <see cref="SnmpMib.With(IEnumerable{MibNode})"/> used to shadow a node whole, so an importer that knew less
     /// replaced one that knew more — importing the standard modules over the shipped corpus dropped 247
     /// display hints, and did it by itself, because following the MIB directories is on by default.
     /// </summary>

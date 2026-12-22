@@ -69,7 +69,7 @@ public class PollingTests
         var wire = new Wire();
         await using var branch = Branch(wire, clock);
 
-        await using FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));   // never enumerated
+        await using FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));   // never enumerated
 
         for (int i = 0; i < 3; i++)
         {
@@ -88,8 +88,8 @@ public class PollingTests
         await using var fastBranch = Branch(fast, clock);
         await using var slowBranch = Branch(slow, clock);
 
-        await using FathomMonitor a = fastBranch.Observe(Plan(5, "1.3.6.1.2.1.1.1.0"));
-        await using FathomMonitor b = slowBranch.Observe(Plan(30, "1.3.6.1.2.1.4.21.1.1"));
+        await using FathomMonitor a = fastBranch.Watch(Plan(5, "1.3.6.1.2.1.1.1.0"));
+        await using FathomMonitor b = slowBranch.Watch(Plan(30, "1.3.6.1.2.1.4.21.1.1"));
 
         for (int second = 5; second <= 30; second += 5)
         {
@@ -110,8 +110,8 @@ public class PollingTests
         await using var promptBranch = Branch(prompt, clock);
         await using var heldBranch = Branch(held, clock);
 
-        await using FathomMonitor a = promptBranch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
-        await using FathomMonitor b = heldBranch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0") with { Offset = TimeSpan.FromSeconds(4) });
+        await using FathomMonitor a = promptBranch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        await using FathomMonitor b = heldBranch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0") with { Offset = TimeSpan.FromSeconds(4) });
 
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => prompt.Reads == 1), "the unoffset branch polls at its interval");
@@ -136,7 +136,7 @@ public class PollingTests
         var wire = new Exploding();
         await using var branch = Branch(wire, clock);
 
-        await using FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        await using FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
 
         for (int i = 0; i < 3; i++)
         {
@@ -169,7 +169,7 @@ public class PollingTests
         var stuck = new Stuck();
         await using var branch = Branch(stuck, clock);
 
-        await using FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        await using FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
 
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => stuck.Attempts == 1), "the first tick starts a read");
@@ -209,7 +209,7 @@ public class PollingTests
         var wire = new Wire();
         await using var branch = Branch(wire, clock);
 
-        FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => wire.Reads == 1), "the first tick reads");
 
@@ -225,7 +225,7 @@ public class PollingTests
     {
         var clock = new FakeTimeProvider();
         await using var branch = Branch(new Wire(), clock);
-        FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
         Task<List<SnmpVariableSample>> reading = DrainAsync(monitor);
 
         await monitor.DisposeAsync();
@@ -245,14 +245,14 @@ public class PollingTests
         var clock = new FakeTimeProvider();
         await using var branch = Branch(new Wire(), clock);
 
-        await using FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.5.0"));
+        await using FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.5.0"));
         Assert.Empty(monitor.Current);                                // nothing polled yet
 
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => monitor.Current.Count() == 2), "both objects should be current");
 
-        Assert.Contains(monitor.Current, s => s.Object.Name == "1.3.6.1.2.1.1.1.0");
-        Assert.Contains(monitor.Current, s => s.Object.Name == "1.3.6.1.2.1.1.5.0");
+        Assert.Contains(monitor.Current, s => s.Object.Oid == Oid.Parse("1.3.6.1.2.1.1.1.0"));
+        Assert.Contains(monitor.Current, s => s.Object.Oid == Oid.Parse("1.3.6.1.2.1.1.5.0"));
     }
 
     /// <summary>It is the LATEST of each object, not an accumulating log.</summary>
@@ -263,7 +263,7 @@ public class PollingTests
         var wire = new Wire();
         await using var branch = Branch(wire, clock);
 
-        await using FathomMonitor monitor = branch.Observe(Plan(10, "1.3.6.1.2.1.1.1.0"));
+        await using FathomMonitor monitor = branch.Watch(Plan(10, "1.3.6.1.2.1.1.1.0"));
         for (int i = 0; i < 5; i++)
         {
             clock.Advance(TimeSpan.FromSeconds(10));
@@ -288,8 +288,8 @@ public class PollingTests
         await using var two = Branch(second, clock);
 
         await using FathomMonitor merged = FathomMonitor.Merge(
-            one.Observe(Plan(10, "1.3.6.1.2.1.1.1.0")),
-            two.Observe(Plan(10, "1.3.6.1.2.1.1.5.0")));
+            one.Watch(Plan(10, "1.3.6.1.2.1.1.1.0")),
+            two.Watch(Plan(10, "1.3.6.1.2.1.1.5.0")));
         Task<List<SnmpVariableSample>> reader = TakeAsync(merged, 2);
         Assert.True(await Until(() => merged.Readers == 2), "both leaves should have a reader attached");
 
@@ -297,8 +297,8 @@ public class PollingTests
         List<SnmpVariableSample> got = await reader;
 
         Assert.Equal(2, got.Count);
-        Assert.Contains(got, s => s.Object.Name == "1.3.6.1.2.1.1.1.0");
-        Assert.Contains(got, s => s.Object.Name == "1.3.6.1.2.1.1.5.0");
+        Assert.Contains(got, s => s.Object.Oid == Oid.Parse("1.3.6.1.2.1.1.1.0"));
+        Assert.Contains(got, s => s.Object.Oid == Oid.Parse("1.3.6.1.2.1.1.5.0"));
     }
 
     /// <summary>A merged monitor's state is its children's — the same fold as the stream.</summary>
@@ -310,8 +310,8 @@ public class PollingTests
         await using var two = Branch(new Wire(), clock);
 
         await using FathomMonitor merged = FathomMonitor.Merge(
-            one.Observe(Plan(10, "1.3.6.1.2.1.1.1.0")),
-            two.Observe(Plan(10, "1.3.6.1.2.1.1.5.0")));
+            one.Watch(Plan(10, "1.3.6.1.2.1.1.1.0")),
+            two.Watch(Plan(10, "1.3.6.1.2.1.1.5.0")));
 
         clock.Advance(TimeSpan.FromSeconds(10));
         Assert.True(await Until(() => merged.Current.Count() == 2));
@@ -330,8 +330,8 @@ public class PollingTests
         await using var one = Branch(first, clock);
         await using var two = Branch(second, clock);
 
-        await using FathomMonitor a = one.Observe(Plan(10, "1.3.6.1.2.1.1.5.0"));
-        await using FathomMonitor b = two.Observe(Plan(10, "1.3.6.1.2.1.1.5.0"));
+        await using FathomMonitor a = one.Watch(Plan(10, "1.3.6.1.2.1.1.5.0"));
+        await using FathomMonitor b = two.Watch(Plan(10, "1.3.6.1.2.1.1.5.0"));
         Task<List<SnmpVariableSample>> aReader = TakeAsync(a, 1);
         Task<List<SnmpVariableSample>> bReader = TakeAsync(b, 1);
         Assert.True(await Until(() => a.Readers == 1 && b.Readers == 1), "readers attached");

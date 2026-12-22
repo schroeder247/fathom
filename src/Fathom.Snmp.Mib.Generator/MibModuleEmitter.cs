@@ -222,7 +222,9 @@ internal static class MibModuleEmitter
                     entries.Add(entry);
                 }
 
+                if (entry.IsRow) Rows.TryAdd(entry.Oid, entry);
                 if (entry.IsColumn || entry.IsRow) Columns.TryAdd(entry.Name, entry);
+                else if (entry.IsScalar) Scalars.TryAdd(entry.Name, entry);
             }
         }
 
@@ -231,6 +233,12 @@ internal static class MibModuleEmitter
 
         /// <summary>Every column and row, by name; the first the corpus lists wins.</summary>
         public Dictionary<string, Entry> Columns { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Every scalar, by name; the first the corpus lists wins. A notification may carry another module's.</summary>
+        public Dictionary<string, Entry> Scalars { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Every row, by where it is registered: a column's parent.</summary>
+        public Dictionary<string, Entry> Rows { get; } = new(StringComparer.Ordinal);
     }
 
     /// <summary>Fill one declared class with its module, from a corpus indexed once.</summary>
@@ -462,6 +470,71 @@ internal static class MibModuleEmitter
             foreach (Entry s in scalars) Property(s, Unique(Pascal(s.Name), members));
             text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}}");
             text.AppendLine();
+        }
+
+        // Notifications: a NOTIFICATION-TYPE is a class whose properties are the objects its OBJECTS clause lists (RFC 2578
+        // §8.1), this module's or another's. A column is sent with the INDEX of the row the event is about, so the definition
+        // carries that INDEX when every column shares it.
+        foreach (Entry node in mine.Where(e => e.Kind == "notification"))
+        {
+            var carried = new List<Entry>();
+            foreach (string name in node.Objects.Split(',').Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.Ordinal))
+            {
+                Entry? ownObject = mine.Where(e => e.Name == name && (e.IsScalar || e.IsColumn)).Select(e => (Entry?)e).FirstOrDefault();
+                if (ownObject is { } here) carried.Add(here);
+                else if (corpus.Columns.TryGetValue(name, out Entry column) && column.IsColumn) carried.Add(column);
+                else if (corpus.Scalars.TryGetValue(name, out Entry scalar)) carried.Add(scalar);
+            }
+
+            string property = Unique(Pascal(node.Name), taken);
+            string type = Unique(Pascal(node.Name) + "Notification", taken);
+            (string Parts, bool Implied)? index = SharedIndex(carried);
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary><c>{Doc(node.Name)}</c> — a notification, read and sent as a <see cref=\"{type}\"/>.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public static global::Fathom.MibNotification<{type}> {property} {{ get; }} = new({Lit(node.Name)}, {OidExpr(node.Oid)}, {Lit(hook.Module)})");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{{");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    Objects = [{string.Join(", ", carried.Select(o => $"new({Lit(o.Name)}, {OidExpr(o.Oid)}, {SyntaxExpr(o)}, {(o.IsColumn ? "true" : "false")})"))}],");
+            if (index is { } shared) text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    Index = [{shared.Parts}],{(shared.Implied ? " Implied = true," : "")}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}};");
+            text.AppendLine();
+
+            var members = new HashSet<string>(StringComparer.Ordinal) { type, "Index", "Definition", "Bind", "ToVarbinds", "Equals", "GetHashCode", "ToString", "EqualityContract", "PrintMembers", "Deconstruct" };
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}/// <summary>What <c>{Doc(node.Name)}</c> says happened: the objects it carries.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{GeneratedCode}");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}public sealed partial record {type} : global::Fathom.MibNotificationRecord<{type}>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}{{");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>The notification this is the shape of.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    public static global::Fathom.MibNotification<{type}> Definition => {hook.Name}.{property};");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    /// <summary>Printed from the plan, not a literal per property: see <c>PrintCells</c>.</summary>");
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}    protected override bool PrintMembers(global::System.Text.StringBuilder builder) => PrintCells(builder);");
+            foreach (Entry o in carried) Property(o, Unique(Pascal(o.Name), members));
+            text.AppendLine(CultureInfo.InvariantCulture, $"{inner}}}");
+            text.AppendLine();
+        }
+
+        // The INDEX every column of a notification shares, as the handle's parts; none when they are of differently indexed rows.
+        (string Parts, bool Implied)? SharedIndex(List<Entry> carried)
+        {
+            (string[] Names, bool Implied)? clause = null;
+            foreach (Entry column in carried.Where(o => o.IsColumn))
+            {
+                Entry? row = mine.Where(e => e.IsRow && e.Oid == column.Parent).Select(e => (Entry?)e).FirstOrDefault()
+                    ?? (corpus.Rows.TryGetValue(column.Parent, out Entry other) ? other : null);
+                if (row is not { } of) return null;
+                (string[] Names, bool Implied) its = IndexClause(of);
+                if (its.Names.Length == 0 && of.Augments.Length > 0 && Column(of.Augments, out Entry augmented)) its = IndexClause(augmented);
+                if (its.Names.Length == 0 || (clause is { } first && !(first.Implied == its.Implied && first.Names.SequenceEqual(its.Names)))) return null;
+                clause = its;
+            }
+
+            if (clause is not { } agreed) return null;
+            var parts = new List<string>();
+            foreach (string name in agreed.Names)
+            {
+                if (!Column(name, out Entry part) || SyntaxExpr(part) == "null") return null;
+                parts.Add($"new({Lit(part.Name)}, {SyntaxExpr(part)}, {FixedLength(part).ToString(CultureInfo.InvariantCulture)})");
+            }
+
+            return (string.Join(", ", parts), agreed.Implied);
         }
 
         // The module, compiled into an object: every scalar a property, every table a dictionary keyed by its

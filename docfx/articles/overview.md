@@ -48,7 +48,8 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 - **Every node reads.** `GetAsync` and `WalkAsync` at any depth return one merged stream of
   `SnmpVariableSample`, each stamped with `Environment`, `Scope` and `Target`. `GetVariablesAsync`, `GetSubtreeAsync`
   and `GetTableAsync` are the same read shaped as a `SnmpVariableSet` or an `SnmpTable`.
-- **Every node watches.** `Observe(FathomPollPlan)` returns an `FathomMonitor`: the plan travels down and every
+- **Every node watches.** `site.Watch(IfMib.IfTable)` is the typed stream of what the
+  configuration polls beneath the site; `Watch(FathomPollPlan)` is the poll itself, a `FathomMonitor`: the plan travels down and every
   level refines it; each branch polls on its own `PeriodicTimer`; the samples travel up. There is no
   scheduler. `Current` is the latest sample of every object; `Status` is what the polls know about
   themselves; the stream is `IAsyncEnumerable<SnmpVariableSample>`, so a query over it is LINQ.
