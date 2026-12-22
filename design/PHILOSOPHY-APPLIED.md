@@ -1155,6 +1155,10 @@ precedent: a `.proto` service compiles to a static `Greeter` with a nested `Gree
   module once (ASP.NET Core's marker-service idiom), and refuses a name that is both. `AddSnmpClient<TClient>("bench", …)`
   declares a device outside the tree, returning its `ISnmpChannelBuilder` for `AddDecorator`, with
   `factory.Create<TClient>("bench")` as `GrpcClientFactory.CreateClient<T>(name)`'s place.
+- *(Reversed 2026-12-22, the maintainer: "take better designs and add to it, not delete something because Azure didn't have
+  it".)* `scope.GetClients<TClient>()`, `factory.Create<TClient>(name)` and a client by its bare type while one device is
+  declared with it are back, each over what already stood. A second generated type per module still is not: the scope's
+  typed verbs answer per device already. The entries below and in §5.9al are the reasoning they were dropped on.
 - **No client of a scope, deliberately.** A generated `ScopeClient` — the module's methods answering once per target —
   was proposed for "the same architecture all the way up" and dropped against the precedents: no Azure container
   client performs a blob's operation on every blob, Graph's collection builders return collections, and `HttpClient`

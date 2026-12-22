@@ -112,7 +112,7 @@ internal static class MibsAsTypes
     {
         #region mibs-as-types-client-scope
         IFathomScope dallas = context.Environments["lab"]["dallas"];
-        Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+        IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();   // a client per target
         IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
         #endregion
     }

@@ -424,6 +424,15 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     public MibNode this[string name] =>
         Find(name) ?? throw new KeyNotFoundException($"no loaded MIB defines an object named '{name}'");
 
+    /// <summary>
+    /// The node an OID falls under — <c>mib[varbind.Oid].Name</c> — as <see cref="Find(Oid)"/> finds it: for an instance, the
+    /// object it is an instance of. Throws when no loaded module defines anything above it.
+    /// </summary>
+    /// <param name="oid">The position.</param>
+    /// <exception cref="KeyNotFoundException">No loaded MIB defines <paramref name="oid"/> or an object above it.</exception>
+    public MibNode this[Oid oid] =>
+        Find(oid) ?? throw new KeyNotFoundException($"no loaded MIB defines {oid} or an object above it");
+
     /// <summary>The node a descriptor names, if a loaded MIB defines it.</summary>
     /// <param name="name">The descriptor, bare or module-qualified.</param>
     /// <param name="node">The node, when it is defined.</param>

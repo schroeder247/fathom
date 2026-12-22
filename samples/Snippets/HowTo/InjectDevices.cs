@@ -61,8 +61,8 @@ internal static class InjectDevices
         public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
             => await lab["dallas"].GetAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
 
-        public Dictionary<string, AcmeFanMib.Client> Clients()
-            => lab["dallas"].ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per fan
+        public IReadOnlyDictionary<string, AcmeFanMib.Client> Clients()
+            => lab["dallas"].GetClients<AcmeFanMib.Client>();   // a client per fan
     }
     #endregion
 

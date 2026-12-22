@@ -74,6 +74,11 @@ internal sealed record SnmpTargetBuilder(string Name, IServiceCollection Service
 /// <typeparam name="TClient">The module client.</typeparam>
 internal sealed class MibClientRegistration<TClient>;
 
+/// <summary>A device declared together with the client that reads it: what the client means when it is injected by its type alone.</summary>
+/// <typeparam name="TClient">The module client.</typeparam>
+/// <param name="Name">The device's name.</param>
+internal sealed record MibClientDevice<TClient>(string Name);
+
 internal sealed record SnmpNotificationReceiverBuilder(string Name, IServiceCollection Services) : ISnmpNotificationReceiverBuilder;
 
 /// <summary>
@@ -132,7 +137,21 @@ public static class SnmpBuilderExtensions
         services.AddSingleton<MibClientRegistration<TClient>>();
         services.AddSnmpMib(mib => mib.With(TClient.Definition));
         services.AddKeyedSingleton(KeyedService.AnyKey, static (provider, key) => TClient.Create(provider.GetRequiredKeyedService<ISnmpChannel>(key)));
+        services.AddSingleton(static provider => Only<TClient>(provider));
         return builder;
+    }
+
+    // By type alone, a client is the one device declared with it. Many devices implement one module, so with any other
+    // number the type does not say which, and the message says how to.
+    private static TClient Only<TClient>(IServiceProvider provider) where TClient : MibClient, IMibClient<TClient>
+    {
+        string[] declared = [.. provider.GetServices<MibClientDevice<TClient>>().Select(device => device.Name).Distinct(StringComparer.OrdinalIgnoreCase)];
+        string client = $"{typeof(TClient).DeclaringType?.Name}.{typeof(TClient).Name}";
+        return declared is [string only]
+            ? provider.GetRequiredKeyedService<TClient>(only)
+            : throw new InvalidOperationException(
+                $"{client} was asked for by type, and {(declared.Length == 0 ? "no device was declared with it" : $"{declared.Length} devices were declared with it ({string.Join(", ", declared)})")}. "
+                + $"Name the device: [FromKeyedServices(\"{(declared.Length == 0 ? "core-1" : declared[0])}\")] {client}{(declared.Length == 0 ? $", or declare its one device: AddSnmpClient<{client}>(name, address)" : "")}");
     }
 
     /// <summary>

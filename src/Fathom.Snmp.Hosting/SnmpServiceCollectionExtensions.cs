@@ -466,7 +466,8 @@ public static class SnmpServiceCollectionExtensions
     /// <summary>
     /// <b>A module's client for one device, declared here</b> — <c>AddGrpcClient&lt;TClient&gt;("name", …)</c>'s shape: the
     /// device written to the top-level <c>Targets</c> (<see cref="AddSnmpTarget"/>), injected as
-    /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c>; over a channel of your own, <c>new AcmeFanMib.Client(factory.Create("bench"))</c>.
+    /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c>; the only device declared with its client is
+    /// also injected by the client's type alone, and a name known at run time is <c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>.
     /// A device the configuration already declares needs only <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
     /// </summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
@@ -484,6 +485,7 @@ public static class SnmpServiceCollectionExtensions
     {
         ISnmpTargetBuilder builder = services.AddSnmpTarget(name, address, configure);
         services.AddSnmpClient<TClient>();
+        services.AddSingleton(new MibClientDevice<TClient>(name));
         return builder;
     }
 

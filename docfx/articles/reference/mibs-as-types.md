@@ -168,16 +168,19 @@ public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client 
 }
 ```
 
-A scope is its targets, so a scope's clients are LINQ — there is no client of a scope, as no Azure container client
-performs a blob's operation on every blob. Beside it, the scope's own read asks every target at once and answers once
-per target:
+A scope or an environment mints a client per device beneath it, by name. To ask every device one thing, read the scope
+itself: it asks them all at once and answers once per target:
 
 <!-- snippet: mibs-as-types-client-scope -->
 ```csharp
 IFathomScope dallas = context.Environments["lab"]["dallas"];
-Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();   // a client per target
 IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
+
+With one device declared with its client, `AcmeFanMib.Client` is also injected by its type alone; with more, asking by type
+is an error that says how to name one. For a name known only at run time, `factory.Create<AcmeFanMib.Client>(name)` on
+`ISnmpChannelFactory` mints a client whose `Channel` is yours to dispose.
 
 A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
 top-level `Targets: bench:` says the same). A name two

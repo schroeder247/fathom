@@ -58,6 +58,8 @@
       href: concepts/layers.md
     - name: The model
       href: concepts/model.md
+    - name: One set of verbs, at every level
+      href: concepts/every-level.md
     - name: Where a fact is said
       href: concepts/where-a-fact-is-said.md
     - name: How watching works
