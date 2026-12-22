@@ -333,8 +333,10 @@ public sealed class TlsTransportTests
         using X509Certificate2 ops = IssuedBy(issuing, "CN=ops");
         SnmpTlsCertificateMap Map() => new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(issuing), SnmpTlsMapping.CommonName);
 
-        Assert.True(await ReadsAsync(Map(), ops, [issuing, root]));
+        // Without the chain first: Windows keeps every intermediate it has seen in the process, so once the chain has been
+        // sent the leaf alone would build to the issuing CA from that cache -- still a valid chain to the CA the rule names.
         Assert.False(await ReadsAsync(Map(), ops));
+        Assert.True(await ReadsAsync(Map(), ops, [issuing, root]));
     }
 
     private sealed class Faulting : ISnmpAgent

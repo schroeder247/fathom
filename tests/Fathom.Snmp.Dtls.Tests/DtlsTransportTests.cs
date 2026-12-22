@@ -187,8 +187,10 @@ public sealed class DtlsTransportTests
         await using DtlsSnmpExchange bare = Exchange(ops, server);
         await using SnmpChannel alone = Channel(listener.EndPoint, bare);
 
-        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
+        // Without the chain first: Windows keeps every intermediate it has seen in the process, so once the chain has been
+        // sent the leaf alone would build to the issuing CA from that cache -- still a valid chain to the CA the rule names.
         await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await ReadAsync(alone));
+        Assert.Equal("a switch", (await ReadAsync(channel)).Get<string>(SysDescr.ToString()));
     }
 
     /// <summary>An agent whose certificate is not the pinned one is not spoken to, and the exchange says so (event 1310).</summary>
