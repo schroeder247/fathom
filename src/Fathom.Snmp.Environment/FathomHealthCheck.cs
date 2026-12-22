@@ -32,6 +32,10 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
             return Task.FromResult(HealthCheckResult.Unhealthy("the configuration is invalid", invalid));
         }
 
+        // A change that did not validate is not in force: the last good configuration is, and everything runs on it.
+        if (plane.GetService<IOptionsFactory<FathomConfiguration>>() is FathomOptionsFactory { Refused: { } refused })
+            return Task.FromResult(HealthCheckResult.Degraded("the configuration's latest change is invalid and was not taken; the last good configuration is in force", refused));
+
         var data = new Dictionary<string, object>(StringComparer.Ordinal)
         {
             ["environments"] = string.Join(", ", root.Scopes.OfType<FathomEnvironment>().Select(environment => environment.Name)),

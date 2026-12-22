@@ -149,6 +149,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 | Fathom.Snmp.Core | 1507 | Information | `Log.Withheld` | `Notification {TrapOid} withheld from {Target}: {Reason} (RFC 3413 §3.3)` |
 | Fathom.Snmp.Core | 1508 | Information | `Log.Filtered` | `Notification {TrapOid} not sent to {Target}: filter profile {Profile} does not hold {Object} (RFC 3413 §6)` |
+| Fathom.Snmp.Core | 1509 | Error | `NotificationLog.ReceiverNotOpened` | `Receiver '{Receiver}', written into the running configuration, could not be opened: {Reason}` |
 
 ### 16xx: the listener and its sockets
 
@@ -276,6 +277,8 @@ SDK logs is on this list or one of the two after it, and
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
 - **1606** an agent written into a running configuration could not be bound (its port is taken, its `Serves` file is
   missing or unreadable): it does not serve, and every other agent goes on serving.
+- **1509** a receiver written into a running configuration could not be opened (its port is taken, its address does
+  not resolve): the others keep receiving, and the next change that fixes it opens it.
 - **1308** a TLS session to an agent failed, opening or later: everything waiting on it fails as unreachable, and the
   next request opens another.
 - **1615** a TLS client was refused in the handshake: no rule of the listener's certificate map names its certificate,
