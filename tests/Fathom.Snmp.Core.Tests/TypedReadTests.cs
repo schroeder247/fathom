@@ -49,7 +49,7 @@ public sealed class TypedReadTests
     {
         var agent = new Answering(_ => SnmpValue.Counter32(500));
 
-        Counter32 octets = await agent.GetValueAsync(IfInOctets.Instance(3));
+        Counter32 octets = await agent.GetAsync(IfInOctets.Instance(3));
 
         Assert.Equal(new Counter32(500), octets);
     }
@@ -66,7 +66,7 @@ public sealed class TypedReadTests
         Oid asked = default;
         var agent = new Answering(oid => { asked = oid; return SnmpValue.OctetString("a device"u8.ToArray()); });
 
-        string description = await agent.GetValueAsync(SysDescr.Instance());
+        string description = await agent.GetAsync(SysDescr.Instance());
 
         Assert.Equal("1.3.6.1.2.1.1.1.0", asked.ToString());
         Assert.Equal("a device", description);
@@ -97,7 +97,7 @@ public sealed class TypedReadTests
         var agent = new Answering(_ => SnmpValue.Exception(absence));
 
         SnmpNoSuchObjectException refused = await Assert.ThrowsAsync<SnmpNoSuchObjectException>(
-            async () => await agent.GetValueAsync(IfInOctets.Instance(3)));
+            async () => await agent.GetAsync(IfInOctets.Instance(3)));
 
         Assert.Equal(absence, refused.Kind);
         Assert.Equal(IfInOctets.Instance(3).ToOid(), refused.Object);
@@ -107,8 +107,8 @@ public sealed class TypedReadTests
     [Fact]
     public async Task A_caller_can_ask_whether_the_object_is_there()
     {
-        Assert.Null(await new Answering(_ => SnmpValue.Exception(SmiType.NoSuchInstance)).GetValueOrDefaultAsync(IfInOctets.Instance(3)));
-        Assert.Equal(new Counter32(500), await new Answering(_ => SnmpValue.Counter32(500)).GetValueOrDefaultAsync(IfInOctets.Instance(3)));
+        Assert.Null(await new Answering(_ => SnmpValue.Exception(SmiType.NoSuchInstance)).GetOrDefaultAsync(IfInOctets.Instance(3)));
+        Assert.Equal(new Counter32(500), await new Answering(_ => SnmpValue.Counter32(500)).GetOrDefaultAsync(IfInOctets.Instance(3)));
     }
 
     /// <summary>
@@ -120,7 +120,7 @@ public sealed class TypedReadTests
     {
         var agent = new Answering(_ => SnmpValue.OctetString("not a counter"u8.ToArray()));
 
-        await Assert.ThrowsAsync<InvalidCastException>(async () => await agent.GetValueAsync(IfInOctets.Instance(3)));
+        await Assert.ThrowsAsync<InvalidCastException>(async () => await agent.GetAsync(IfInOctets.Instance(3)));
     }
 
     // ── a compiled module is navigable both ways ───────────────────────────────────────────────────
@@ -151,7 +151,7 @@ public sealed class TypedReadTests
         Oid asked = default;
         var agent = new Answering(oid => { asked = oid; return SnmpValue.Counter32(500); });
 
-        Counter32 octets = await agent.GetValueAsync(Mib.IfTable.IfEntry.IfInOctets.Instance(3));
+        Counter32 octets = await agent.GetAsync(Mib.IfTable.IfEntry.IfInOctets.Instance(3));
 
         Assert.Equal("1.3.6.1.2.1.2.2.1.10.3", asked.ToString());
         Assert.Equal(new Counter32(500), octets);

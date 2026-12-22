@@ -17,14 +17,14 @@ flowchart LR
 
 ## The channel
 
-`ISnmpChannel` is `ISnmpQueryable` plus `SetAsync`, with a `Target`:
+`ISnmpChannel` is `ISnmpQueryable` (reads) and `ISnmpWritable` (`SetAsync`), as every level above it is, with a `Target`:
 
 | Member | What it does |
 | --- | --- |
 | `Target` | the `SnmpTarget` this channel speaks to: endpoint, version, credential, wire words |
 | `GetAsync(objects)` | one GET for all objects; a stream of `SnmpVariableSample`, one per object |
 | `WalkAsync(root)` | GETBULK after GETBULK from `root` (GETNEXT on v1) until the subtree ends; a stream of samples |
-| `SetAsync(varbinds)` | one SET; the agent's answers as samples (`SetValueAsync(handle, value)` is the typed, awaited write over it) |
+| `SetAsync(varbinds)` | one SET; the agent's answers as samples (`SetAsync(handle, value)` is the typed, awaited write over it) |
 
 Two implementations exist: `SnmpChannel` for v1 and v2c, `V3SnmpChannel` for USM. Both sit on an
 `ISnmpExchange`, the request-reply substrate, and an `ISnmpCodec`. Which one a target gets is decided by
@@ -54,7 +54,8 @@ sealed partial class Audited(ISnmpChannel inner, ILogger logger) : SnmpChannelDe
 }
 ```
 
-The SDK ships three, all extension methods on `ISnmpChannel`:
+The SDK ships three, all extension methods. `AsReadOnly` and `WithinSubtree` are on a module client, a branch, a target,
+a scope and an environment too, where they hold for everything beneath:
 
 | Decorator | Effect |
 | --- | --- |

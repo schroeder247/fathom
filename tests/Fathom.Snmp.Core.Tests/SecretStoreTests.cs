@@ -124,7 +124,7 @@ public sealed class SecretStoreTests
         await using var channel = new SnmpChannel(
             new SnmpTarget { Name = "sim", EndPoint = listener.EndPoint, Community = "row-secret", Retries = 0, Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec());
 
-        Assert.Equal("sim", (await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
+        Assert.Equal("sim", (await channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")])).Get<string>("sysName.0"));
     }
 
     /// <summary>What cannot be read is refused at start, naming the key and the store, and never used as the secret.</summary>

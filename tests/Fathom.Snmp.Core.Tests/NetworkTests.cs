@@ -69,7 +69,7 @@ public sealed class NetworkTests
         Assert.IsType<DnsEndPoint>(target.EndPoint);                                       // the name is kept
         Assert.NotNull(target.Resolved);                                                   // and resolved before the tree composed
         Assert.Contains("localhost", FathomDiscovery.Services(host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfiguration>>().Value));
-        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("by-name", read.Get<string>("sysName.0"));
         await host.StopAsync();
     }
@@ -87,11 +87,11 @@ public sealed class NetworkTests
         // loaded Windows runner once went unanswered for 5s. Only the read that proves silence needs a short one.
         var right = new SnmpTarget { Name = "right", EndPoint = listener.EndPoint, Community = "loopback-only", Retries = 1, Timeout = TimeSpan.FromSeconds(10) };
         await using var accepted = new SnmpChannel(right, exchange, new BerSnmpCodec());
-        Assert.Equal("guarded", (await accepted.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+        Assert.Equal("guarded", (await accepted.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
 
         var wrong = new SnmpTarget { Name = "wrong", EndPoint = listener.EndPoint, Community = "anyone", Retries = 0, Timeout = TimeSpan.FromMilliseconds(500) };
         await using var refused = new SnmpChannel(wrong, exchange, new BerSnmpCodec());
-        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await refused.ReadAsync(["1.3.6.1.2.1.1.5.0"]));   // silence: the wider network's community does not fit the narrower's
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await refused.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]));   // silence: the wider network's community does not fit the narrower's
     }
 
     private sealed class Instant : ISnmpExchange

@@ -113,14 +113,35 @@ public static class SnmpChannelDecorators
 
     /// <summary>This channel, confined to one or more subtrees resolved against a given MIB.</summary>
     /// <param name="channel">The channel to confine.</param>
-    /// <param name="mib">How the names resolve; the standard corpus by default.</param>
+    /// <param name="mib">How the names resolve; by default the MIB the channel names with.</param>
     /// <param name="subtrees">Where it may read and write.</param>
     public static ISnmpChannel WithinSubtree(
         this ISnmpChannel channel, SnmpMib? mib, params SnmpObjectReference[] subtrees)
     {
         ArgumentNullException.ThrowIfNull(subtrees);
-        mib ??= SnmpMib.Default;
-        return new ConfinedSnmpChannel(channel, [.. subtrees.Select(mib.Resolve)], mib);
+        return channel.Within(new SnmpConfinement(mib ?? channel.NamesWith(), subtrees));
+    }
+
+    /// <summary>This channel under a confinement already resolved: the one a node hands the channels beneath it.</summary>
+    internal static ISnmpChannel Within(this ISnmpChannel channel, SnmpConfinement confinement) => new ConfinedSnmpChannel(channel, confinement);
+
+    /// <summary>This module client, with writes refused.</summary>
+    /// <typeparam name="TClient">The generated client.</typeparam>
+    /// <param name="client">The client to confine.</param>
+    public static TClient AsReadOnly<TClient>(this TClient client) where TClient : MibClient, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return TClient.Create(client.Channel.AsReadOnly());
+    }
+
+    /// <summary>This module client, confined to one or more subtrees.</summary>
+    /// <typeparam name="TClient">The generated client.</typeparam>
+    /// <param name="client">The client to confine.</param>
+    /// <param name="subtrees">Where it may read and write. A MIB name or a dotted OID.</param>
+    public static TClient WithinSubtree<TClient>(this TClient client, params SnmpObjectReference[] subtrees) where TClient : MibClient, IMibClient<TClient>
+    {
+        ArgumentNullException.ThrowIfNull(client);
+        return TClient.Create(client.Channel.WithinSubtree(subtrees));
     }
 
     private sealed class ReadOnlySnmpChannel(ISnmpChannel inner) : SnmpChannelDecorator(inner)
@@ -131,9 +152,11 @@ public static class SnmpChannelDecorators
     }
 
     private sealed class ConfinedSnmpChannel(
-        ISnmpChannel inner, IReadOnlyList<SnmpObjectReference> within, SnmpMib mib)
+        ISnmpChannel inner, SnmpConfinement confinement)
         : SnmpChannelDecorator(inner)
     {
+        private SnmpObjectReference Checked(SnmpObjectReference reference) => confinement.Checked(reference, Target.Name);
+
         public override IAsyncEnumerable<SnmpVariableSample> GetAsync(
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
         {
@@ -173,26 +196,6 @@ public static class SnmpChannelDecorators
         {
             ArgumentNullException.ThrowIfNull(objects);
             return base.GetBulkAsync([.. objects.Select(Checked)], nonRepeaters, maxRepetitions, cancellationToken);
-        }
-
-        /// <summary>
-        /// Arc-wise, like every other containment question in the SDK — a string prefix would let
-        /// <c>1.3.6.1.2.1.11</c> pass a confinement to <c>1.3.6.1.2.1.1</c>, which is the whole snmp branch
-        /// escaping a confinement to the system group.
-        /// </summary>
-        private SnmpObjectReference Checked(SnmpObjectReference reference)
-        {
-            // Resolved before comparing. A bare string reaches here through the implicit conversion, which
-            // has no MIB, so "sysName.0" arrives with no OID at all -- and an unresolved reference compares
-            // by NAME, which no branch would ever match. The confinement would then refuse everything a
-            // caller wrote in names while allowing everything they wrote in digits.
-            SnmpObjectReference asked = mib.Resolve(reference);
-
-            if (within.Any(branch => branch.Covers(asked))) return asked;
-
-            throw new SnmpRefusedException(
-                $"'{Target.Name}' is confined to {string.Join(", ", within.Select(b => b.Name))}; "
-                + $"'{asked.Name}' is outside it");
         }
     }
 }

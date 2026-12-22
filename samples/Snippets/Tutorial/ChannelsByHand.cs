@@ -18,7 +18,7 @@ internal static class ChannelsByHand
         var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("127.0.0.1:17161"), Community = "public" };
         await using var channel = new SnmpChannel(target, exchange, new BerSnmpCodec());
 
-        SnmpVariableSet read = await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"]);
+        SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
         Console.WriteLine(read.Get<string>("1.3.6.1.2.1.1.5.0"));
         #endregion
         return target;
@@ -31,7 +31,7 @@ internal static class ChannelsByHand
         ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
         await using ISnmpChannel channel = factory.Create(target);
-        Console.WriteLine((await channel.ReadAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
+        Console.WriteLine((await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"])).Get<string>("1.3.6.1.2.1.1.5.0"));
         #endregion
     }
 
@@ -39,7 +39,7 @@ internal static class ChannelsByHand
     {
         #region tutorial-channels-by-hand-names
         await using ISnmpChannel channel = factory.Create(target);
-        SnmpVariableSet system = await channel.ReadAsync(["sysName", "sysUpTime"]);
+        SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "sysUpTime"]);
         Console.WriteLine($"{system.Get<string>("sysName")} up {system.Get<TimeSpan>("sysUpTime")}");
         #endregion
     }

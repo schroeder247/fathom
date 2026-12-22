@@ -48,10 +48,10 @@ read all emit samples; a stream is `IAsyncEnumerable<SnmpVariableSample>`.
 
 | Type | Meaning | Made by |
 | --- | --- | --- |
-| `SnmpVariableSet` | one device's variables at one moment, keyed by `Oid`, named by its `Mib`, stamped with its `Target`; `Get<T>(name)`, `TryGet<T>`, `Subtree(branch)`, `Diff(later)`, `ToNameDictionary()` | `channel.ReadAsync(names)`, `SnapshotAsync(branch)`, `SnmpVariableSet.From(varbinds)` |
+| `SnmpVariableSet` | one device's variables at one moment, keyed by `Oid`, named by its `Mib`, stamped with its `Target`; `Get<T>(name)`, `TryGet<T>`, `Subtree(branch)`, `Diff(later)`, `ToNameDictionary()` | `channel.GetVariablesAsync(names)`, `GetSubtreeAsync(branch)`, `SnmpVariableSet.From(varbinds)` |
 | `SnmpVariableEntry` | one variable in a set: `Oid`, `Name`, `Value` | enumerating a set by name |
-| `SnmpVariableSetCollection` | one wide read: a set per target beneath the scope, `this[target]`, `TryGetValue`, `One` | `SnapshotAsync` / `ReadAsync` on a scope |
-| `SnmpTable`, `SnmpRow` | a conceptual table (RFC 2578 §7.1.12): rows by `Index`, columns by name; `As<TRow>()` for a generated row type | `SnmpTable.Shape(mib, "ifTable", walk)`, `TableAsync` |
+| `SnmpVariableSetCollection` | one wide read: a set per target beneath the scope, `this[target]`, `TryGetValue`, `One` | `GetSubtreeAsync` / `GetVariablesAsync` on a scope |
+| `SnmpTable`, `SnmpRow` | a conceptual table (RFC 2578 §7.1.12): rows by `Index`, columns by name; `As<TRow>()` for a generated row type | `SnmpTable.Shape(mib, "ifTable", walk)`, `GetTableAsync` |
 | `SnmpVariableDiff`, `SnmpVariableDelta` | what changed between two sets | `set.Diff(later)` |
 | `SnmpVariableSampleBatch` | what arrived in one window: `Start`, `Width`, `Targets`, `For(target)`, `Subtree(branch)` | `samples.Windows(width)` |
 
@@ -59,9 +59,9 @@ With `channel` and `mib` from the Setup block of [Compose a request](../how-to/c
 
 <!-- snippet: model-set-and-table -->
 ```csharp
-SnmpVariableSet read = await channel.ReadAsync(["sysName", "sysUpTime"]);
+SnmpVariableSet read = await channel.GetVariablesAsync(["sysName", "sysUpTime"]);
 Console.WriteLine(read.Get<string>("sysName"));                 // prints: core-1
-SnmpTable table = await channel.TableAsync("ifTable", mib);
+SnmpTable table = await channel.GetTableAsync("ifTable", mib);
 Console.WriteLine(table[0].Get<string>("ifDescr"));                // prints: eth0
 ```
 

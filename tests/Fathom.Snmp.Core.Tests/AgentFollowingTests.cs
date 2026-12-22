@@ -123,7 +123,7 @@ public class AgentFollowingTests
             new SnmpTarget { Name = "replay", EndPoint = agent.EndPoint, Community = community, Timeout = TimeSpan.FromMilliseconds(500), Retries = 0 },
             exchange,
             new BerSnmpCodec());
-        SnmpVariableSet read = await channel.ReadAsync([SnmpMib.Default.Reference("sysName.0")], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet read = await channel.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0")], cancellationToken: TestContext.Current.CancellationToken);
         return read.Get<string>("sysName.0");
     }
 }

@@ -16,10 +16,10 @@ internal static class Decorators
             .WithinSubtree("system")
             .AsReadOnly();
 
-        Console.WriteLine((await careful.ReadAsync(["sysName"])).Get<string>("sysName"));
+        Console.WriteLine((await careful.GetVariablesAsync(["sysName"])).Get<string>("sysName"));
         try
         {
-            await careful.ReadAsync(["ifNumber"]);
+            await careful.GetVariablesAsync(["ifNumber"]);
         }
         catch (SnmpRefusedException refused)
         {
@@ -46,8 +46,8 @@ internal static class Decorators
     {
         #region parts-decorators-use
         await using var counted = new Counted(engine.CreateChannel(target).WithMib(SnmpMib.Default));
-        await counted.ReadAsync(["sysName", "sysUpTime"]);
-        await counted.ReadAsync(["ifNumber"]);
+        await counted.GetVariablesAsync(["sysName", "sysUpTime"]);
+        await counted.GetVariablesAsync(["ifNumber"]);
         Console.WriteLine(counted.Requests);
         #endregion
     }

@@ -56,7 +56,7 @@ public sealed class DiscoveryTests : IAsyncLifetime
         SnmpTarget target = Assert.Single(environment.Targets.Select(node => node.Target));
         Assert.Equal(Address, target.Name);
         Assert.Equal("public", target.Community.Reveal());
-        SnmpVariableSet read = await environment.Targets[Address].Target.Let(t => host.Services.GetRequiredService<ISnmpChannelFactory>().Create(t)).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await environment.Targets[Address].Target.Let(t => host.Services.GetRequiredService<ISnmpChannelFactory>().Create(t)).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("discovered-1", read.Get<string>("sysName.0"));
         await host.StopAsync();
     }
@@ -86,7 +86,7 @@ public sealed class DiscoveryTests : IAsyncLifetime
 
         FathomEnvironments environment = host.Services.GetRequiredService<FathomEnvironments>();
         SnmpTarget target = Assert.Single(environment.Targets.Select(node => node.Target));       // dc-b's; dc-a discovered nothing
-        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).ReadAsync(["sysName.0"]);
+        SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("discovered-1", read.Get<string>("sysName.0"));
         await host.StopAsync();
     }

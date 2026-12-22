@@ -10,7 +10,7 @@ all three, what "hot" means, where back-pressure lives, and where the SDK's oper
 flowchart LR
     Q["ISnmpQueryable: GetAsync · WalkAsync"] -->|a stream that ends| S["IAsyncEnumerable of SnmpVariableSample"]
     P["IFathomPollable: Observe"] -->|a stream that does not| S
-    S -->|ReadAsync · SnapshotAsync · TableAsync| V["SnmpVariableSet · SnmpTable"]
+    S -->|GetVariablesAsync · GetSubtreeAsync · GetTableAsync| V["SnmpVariableSet · SnmpTable"]
     S -->|Windows · Paced| B["SnmpVariableSampleBatch"]
     S -->|await foreach · BCL async LINQ| Y["your code"]
     S -->|FathomSinks.WriteAsync| K["IFathomSampleSink: SnmpTwin · FathomLogTap"]
@@ -38,9 +38,9 @@ an adapter.
 
 ## What is not a stream keeps its natural shape
 
-A snapshot is a set, not a sequence: `ReadAsync` and `SnapshotAsync` fold a stream into `SnmpVariableSet` on
+A snapshot is a set, not a sequence: `GetVariablesAsync` and `GetSubtreeAsync` fold a stream into `SnmpVariableSet` on
 a channel or a target, and into `SnmpVariableSetCollection` — one set per target, by name — on a scope;
-`TableAsync` folds one target's walk into `SnmpTable`. A window of time is `SnmpVariableSampleBatch`: `Start`, `Width`, `End`, the samples, `Targets`,
+`GetTableAsync` folds one target's walk into `SnmpTable`. A window of time is `SnmpVariableSampleBatch`: `Start`, `Width`, `End`, the samples, `Targets`,
 `Latest`, and `For(target)` to get one target's set out of it. Use the stream when you react to each sample;
 use the set when you compare, diff or serve a moment.
 

@@ -7,7 +7,7 @@ namespace Fathom;
 
 /// <summary>
 /// <b>The typed reads, across a scope: one typed answer per target, by name.</b>
-/// <c>await site.GetValueAsync(SnmpV2Mib.SysName)</c> is every target's name; <c>await site.TableAsync(IfMib.IfTable)</c>
+/// <c>await site.GetAsync(SnmpV2Mib.SysName)</c> is every target's name; <c>await site.GetAsync(IfMib.IfTable)</c>
 /// every target's interfaces, as rows keyed by their typed INDEX.
 /// </summary>
 /// <remarks>
@@ -26,7 +26,7 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// A target node is a scope of one, and the overloads on <see cref="IFathomTargetNode"/> keep its answer the
-/// single value — <c>await core1.GetValueAsync(SnmpV2Mib.SysName)</c> is a string, not a dictionary of one.
+/// single value — <c>await core1.GetAsync(SnmpV2Mib.SysName)</c> is a string, not a dictionary of one.
 /// </para>
 /// </remarks>
 public static class FathomScopeTypedReads
@@ -38,7 +38,7 @@ public static class FathomScopeTypedReads
     /// <param name="scope">The scope: an environment, a site, the root.</param>
     /// <param name="oid">The instance to read.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, T>> GetValueAsync<T>(this IFathomScope scope, Oid<T> oid, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetAsync<T>(this IFathomScope scope, Oid<T> oid, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         return PerTargetAsync(
@@ -47,15 +47,15 @@ public static class FathomScopeTypedReads
             static samples => samples is [var sample, ..] && !sample.Value.IsException ? (true, sample.Value.As<T>()) : (false, default!));
     }
 
-    /// <summary>One scalar from every target in the scope: <c>await site.GetValueAsync(SnmpV2Mib.SysName)</c>.</summary>
+    /// <summary>One scalar from every target in the scope: <c>await site.GetAsync(SnmpV2Mib.SysName)</c>.</summary>
     /// <typeparam name="T">The scalar's type.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <param name="scalar">The scalar; its instance is read.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, T>> GetValueAsync<T>(this IFathomScope scope, MibScalar<T> scalar, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetAsync<T>(this IFathomScope scope, MibScalar<T> scalar, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scalar);
-        return scope.GetValueAsync(scalar.Instance, cancellationToken);
+        return scope.GetAsync(scalar.Instance, cancellationToken);
     }
 
     /// <summary>One cell from every target in the scope: the column at the row <paramref name="index"/> names.</summary>
@@ -65,11 +65,11 @@ public static class FathomScopeTypedReads
     /// <param name="column">The column.</param>
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, T>> GetValueAsync<TRow, T>(this IFathomScope scope, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetAsync<TRow, T>(this IFathomScope scope, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(column);
-        return scope.GetValueAsync(column.Instance(index), cancellationToken);
+        return scope.GetAsync(column.Instance(index), cancellationToken);
     }
 
     /// <summary>A group of scalars from every target in the scope, each as the record the build made of them.</summary>
@@ -77,7 +77,7 @@ public static class FathomScopeTypedReads
     /// <param name="scope">The scope.</param>
     /// <param name="group">The group.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, TGroup>> GetValueAsync<TGroup>(this IFathomScope scope, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, TGroup>> GetAsync<TGroup>(this IFathomScope scope, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
         where TGroup : IMibGroup<TGroup>
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -90,12 +90,12 @@ public static class FathomScopeTypedReads
 
     // ── tables ─────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>A table from every target in the scope, each row bound to its type: <c>await site.TableAsync(IfMib.IfTable)</c>.</summary>
+    /// <summary>A table from every target in the scope, each row bound to its type: <c>await site.GetAsync(IfMib.IfTable)</c>.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, IReadOnlyList<TRow>>> TableAsync<TRow>(this IFathomScope scope, MibTable<TRow> table, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, IReadOnlyList<TRow>>> GetAsync<TRow>(this IFathomScope scope, MibTable<TRow> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -106,13 +106,13 @@ public static class FathomScopeTypedReads
             samples => (true, SnmpTypedObjects.Shape(table, samples)));
     }
 
-    /// <summary>A keyed table from every target in the scope, each the rows by their typed INDEX: <c>(await site.TableAsync(IfMib.IfTable))["core-1"][3]</c>.</summary>
+    /// <summary>A keyed table from every target in the scope, each the rows by their typed INDEX: <c>(await site.GetAsync(IfMib.IfTable))["core-1"][3]</c>.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="TKey">The INDEX, typed.</typeparam>
     /// <param name="scope">The scope.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, IReadOnlyDictionary<TKey, TRow>>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this IFathomScope scope, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, IReadOnlyDictionary<TKey, TRow>>> GetAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this IFathomScope scope, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
         where TKey : notnull
     {
@@ -130,7 +130,7 @@ public static class FathomScopeTypedReads
     /// <param name="table">The table.</param>
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, TRow>> RowAsync<TRow>(this IFathomScope scope, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, TRow>> GetAsync<TRow>(this IFathomScope scope, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
         ArgumentNullException.ThrowIfNull(scope);
@@ -147,9 +147,9 @@ public static class FathomScopeTypedReads
     /// <param name="scope">The scope.</param>
     /// <param name="key">The row, by its INDEX values: <c>IfMib.IfEntry.Key(ifIndex: 3)</c>.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, TRow>> RowAsync<TRow>(this IFathomScope scope, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, TRow>> GetAsync<TRow>(this IFathomScope scope, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => scope.RowAsync(TRow.Definition, key.Index, cancellationToken);
+        => scope.GetAsync(TRow.Definition, key.Index, cancellationToken);
 
     /// <summary>One cell from every target in the scope, at the row the key names.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -158,16 +158,16 @@ public static class FathomScopeTypedReads
     /// <param name="column">The column.</param>
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, T>> GetValueAsync<TRow, T>(this IFathomScope scope, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, T>> GetAsync<TRow, T>(this IFathomScope scope, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => scope.GetValueAsync(column, key.Index, cancellationToken);
+        => scope.GetAsync(column, key.Index, cancellationToken);
 
     /// <summary>A table from every target in the scope, by name, shaped into rows by the MIB.</summary>
     /// <param name="scope">The scope.</param>
     /// <param name="table">The table's descriptor, e.g. <c>ifTable</c>.</param>
     /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
-    public static ValueTask<IReadOnlyDictionary<string, SnmpTable>> TableAsync(this IFathomScope scope, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<string, SnmpTable>> GetTableAsync(this IFathomScope scope, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scope);
         mib ??= scope.NamesWith();
@@ -182,16 +182,16 @@ public static class FathomScopeTypedReads
     /// <param name="target">The target.</param>
     /// <param name="oid">The instance to read.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<T>(this IFathomTargetNode target, Oid<T> oid, CancellationToken cancellationToken = default)
-        => ((ISnmpQueryable)target).GetValueAsync(oid, cancellationToken);
+    public static ValueTask<T> GetAsync<T>(this IFathomTargetNode target, Oid<T> oid, CancellationToken cancellationToken = default)
+        => ((ISnmpQueryable)target).GetAsync(oid, cancellationToken);
 
     /// <summary>One scalar from this target.</summary>
     /// <typeparam name="T">The scalar's type.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="scalar">The scalar.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, CancellationToken cancellationToken = default)
-        => ((ISnmpQueryable)target).GetValueAsync(scalar, cancellationToken);
+    public static ValueTask<T> GetAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, CancellationToken cancellationToken = default)
+        => ((ISnmpQueryable)target).GetAsync(scalar, cancellationToken);
 
     /// <summary>One cell from this target.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -200,27 +200,27 @@ public static class FathomScopeTypedReads
     /// <param name="column">The column.</param>
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<TRow, T>(this IFathomTargetNode target, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
+    public static ValueTask<T> GetAsync<TRow, T>(this IFathomTargetNode target, MibColumn<TRow, T> column, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => ((ISnmpQueryable)target).GetValueAsync(column, index, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(column, index, cancellationToken);
 
     /// <summary>A group of scalars from this target, as its record.</summary>
     /// <typeparam name="TGroup">The group record.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="group">The group.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<TGroup> GetValueAsync<TGroup>(this IFathomTargetNode target, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
+    public static ValueTask<TGroup> GetAsync<TGroup>(this IFathomTargetNode target, MibGroup<TGroup> group, CancellationToken cancellationToken = default)
         where TGroup : IMibGroup<TGroup>
-        => ((ISnmpQueryable)target).GetValueAsync(group, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(group, cancellationToken);
 
     /// <summary>A table from this target, its rows bound to their type.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<IReadOnlyList<TRow>> TableAsync<TRow>(this IFathomTargetNode target, MibTable<TRow> table, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyList<TRow>> GetAsync<TRow>(this IFathomTargetNode target, MibTable<TRow> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => ((ISnmpQueryable)target).TableAsync(table, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(table, cancellationToken);
 
     /// <summary>A keyed table from this target, its rows by their typed INDEX.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -228,10 +228,10 @@ public static class FathomScopeTypedReads
     /// <param name="target">The target.</param>
     /// <param name="table">The table.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<IReadOnlyDictionary<TKey, TRow>> TableAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this IFathomTargetNode target, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
+    public static ValueTask<IReadOnlyDictionary<TKey, TRow>> GetAsync<TRow, [System.Diagnostics.CodeAnalysis.DynamicallyAccessedMembers(System.Diagnostics.CodeAnalysis.DynamicallyAccessedMemberTypes.PublicConstructors)] TKey>(this IFathomTargetNode target, MibTable<TRow, TKey> table, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
         where TKey : notnull
-        => ((ISnmpQueryable)target).TableAsync(table, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(table, cancellationToken);
 
     /// <summary>One row from this target, by INDEX.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -239,18 +239,18 @@ public static class FathomScopeTypedReads
     /// <param name="table">The table.</param>
     /// <param name="index">The row's INDEX.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<TRow> RowAsync<TRow>(this IFathomTargetNode target, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
+    public static ValueTask<TRow> GetAsync<TRow>(this IFathomTargetNode target, MibTable<TRow> table, Oid index, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => ((ISnmpQueryable)target).RowAsync(table, index, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(table, index, cancellationToken);
 
     /// <summary>One row from this target, by the INDEX values that name it.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<TRow> RowAsync<TRow>(this IFathomTargetNode target, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<TRow> GetAsync<TRow>(this IFathomTargetNode target, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => ((ISnmpQueryable)target).RowAsync(key, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(key, cancellationToken);
 
     /// <summary>One cell from this target, at the row the key names.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
@@ -259,17 +259,17 @@ public static class FathomScopeTypedReads
     /// <param name="column">The column.</param>
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<T> GetValueAsync<TRow, T>(this IFathomTargetNode target, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
+    public static ValueTask<T> GetAsync<TRow, T>(this IFathomTargetNode target, MibColumn<TRow, T> column, MibRowKey<TRow> key, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
-        => ((ISnmpQueryable)target).GetValueAsync(column, key, cancellationToken);
+        => ((ISnmpQueryable)target).GetAsync(column, key, cancellationToken);
 
     /// <summary>A table from this target, by name.</summary>
     /// <param name="target">The target.</param>
     /// <param name="table">The table's descriptor.</param>
     /// <param name="mib">How the OIDs are named; by default the MIB the source names with (a tier's own, a client's with its module), or the standard corpus when it has none.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
-    public static ValueTask<SnmpTable> TableAsync(this IFathomTargetNode target, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
-        => ((ISnmpQueryable)target).TableAsync(table, mib, cancellationToken);
+    public static ValueTask<SnmpTable> GetTableAsync(this IFathomTargetNode target, string table, SnmpMib? mib = null, CancellationToken cancellationToken = default)
+        => ((ISnmpQueryable)target).GetTableAsync(table, mib, cancellationToken);
 
     // ── the one fold ───────────────────────────────────────────────────────────────────────────────
 

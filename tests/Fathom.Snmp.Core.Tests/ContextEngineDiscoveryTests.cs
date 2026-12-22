@@ -125,7 +125,7 @@ public sealed class ContextEngineDiscoveryTests
         await using var discovering = new SnmpChannel(Target(known.EndPoint), exchange, new TsmCodec());
         byte[]? discovered = await discovering.ContextEngineIdAsync(TestContext.Current.CancellationToken);
         await using var named = new SnmpChannel(Target(known.EndPoint), exchange, new TsmCodec(contextEngineId: discovered));
-        SnmpVariableSet read = await named.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet read = await named.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
         await using var silent = new SnmpChannel(Target(unknown.EndPoint), exchange, new TsmCodec());
 
         Assert.Equal(EngineId, discovered);
@@ -177,7 +177,7 @@ public sealed class ContextEngineDiscoveryTests
         await using var channel = new SnmpChannel(new SnmpTarget { Name = "snmpd", EndPoint = new IPEndPoint(IPAddress.Loopback, 10161), Retries = 0 }, agent, codec);
 
         SnmpVariableSet[] reads = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
-            channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken).AsTask()));
+            channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken).AsTask()));
 
         Assert.All(reads, read => Assert.Equal("a switch", read.Get<string>(SysDescr.ToString())));
         Assert.Equal(EngineId, codec.ContextEngineId.ToArray());
@@ -193,8 +193,8 @@ public sealed class ContextEngineDiscoveryTests
         var codec = new TsmCodec();
         await using var channel = new SnmpChannel(new SnmpTarget { Name = "fathom", EndPoint = new IPEndPoint(IPAddress.Loopback, 10161), Retries = 0 }, agent, codec);
 
-        _ = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
-        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        _ = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.GetVariablesAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
         Assert.Equal(TsmCodec.LocalEngineId.ToArray(), codec.ContextEngineId.ToArray());
