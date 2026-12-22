@@ -114,7 +114,7 @@ public readonly struct SnmpInetAddress :
 
     /// <summary>From the wire value: its octets (the named form of the conversion).</summary>
     /// <param name="value">An OCTET STRING.</param>
-    public static SnmpInetAddress FromSnmpValue(SnmpValue value) => new(value.AsBytes());
+    public static SnmpInetAddress FromSnmpValue(SnmpValue value) => new((byte[])value);
 
     /// <summary>From an IP address: every IP address is an InetAddress.</summary>
     /// <param name="address">The address.</param>

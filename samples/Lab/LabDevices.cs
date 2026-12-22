@@ -58,6 +58,8 @@ public static class LabDevices
             SysLocation = location,
             SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"),
             SysUpTime = new TimeSpan(3, 4, 5, 6),
+            SysServices = 0,
+            SysORLastChange = TimeSpan.Zero,
         }).With(SnmpVariableSet.From(
         [
             new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = IfMib.Module.Identity!.Value, SysORDescr = "IF-MIB", SysORUpTime = TimeSpan.Zero },
@@ -75,8 +77,20 @@ public static class LabDevices
             IfSpeed = 1_000_000_000u,
             IfAdminStatus = IfMib.IfAdminStatusValue.Up,
             IfOperStatus = p.Status,
+            IfLastChange = TimeSpan.Zero,
             IfInOctets = new Counter32(p.InOctets),
             IfOutOctets = new Counter32(p.InOctets / 2),
+            // An idle lab: the counters are answered, and nothing has been counted.
+            IfInUcastPkts = new Counter32(0),
+            IfInNUcastPkts = new Counter32(0),
+            IfInDiscards = new Counter32(0),
+            IfInErrors = new Counter32(0),
+            IfInUnknownProtos = new Counter32(0),
+            IfOutUcastPkts = new Counter32(0),
+            IfOutNUcastPkts = new Counter32(0),
+            IfOutDiscards = new Counter32(0),
+            IfOutErrors = new Counter32(0),
+            IfOutQLen = 0,
         }).ToArray());
 
         SnmpVariableSet lldp = SnmpVariableSet.From(

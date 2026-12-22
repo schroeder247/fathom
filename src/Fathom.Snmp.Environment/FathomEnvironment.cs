@@ -358,7 +358,7 @@ public sealed partial class FathomEnvironments : FathomScope
         }
     }
 
-    private static string ChassisKey(string id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype subtype) => $"{(int)subtype}:{id}";
+    private static string ChassisKey(string id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype? subtype) => $"{(int?)subtype}:{id}";
 
     private static string EnvironmentOf(FathomTargetNode node)
         => node.Path.IndexOf('.', StringComparison.Ordinal) is var dot and > 0 ? node.Path[..dot] : node.Path;

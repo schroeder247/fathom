@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Frozen;
 using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -83,9 +84,12 @@ public abstract record MibNotificationRecord<[DynamicallyAccessedMembers(MibPlan
     /// </summary>
     public Oid Index { get; init; } = Oid.Create(ReadOnlySpan<uint>.Empty);
 
+    /// <summary>The objects the sender sent with a value their type cannot hold, by descriptor, with what it sent; the property is <see langword="null"/>.</summary>
+    public IReadOnlyDictionary<string, SnmpValue> Unreadable { get; private set; } = FrozenDictionary<string, SnmpValue>.Empty;
+
     static MibNotification<TSelf> IMibNotification<TSelf>.Definition => Plan.Value.Notification;
 
-    /// <summary>Bind one from what arrived. An object the sender left out, or sent unreadably, keeps its type's default.</summary>
+    /// <summary>Bind one from what arrived. An object the sender left out, or sent as another type (see <see cref="Unreadable"/>), is null.</summary>
     /// <param name="payload">The notification's varbinds, its preamble excluded.</param>
     public static TSelf Bind(IReadOnlyList<Varbind> payload)
     {
@@ -93,6 +97,7 @@ public abstract record MibNotificationRecord<[DynamicallyAccessedMembers(MibPlan
         PayloadPlan plan = Plan.Value;
         Oid? row = null;
         var found = new List<(PropertyInfo Property, object? Value)>(plan.Cells.Length);
+        Dictionary<string, SnmpValue>? unreadable = null;
         foreach ((PropertyInfo property, MibNotificationObject carried, Func<SnmpValue, object?> read) in plan.Cells)
         {
             // By name, not by position: an agent that adds or reorders varbinds still says what each one is.
@@ -100,13 +105,16 @@ public abstract record MibNotificationRecord<[DynamicallyAccessedMembers(MibPlan
             {
                 if (varbind.Oid.Length <= carried.Oid.Length || !varbind.Oid.StartsWith(carried.Oid)) continue;
                 if (carried.IsColumn) row ??= varbind.Oid.Suffix(carried.Oid);
-                if (!varbind.Value.IsException && MibPlan.Readable(varbind.Value, read, out object? value)) found.Add((property, value));
+                if (varbind.Value.IsException) break;
+                if (MibPlan.Readable(varbind.Value, read, out object? value)) found.Add((property, value));
+                else (unreadable ??= new(StringComparer.Ordinal))[carried.Name] = varbind.Value;
                 break;
             }
         }
 
         TSelf bound = row is { } index ? new TSelf { Index = index } : new TSelf();
         foreach ((PropertyInfo property, object? value) in found) property.SetValue(bound, value);
+        if (unreadable is not null) ((MibNotificationRecord<TSelf>)bound).Unreadable = unreadable;
         return bound;
     }
 

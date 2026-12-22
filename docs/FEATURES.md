@@ -199,7 +199,8 @@ resolver, a fan-out manager — fall out of that instead of being written. See
 | The index is an OID, not an int | An address table is keyed by an address; a compound INDEX is several values | `TableTests` |
 | `GetTableAsync<TRow>()` — the row type names its own table | A call site that names the type has already named the table | `TableTests` |
 | Row records generated from the MIB module itself, with real enums | ASN.1 already describes classes and data, so the module is the declaration: no descriptor beside it to rot, and `ifOperStatus` reads as `Up` rather than as `1` | `GeneratedRowTests`, `TypedMibTests` (the compiled enum and record against the module on disk) |
-| A column the agent did not report takes its default | A sparse row is normal; failing on the first absent column is unusable against real devices | `GeneratedRowTests` |
+| What the agent did not report is `null`, what it reported as another type is `null` and listed in `Unreadable` | A sparse row is normal, and a `0` nobody measured is a wrong reading | `MissingValueTests`, `GeneratedRowTests` |
+| Octets are `byte[]` unless the module says they are text | A binary column read as text cannot be written back | `MissingValueTests` |
 
 ## Serving, and the loop it closes
 
