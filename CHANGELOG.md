@@ -7,9 +7,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 ## Added
 
 - **Your MIB becomes C# types from the packages alone.** The MIB source generator now ships inside `Fathom.Snmp.Core`, and
-  every package above it passes it on, so a project that installs Fathom writes
-  `<AdditionalFiles Include="Mibs/*.mib" />` and `[MibModule("ACME-FAN-MIB")] public static partial class AcmeFanMib;` and
-  has the vendor's tables, enumerations and client. Before, build-time typing needed the Fathom source beside the project.
+  every package above it passes it on. Put `ACME-FAN-MIB.mib` in your project and `Fathom.Mibs.AcmeFanMib` has the vendor's
+  tables, enumerations and client: no project item and no class to declare. `[MibModule]` still gives a module a class of
+  your own, `[assembly: MibModules]` a namespace (`Fathom.Mibs` when it names none, where it was the assembly's name), and
+  `EnableDefaultMibItems=false` leaves the files alone. Before, build-time typing needed the Fathom source beside the project.
   The generator targets `netstandard2.0`, which every compiler host loads. Each release's packages are proven by a
   project outside the repository (`tools/package-smoke`).
 

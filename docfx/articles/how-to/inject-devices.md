@@ -11,7 +11,7 @@ as `[FromKeyedServices("github")] HttpClient` is.
   bare `ServiceCollection`.
 - The `Fathom.Snmp.Environment` package (and `Fathom.Snmp.AspNetCore` for `MapFathom()` in §6), with `using Fathom;`, `using Fathom.Mibs;`
   and `using Microsoft.Extensions.DependencyInjection;`.
-- For the typed client: a compiled module, `AcmeFanMib`, declared as in [MIBs as types](../reference/mibs-as-types.md#any-module-one-line).
+- For the typed client: a compiled module, `AcmeFanMib`, from its `.mib` file as in [MIBs as types](../reference/mibs-as-types.md#your-own-module-the-file-is-enough).
 - **Minimum:** `AddFathom()` and one target; every other line on this page is optional.
 - **Fits into:** any class the container builds — a controller, a minimal API handler, a hosted service.
 

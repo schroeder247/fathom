@@ -92,7 +92,22 @@ The key's type is the INDEX clause, resolved against the whole corpus: a table i
 column (`ifRcvAddressTable` by `ifIndex`) and a row that AUGMENTS another take that column's type. A table whose
 INDEX has no value-equal type (an LLDP management address, raw octets) is a list instead.
 
-## Any module, one line
+## Your own module: the file is enough
+
+Put the `.mib` file in the project. The packages give every `.mib` file beneath it to the compiler, and each module in
+them is a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`, beside the standard modules and under the name a runtime
+import gives it, with its handles, its rows and their typed keys, its client and its `Snapshot`. The build reads the file
+with the same parser the runtime uses, and places its objects through the anchors the shipped corpus knows
+(`enterprises`, `mib-2`, `ciscoMgmt` …). The standard modules a vendor's folder carries for its imports are read and not
+made twice: `Fathom.Mibs` has them.
+
+Set `<EnableDefaultMibItems>false</EnableDefaultMibItems>` in a project whose `.mib` files are data, not code; the ones it
+wants typed are then its own `<AdditionalFiles Include="Mibs/*.mib" />` items.
+
+## A class of your own choosing
+
+To give a module's class another name or namespace, or to type a module the shipped corpus has and no file does, declare
+it. The build fills it, and makes no other class for that module:
 
 <!-- snippet: mibs-as-types-any-module -->
 ```csharp
@@ -100,22 +115,17 @@ INDEX has no value-equal type (an LLDP management address, raw octets) is a list
 public static partial class AcmeFanMib;
 ```
 
-with the `.mib` file given to the compiler as an `<AdditionalFiles Include="Mibs/*.mib" />` item. The build
-reads it with the same parser the runtime uses, places its objects through the anchors the shipped corpus
-knows (`enterprises`, `mib-2`, `ciscoMgmt` …), and fills the class. The module is the unit, because it is the
-unit SMI defines and the unit a device reports implementing (`sysORTable`).
+The module is the unit, because it is the unit SMI defines and the unit a device reports implementing (`sysORTable`).
 
-## A directory, one line
+## A namespace of your own choosing
 
 <!-- snippet: mibs-as-types-directory -->
 ```csharp
 [assembly: MibModules(Namespace = "Acme.Mibs")]
 ```
 
-with the directory given to the compiler (`<AdditionalFiles Include="mibs/**/*.mib" />`): every module in it
-becomes a class with no declaration of its own — `ACME-FAN-MIB` is `Acme.Mibs.AcmeFanMib`, with its handles,
-its rows and their typed keys, and its `Snapshot`. Dropping a vendor's MIB into the folder is all a new module
-takes; a module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
+puts every module the files hold there: `ACME-FAN-MIB` is `Acme.Mibs.AcmeFanMib`. `Include = "CISCO-*"` compiles some of
+them. A module a class already declares with `[MibModule]` stays that class's. The INDEX, AUGMENTS, UNITS and
 named numbers come from the module's own text, the same way a runtime import reads them.
 
 What the parser cannot read, the build says, against the file and line: **FA2001** (a warning) for a definition it

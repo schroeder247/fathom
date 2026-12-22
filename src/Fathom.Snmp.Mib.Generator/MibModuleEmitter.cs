@@ -46,9 +46,12 @@ internal static class MibModuleEmitter
 
     /// <summary>
     /// A class the author declared with <c>[MibModule]</c> — or, when <paramref name="Declare"/> is set, one the
-    /// assembly's <c>[MibModules]</c> asked for, which the generator declares itself.
+    /// project's <c>.mib</c> files hold, which the generator declares itself.
     /// </summary>
     internal readonly record struct ModuleHook(string Namespace, string Name, string Module, bool Declare = false);
+
+    /// <summary>Where a module's class goes when nothing says otherwise: beside the standard modules, built or loaded at run time.</summary>
+    internal const string Namespace = "Fathom.Mibs";
 
     private static readonly Lazy<ImmutableArray<Entry>> Corpus = new(ReadCorpus);
 

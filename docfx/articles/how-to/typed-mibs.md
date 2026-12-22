@@ -41,9 +41,8 @@ and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
 ## 2. The standard modules are already types
 
 `Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
-types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module is one line,
-`[MibModule("CISCO-MEMORY-POOL-MIB")] public static partial class CiscoMemoryPoolMib;`, with the `.mib`
-file given to the compiler. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
+types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module joins them when its `.mib` file is in
+your project. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
 older, per-table way, which still works.
 
 ## 2a. Use the compiled types
@@ -72,17 +71,11 @@ a refactor.
 
 ## 3. Compile your own module
 
-Give the compiler the MIB. There is no descriptor to write and none to keep in step, because the module is
+Put the MIB in the project. There is no descriptor to write and none to keep in step, because the module is
 the declaration: the generator reads it with `SmiParser`, the same parser the corpus uses at run time
 (§5), so a module and its types cannot disagree.
 
-```xml
-<ItemGroup>
-  <AdditionalFiles Include="Mibs/*.mib" />
-</ItemGroup>
-```
-
-The generator comes with the packages, so there is nothing more to install. A convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
+The packages bring the generator and give it every `.mib` file in the project. A convention another `.mib` file in the folder defines, and one the module imports from SNMPv2-TC (`RowStatus`,
 `StorageType`), type the column as the wire carries it, as the run-time compiler does.
 
 `Mibs/MY-APP-MIB.mib`, exactly as the vendor ships it:
@@ -124,7 +117,7 @@ myQueueState OBJECT-TYPE
 END
 ```
 
-What comes out: `[MibModule("MY-APP-MIB")] public static partial class MyAppMib;` gains `MyAppMib.MyQueueTable`
+What comes out: `Fathom.Mibs.MyAppMib`, with `MyAppMib.MyQueueTable`
 and its row `MyAppMib.MyQueueEntry`; a `[MibTable("myQueueTable")] public partial record MyQueueRow;` you declare
 is filled with the properties `MyQueueName` (`string`), `MyQueueDepth` (`uint`) and `MyQueueState` (the nested
 `enum MyQueueStateValue { Idle = 1, Busy = 2 }`) and implements `IMibRowBound<MyQueueRow>`. Columns are named

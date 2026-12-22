@@ -12,6 +12,5 @@
   <ItemGroup>
     <PackageReference Include="Fathom.Snmp.Configuration" Version="$(FathomVersion)" />
     <PackageReference Include="Fathom.Snmp.Environment" Version="$(FathomVersion)" />
-    <AdditionalFiles Include="Mibs/*.mib" />
   </ItemGroup>
 </Project>

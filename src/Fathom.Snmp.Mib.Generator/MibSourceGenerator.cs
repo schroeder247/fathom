@@ -138,9 +138,8 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
                     diagnostic.Message));
         });
 
-        // The classes an author declared for filling. A generator that emits types nobody asked for is the
-        // anti-pattern the general philosophy names by name (XIII: "generated new members the author did not
-        // declare"), so nothing below appears unless a `partial class` carries [MibModule].
+        // The classes an author declared for filling: [MibTree] and [MibTable] are shapes a caller chose, so they appear
+        // only where a partial type asks. A module's own class needs no asking: see Asked, below.
         IncrementalValuesProvider<Hook> hooks = context.SyntaxProvider.ForAttributeWithMetadataName(
             "Fathom.MibTreeAttribute",
             static (node, _) => node is Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax,
@@ -173,27 +172,20 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             static (node, _) => node is Microsoft.CodeAnalysis.CSharp.Syntax.ClassDeclarationSyntax,
             static (context, _) => DeclaredModule(context));
 
-        // A whole directory: [assembly: MibModules] asks for every module in the .mib files, each in a class the
-        // generator declares itself -- one opt-in for the folder, so dropping a vendor's MIB in is all a module takes.
-        IncrementalValueProvider<string?> compileAll = context.CompilationProvider.Select(static (compilation, _) =>
-        {
-            AttributeData? asked = compilation.Assembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Fathom.MibModulesAttribute");
-            if (asked is null) return null;
-            string? named = asked.NamedArguments.FirstOrDefault(n => n.Key == "Namespace").Value.Value as string;
-            string? include = asked.NamedArguments.FirstOrDefault(n => n.Key == "Include").Value.Value as string;
-            return (named ?? compilation.AssemblyName ?? string.Empty) + "\n" + (include ?? "*");
-        });
+        // Every module in the .mib files is a class, declared by the generator itself: the file in the project is the
+        // declaration, as a .proto or a .razor file is, and nothing else has to be said. [assembly: MibModules] chooses the
+        // namespace or a part of the files; a [MibModule] class keeps its module for itself.
+        IncrementalValueProvider<Directory?> compileAll = context.CompilationProvider.Select(static (compilation, _) => Asked(compilation));
 
         context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll).Combine(defined.Collect()), static (production, all4) =>
         {
-            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), string? asked), ImmutableArray<ImmutableArray<(string Name, string Syntax)>> files) = all4;
-            string? directory = asked?.Split('\n')[0];
-            string include = asked?.Split('\n')[1] ?? "*";
+            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), Directory? asked), ImmutableArray<ImmutableArray<(string Name, string Syntax)>> files) = all4;
 
-            // The modules the directory holds that no class declares, when the assembly asked for the directory.
+            // The modules the files hold that no class declares.
             List<MibModuleEmitter.ModuleHook> hooks = [.. declared];
-            if (directory is not null)
+            if (asked is { } directory)
             {
+                string[] compiled = directory.Compiled.Split('\n');
                 var taken = new HashSet<string>(declared.Select(static hook => hook.Module), StringComparer.Ordinal);
                 // Two modules may differ only in case or punctuation (AH-TRAP-MIB, Ah-Trap-MIB) and so want one class
                 // name; the later in sorted order takes a numbered one, which is stable while the directory is.
@@ -202,10 +194,13 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
                 var names = new HashSet<string>(declared.Select(static hook => $"{hook.Namespace}.{hook.Name}"), StringComparer.OrdinalIgnoreCase);
                 foreach (string module in parsed.SelectMany(static file => file).Select(static d => d.Module).Distinct(StringComparer.Ordinal).OrderBy(static m => m, StringComparer.Ordinal))
                 {
-                    if (!MibModuleEmitter.Matches(module, include) || !taken.Add(module)) continue;
+                    if (!MibModuleEmitter.Matches(module, directory.Include) || !taken.Add(module)) continue;
                     string name = MibModuleEmitter.ClassOf(module);
-                    for (int n = 2; !names.Add($"{directory}.{name}"); n++) name = MibModuleEmitter.ClassOf(module) + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                    hooks.Add(new MibModuleEmitter.ModuleHook(directory, name, module, Declare: true));
+                    // A vendor's folder carries the standard modules it imports: IF-MIB is Fathom.Mibs.IfMib already, and a
+                    // second one would only be ambiguous. The same for a module a referenced project compiled.
+                    if (compiled.Contains(name, StringComparer.Ordinal)) continue;
+                    for (int n = 2; !names.Add($"{directory.Namespace}.{name}"); n++) name = MibModuleEmitter.ClassOf(module) + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    hooks.Add(new MibModuleEmitter.ModuleHook(directory.Namespace, name, module, Declare: true));
                 }
             }
 
@@ -242,6 +237,27 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
                     $"{(hook.Namespace.Length == 0 ? "" : hook.Namespace + ".")}{hook.Name}.MibTable.g.cs",
                     SourceText.From(FillRow(hook, definitions), Encoding.UTF8));
         });
+    }
+
+    /// <summary>Where the modules' classes go, which modules, and the classes the references already hold there, one per line.</summary>
+    private readonly record struct Directory(string Namespace, string Include, string Compiled);
+
+    // Null when the compilation has no Fathom to compile against: a project that has the generator but not the library.
+    private static Directory? Asked(Compilation compilation)
+    {
+        if (compilation.GetTypeByMetadataName("Fathom.MibModuleAttribute") is null) return null;
+        AttributeData? asked = compilation.Assembly.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == "Fathom.MibModulesAttribute");
+        string? named = asked?.NamedArguments.FirstOrDefault(n => n.Key == "Namespace").Value.Value as string;
+        string? include = asked?.NamedArguments.FirstOrDefault(n => n.Key == "Include").Value.Value as string;
+
+        string ns = named ?? MibModuleEmitter.Namespace;
+        INamespaceSymbol? space = compilation.GlobalNamespace;
+        foreach (string part in ns.Split(['.'], StringSplitOptions.RemoveEmptyEntries))
+            space = space?.GetNamespaceMembers().FirstOrDefault(member => member.Name == part);
+        IEnumerable<string> compiled = space is null ? [] : space.GetTypeMembers()
+            .Where(type => type.DeclaredAccessibility is Accessibility.Public && !SymbolEqualityComparer.Default.Equals(type.ContainingAssembly, compilation.Assembly))
+            .Select(static type => type.Name);
+        return new Directory(ns, include ?? "*", string.Join("\n", compiled.OrderBy(static name => name, StringComparer.Ordinal)));
     }
 
     private static ImmutableArray<Definition> Read(AdditionalText file, CancellationToken cancellationToken)

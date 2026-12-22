@@ -6,9 +6,8 @@ using Fathom;
 using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
-using PackageSmoke;
 
-// A vendor's MIB, compiled by the installed package's generator, read from two agents at every level of a tree that
+// A vendor's MIB, dropped into Mibs/ and nothing more: the installed package makes it Fathom.Mibs.AcmeFanMib, read from two agents at every level of a tree that
 // YAML composed. Exits 1 on the first answer that is not what the agents hold.
 await using ISnmpListener one = Agent("fan-1", 4200);
 await using ISnmpListener two = Agent("fan-2", 5100);
@@ -48,11 +47,4 @@ static void Same(string level, uint expected, Gauge32? actual)
 {
     if (actual?.Value != expected) throw new InvalidOperationException($"{level}: expected {expected}, read {actual}");
     Console.WriteLine($"ok  {level} reads acmeFanSpeed.1.1 = {actual}");
-}
-
-namespace PackageSmoke
-{
-    /// <summary>The vendor's module, filled by the generator inside the installed package.</summary>
-    [MibModule("ACME-FAN-MIB")]
-    public static partial class AcmeFanMib;
 }

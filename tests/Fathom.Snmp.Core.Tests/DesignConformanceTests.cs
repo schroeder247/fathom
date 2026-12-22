@@ -510,7 +510,21 @@ public sealed partial class DesignConformanceTests
 
         Assert.Contains("<TargetFramework>netstandard2.0</TargetFramework>", Read("src", "Fathom.Snmp.Mib.Generator", "Fathom.Snmp.Mib.Generator.csproj"), StringComparison.Ordinal);
         Assert.Contains("Fathom.Snmp.Mib.Generator.dll\" Pack=\"true\" PackagePath=\"analyzers/dotnet/cs\"", Read("src", "Fathom.Snmp.Core", "Fathom.Snmp.Core.csproj"), StringComparison.Ordinal);
+        Assert.Contains("buildTransitive/Fathom.Snmp.Core.targets\" Pack=\"true\" PackagePath=\"buildTransitive;build\"", Read("src", "Fathom.Snmp.Core", "Fathom.Snmp.Core.csproj"), StringComparison.Ordinal);
         Assert.Contains("<ProjectReference Update=\"@(ProjectReference)\" PrivateAssets=\"none\" />", Read("Directory.Build.targets"), StringComparison.Ordinal);
+    }
+
+    /// <summary>The CLI and the PowerShell module are built on the surface anyone else has: what they need and cannot reach is a gap in the SDK, never a friend assembly.</summary>
+    [Fact]
+    public void The_cli_and_the_module_see_only_the_public_sdk()
+    {
+        string[] faces = ["Fathom.Snmp.Cli", "Fathom.Snmp.PowerShell"];
+        IEnumerable<string> friends = Directory.EnumerateDirectories(Path.Combine(Repository.Root, "src"))
+            .SelectMany(folder => Directory.EnumerateFiles(folder, "*.csproj"))
+            .SelectMany(project => System.Xml.Linq.XDocument.Load(project).Descendants("InternalsVisibleTo"))
+            .Select(friend => (string?)friend.Attribute("Include") ?? string.Empty);
+
+        Assert.Empty(friends.Intersect(faces, StringComparer.Ordinal));
     }
 
     [Fact]

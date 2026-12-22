@@ -101,20 +101,9 @@ Names are strings. Compiled, the same MIB becomes C#: a table is a dictionary of
 column is a typed property, and an enumeration is an `enum`. The standard modules already ship this way in
 `Fathom.Mibs` (`IfMib`, `SnmpV2Mib`, and others); your vendor's MIB gets the same treatment in one of two ways.
 
-**At build time.** Give the compiler the `.mib` file and declare its class. The generator comes with the `Fathom.Snmp` packages and reads
-the module during the build, so a typo is a compile error:
-
-```xml
-<ItemGroup>
-  <AdditionalFiles Include="Mibs/*.mib" />
-</ItemGroup>
-```
-
-<!-- snippet: mibs-as-types-any-module -->
-```csharp
-[MibModule("ACME-FAN-MIB")]
-public static partial class AcmeFanMib;
-```
+**At build time.** Put the `.mib` file anywhere in your project. The `Fathom.Snmp` packages bring the generator, which reads
+every `.mib` file during the build and makes each module a class: `ACME-FAN-MIB` is `Fathom.Mibs.AcmeFanMib`. There is
+nothing to declare, and a typo in your code is a compile error.
 
 Then read through the types. The compiled module carries its own names, so this read works with or without the
 `Mibs` section:

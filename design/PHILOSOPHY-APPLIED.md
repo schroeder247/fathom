@@ -606,6 +606,12 @@ Three things made it cheap, and one cost is real:
   gone with its reason. `[GeneratedRegex]` stays the one statement of each pattern: the runtime builds emit from it, and
   the generator's `SmiParser.Patterns.cs` reads it by reflection. The generated C# is byte for byte what it was.
   NuGet leaves a dependency's analyzers out by default, so every package above Core says `PrivateAssets="none"`.)*
+  *(And the same day, the maintainer: "take mibs and automatically translate them". The `.mib` file in a project is the
+  declaration, as a `.proto` or a `.razor` file is: Core's `buildTransitive` targets give the compiler every one, and each
+  module is `Fathom.Mibs.<Module>`, the name the runtime compiler gives it. That settles the "undeclared public types" debt
+  below for modules: general XIII's hook is the file. `[MibModule]` and `[assembly: MibModules]` choose a name, a namespace
+  or a subset. A module the namespace already holds from a reference is not made again, since a vendor's folder carries
+  IF-MIB for its imports. `EnableDefaultMibItems=false`, named as the SDK's own switches are, turns the glob off.)*
 - **"One parser" is a test, not an intention.** A copy of `SmiParser` inside the generator would compile,
   pass everything, and quietly restore the second model — drifting only once someone fixed a parse bug in one
   of the two. So `One_smi_parser_serves_both_compile_time_and_run_time` pins that the type is declared
