@@ -72,6 +72,12 @@ public static class FathomEndpoints
             }
 
             if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
+            if (Withheld(context, path, value) is { } withheld)
+            {
+                FathomLog.ConfigurationWriteRefused(logger, path, user, withheld);
+                return Results.Problem(withheld, statusCode: StatusCodes.Status403Forbidden);
+            }
+
             try { context.Set(path, Plain(value)); }
             catch (InvalidOperationException refused)
             {
@@ -185,6 +191,27 @@ public static class FathomEndpoints
     private static SampleView View(SnmpVariableSample sample, SnmpMib mib)
         => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At,
             sample.Failure is { } failure ? $"{failure.GetType().Name}: {failure.Message}" : null);
+
+    // Where secrets come from is the file's to say. A caller allowed to write the configuration could otherwise point a
+    // store at a vault of its own, or have any secret the host can read sent, as a community, to an address it chose; so
+    // the route writes no store, and no reference but the one the configuration already has at that key.
+    private static string? Withheld(FathomContext context, string key, JsonElement value)
+    {
+        if (key.Split(':', 2)[0].Equals(nameof(FathomConfiguration.Secrets), StringComparison.OrdinalIgnoreCase))
+            return "the secret stores are not written over HTTP; declare them where the configuration is kept";
+        return Leaves(key, value)
+            .Where(said => FathomSecretReference.Is(said.Text) && context[said.Key] != said.Text)
+            .Select(said => $"{said.Key} cannot be made to refer to a secret over HTTP; write the reference where the configuration is kept")
+            .FirstOrDefault();
+    }
+
+    private static IEnumerable<(string Key, string Text)> Leaves(string key, JsonElement value) => value.ValueKind switch
+    {
+        JsonValueKind.String => [(key, value.GetString()!)],
+        JsonValueKind.Object => value.EnumerateObject().SelectMany(property => Leaves($"{key}:{property.Name}", property.Value)),
+        JsonValueKind.Array => value.EnumerateArray().Index().SelectMany(item => Leaves($"{key}:{item.Index}", item.Item)),
+        _ => [],
+    };
 
     private static object? Plain(JsonElement value) => value.ValueKind switch
     {

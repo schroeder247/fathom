@@ -118,6 +118,7 @@ as an empty context.
 | `Exchange` | section | defaults | the socket set every channel shares, below |
 | `Logging` | section | none | levels for everything the context does, below |
 | `Telemetry` | section | none | whether metrics name each device, below |
+| `Secrets` | map | empty | named secret stores, for a secret that is referred to instead of written, below |
 | `Security` | section | none | USM users, below |
 | `Mibs` | section | the embedded corpus | where MIB modules come from, below |
 | `Policies` | map | empty | named policies: a condition and an effect, in force where assigned |
@@ -282,6 +283,57 @@ FathomConfiguration configuration = new FathomConfiguration()
 ```
 
 ---
+
+## `Secrets`
+
+**Where secrets are kept.** A store is a kind registered in code, as a sink's is, and named here. Any secret in the
+configuration may then be a reference to one, `secret://store/path`: a community at any level, in a policy or on an
+agent, and a user's passphrases and keys.
+
+# [fathom.yaml](#tab/yaml)
+
+<!-- configuration: config-file-secrets -->
+```yaml
+Fathom:
+  Secrets:
+    ops: { Kind: files, Settings: { Path: /run/secrets } }
+  Security:
+    Users:
+      - { Name: ops, Auth: HmacSha256, AuthPassword: secret://ops/core-routers/auth }   # the file /run/secrets/core-routers__auth
+  Environments:
+    lab:
+      Community: secret://ops/lab
+```
+
+# [C#](#tab/csharp)
+
+<!-- snippet: config-file-secrets -->
+```csharp
+FathomConfiguration configuration = new FathomConfiguration()
+    .SecretStore("ops", ops => ops
+        .WithKind("files")
+        .WithSetting("Path", "/run/secrets"))
+    .AddUser("ops", AuthProtocol.HmacSha256, "secret://ops/core-routers/auth")   // the file /run/secrets/core-routers__auth
+    .Environment("lab", lab => lab.WithCommunity("secret://ops/lab"));
+```
+
+---
+
+| Key | Type | Meaning |
+| --- | --- | --- |
+| `Kind` | string, required | a registered kind: `files`, `environment`, or one registered with `AddFathomSecretStore(kind, add)` |
+| `Allow` | list | the only secrets this configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath); every secret when empty |
+| `Settings` | map | the kind's own words, below; a store's settings cannot themselves refer to a secret |
+
+| Kind | Reads | Settings | `secret://ops/core-routers/auth` is |
+| --- | --- | --- | --- |
+| `files` | a directory of one file per secret, as Docker, Kubernetes and systemd mount them | `Path`, required | the file `core-routers__auth` |
+| `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
+
+A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
+store that does not answer, is refused at start naming the key and the store; in a changed file the change is refused
+and what was running stays. A reference at a key that is not a secret is refused too. Everything that shows the
+configuration (an export, a log, `GET /configuration`) shows the reference and never the value.
 
 ## `Security`
 
@@ -1107,7 +1159,7 @@ plane and the data plane at `Path`.
 
 | Route | What it is |
 | --- | --- |
-| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read; written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()` |
+| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read (a secret as `***`, a reference to one as it is); written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, or of a new reference to a secret, is refused |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
 | `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; an unknown object is `400`, an unknown table `404`, as problem details naming it |
 | `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables |
@@ -1195,11 +1247,11 @@ Everything a file can carry is a key. Three things are not, deliberately, becaus
 An agent's richer state — a live twin, an implementation of your own, a VACM view — is supplied by
 `AddSnmpAgent`; a saved capture needs no code (`Serves`).
 
-## Secrets
+## Keeping secrets out of the file
 
 Anything marked `[Secret]` (`FathomTaxonomy.Secret`) — communities, passphrases — is classified data.
 `AddFathom` registers the erasing redactor for that classification, so a host that enables redaction never
-logs one. Keep them out of the file: a key-per-file directory (`AddKeyPerFile`, the way Docker, Kubernetes and
+logs one. Keep them out of the file: refer to a store ([`Secrets`](#secrets)), or lay them over it. A key-per-file directory (`AddKeyPerFile`, the way Docker, Kubernetes and
 systemd's `LoadCredential` mount secrets) or environment variables lay them over the configuration by the same
 keys: `Fathom__Security__Users__0__AuthPassword`.
 
