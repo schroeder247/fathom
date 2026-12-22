@@ -19,6 +19,13 @@ Run it for three seconds and stop (what the samples gate does):
 FATHOM_SERVICE_RUN_FOR=00:00:03 dotnet run --project samples/Service
 ```
 
+Send its spans, metrics and log to an OpenTelemetry collector by naming one
+([Monitor Fathom](../../docfx/articles/how-to/monitor-fathom.md)):
+
+```text
+OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 dotnet run --project samples/Service
+```
+
 Install it: `fathom.service` is the unit, with `Type=notify`, `WatchdogSec`, and a `LoadCredential=` that
 drops the community where `AddKeyPerFile` reads it. The how-to is
 [Run as a service](../../docfx/articles/how-to/run-as-a-service.md).

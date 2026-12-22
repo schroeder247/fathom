@@ -18,7 +18,8 @@
 
   Roslyn is the one family not at its latest, on purpose: Fathom.Snmp.Mib.Runtime compiles with 5.0.0 (VersionOverride),
   the Roslyn PowerShell 7.6 ships, so inside pwsh it binds to the host's own copy; the two source generators stay on
-  the 4.8 floor so an older compiler can load them.
+  the 4.8 floor so an older compiler can load them. OpenTelemetry is held for the same reason the runtime family is split:
+  from 1.21 it asks .NET 10 for System.Diagnostics.DiagnosticSource 11.0, which the command line would then ship.
   -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
@@ -91,6 +92,8 @@
     <PackageVersion Include="Microsoft.Testing.Extensions.HangDump" Version="2.5.3" />
     <PackageVersion Include="Microsoft.Testing.Extensions.TrxReport" Version="2.5.3" />
     <PackageVersion Include="NuGet.Packaging" Version="8.0.1" />
+    <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.20.0" />
+    <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.20.0" />
     <PackageVersion Include="System.CommandLine" Version="3.0.1" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.8.0" />
     <PackageVersion Include="WixToolset.UI.wixext" Version="7.0.1" />
