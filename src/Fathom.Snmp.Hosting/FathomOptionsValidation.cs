@@ -145,7 +145,7 @@ internal sealed class FathomEnvironmentGraphValidator : IValidateOptions<FathomC
 
     /// <summary>
     /// <b>A target name declared at more than one place in one environment</b>, said as a warning whenever the tree is
-    /// composed (event 1039), as the directory says its own (1704): a lookup by the name (<c>Targets["rtr-1"]</c>,
+    /// composed (event 1039): a lookup by the name (<c>Targets["rtr-1"]</c>,
     /// <c>--target rtr-1</c>) cannot tell which is meant and refuses, listing the paths; and where both rows reach the
     /// same device it is polled once, at the first, so the later row's words and tags are not used (beta CFG-005, CFG-017).
     /// </summary>

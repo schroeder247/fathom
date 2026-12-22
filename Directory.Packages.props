@@ -54,7 +54,6 @@
     <PackageVersion Include="Microsoft.Extensions.Options" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="Microsoft.Extensions.Options.DataAnnotations" Version="$(FathomRuntimeFamily)" />
-    <PackageVersion Include="System.DirectoryServices.Protocols" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.IO.Hashing" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Numerics.Tensors" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(FathomRuntimeFamily)" />

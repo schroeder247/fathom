@@ -44,7 +44,7 @@ docfx/
     how-to/                 one task per page, no theory, links to the concept; cli.md is the CLI reference
     powershell/             the numbered learning path, 00 (a lab agent) to 12 (build a configuration), and its cookbook
     reference/              the fluent surface · the feature catalog · the configuration file · MIBs as types ·
-                            analysis · the directory · errors · diagnostics · RFC conformance (rendered from docs/)
+                            analysis · errors · diagnostics · RFC conformance (rendered from docs/)
     cookbook.md             recipes, first rungs first, every one a region of samples/Cookbook/Program.cs
   powershell/               platyPS cmdlet pages: one per cmdlet, Fathom.md (the module), about_Fathom.md
 ```

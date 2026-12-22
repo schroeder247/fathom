@@ -182,8 +182,6 @@
       href: reference/mibs-as-types.md
     - name: Analysis and sinks
       href: reference/analysis.md
-    - name: The estate, from a directory
-      href: reference/directory.md
     - name: Errors and exceptions
       href: reference/errors.md
     - name: Diagnostics and log events
