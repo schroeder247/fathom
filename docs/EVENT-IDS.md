@@ -9,7 +9,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1002 | Warning | `FathomLog.ReadFailed` | `{Node}: {Verb} {What} failed after {Samples} sample(s)` |
 | Fathom.Snmp.Hosting | 1003 | Debug | `FathomLog.ReadCancelled` | `{Node}: {Verb} cancelled after {Samples} sample(s)` |
 | Fathom.Snmp.Hosting | 1004 | Trace | `FathomLog.Sample` | `{Node}: {ObjectName} = {Value}` |
-| Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Observing` | `{Node}: observing {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
+| Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Watching` | `{Node}: watching {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
@@ -132,7 +132,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.AgentX | 1816 | Warning | `AgentXLog.WrongDirection` | `AgentX session {Session} sent a {PduType}, which only a master sends; answered processingError` |
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
 | Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
-| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.Refused` | `The AgentX master refused {Remote}: {Reason}` |
+| Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.ConnectionRefused` | `The AgentX master refused {Remote}: {Reason}` |
 | Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
 | Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
 | Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |

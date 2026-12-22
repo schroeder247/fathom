@@ -25,7 +25,7 @@ PhysicalAddress mac = await device.GetAsync(IfMib.IfPhysAddress, IfMib.IfEntry.K
 string? uplink = ports[3].IfDescr;                                                             // a row by its INDEX
 var down = ports.Values.Where(p => p.IfOperStatus == IfMib.IfOperStatusValue.Down);            // LINQ over records
 
-await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Observe(IfMib.IfTable, TimeSpan.FromMinutes(1)))
+await foreach (SnmpRowSample<IfMib.IfEntry> tick in scope.Watch(IfMib.IfTable))
     Console.WriteLine($"{tick.Target} {tick.Row.IfDescr} {tick.Row.IfOperStatus}");
 ```
 
@@ -64,8 +64,9 @@ IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = awa
 
 A scope is read once, every target at once, and the answers are grouped by the target each came from —
 never merged into one. A target that does not implement the object has no entry (`TryGetValue` says so);
-an empty table is still an answer, so every target has one. `Observe` streams from every device beneath a
-scope, each row stamped with the device it came from.
+an empty table is still an answer, so every target has one. `Watch` streams what the
+configuration polls from every device beneath a scope, each row stamped with the device it came from; a channel or a
+client used by itself says how often in the call, `channel.Watch(IfMib.IfTable, TimeSpan.FromMinutes(1))`.
 
 ## A module is an object
 
@@ -167,16 +168,19 @@ public sealed class FanDashboard([FromKeyedServices("fan-1")] AcmeFanMib.Client 
 }
 ```
 
-A scope is its targets, so a scope's clients are LINQ — there is no client of a scope, as no Azure container client
-performs a blob's operation on every blob. Beside it, the scope's own read asks every target at once and answers once
-per target:
+A scope or an environment mints a client per device beneath it, by name. To ask every device one thing, read the scope
+itself: it asks them all at once and answers once per target:
 
 <!-- snippet: mibs-as-types-client-scope -->
 ```csharp
 IFathomScope dallas = context.Environments["lab"]["dallas"];
-Dictionary<string, AcmeFanMib.Client> fans = dallas.ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per target
+IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();   // a client per target
 IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
+
+With one device declared with its client, `AcmeFanMib.Client` is also injected by its type alone; with more, asking by type
+is an error that says how to name one. For a name known only at run time, `factory.Create<AcmeFanMib.Client>(name)` on
+`ISnmpChannelFactory` mints a client whose `Channel` is yours to dispose.
 
 A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
 top-level `Targets: bench:` says the same). A name two
@@ -247,23 +251,40 @@ A policy selects by the same names in text: `When: Implements("ifCompliance3")` 
 compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group
 or a compliance that mandates it.
 
+## A notification is a type
+
+A `NOTIFICATION-TYPE` becomes a handle and a record: `IfMib.LinkDown` and `IfMib.LinkDownNotification`, whose properties
+are the objects of its `OBJECTS` clause, another module's included. A version 1 `TRAP-TYPE` does too.
+
+<!-- snippet: mibs-as-types-notification -->
+```csharp
+await sender.Trap(new IfMib.LinkDownNotification { IfIndex = 3, IfOperStatus = IfMib.IfOperStatusValue.Down }).SendAsync();
+
+await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiver.OfType(IfMib.LinkDown))
+    Console.WriteLine($"port {down.Value.IfIndex} on {down.Received.Source}");
+```
+
+`notification.As(...)` is `null` for any other notification. An object the sender left out keeps its type's default, and
+`Index` says which row the columns are of. The whole path is in [Send and receive traps](../how-to/traps-and-informs.md).
+
 ## The module names what arrives
 
-A typed read needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the type and
-the definition. A client names what arrives by itself. Without one — a channel that reads several modules, or a
-container whose configuration and plane should name a module's objects with no client registered — the module joins
-a MIB as any module does: `AcmeFanMib.Module` is an `IReadOnlyCollection<MibNode>`, the nodes the build placed, which
-`SnmpMib.With` folds in exactly as it folds a module read from text.
+A typed read, write or watch needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the
+type and the definition. A client names what arrives by itself. Text needs the names: a configuration that says
+`Objects: [acmeFanTable]`, a channel asked by string, a shell. One line gives them every module the project was built
+with. `Fathom.Mibs.CompiledMibs.All` is the list the build writes, the modules of the projects it references included.
+One module joins a MIB the same way: `AcmeFanMib.Module` is the nodes the build placed, and `SnmpMib.With` folds them in
+as it folds a module read from text.
 
 <!-- snippet: mibs-as-types-compiled-names -->
 ```csharp
+services.AddSnmpMib(mib => mib.With(CompiledMibs.All));                           // every module this project was built with
 ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));   // a walk of AcmeFanMib.AcmeFanTable reads acmeFanSpeed.2.5 = 4200
-services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module));                          // a container's MIB, the same way
 ```
 
 `channel` is any channel, one built by hand included, and `services` an `IServiceCollection`. No `.mib` file is
 needed at run time. Composing is explicit, as registering a generated System.Text.Json context is: a module joins
-the MIB it is given to, and no other. Its nodes carry every fact the module states except its DESCRIPTION; the
+the MIB it is given to, and no other. Every channel a container hands out, injected ones included, names with its MIB. Its nodes carry every fact the module states except its DESCRIPTION; the
 configuration's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
 
 ## What a handle is

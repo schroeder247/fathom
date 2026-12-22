@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
@@ -42,7 +43,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private readonly ILogger _logger;
     private readonly AgentXAgentResponder _responder;
     private readonly SnmpMessage _template = new() { Version = SnmpVersion.V2c, Community = "agentx", Pdu = new Pdu { Type = PduType.GetRequest } };
-    private readonly Counter<long>? _opened;
+    private readonly AgentXTelemetry _telemetry;
     private Session? _session;
 
     // What the master has, while it has it: the connection, the session it assigned, and what it accepted.
@@ -55,11 +56,9 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// <param name="mib">How the subtrees and object id the options name are resolved; the default MIB when <see langword="null"/>.</param>
     /// <param name="timeProvider">The clock its waits run on; the system clock when <see langword="null"/>.</param>
     /// <param name="loggerFactory">Where it logs; nowhere when <see langword="null"/>.</param>
-    /// <param name="meterFactory">Where it counts the sessions it opens (<see cref="SnmpAgentXTelemetryNames.Opened"/>); nowhere when <see langword="null"/>.</param>
+    /// <param name="meterFactory">Where it counts the sessions it opens (<see cref="SnmpAgentXTelemetryNames.Opened"/>); the package's own meter when <see langword="null"/>.</param>
     /// <exception cref="ArgumentException">The options name a subtree or object id the MIB cannot resolve, or no subtree at all.</exception>
     /// <exception cref="FormatException">The master's address is not one AgentX reaches.</exception>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "a meter from IMeterFactory is the factory's to dispose, with the container -- the documented contract of the factory")]
     public SnmpAgentXSubagent(string name, ISnmpAgent agent, SnmpAgentXSubagentOptions options, SnmpMib? mib = null, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
@@ -78,8 +77,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         _objectId = options.ObjectId is { Length: > 0 } id ? Resolve(mib, id, $"Fathom:AgentX:Subagents:{name}:ObjectId") : default;
         _responder = new AgentXAgentResponder(agent);
         Target = new SnmpTarget { EndPoint = _master, Name = $"agentx:{name}" };
-        _opened = meterFactory?.Create(new MeterOptions(SnmpAgentXTelemetryNames.MeterName) { Version = typeof(SnmpAgentXSubagent).Assembly.GetName().Version?.ToString() })
-            .CreateCounter<long>(SnmpAgentXTelemetryNames.Opened, "{session}", "Sessions a subagent opened with its master");
+        _telemetry = AgentXTelemetry.Of(meterFactory);
     }
 
     internal static Oid Resolve(SnmpMib mib, string name, string where)
@@ -118,7 +116,13 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private static readonly TimeSpan Answering = TimeSpan.FromSeconds(5);
 
     /// <inheritdoc/>
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();     // what it answers belongs to no one who started it
+        return SessionsAsync(stoppingToken);
+    }
+
+    private async Task SessionsAsync(CancellationToken stoppingToken)
     {
         ResiliencePipelineBuilder builder = Resilience ?? new ResiliencePipelineBuilder { TimeProvider = Time };
         builder.Name = $"fathom.agentx.{Name}";
@@ -231,7 +235,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 else _logger.SubagentRefused(Name, subtree.ToString(), _options.Context ?? string.Empty, _options.Priority, Refusal(registering.Error));
             }
             Volatile.Write(ref _session, session);
-            _opened?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, Name));
+            _telemetry.Opened(Name);
             _logger.SubagentOpened(Name, id, _described, registered.Count, _subtrees.Count);
             return (session, serving);
         }
@@ -283,6 +287,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private async ValueTask<AgentXResponse?> AnswerAsync(AgentXPdu pdu, CancellationToken cancellationToken)
     {
         AgentXHeader header = pdu.Header;
+        using Activity? activity = AgentXTelemetry.Answering(Name, header.Type);
         var request = new AgentXRequest(header.TransactionId, pdu.ContextName, _template, Vetted(pdu.ContextName), Answering);
         try
         {
@@ -299,10 +304,12 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             };
             if (pdu.Header.Type == AgentXPduType.CleanupSet) return null;                  // §7.2.4.4: no Response
             AgentXAnswer given = answer ?? AgentXAnswer.Failed(SnmpErrorStatus.GenErr, 1);
+            if (!given.Succeeded) activity?.SetTag(FathomTelemetryNames.TagErrorType, given.Status.RfcName);
             return new AgentXResponse(header.Answer(), 0, (ushort)given.Status, (ushort)given.Index, given.Succeeded ? given.Varbinds : []);
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
+            activity.Fail(failure);
             _logger.SubagentAnswerFailed(failure, Name, header.Type);
             return pdu.Header.Type == AgentXPduType.CleanupSet ? null : AgentXResponse.Failed(header, 0, (AgentXError)(ushort)SnmpErrorStatus.GenErr, 1);
         }
@@ -366,6 +373,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         ArgumentNullException.ThrowIfNull(notification);
         if (Volatile.Read(ref _session) is not { } session) return false;
 
+        using Activity? activity = AgentXTelemetry.Notifying(Name, notification.TrapOid);
         var varbinds = new List<Varbind>(notification.Varbinds.Count + 2);
         if (notification.Uptime > TimeSpan.Zero)
             varbinds.Add(new Varbind(SnmpAgentXMaster.SysUpTime0, SnmpValue.TimeTicks(unchecked((uint)(notification.Uptime.Ticks / TimeSpan.TicksPerMillisecond / 10)))));
@@ -376,11 +384,14 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         {
             AgentXResponse answer = await session.Connection.RequestAsync(notify, Answering, Time, cancellationToken).ConfigureAwait(false);
             if (answer.Succeeded) return true;
-            _logger.SubagentNotifyRefused(Name, Refusal(answer.Error));
+            string refusal = Refusal(answer.Error);
+            _logger.SubagentNotifyRefused(Name, refusal);
+            activity?.SetStatus(ActivityStatusCode.Error, $"the master refused it: {refusal}");
             return false;
         }
         catch (Exception unsent) when (unsent is TimeoutException or IOException or SocketException or ObjectDisposedException)
         {
+            activity.Fail(unsent);
             return false;
         }
     }

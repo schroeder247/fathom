@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Sockets;
@@ -69,9 +70,6 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     private readonly Lock _reading = new();
     private readonly SemaphoreSlim _sets = new(1, 1);
     private readonly AgentXOwnObjects _own;
-    private readonly Counter<long>? _dispatched;
-    private readonly Counter<long>? _timeouts;
-    private readonly Counter<long>? _notifications;
     private volatile bool _stopping;
     private int _sessionIds;
     private int _connectionIds;
@@ -82,11 +80,9 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <param name="timeProvider">The clock its sysUpTime and its timeouts run on; the system clock when <see langword="null"/>.</param>
     /// <param name="loggerFactory">Where it logs; nowhere when <see langword="null"/>.</param>
     /// <param name="meterFactory">
-    /// Where it measures (<see cref="SnmpAgentXTelemetryNames"/>); nowhere when <see langword="null"/>. A host's container
+    /// Where it measures (<see cref="SnmpAgentXTelemetryNames"/>); the package's own meter when <see langword="null"/>. A host's container
     /// supplies its own.
     /// </param>
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "a meter from IMeterFactory is the factory's to dispose, with the container -- the documented contract of the factory")]
     public SnmpAgentXMaster(SnmpAgentXMasterOptions options, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
         ArgumentNullException.ThrowIfNull(options);
@@ -103,19 +99,11 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         _own = new AgentXOwnObjects(this);
         Registry.Own(_own.Regions);
 
-        if (meterFactory is not null)
-        {
-            Meter meter = meterFactory.Create(new MeterOptions(SnmpAgentXTelemetryNames.MeterName) { Version = typeof(SnmpAgentXMaster).Assembly.GetName().Version?.ToString() });
-            meter.CreateObservableGauge(SnmpAgentXTelemetryNames.Sessions, () => _sessions.Count, "{session}", "Subagent sessions open on the master");
-            meter.CreateObservableGauge(SnmpAgentXTelemetryNames.Registrations, () => Registry.Count, "{registration}", "Registrations in force on the master");
-            _dispatched = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Dispatched, "{pdu}", "PDUs the master sent subagents for SNMP requests");
-            _timeouts = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Timeouts, "{pdu}", "PDUs a subagent did not answer in time");
-            _notifications = meter.CreateCounter<long>(SnmpAgentXTelemetryNames.Notifications, "{notification}", "Notifications subagents sent the master");
-        }
+        Telemetry = AgentXTelemetry.Of(meterFactory);
     }
 
-    /// <summary>A PDU sent a subagent for an SNMP request, counted.</summary>
-    internal void Dispatching(AgentXPduType type) => _dispatched?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagPdu, type.ToString()));
+    /// <summary>What it says of itself.</summary>
+    internal AgentXTelemetry Telemetry { get; }
 
     /// <summary>How long accepting pauses when the operating system refuses a connection.</summary>
     private static readonly TimeSpan AcceptBackOff = TimeSpan.FromMilliseconds(100);
@@ -227,11 +215,13 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     }
 
     /// <inheritdoc/>
-    protected override Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        using FathomTelemetry.Detached _ = FathomTelemetry.Detach();     // what subagents send belongs to no one who started it
+        using AgentXTelemetry.Running running = Telemetry.Run(this);
         (Socket Socket, EndPoint Endpoint)[] listeners;
         lock (_listening) listeners = [.. _listeners];
-        return Task.WhenAll(listeners.Select(listener => AcceptAsync(listener.Socket, listener.Endpoint, stoppingToken)));
+        await Task.WhenAll(listeners.Select(listener => AcceptAsync(listener.Socket, listener.Endpoint, stoppingToken))).ConfigureAwait(false);
     }
 
     /// <summary>Close every session with <c>reasonShutdown</c>, stop listening, and wait for the connections to end.</summary>
@@ -383,7 +373,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     private bool Full(Socket accepted, EndPoint endpoint)
     {
         if (_connections.Count < _options.MaxConnections) return false;
-        _logger.Refused(AgentXEndpoint.Describe(endpoint), $"the master holds {_options.MaxConnections} connections, the most it serves at once (Fathom:AgentX:Master:MaxConnections)");
+        _logger.ConnectionRefused(AgentXEndpoint.Describe(endpoint), $"the master holds {_options.MaxConnections} connections, the most it serves at once (Fathom:AgentX:Master:MaxConnections)");
         accepted.Dispose();
         return true;
     }
@@ -402,7 +392,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         }
 
         if (connection.EverOpened || !_connections.ContainsKey(connection.Index)) return;
-        _logger.Refused(remote, $"it opened no session within {_options.OpenTimeout.TotalSeconds:0.#} s (Fathom:AgentX:Master:OpenTimeout)");
+        _logger.ConnectionRefused(remote, $"it opened no session within {_options.OpenTimeout.TotalSeconds:0.#} s (Fathom:AgentX:Master:OpenTimeout)");
         await connection.Connection.DisposeAsync().ConfigureAwait(false);
     }
 
@@ -500,7 +490,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             if (existing.Connection == connection) held++;
         if (held >= _options.MaxSessionsPerConnection)
         {
-            _logger.Refused(connection.Connection.Remote, $"its connection holds {held} sessions, the most one may (Fathom:AgentX:Master:MaxSessionsPerConnection); answered openFailed");
+            _logger.ConnectionRefused(connection.Connection.Remote, $"its connection holds {held} sessions, the most one may (Fathom:AgentX:Master:MaxSessionsPerConnection); answered openFailed");
             return AgentXResponse.Failed(open.Header, up, AgentXError.OpenFailed);
         }
 
@@ -545,7 +535,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     internal async ValueTask TimedOutAsync(AgentXMasterSession session, AgentXPduType type, TimeSpan timeout)
     {
         _logger.TimedOut(session.Id, session.Description, type, timeout);
-        _timeouts?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, session.Description));
+        Telemetry.TimedOut(session);
         int missed = Interlocked.Increment(ref session.Missed);
         if (missed < UnresponsiveAfter) return;
         _logger.Unresponsive(session.Id, session.Description, missed);
@@ -582,16 +572,20 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             return AgentXResponse.Failed(notify.Header, up, AgentXError.ProcessingError, trapAt + 1, varbinds);
         }
 
+        Oid trap = varbinds[trapAt].Value.AsOid();
+        using Activity? activity = Telemetry.Notified(session, trap);
         uint uptime = timed && varbinds[0].Value.Type == SmiType.TimeTicks ? (uint)varbinds[0].Value.AsInt64() : up;
         var notification = new SnmpNotification(
             Source: null,
             Version: null,
             Kind: PduType.TrapV2,
-            TrapOid: varbinds[trapAt].Value.AsOid(),
+            TrapOid: trap,
             Uptime: TimeSpan.FromMilliseconds(uptime * 10.0),
-            Varbinds: [.. varbinds.Skip(trapAt + 1)]);
+            Varbinds: [.. varbinds.Skip(trapAt + 1)])
+        {
+            ReceiveContext = activity?.Context ?? default,
+        };
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.Notified(session.Id, notification.TrapOid.ToString());
-        _notifications?.Add(1, new KeyValuePair<string, object?>(SnmpAgentXTelemetryNames.TagSubagent, session.Description));
         lock (_reading)
             foreach (ChannelWriter<SnmpNotification> reader in _readers) reader.TryWrite(notification);
         return AgentXResponse.Done(notify.Header, up);
@@ -680,24 +674,27 @@ internal sealed class AgentXSessionResponder(AgentXMasterSession session, SnmpAg
 {
     private async ValueTask<AgentXAnswer> AskAsync(AgentXPdu pdu, AgentXRequest request, CancellationToken cancellationToken)
     {
-        master.Dispatching(pdu.Header.Type);
+        using AgentXTelemetry.Dispatch dispatch = master.Telemetry.Dispatching(pdu.Header.Type, session, master.Time);
         try
         {
             AgentXResponse response = await session.Connection.Connection
                 .RequestAsync(pdu with { Context = request.Context.Length > 0 ? request.Context : null }, request.Timeout, master.Time, cancellationToken)
                 .ConfigureAwait(false);
             Interlocked.Exchange(ref session.Missed, 0);
+            dispatch.Answered(response);
             return response.Succeeded
                 ? AgentXAnswer.Of(response.Varbinds)
                 : AgentXAnswer.Failed(response.Status, response.Index);
         }
-        catch (TimeoutException)
+        catch (TimeoutException unanswered)
         {
+            dispatch.Failed(unanswered);
             await master.TimedOutAsync(session, pdu.Header.Type, request.Timeout).ConfigureAwait(false);
             return AgentXAnswer.Unanswered;
         }
         catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException)
         {
+            dispatch.Failed(gone);
             return AgentXAnswer.Unanswered;
         }
     }
@@ -725,7 +722,7 @@ internal sealed class AgentXSessionResponder(AgentXMasterSession session, SnmpAg
     public async ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
     {
         // CleanupSet gets no Response (§7.2.4.4): sent, and done.
-        master.Dispatching(AgentXPduType.CleanupSet);
+        using AgentXTelemetry.Dispatch dispatch = master.Telemetry.Dispatching(AgentXPduType.CleanupSet, session, master.Time);
         try
         {
             await session.Connection.Connection.SendAsync(new AgentXBare(session.Header(AgentXPduType.CleanupSet, request.TransactionId)), cancellationToken).ConfigureAwait(false);

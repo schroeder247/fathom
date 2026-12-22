@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
 using Fathom;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -29,7 +30,9 @@ internal static class Quickstart
     {
         #region quickstart-configuration
         FathomConfiguration configuration = new FathomConfiguration()
-            .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+            .Environment("lab", lab => lab
+                .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(2)))
+                .Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
         #endregion
         return configuration;
     }
@@ -38,8 +41,9 @@ internal static class Quickstart
     {
         #region quickstart-read-by-name
         await using FathomContext context = FathomContext.From(configuration);
-        SnmpVariableSet read = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName"]);
-        Console.WriteLine(read.Get<string>("sysName"));
+        IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+        string name = await core1.GetAsync(SnmpV2Mib.SysName);
+        Console.WriteLine(name);
         #endregion
         await steps(context);
     }
@@ -47,18 +51,16 @@ internal static class Quickstart
     public static async Task WalkATableAsync(FathomContext context)
     {
         #region quickstart-walk-a-table
-        SnmpTable ifTable = await context.Environments.Targets["core-1"].GetTableAsync("ifTable");
-        Console.WriteLine($"{ifTable.Count} row(s); first ifDescr = {ifTable[0]["ifDescr"].As<string>()}");
+        IReadOnlyDictionary<int, IfMib.IfEntry> ports = await context.Environments.Targets["core-1"].GetAsync(IfMib.IfTable);
+        Console.WriteLine($"{ports.Count} row(s); port 1 is {ports[1].IfDescr}, {ports[1].IfInOctets} octets in");
         #endregion
     }
 
     public static async Task WatchAsync(FathomContext context)
     {
         #region quickstart-watch
-        await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
-        await foreach (SnmpVariableSample sample in monitor.Take(2))
-            Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
-        Console.WriteLine(monitor.Status);
+        await foreach (SnmpValueSample<TimeSpan> up in context.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
+            Console.WriteLine($"{up.Environment}/{up.Target} has been up {up.Value}");
         #endregion
     }
 

@@ -630,6 +630,46 @@ upsEstimatedMinutesRemaining.0 = 42
 The recording's community guards the subagents' objects too. A master for a long-running service, and a subagent of code
 of your own, are [Extend an agent with AgentX](agentx.md).
 
+## Send and receive traps
+
+`trap` is `Send-SnmpTrap`: the notification by its MIB name (or a dotted OID), then its payload as pairs of an
+object and a value, each value typed by the MIB as `set` types it. The manager is an address — port 162 unless it
+gives one — or, with a configuration, a target's name; the community, version and v3 user are the same options
+every read takes. A sent trap prints nothing:
+
+```text
+fathom trap 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down
+```
+
+`--inform` sends an InformRequest instead, which the manager acknowledges; it is sent again up to `--retries`
+times, and one nobody acknowledges is a failure (exit `3`):
+
+```text
+fathom: 127.0.0.1:1199 did not acknowledge the inform within 2 attempt(s) of 1s: is a manager listening there (port 162 unless the address gives one), and does it take this community or user?
+```
+
+`traps` is `Receive-SnmpTrap`: it prints every trap and inform it hears, acknowledging each inform, until Ctrl-C or
+until `--first` have arrived. With no configuration it listens on port 162 of every address, which takes root (or
+`CAP_NET_BIND_SERVICE`) as it does for snmptrapd; `--listen` says where instead:
+
+```text
+fathom traps --listen 127.0.0.1:1162
+```
+
+Output:
+
+```text
+fathom: receiving on traps at 127.0.0.1:1162 until Ctrl-C
+127.0.0.1:54524 trap linkDown: ifIndex.2 = 2; ifAdminStatus.2 = up; ifOperStatus.2 = down
+127.0.0.1:54732 inform coldStart
+```
+
+The first line is a note on stderr; the notifications are standard output. `--output jsonl` writes each one as an
+object as it arrives — `at`, `source`, `version`, `kind`, `notification`, `uptime` and `payload` — and a community
+is never written. With a configuration, `traps` reads the receiver its `Receivers:` declares (name it when there
+are several): its buffer, and the v3 users its `Security:` section declares, as a host's receiver does. A v1 trap
+arrives as RFC 3584 translates it, its agent address and enterprise in the payload.
+
 ## Read the configuration back
 
 `config show` prints every key in force and the source that supplied it — the file (by its full path), environment

@@ -191,6 +191,12 @@ internal sealed class CliReach : IAsyncDisposable
             // or declined (1604, 1605) under --verbose; its warnings -- a datagram it could not read, a USM refusal --
             // always, since nothing else the command says reports them.
             filters.Rules.Add(new LoggerFilterRule(provider, "Fathom.Agent", log.Verbose ? LogLevel.Debug : LogLevel.Warning, null));
+
+            // fathom trap and traps say their own outcome: an inform nobody acknowledged is the command's failure line,
+            // where the receiver listens its note. The receiver's warnings -- a datagram it could not read, a USM
+            // refusal -- are said always, as an agent's are.
+            filters.Rules.Add(new LoggerFilterRule(provider, typeof(SnmpNotificationSender).FullName, log.Verbose ? LogLevel.Debug : LogLevel.None, null));
+            filters.Rules.Add(new LoggerFilterRule(provider, "Fathom.Notifications", log.Verbose ? LogLevel.Debug : LogLevel.Warning, null));
         });
     }
 
@@ -287,6 +293,34 @@ internal sealed class CliReach : IAsyncDisposable
         }
     }
 
+    /// <summary>
+    /// The manager a notification goes to: a target the configuration names, as the command line says to reach it, or an
+    /// address -- on port 162 unless it gives one (RFC 3417), since a manager listens there and not on an agent's 161.
+    /// </summary>
+    /// <param name="word">The word as written.</param>
+    /// <param name="cancellationToken">Ends a passphrase prompt.</param>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the context's own, which the reach disposes")]
+    public async ValueTask<SnmpTarget> ManagerAsync(string word, CancellationToken cancellationToken)
+    {
+        UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
+        SnmpTarget manager;
+        if (Configuration is not null && TryNamed(word, out IFathomScope? scope))
+        {
+            if (scope is not IFathomTargetNode node) throw new InvalidOperationException($"'{word}' is a scope; a notification goes to one manager, a target's name or an address");
+            manager = Says(user, null) ? Overridden(node.Target, user, null) : node.Target;
+        }
+        else
+        {
+            manager = Addressed(word, user, null, NotificationPort);
+        }
+
+        _reached.Add(manager);
+        return manager;
+    }
+
+    /// <summary>Where a manager listens for notifications when its address names no port (RFC 3417 §3).</summary>
+    public const int NotificationPort = 162;
+
     // With a configuration every record says which target it came from, as a list's do: a word may then be many targets.
     private CliSource Reached(CliSource source)
     {
@@ -342,10 +376,10 @@ internal sealed class CliReach : IAsyncDisposable
             || _parse.GetValue(_syntax.SnmpVersion) is not null || _parse.GetValue(_syntax.Timeout) is not null || _parse.GetValue(_syntax.Retries) is not null;
 
     /// <summary>The device an address names, with the options' words: unresolved, as written -- the channel factory resolves it.</summary>
-    private SnmpTarget Addressed(string address, UsmUser? user, int? maxRepetitions) => new()
+    private SnmpTarget Addressed(string address, UsmUser? user, int? maxRepetitions, int port = SnmpAddress.DefaultPort) => new()
     {
         Name = address,
-        EndPoint = SnmpAddress.Parse(address),
+        EndPoint = SnmpAddress.Parse(address, port),
         Community = Community ?? "public",
         Version = _parse.GetValue(_syntax.SnmpVersion) ?? (user is null ? SnmpVersion.V2c : SnmpVersion.V3),
         User = user,
@@ -480,8 +514,8 @@ internal sealed class CliReach : IAsyncDisposable
         {
             SnmpUnreachableException when reached is { Version: not SnmpVersion.V3 }
                 => $"{failure.Message}; a wrong community or an access list on the agent looks the same as a host that is down: check --community (or {CommunityVariable}) and which managers the agent allows",
-            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine
-                => engine.Boots != 0 || engine.Time != 0
+            SnmpUnreachableException when reached is { User: { Auth: not AuthProtocol.None } user } && Engine(reached) is { } engine && (engine.IsAuthenticated || string.IsNullOrEmpty(user.EngineId))
+                => engine.IsAuthenticated
                     ? $"{failure.Message}; the agent is alive -- it answered engine discovery and authenticated '{user.UserName}' -- but did not answer the request itself: "
                       + (user.Priv is PrivProtocol.None ? "it may require privacy of this user (--priv-protocol)" : "the privacy passphrase or protocol (--priv-protocol, FATHOM_PRIV_PASSPHRASE) is the likely cause")
                     : $"{failure.Message}; the agent is alive -- it answered engine discovery -- but did not answer as '{user.UserName}': check the user's passphrases and protocols",
@@ -492,18 +526,13 @@ internal sealed class CliReach : IAsyncDisposable
         };
     }
 
-    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and its clock
-    // has moved from zero once an authenticated message of the engine's was taken. The cache has no way to ask without
-    // offering to discover, so the offer made here is one that declines.
+    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and
+    // one the user names by ID, which has answered nothing until a message it signed was taken.
     private EngineEntry? Engine(SnmpTarget target)
-    {
-        if (!target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)) return null;
-        Task<EngineEntry> held = Context.Services.GetRequiredService<UsmEngineCache>()
-            .GetOrDiscoverAsync(endPoint, target.User, static () => Task.FromException<EngineEntry>(new KeyNotFoundException()), CancellationToken.None);
-        if (held.IsCompletedSuccessfully) return held.Result;
-        _ = held.Exception;                 // observed: declining, or the discovery's own failure, is the answer "not known"
-        return null;
-    }
+        => target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)
+           && Context.Services.GetRequiredService<UsmEngineCache>().TryGetValue(endPoint, target.User, out EngineEntry? engine)
+            ? engine
+            : null;
 }
 
 /// <summary>What a command reads -- a node of the configuration's tree, or a device on a channel minted for this command -- and the channel to close after.</summary>

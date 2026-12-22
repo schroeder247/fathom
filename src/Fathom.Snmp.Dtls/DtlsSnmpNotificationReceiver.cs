@@ -32,6 +32,7 @@ public sealed class DtlsSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// <param name="timeProvider">The clock that stamps each arrival and measures a session's idleness.</param>
     /// <param name="logger">Where a refused sender, an undecodable message and every dropped notification are said.</param>
     /// <param name="idle">How long a sender's session may be silent before it is closed; five minutes by default.</param>
+    /// <param name="metrics">Where each notification is measured; the package's own meter when <see langword="null"/>.</param>
     public DtlsSnmpNotificationReceiver(
         IPEndPoint bind,
         X509Certificate2 certificate,
@@ -39,13 +40,14 @@ public sealed class DtlsSnmpNotificationReceiver : ISnmpNotificationReceiver
         FathomStreamPolicy? policy = null,
         TimeProvider? timeProvider = null,
         ILogger? logger = null,
-        TimeSpan? idle = null)
+        TimeSpan? idle = null,
+        FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(bind);
         ArgumentNullException.ThrowIfNull(certificate);
         ArgumentNullException.ThrowIfNull(senders);
         _notifications = new SnmpListenedNotifications(
-            application => new DtlsSnmpListener(application, bind, certificate, senders, logger, idle, timeProvider), policy, timeProvider, logger);
+            application => new DtlsSnmpListener(application, bind, certificate, senders, logger, idle, timeProvider, metrics: metrics), policy, timeProvider, logger, new SnmpServerTelemetry(metrics, "udp", timeProvider));
     }
 
     /// <inheritdoc/>

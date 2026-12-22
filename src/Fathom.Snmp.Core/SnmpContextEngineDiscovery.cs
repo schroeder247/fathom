@@ -22,20 +22,21 @@ public static class SnmpContextEngineDiscovery
     public static async ValueTask<byte[]?> ContextEngineIdAsync(this ISnmpChannel channel, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(channel);
-        SnmpValue value;
-        if (channel is V3SnmpChannel v3)
-        {
-            IReadOnlyList<Varbind> reply = await v3.ExecuteAsync(
-                PduType.GetRequest, [new Varbind(SnmpEngineGroup.EngineId, SnmpValue.Null)], 0, 0, cancellationToken, TsmCodec.LocalEngineId).ConfigureAwait(false);
-            value = reply.Count == 1 ? reply[0].Value : default;
-        }
-        else
-        {
-            value = default;
-            await foreach (SnmpVariableSample sample in channel.GetAsync([SnmpEngineGroup.EngineId], cancellationToken).ConfigureAwait(false))
-                value = sample.Value;
-        }
+        if (channel is not V3SnmpChannel v3)
+            return await EngineIdOfAsync(channel.GetAsync([SnmpEngineGroup.EngineId], cancellationToken)).ConfigureAwait(false);
 
-        return value.Type is SmiType.OctetString ? value.AsBytes().ToArray() : null;
+        IReadOnlyList<Varbind> reply = await v3.ExecuteAsync(
+            PduType.GetRequest, [new Varbind(SnmpEngineGroup.EngineId, SnmpValue.Null)], 0, 0, cancellationToken, TsmCodec.LocalEngineId).ConfigureAwait(false);
+        return reply.Count == 1 ? EngineIdOf(reply[0].Value) : null;
     }
+
+    /// <summary>The engine ID a read of <c>snmpEngineID.0</c> answered, or <see langword="null"/> when it is not served.</summary>
+    internal static async Task<byte[]?> EngineIdOfAsync(IAsyncEnumerable<SnmpVariableSample> answered)
+    {
+        SnmpValue value = default;
+        await foreach (SnmpVariableSample sample in answered.ConfigureAwait(false)) value = sample.Value;
+        return EngineIdOf(value);
+    }
+
+    private static byte[]? EngineIdOf(SnmpValue value) => value.Type is SmiType.OctetString ? value.AsBytes().ToArray() : null;
 }

@@ -25,6 +25,7 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
     private readonly SnmpEngineIdentity _identity;
     private readonly UsmUser _user;
     private readonly V3SnmpChannel _informs;
+    private readonly SnmpClientTelemetry _telemetry;
     // The trap keys depend only on the fixed user and this engine's ID — never the message — so derive them
     // ONCE (each is a 1 MB RFC 3414 password hash), not per SendAsync. Lazy so construction stays cheap.
     private readonly Lazy<UsmCredentials> _trapCredentials;
@@ -41,17 +42,18 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
     /// <param name="target">Where notifications go.</param>
     /// <param name="loggerFactory">Optional logging.</param>
     /// <param name="timeProvider">The clock an inform's exchange is timed on (tests inject a fake); the system clock if null.</param>
+    /// <param name="metrics">Where each notification is measured; the package's own meter when <see langword="null"/>.</param>
     public V3SnmpNotificationSender(ISnmpExchange transport, IRequestIdSource ids, ISaltSource salt,
         SnmpEngineIdentity identity, SnmpTarget target,
-        ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
-        : this(transport, ids, salt, new UsmEngineCache(), identity, target, loggerFactory, timeProvider)
+        ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null, FathomMetrics? metrics = null)
+        : this(transport, ids, salt, new UsmEngineCache(), identity, target, loggerFactory, timeProvider, metrics)
     {
     }
 
     /// <summary>The factory's form: informs share the container-wide engine-discovery cache.</summary>
     internal V3SnmpNotificationSender(ISnmpExchange transport, IRequestIdSource ids, ISaltSource salt,
         UsmEngineCache engines, SnmpEngineIdentity identity, SnmpTarget target,
-        ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null)
+        ILoggerFactory? loggerFactory = null, TimeProvider? timeProvider = null, FathomMetrics? metrics = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _ids = ids ?? throw new ArgumentNullException(nameof(ids));
@@ -62,7 +64,8 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
         _user = target.User ?? throw new ArgumentException("a v3 notification target needs a User", nameof(target));
         _user.Validate(nameof(target));
         _informs = new V3SnmpChannel(transport, ids, salt, engines, target,
-            loggerFactory?.CreateLogger<V3SnmpChannel>(), timeProvider ?? TimeProvider.System);
+            loggerFactory?.CreateLogger<V3SnmpChannel>(), timeProvider ?? TimeProvider.System, metrics);
+        _telemetry = new SnmpClientTelemetry(target, transport, metrics, timeProvider ?? TimeProvider.System);
         _trapCredentials = new Lazy<UsmCredentials>(() => new UsmCredentials
         {
             UserName = _user.UserName,
@@ -87,6 +90,11 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
     public async Task<bool> SendAsync(SnmpNotification notification, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(notification);
+        return await _telemetry.NotifyAsync(notification, SnmpVersion.V3, () => DeliverAsync(notification, cancellationToken)).ConfigureAwait(false);
+    }
+
+    private async Task<bool> DeliverAsync(SnmpNotification notification, CancellationToken cancellationToken)
+    {
         // The same sendability gate the v1/v2c sender applies (version is definitionally V3 here — the
         // v1/v2c path's community/version stamping does not apply, but the invariant does): both
         // implementations of one interface method enforce the same rules.

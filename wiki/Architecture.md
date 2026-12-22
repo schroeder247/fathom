@@ -11,14 +11,14 @@ and [Components](https://schroeder247.github.io/fathom/articles/concepts/compone
 | Interface | Verbs | Who implements it |
 | --- | --- | --- |
 | `ISnmpQueryable` | `GetAsync(objects)`, `WalkAsync(root)` — a read now, at any depth | every node, every channel, a twin |
-| `IFathomPollable` | `Observe(plan)` — a poll from now on, returning an `FathomMonitor` | every node |
+| `IFathomPollable` | `Watch(plan)` — a poll from now on, returning an `FathomMonitor` | every node |
 
 `IFathomNode` is both, plus `Children`, `PollOverrides` and `Configuration` (the live section of the configuration the
 node was composed from). The tiers are the same interface with a name for their place in the tree:
 
 | Tier (`FathomTier`) | Type | Stamps on a sample |
 | --- | --- | --- |
-| Environment | `FathomEnvironment` (`IFathomEnvironment`): an address space, the `Mib`, `Observe` as a live merge; `FathomEnvironments` is the root over every environment, with `Reconcile`, `IdentifyAsync`, `ExploreAsync` | `Environment` |
+| Environment | `FathomEnvironment` (`IFathomEnvironment`): an address space, the `Mib`, `Watch` as a live merge; `FathomEnvironments` is the root over every environment, with `Reconcile`, `IdentifyAsync`, `ExploreAsync` | `Environment` |
 | Scope | `FathomScope` (`IFathomScope`): a named group; `Where`, `this[name]`, `Scopes`, `Targets` | `Scope` |
 | Target | `FathomTargetNode` (`IFathomTargetNode`): one device; `Target`, `Variables`, `Circuit` | `Target` |
 | Branch | `SnmpVariableScope` (`ISnmpVariableScope`): a subtree a target pulls, with its cadence words; `Branch`, `Refine(plan)` | — |
@@ -142,6 +142,7 @@ holds that.
 | `Fathom.Snmp.Compute` | mergeable aggregates over a series (moments, correlation), vectorized with `TensorPrimitives` |
 | `Fathom.Snmp.Analysis` | the `spikes` sink and `FathomAnomalies` over ML.NET (`AddFathomAnalysis`) |
 | `Fathom.Snmp.Store` | the `store` sink over EF Core (`AddFathomStore`, `FathomSampleStore`) |
+| `Fathom.Snmp.Secrets.AzureKeyVault` | the `azure-key-vault` secret store kind (`AddFathomAzureKeyVault`) |
 | `Fathom.Snmp.AspNetCore` | `MapFathom`: the configuration, the tree and the plane over HTTP |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): a master for snmpd's subagents, and a subagent of another master |
 | `Fathom.Snmp.Dtls` | SNMP over DTLS (RFC 6353 §5), on BouncyCastle, kept out of the core |

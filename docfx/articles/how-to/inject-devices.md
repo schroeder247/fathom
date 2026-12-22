@@ -91,13 +91,13 @@ public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
 }
 ```
 
-Its node in the tree — the device as the tree settled it (reach, policies, branches), to observe:
+Its node in the tree — the device as the tree settled it (reach, policies, branches), to watch what the configuration polls:
 
 <!-- snippet: inject-devices-node -->
 ```csharp
 public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
 {
-    public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+    public IAsyncEnumerable<SnmpRowSample<AcmeFanMib.AcmeFanEntry>> Speeds() => fan.Watch(AcmeFanMib.AcmeFanTable);   // what its Variables poll
 }
 ```
 
@@ -116,8 +116,8 @@ public sealed class SiteReport([FromKeyedServices("lab")] IFathomEnvironment lab
     public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
         => await lab["dallas"].GetAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
 
-    public Dictionary<string, AcmeFanMib.Client> Clients()
-        => lab["dallas"].ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per fan
+    public IReadOnlyDictionary<string, AcmeFanMib.Client> Clients()
+        => lab["dallas"].GetClients<AcmeFanMib.Client>();   // a client per fan
 }
 ```
 

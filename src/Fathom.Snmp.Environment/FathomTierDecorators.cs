@@ -117,7 +117,7 @@ internal class FathomDecoratedScope(IFathomScope inner, Func<IFathomNode, IFatho
         => _behaviour.QueryAsync(query, cancellationToken);
 
     /// <inheritdoc/>
-    public FathomMonitor Observe(FathomPollPlan plan) => _behaviour.Observe(plan);
+    public FathomMonitor Watch(FathomPollPlan plan) => _behaviour.Watch(plan);
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _behaviour.DisposeAsync();   // the decoration forwards to what it wraps
@@ -197,7 +197,7 @@ internal sealed class SnmpDecoratedVariableScope(ISnmpVariableScope inner, Func<
         => _behaviour.QueryAsync(query, cancellationToken);
 
     /// <inheritdoc/>
-    public FathomMonitor Observe(FathomPollPlan plan) => _behaviour.Observe(plan);
+    public FathomMonitor Watch(FathomPollPlan plan) => _behaviour.Watch(plan);
 
     /// <inheritdoc/>
     public ValueTask DisposeAsync() => _behaviour.DisposeAsync();

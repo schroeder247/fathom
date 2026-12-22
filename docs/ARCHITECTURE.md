@@ -15,6 +15,7 @@ Fathom.Snmp.Configuration           every source a configuration file is read fr
 Fathom.Snmp.Templates               export what a device implements: Zabbix, Prometheus
 Fathom.Snmp.Store                   history as a pipeline stage (EF Core)
 Fathom.Snmp.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
+Fathom.Snmp.Secrets.AzureKeyVault   the `azure-key-vault` secret store kind, over Microsoft's configuration provider
 Fathom.Snmp.AspNetCore              `MapFathom()`: the control plane and the data plane as minimal API endpoints
 Fathom.Snmp.PowerShell              the shell surface — the cmdlets, over the session's one context (the session's root: a host over a configuration manager)
 Fathom.Snmp.Cli                     the `fathom` command line: task-named commands (get, walk, table, set, …) that mirror the cmdlets
@@ -76,7 +77,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `ISnmpChannel.cs` | `ISnmpChannel` (a channel is an `ISnmpQueryable` like every tier above it) and `ISnmpExchange` — the protocol boundary, where one PDU becomes one round trip. |
 | `SnmpChannel.cs` | Encode, exchange, yield each varbind as a sample. Owns protocol decisions only: which PDU a verb becomes, the three ways a walk ends, and that an error status is the agent's answer rather than a transport failure. |
 | `UdpSnmpExchange.cs` | **One socket set, many conversations.** Correlated by request id *and* source address; the in-flight bound is a `ConcurrencyLimiter` that refuses as `SnmpOverloadedException`; ephemeral binds never share a port. |
-| `FathomPoll.cs` | **A node polling on its own heartbeat** — internal, started by a node inside `Observe`: a `PeriodicTimer` after the plan's offset, one read per tick (never overlapping), `.Current` kept by the poll, a `DropOldest` buffer per reader. No scheduler outside the tree. |
+| `FathomPoll.cs` | **A node polling on its own heartbeat** — internal, started by a node inside `Watch`: a `PeriodicTimer` after the plan's offset, one read per tick (never overlapping), `.Current` kept by the poll, a `DropOldest` buffer per reader. No scheduler outside the tree. |
 
 ### The scope — the composite as a collection
 
@@ -95,7 +96,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `SnmpServedTwins.cs` | A stream served: one twin per target, bound on first mention, fed while the stream runs; `EndPoints[name]`. What `Serve` on a stream or the plane returns. |
 | `FathomSinks.cs` | `WriteAsync(sink, stream)` — push a whole stream into any sink. |
 | `MibChannel.cs` | **The MIB at the channel.** `WithMib(mib)` — names in, names and definitions out; the factory's innermost decoration on every channel, so a sample is deserialized once, on reception. `Deserialized(mib)` is the same for one sample. |
-| `FathomEnvironment.cs` | `FathomEnvironment : FathomScope` — one address space, stamping `Environment`; and `FathomEnvironments : FathomScope`, **the root**: every environment as one scope, what `Build` returns and DI hands out (also as `FathomScope`, `IFathomNode`, `ISnmpQueryable`), the one node that follows the configuration (`Reconcile`), routes each watch to the targets it is in force at (`Observe(plan, admits)`), and owns the substrate `Build` created. |
+| `FathomEnvironment.cs` | `FathomEnvironment : FathomScope` — one address space, stamping `Environment`; and `FathomEnvironments : FathomScope`, **the root**: every environment as one scope, what `Build` returns and DI hands out (also as `FathomScope`, `IFathomNode`, `ISnmpQueryable`), the one node that follows the configuration (`Reconcile`), routes each watch to the targets it is in force at (`Watch(plan, admits)`), and owns the substrate `Build` created. |
 | `FathomScope.cs` | `FathomScope : IReadOnlyList<IFathomTargetNode>` — enumerable, `env["core-1"]`, `env.Scopes["dc-a"]`, and `Where` returning a scope so every verb survives narrowing. `Where` **prunes** rather than flattening, keeping the stamps and the intermediate policy, and shares the nodes so narrowing never doubles a poll rate. `FathomTargetNode` is the tier that owns one channel for all its variables. |
 | `SnmpVariableSet.cs` | A device's variables at one instant: a dictionary by OID or by name, narrowed by `Subtree`, compared by `Diff`. Immutable — a snapshot that can be edited is not one. |
 | `SnmpSnapshot.cs` | `GetSubtreeAsync` / `GetVariablesAsync` — extensions on the *interface*: a set on a channel or a target, one set per target on a scope (the scope's merged walk grouped by the target stamp). |
@@ -139,6 +140,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `Fathom.Snmp.Asn.Tests` | BER round trips, OID root packing. |
 | `Fathom.Snmp.Wire.Tests` | Message round trips, secrets, RFC 3414 USM vectors, the v3 codec, credential stores. |
 | `Fathom.Snmp.Templates.Tests` | Zabbix and Prometheus documents, parsed back and asserted. |
+| `Fathom.Snmp.Secrets.AzureKeyVault.Tests` | The `azure-key-vault` store over the vault's REST protocol: what is fetched, what a refusal says. |
 | `Fathom.Snmp.Store.Tests` | Every SMI type round-tripping through SQLite, retention, cancellation. |
 | `Fathom.Snmp.PowerShell.Tests` | The cmdlets in a real runspace — the context's keys as parameters, layering, completion, the tree piping into a read, runspace isolation, `-WhatIf`. |
 | `Fathom.Snmp.Core.Tests` | `CompositionTests` (the algebra), `VariableScopeTests`, `PollingTests`, `ClockProbeTests` (the fake clock's own behaviour, pinned), `ChannelTests`, `UdpExchangeTests`, `MibTests`, `LoggingTests`, `ConfigurationTests`, `CoverageCompletionTests`. |

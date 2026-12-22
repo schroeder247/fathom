@@ -51,7 +51,7 @@ internal static class InjectDevices
     #region inject-devices-node
     public sealed class FanWatch([FromKeyedServices("fan-1")] IFathomTargetNode fan)
     {
-        public FathomMonitor Observe() => fan.Observe(new FathomPollPlan([AcmeFanMib.AcmeFanTable], TimeSpan.FromSeconds(30)));
+        public IAsyncEnumerable<SnmpRowSample<AcmeFanMib.AcmeFanEntry>> Speeds() => fan.Watch(AcmeFanMib.AcmeFanTable);   // what its Variables poll
     }
     #endregion
 
@@ -61,8 +61,8 @@ internal static class InjectDevices
         public async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>>> FansAsync()
             => await lab["dallas"].GetAsync(AcmeFanMib.AcmeFanTable);                                       // one read, one answer per fan
 
-        public Dictionary<string, AcmeFanMib.Client> Clients()
-            => lab["dallas"].ToDictionary(target => target.Name, target => target.GetClient<AcmeFanMib.Client>());   // a client per fan
+        public IReadOnlyDictionary<string, AcmeFanMib.Client> Clients()
+            => lab["dallas"].GetClients<AcmeFanMib.Client>();   // a client per fan
     }
     #endregion
 

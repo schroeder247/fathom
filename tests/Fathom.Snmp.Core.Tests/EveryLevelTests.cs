@@ -42,7 +42,7 @@ public sealed class EveryLevelTests
         }
 
         // The whole environment, by either door: the YAML an operator writes, or the parts a developer news up.
-        public IFathomScope Environment(string door, bool lastWritable = true)
+        public IFathomScope Environment(string door, bool lastWritable = true, bool polled = false)
         {
             ISnmpListener[] agents = [Serve("core-1"), Serve("core-2", lastWritable)];
             if (door == "by hand")
@@ -52,6 +52,7 @@ public sealed class EveryLevelTests
                 Environments:
                   lab:
                     Community: private
+                    {{(polled ? "Variables: [ { Objects: [sysName, sysUpTime], Interval: '00:00:00.2' } ]" : "")}}
                     Scopes:
                       dallas:
                         Targets:
@@ -241,5 +242,168 @@ public sealed class EveryLevelTests
 
         Assert.Equal("core-1", await client.GetAsync(SnmpV2Mib.SysName, Stop));
         await Assert.ThrowsAsync<SnmpRefusedException>(async () => await client.SetAsync(SnmpV2Mib.SysName, "x", Stop));
+    }
+
+    private static readonly TimeSpan Often = TimeSpan.FromMilliseconds(100);
+
+    /// <summary>Two devices answer a watch of the site and of the environment, one a watch of the target, the branch, the client and the channel.</summary>
+    [Fact]
+    public async Task One_object_is_watched_at_every_level_composed_by_hand()
+    {
+        await using var lab = new Lab();
+        IFathomScope environment = lab.Environment("by hand");
+        IFathomTargetNode core1 = environment.Targets["core-1"];
+
+        foreach (IFathomScope level in new[] { environment, environment.Scopes["dallas"] })
+            Assert.Equal(["core-1", "core-2"], await DevicesAsync(level.Watch(SnmpV2Mib.SysName, Often, Stop), 2));
+        foreach (ISnmpQueryable one in new ISnmpQueryable[] { core1, core1.Variables["1.3.6.1.2.1.1"], core1.GetClient<SnmpV2Mib.Client>(), core1.GetClient<SnmpV2Mib.Client>().Channel })
+            Assert.Equal("core-1", (await one.Watch(SnmpV2Mib.SysName, Often, Stop).FirstAsync(Stop)).Value);
+        Assert.Equal("core-1", (await core1.GetClient<SnmpV2Mib.Client>().Watch(SnmpV2Mib.SysName, Often, Stop).FirstAsync(Stop)).Target);
+    }
+
+    [Fact]
+    public async Task What_the_configuration_polls_is_watched_at_every_level_of_it()
+    {
+        await using var lab = new Lab();
+        IFathomScope environment = lab.Environment("YAML", polled: true);
+        IFathomTargetNode core1 = environment.Targets["core-1"];
+
+        foreach (IFathomScope level in new[] { environment, environment.Scopes["dallas"], environment.Where(target => target.Name.StartsWith("core", StringComparison.Ordinal)), environment.AsReadOnly() })
+            Assert.Equal(["core-1", "core-2"], await DevicesAsync(level.Watch(SnmpV2Mib.SysName, Stop), 2));
+
+        SnmpValueSample<string> named = await core1.Watch(SnmpV2Mib.SysName, Stop).FirstAsync(Stop);
+        Assert.Equal(("core-1", "core-1", "dallas", "lab"), (named.Value, named.Target, named.Scope, named.Environment));
+        Assert.Equal("core-1", (await core1.Variables[SnmpV2Mib.SysName.Instance.Value.ToString()].Watch(SnmpV2Mib.SysName, Stop).FirstAsync(Stop)).Value);
+        Assert.Equal(["sysName.0", "sysUpTimeInstance"], (await core1.Watch(Stop).Take(2).ToListAsync(Stop)).Select(sample => sample.Object.Name).Order(StringComparer.Ordinal));
+    }
+
+    [Theory]
+    [InlineData("YAML")]
+    [InlineData("by hand")]
+    public async Task A_watch_of_what_nothing_polls_says_what_to_write(string door)
+    {
+        await using var lab = new Lab();
+        IFathomScope environment = lab.Environment(door, polled: true);
+
+        foreach (ISnmpQueryable level in new ISnmpQueryable[] { environment, environment.Scopes["dallas"], environment.Targets["core-1"] })
+        {
+            InvalidOperationException nothing = await Assert.ThrowsAsync<InvalidOperationException>(async () => await level.Watch(SnmpV2Mib.SysContact, Stop).FirstAsync(Stop));
+            Assert.Contains("sysContact", nothing.Message, StringComparison.Ordinal);
+            Assert.Contains(door == "YAML" ? "Variables: [ { Objects: [sysContact" : "TimeSpan.FromSeconds", nothing.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task A_configured_level_does_not_take_an_interval_from_the_call()
+    {
+        await using var lab = new Lab();
+        IFathomScope environment = lab.Environment("YAML", polled: true);
+
+        foreach (ISnmpQueryable level in new ISnmpQueryable[] { environment, environment.Scopes["dallas"], environment.Targets["core-1"], environment.AsReadOnly() })
+            Assert.Contains("Variables", (await Assert.ThrowsAsync<InvalidOperationException>(
+                async () => await level.Watch(SnmpV2Mib.SysContact, Often, Stop).FirstAsync(Stop))).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_device_that_stops_answering_does_not_stop_the_others()
+    {
+        await using var lab = new Lab();
+        ISnmpListener gone = lab.Serve("core-2");
+        SnmpChannel down = new(new SnmpTarget { Name = "core-2", EndPoint = gone.EndPoint, Community = "private", Timeout = TimeSpan.FromMilliseconds(100), Retries = 0 },
+            new UdpSnmpExchange(), new BerSnmpCodec());
+        await gone.DisposeAsync();
+        FathomScope site = FathomScope.Of("dallas", [lab.Target("core-1", lab.Serve("core-1")), new FathomTargetNode(down.Target, down)]);
+
+        Assert.Equal(["core-1"], await FromAsync(site.Watch(SnmpV2Mib.SysName, Often, Stop), 3));
+        SnmpVariableSample failed = await site.Watch("sysName", Often, Stop).FirstAsync(sample => sample.Failure is not null, Stop);
+        Assert.Equal("core-2", failed.Target);                                                  // by name, the failure is a sample too
+    }
+
+    /// <summary>Two watchers of one object are one poll: joined by the second, and still running for it when the first leaves.</summary>
+    [Fact]
+    public async Task Watchers_of_one_object_share_one_poll()
+    {
+        await using var lab = new Lab();
+        await using SnmpChannel channel = lab.Channel("core-1", lab.Serve("core-1"));
+        var asked = new Counting(channel);
+        var client = new SnmpV2Mib.Client(asked);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var plan = new FathomPollPlan([SnmpV2Mib.SysName], TimeSpan.FromSeconds(10));
+        var target = new FathomTargetNode(asked.Target, asked, clock: clock);
+
+        FathomMonitor first = target.Watch(plan);
+        await using FathomMonitor second = target.Watch(plan);
+        await using IAsyncEnumerator<SnmpVariableSample> one = first.GetAsyncEnumerator(Stop);
+        await using IAsyncEnumerator<SnmpVariableSample> two = second.GetAsyncEnumerator(Stop);
+        Task<bool> toOne = one.MoveNextAsync().AsTask(), toTwo = two.MoveNextAsync().AsTask();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await toOne);
+        Assert.True(await toTwo);
+        Assert.Equal(1, asked.Gets);
+
+        await first.DisposeAsync();
+        Assert.False(await one.MoveNextAsync());                                                // the first's stream ends with it
+        toTwo = two.MoveNextAsync().AsTask();
+        clock.Advance(TimeSpan.FromSeconds(10));
+        Assert.True(await toTwo);                                                               // and the second's goes on
+        Assert.Equal(2, asked.Gets);
+        await second.DisposeAsync();
+
+        // The same through the calls a developer writes, over one channel and a client of it.
+        int before = asked.Gets;
+        await using IAsyncEnumerator<SnmpValueSample<string>> wire = asked.Watch(SnmpV2Mib.SysName, Often, Stop).GetAsyncEnumerator(Stop);
+        await using IAsyncEnumerator<SnmpValueSample<string>> typed = client.Watch(SnmpV2Mib.SysName, Often, Stop).GetAsyncEnumerator(Stop);
+        Task<bool> toWire = wire.MoveNextAsync().AsTask(), toTyped = typed.MoveNextAsync().AsTask();
+        Assert.True(await toWire);
+        Assert.True(await toTyped);
+        Assert.Equal(wire.Current.At, typed.Current.At);                                        // one answer, given to both
+        Assert.True(asked.Gets > before);
+    }
+
+    /// <summary>The plane, a site's watch and a target's are one poll of the device, because the configuration declared one.</summary>
+    [Fact]
+    public async Task Everyone_watching_what_the_configuration_polls_shares_the_planes_poll()
+    {
+        await using var lab = new Lab();
+        await using SnmpChannel channel = lab.Channel("core-1", lab.Serve("core-1"));
+        var asked = new Counting(channel);
+        var clock = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        IConfigurationSection section = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Scopes:dallas:Targets:core-1:Address"] = "10.0.0.1",
+            ["Fathom:Environments:lab:Variables:0:Objects:0"] = "sysName",
+            ["Fathom:Environments:lab:Variables:0:Interval"] = "10s",
+        }).Build().GetSection("Fathom");
+        await using FathomEnvironments root = FathomEnvironments.Build(section, channels: _ => asked, clock: clock);
+        await using var plane = new FathomDataPlane(root, FathomPollPlan.Declared);
+
+        await using IAsyncEnumerator<SnmpValueSample<string>> site = root["lab"].Scopes["dallas"].Watch(SnmpV2Mib.SysName, Stop).GetAsyncEnumerator(Stop);
+        await using IAsyncEnumerator<SnmpValueSample<string>> one = root.Targets["core-1"].Watch(SnmpV2Mib.SysName, Stop).GetAsyncEnumerator(Stop);
+        await using IAsyncEnumerator<SnmpVariableSample> all = plane.GetAsyncEnumerator(Stop);
+        Task<bool>[] next = [site.MoveNextAsync().AsTask(), one.MoveNextAsync().AsTask(), all.MoveNextAsync().AsTask()];
+        clock.Advance(TimeSpan.FromSeconds(10));
+
+        Assert.All(await Task.WhenAll(next), Assert.True);
+        Assert.Equal(1, asked.Gets);
+    }
+
+    // The first so many devices heard from: each polls on its own clock, so one may answer twice before another answers once.
+    private static async Task<IReadOnlyList<string>> DevicesAsync(IAsyncEnumerable<SnmpValueSample<string>> samples, int devices)
+        => [.. (await samples.Select(sample => sample.Target!).Distinct().Take(devices).ToListAsync(Stop)).Order(StringComparer.Ordinal)];
+
+    private static async Task<IReadOnlyList<string>> FromAsync(IAsyncEnumerable<SnmpValueSample<string>> samples, int first)
+        => [.. (await samples.Take(first).ToListAsync(Stop)).Select(sample => sample.Target!).Distinct().Order(StringComparer.Ordinal)];
+
+    private sealed class Counting(ISnmpChannel inner) : SnmpChannelDecorator(inner)
+    {
+        private int _gets;
+
+        public int Gets => Volatile.Read(ref _gets);
+
+        public override IAsyncEnumerable<SnmpVariableSample> GetAsync(IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _gets);
+            return base.GetAsync(objects, cancellationToken);
+        }
     }
 }

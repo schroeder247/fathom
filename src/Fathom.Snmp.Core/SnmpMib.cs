@@ -183,6 +183,17 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         return new SnmpMib(merged);
     }
 
+    /// <summary>
+    /// A corpus with these compiled modules folded in: <c>mib.With(CompiledMibs.All)</c> is every module the program was
+    /// built with, the list the generator writes.
+    /// </summary>
+    /// <param name="modules">The modules.</param>
+    public SnmpMib With(IReadOnlyList<MibModuleReference> modules)
+    {
+        ArgumentNullException.ThrowIfNull(modules);
+        return With(modules.SelectMany(static module => module));
+    }
+
     // Field by field: what the newcomer says, or what was already known where it says nothing. Kind and
     // Access are enums with no "unset", so the newcomer's word stands -- it read the module, the index only
     // ever read a row of a table.
@@ -412,6 +423,15 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <exception cref="KeyNotFoundException">No loaded MIB defines <paramref name="name"/>.</exception>
     public MibNode this[string name] =>
         Find(name) ?? throw new KeyNotFoundException($"no loaded MIB defines an object named '{name}'");
+
+    /// <summary>
+    /// The node an OID falls under — <c>mib[varbind.Oid].Name</c> — as <see cref="Find(Oid)"/> finds it: for an instance, the
+    /// object it is an instance of. Throws when no loaded module defines anything above it.
+    /// </summary>
+    /// <param name="oid">The position.</param>
+    /// <exception cref="KeyNotFoundException">No loaded MIB defines <paramref name="oid"/> or an object above it.</exception>
+    public MibNode this[Oid oid] =>
+        Find(oid) ?? throw new KeyNotFoundException($"no loaded MIB defines {oid} or an object above it");
 
     /// <summary>The node a descriptor names, if a loaded MIB defines it.</summary>
     /// <param name="name">The descriptor, bare or module-qualified.</param>

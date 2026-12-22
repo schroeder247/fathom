@@ -1,6 +1,6 @@
 # Quickstart: C#
 
-Five minutes once the repository is built: name a device in a configuration, read it by name through the context, walk a table, watch it. So that
+Five minutes once the repository is built: name a device in a configuration, read it through its MIB's types, read a table, watch it. So that
 nothing needs hardware, step 1 has Fathom serve the device itself on loopback; against a real switch you skip it and
 put the switch's address in the configuration, and nothing else changes.
 
@@ -20,7 +20,7 @@ cd FirstRead
 dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
 ```
 
-Empty `Program.cs` and start it with `using System.Net; using Fathom; using Fathom.Snmp;`. Each step below adds its
+Empty `Program.cs` and start it with `using System.Net; using Fathom; using Fathom.Mibs; using Fathom.Snmp;`. Each step below adds its
 block to the end of the file, and `dotnet run` prints the outputs shown. Port `16161` stands in for SNMP's own port,
 161, which needs elevation to bind.
 
@@ -38,7 +38,7 @@ await using ISnmpListener device = SnmpVariableSet.From(
 ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
 ```
 
-## 2. Read it by name
+## 2. Read it
 
 The configuration names the target — in code, or as the YAML a file says for the same thing:
 
@@ -47,7 +47,9 @@ The configuration names the target — in code, or as the YAML a file says for t
 <!-- snippet: quickstart-configuration -->
 ```csharp
 FathomConfiguration configuration = new FathomConfiguration()
-    .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
+    .Environment("lab", lab => lab
+        .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(2)))
+        .Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -57,6 +59,9 @@ FathomConfiguration configuration = new FathomConfiguration()
 Fathom:
   Environments:
     lab:
+      Variables:
+        - Objects: [sysUpTime]
+          Interval: 2s
       Targets:
         core-1:
           Address: 127.0.0.1:16161
@@ -65,13 +70,14 @@ Fathom:
 
 ---
 
-The context composes it, and the read is by MIB name — `sysName` is the scalar's one instance, `sysName.0`:
+The context composes it, and the MIB says the type: `SNMPv2-MIB` defines `sysName` as text, so the read is a `string`:
 
 <!-- snippet: quickstart-read-by-name -->
 ```csharp
 await using FathomContext context = FathomContext.From(configuration);
-SnmpVariableSet read = await context.Environments.Targets["core-1"].GetVariablesAsync(["sysName"]);
-Console.WriteLine(read.Get<string>("sysName"));
+IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+string name = await core1.GetAsync(SnmpV2Mib.SysName);
+Console.WriteLine(name);
 ```
 
 Output:
@@ -80,39 +86,42 @@ Output:
 core-1
 ```
 
-## 3. Walk a table
+## 3. Read a table
+
+A table is its rows, by index:
 
 <!-- snippet: quickstart-walk-a-table -->
 ```csharp
-SnmpTable ifTable = await context.Environments.Targets["core-1"].GetTableAsync("ifTable");
-Console.WriteLine($"{ifTable.Count} row(s); first ifDescr = {ifTable[0]["ifDescr"].As<string>()}");
+IReadOnlyDictionary<int, IfMib.IfEntry> ports = await context.Environments.Targets["core-1"].GetAsync(IfMib.IfTable);
+Console.WriteLine($"{ports.Count} row(s); port 1 is {ports[1].IfDescr}, {ports[1].IfInOctets} octets in");
 ```
 
 Output:
 
 ```text
-1 row(s); first ifDescr = eth0
+1 row(s); port 1 is eth0, 18161 octets in
 ```
+
+The standard modules ship as types; drop a vendor's `.mib` file into the project and it has them too
+([MIBs as types](../reference/mibs-as-types.md)). To read by name instead, with no type:
+`GetVariablesAsync(["sysName"])`.
 
 ## 4. Watch it
 
-A plan is what to poll and how often; every level of the tree may refine it. `Observe` starts the polls;
-the monitor is the stream.
+The configuration's `Variables` say what is polled and how often. `Watch` subscribes to it, at any level: an
+environment's watch is every device beneath it, and watchers of one object share the one poll.
 
 <!-- snippet: quickstart-watch -->
 ```csharp
-await using FathomMonitor monitor = context.Environments.Observe(new FathomPollPlan(["sysName", "ifInOctets.1"], TimeSpan.FromSeconds(2)));
-await foreach (SnmpVariableSample sample in monitor.Take(2))
-    Console.WriteLine($"{sample.Environment}/{sample.Target} {sample.Object.Name} = {sample.Value}");
-Console.WriteLine(monitor.Status);
+await foreach (SnmpValueSample<TimeSpan> up in context.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
+    Console.WriteLine($"{up.Environment}/{up.Target} has been up {up.Value}");
 ```
 
 Output:
 
 ```text
-lab/core-1 sysName.0 = core-1
-lab/core-1 ifInOctets.1 = 18161
-FathomPollStatus { Polls = 1, Answering = 1, Broken = 0, Ticks = 1, Failures = 0, LastTickAt = 11/30/2026 16:01:15 +00:00, LastDuration = 00:00:00.0014340, LastFailureAt = , LastFailure =  }
+lab/core-1 has been up 00:20:34.5600000
+lab/core-1 has been up 00:20:34.5600000
 ```
 
 ## 5. The same, in a host
