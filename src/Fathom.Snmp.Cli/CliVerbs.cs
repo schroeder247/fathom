@@ -505,7 +505,11 @@ internal sealed partial class CliApp
     {
         int targets = reach.Context.Environments.Targets.Count;
         int environments = reach.Context.Options.Environments.Count;
-        await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s)").ConfigureAwait(false);
+        // What was not checked is said: a secret that is missing would stop the host this file is for.
+        string secrets = reach.Context.Options.Secrets.Count == 0 ? string.Empty
+            : parse.GetValue(_syntax.Resolve) ? "; every secret it refers to was read"
+            : "; the secrets it refers to were not read (--resolve reads them)";
+        await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s){secrets}").ConfigureAwait(false);
         return CliExit.Done;
     }, cancellationToken);
 

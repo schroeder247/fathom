@@ -117,6 +117,18 @@ Change a sink: where the samples the watches feed it go.
 ### [Remove-FathomSink](Remove-FathomSink.md)
 Take out a sink: where the samples the watches feed it go.
 
+### [Get-FathomSecretStore](Get-FathomSecretStore.md)
+List a secret store: where the secrets the configuration refers to are kept.
+
+### [Add-FathomSecretStore](Add-FathomSecretStore.md)
+Put in a secret store: where the secrets the configuration refers to are kept.
+
+### [Set-FathomSecretStore](Set-FathomSecretStore.md)
+Change a secret store: where the secrets the configuration refers to are kept.
+
+### [Remove-FathomSecretStore](Remove-FathomSecretStore.md)
+Take out a secret store: where the secrets the configuration refers to are kept.
+
 ### [Get-SnmpAgent](Get-SnmpAgent.md)
 The agents the context serves, and where each answers.
 

@@ -74,6 +74,14 @@
       href: Set-FathomSink.md
     - name: Remove-FathomSink
       href: Remove-FathomSink.md
+    - name: Get-FathomSecretStore
+      href: Get-FathomSecretStore.md
+    - name: Add-FathomSecretStore
+      href: Add-FathomSecretStore.md
+    - name: Set-FathomSecretStore
+      href: Set-FathomSecretStore.md
+    - name: Remove-FathomSecretStore
+      href: Remove-FathomSecretStore.md
     - name: Get-SnmpAgent
       href: Get-SnmpAgent.md
     - name: Add-SnmpAgent

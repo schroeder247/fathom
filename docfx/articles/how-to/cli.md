@@ -694,6 +694,11 @@ Output:
 samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
 ```
 
+A configuration that refers to secrets ([`secret://store/path`](../reference/config-file.md#secrets)) is validated
+without reading them, so a build with no way into the vault can check the file. `--resolve` reads them too, and exits
+`2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds; a file
+that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
+
 ## Vendor names
 
 `--mibs` loads a module or a directory of them before the command runs, so vendor names resolve:
