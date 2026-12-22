@@ -102,6 +102,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     private readonly TimeProvider _clock;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
     private readonly CancellationTokenSource _stop = new();
+    private volatile bool _disposed;
 
     /// <summary>How long a session has to connect and be secured (a TLS handshake) before the open is given up.</summary>
     public static readonly TimeSpan OpenTimeout = TimeSpan.FromSeconds(10);
@@ -146,6 +147,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
         }
         catch (Exception failure) when (failure is IOException or AuthenticationException or SocketException or ObjectDisposedException)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Drop(target, session);
             throw new SnmpUnreachableException(SnmpUnreachableReason.SendFailed, target, $"the {_transport} session to '{target}' failed", failure);
         }
@@ -173,6 +175,7 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
 
     private async Task<Session> SessionAsync(IPEndPoint target, CancellationToken cancellationToken)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         Lazy<Task<Session>> opening = _sessions.GetOrAdd(target, endPoint => new Lazy<Task<Session>>(() => OpenAsync(endPoint)));
         try
         {
@@ -180,6 +183,10 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
             session.Opening ??= opening;
             session.Counted.Used();
             return session;
+        }
+        catch (Exception) when (_disposed && !cancellationToken.IsCancellationRequested)
+        {
+            throw new ObjectDisposedException(nameof(SnmpStreamExchange));                        // the open was given up with the exchange
         }
         catch (Exception failure) when (failure is IOException or AuthenticationException or SocketException)
         {
@@ -274,6 +281,8 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         await _stop.CancelAsync().ConfigureAwait(false);
         foreach (Lazy<Task<Session>> opening in _sessions.Values)
             if (opening.IsValueCreated && opening.Value.IsCompletedSuccessfully)
@@ -281,6 +290,8 @@ internal sealed partial class SnmpStreamExchange : ISnmpExchange
                 Session session = await opening.Value.ConfigureAwait(false);
                 if (!session.Closed) _statistics?.Count(SnmpTlstmStatistics.SessionClientCloses);
                 session.Closed = true;
+                foreach (TaskCompletionSource<ReadOnlyMemory<byte>> waiting in session.Waiting.Values)
+                    waiting.TrySetException(new ObjectDisposedException(nameof(SnmpStreamExchange)));
                 session.Dispose();
             }
 

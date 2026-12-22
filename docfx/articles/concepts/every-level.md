@@ -29,7 +29,7 @@ A failure follows the same split. One device is request and reply, so a failure 
 the device. A scope answers per device: in the untyped stream a device that failed says so as samples
 (`sample.IsFailure`, `sample.Failure`; `sample.TryGetValue(out var value)` is true only for a value), and the typed
 verbs leave it out. A mistake in your own code beneath a scope, such as a disposed object, is thrown and never said as
-a missing device.
+a missing device, and so is a device this process had no room to ask (`SnmpOverloadedException`).
 
 `object` is a MIB type: `SnmpV2Mib.SysName`, `IfMib.IfTable`, or one from a `.mib` file in your project
 ([MIBs as types](../reference/mibs-as-types.md)). A name or an OID works too, untyped, with `GetVariablesAsync(["sysName"])`.
