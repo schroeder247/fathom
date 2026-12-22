@@ -68,6 +68,7 @@ dispose.
 | `AddFathomSink<T>(create)` | `Fathom.Snmp.Hosting` | a sink kind of your own, named by `Kind:` in the `Sinks:` section |
 | `AddFathomSecretStore(kind, add)` | `Fathom.Snmp.Hosting` | a secret store kind of your own over any configuration provider, named by `Kind:` in the `Secrets:` section |
 | `AddFathomAzureKeyVault(client)` | `Fathom.Snmp.Secrets.AzureKeyVault` | the `azure-key-vault` secret store kind, signed in as the process is |
+| `AddFathomHashiCorpVault(client)` | `Fathom.Snmp.Secrets.HashiCorpVault` | the `hashicorp-vault` secret store kind, signed in with a token, AppRole or Kubernetes |
 | `AddUnreadFathomSecrets()` | `Fathom.Snmp.Hosting` | composing to check a configuration only: secrets keep their form and store checks, and no store is asked |
 | `AddFathomSection<T>(bind)` | `Fathom.Snmp.Hosting` | a section of your own under `Fathom:`, bound to your options and left out of the core's strict binding |
 | `AddFathomSecretProtection(passphrase)` | `Fathom.Snmp.Hosting` | reading the protected secrets an export wrote; without it a protected secret is refused at start, never sent as it is |

@@ -236,6 +236,7 @@ In your own project, add a `ProjectReference` to the layer you need. Each pulls 
 | `Fathom.Snmp.Store` | a durable store of samples on EF Core (bring your own provider): `FathomSampleStore`, the `store` sink |
 | `Fathom.Snmp.Analysis` | spikes and change points over a measurement stream (`Spikes`, `ChangePoints`), the `spikes` sink |
 | `Fathom.Snmp.Secrets.AzureKeyVault` | the configuration's secrets in Azure Key Vault: the `azure-key-vault` secret store kind |
+| `Fathom.Snmp.Secrets.HashiCorpVault` | the configuration's secrets in HashiCorp Vault: the `hashicorp-vault` secret store kind |
 | `Fathom.Snmp.AspNetCore` | `MapFathom()`: the configuration, the tree and the plane as HTTP endpoints |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, or served into another master as a subagent |
 | `Fathom.Snmp.PowerShell` | the cmdlets |
