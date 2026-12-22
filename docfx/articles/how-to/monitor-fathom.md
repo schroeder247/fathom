@@ -79,10 +79,11 @@ each one sent again.
 | Status | Means |
 | --- | --- |
 | Unhealthy | the configuration does not bind or validate |
-| Healthy | the tree is composed and nothing is polled, or every target has answered at least once |
-| Degraded | polls are declared and some target has not answered yet; the description says how many have |
+| Healthy | the tree is composed, every secret store answered when last read, and nothing is polled or every target has answered at least once |
+| Degraded | polls are declared and some target has not answered yet (the description says how many have), or a secret store could not be read again and the secrets it gave before are in use |
 
-Its data carries `targets`, `answered`, `polls`, `answering`, `ticks`, `failures` and the last failure.
+Its data carries `targets`, `answered`, `polls`, `answering`, `ticks`, `failures` and the last failure, and `secrets:{store}`, the reason, for a store that
+could not be read again.
 
 Degraded is a statement about your devices, not about the process, so do not restart on it. In a web host, split the
 probes: liveness that runs no checks, and a status page that runs this one.
