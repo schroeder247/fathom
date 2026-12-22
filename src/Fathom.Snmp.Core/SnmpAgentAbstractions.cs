@@ -125,6 +125,11 @@ public interface ISnmpAgentExtension
 }
 
 /// <summary>Hosts an <see cref="ISnmpAgent"/> on a transport — the server-side substrate, the mirror of <c>ISnmpExchange</c>.</summary>
+/// <remarks>
+/// <b>Threads and ownership.</b> A listener answers requests concurrently, so the agent it hosts is called from several
+/// threads at once. A listener you started is yours to dispose, which closes its socket; one a container injected by
+/// name is the container's, follows the configuration, and is not closed by disposing it.
+/// </remarks>
 public interface ISnmpListener : IDisposable, IAsyncDisposable
 {
     /// <summary>The bound endpoint (with the resolved port).</summary>
