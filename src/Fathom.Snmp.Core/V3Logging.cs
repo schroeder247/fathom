@@ -27,6 +27,9 @@ internal static partial class V3Log
     [LoggerMessage(EventId = 1104, Level = LogLevel.Debug, Message = "USM engine discovered at {EndPoint}: engineId {EngineId}, boots {Boots}, time {Time}")]
     public static partial void V3Discovered(this ILogger logger, IPEndPoint endPoint, string engineId, int boots, int time);
 
+    [LoggerMessage(EventId = 1111, Level = LogLevel.Debug, Message = "Context engine discovered at {EndPoint} (RFC 5343): {EngineId}")]
+    public static partial void ContextEngineDiscovered(this ILogger logger, IPEndPoint endPoint, string engineId);
+
     [LoggerMessage(EventId = 1105, Level = LogLevel.Debug, Message = "USM time-sync (Report) with {EndPoint}; rediscovering engine boots/time")]
     public static partial void V3TimeResync(this ILogger logger, IPEndPoint endPoint);
 

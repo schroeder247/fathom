@@ -20,19 +20,19 @@ namespace Fathom;
 /// </summary>
 internal static class DtlsCertificates
 {
-    /// <summary>BouncyCastle's form of <paramref name="certificate"/> (and only it: a chain beyond the leaf is the peer's to build).</summary>
-    public static Certificate Chain(TlsCrypto crypto, X509Certificate2 certificate)
-        => new([crypto.CreateCertificate(certificate.RawData)]);
+    /// <summary>BouncyCastle's form of <paramref name="certificate"/>, followed by the CA certificates it is sent with.</summary>
+    public static Certificate Chain(TlsCrypto crypto, X509Certificate2 certificate, IEnumerable<X509Certificate2>? chain = null)
+        => new([crypto.CreateCertificate(certificate.RawData), .. (chain ?? []).Select(issuer => crypto.CreateCertificate(issuer.RawData))]);
 
     /// <summary>
     /// The credentials that sign this end's handshake with <paramref name="certificate"/>'s own key, at SHA-256: ECDSA for
     /// an EC key, RSA PKCS#1 for an RSA key.
     /// </summary>
     /// <exception cref="ArgumentException">The certificate has no private key, or one neither ECDSA nor RSA.</exception>
-    public static TlsCredentialedSigner Signer(TlsContext context, TlsCrypto crypto, X509Certificate2 certificate)
+    public static TlsCredentialedSigner Signer(TlsContext context, TlsCrypto crypto, X509Certificate2 certificate, IEnumerable<X509Certificate2>? issuers = null)
     {
         var parameters = new TlsCryptoParameters(context);
-        Certificate chain = Chain(crypto, certificate);
+        Certificate chain = Chain(crypto, certificate, issuers);
         if (certificate.GetECDsaPrivateKey() is { } ecdsa)
             return new DefaultTlsCredentialedSigner(parameters, new KeySigner(ecdsa, null), chain,
                 SignatureAndHashAlgorithm.GetInstance(HashAlgorithm.sha256, SignatureAlgorithm.ecdsa));

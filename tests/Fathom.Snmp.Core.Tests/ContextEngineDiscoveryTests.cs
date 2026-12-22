@@ -132,4 +132,72 @@ public sealed class ContextEngineDiscoveryTests
         Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
         Assert.Null(await silent.ContextEngineIdAsync(TestContext.Current.CancellationToken));
     }
+
+    /// <summary>
+    /// An agent as net-snmp is (beta PROTO-002): <c>localEngineID</c> is taken only in RFC 5343's probe, and any other
+    /// request naming it is dropped. Each request it heard is kept, with the context engine it named.
+    /// </summary>
+    private sealed class NetSnmpLike(byte[]? engine, bool strict = true) : ISnmpExchange
+    {
+        public List<(PduType Type, byte[] ContextEngine)> Heard { get; } = [];
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            V3Message message = TsmCodec.Decode(request);
+            ScopedPdu scoped = message.ScopedPdu!;
+            lock (Heard) Heard.Add((scoped.Pdu.Type, scoped.ContextEngineId.ToArray()));
+            bool local = scoped.ContextEngineId.Span.SequenceEqual(TsmCodec.LocalEngineId.Span);
+            bool probe = scoped.Pdu.Varbinds is [{ } only] && only.Oid == SnmpEngineGroup.EngineId;
+            if (strict && local && !probe)
+                throw new SnmpUnreachableException(SnmpUnreachableReason.NoAnswer, target, "an odd context engineID probe: dropped");
+            IReadOnlyList<Varbind> answer = probe
+                ? [new Varbind(SnmpEngineGroup.EngineId, engine is null ? SnmpValue.Exception(SmiType.NoSuchObject) : SnmpValue.OctetString(engine))]
+                : [.. scoped.Pdu.Varbinds.Select(asked => new Varbind(asked.Oid, SnmpValue.OctetString("a switch"u8.ToArray())))];
+            return ValueTask.FromResult<ReadOnlyMemory<byte>>(TsmCodec.Encode(message with
+            {
+                Reportable = false,
+                ScopedPdu = scoped with { Pdu = scoped.Pdu with { Type = PduType.Response, Varbinds = answer } },
+            }));
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default) => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// A TSM channel discovers the agent's context engine before its first request, once however many requests wait, and
+    /// names it from then on (beta PROTO-002: net-snmp dropped every request that named <c>localEngineID</c>).
+    /// </summary>
+    [Fact]
+    public async Task A_tsm_channel_discovers_the_context_engine_before_its_first_request()
+    {
+        var agent = new NetSnmpLike(EngineId);
+        var codec = new TsmCodec();
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "snmpd", EndPoint = new IPEndPoint(IPAddress.Loopback, 10161), Retries = 0 }, agent, codec);
+
+        SnmpVariableSet[] reads = await Task.WhenAll(Enumerable.Range(0, 5).Select(_ =>
+            channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken).AsTask()));
+
+        Assert.All(reads, read => Assert.Equal("a switch", read.Get<string>(SysDescr.ToString())));
+        Assert.Equal(EngineId, codec.ContextEngineId.ToArray());
+        Assert.Single(agent.Heard, heard => heard.ContextEngine.AsSpan().SequenceEqual(TsmCodec.LocalEngineId.Span));
+        Assert.All(agent.Heard.Skip(1), heard => Assert.Equal(EngineId, heard.ContextEngine));
+    }
+
+    /// <summary>An agent that serves no <c>snmpEngineID</c> is addressed by <c>localEngineID</c>, as it was, after asking once.</summary>
+    [Fact]
+    public async Task An_agent_without_an_engine_id_is_addressed_by_local_engine_id()
+    {
+        var agent = new NetSnmpLike(null, strict: false);
+        var codec = new TsmCodec();
+        await using var channel = new SnmpChannel(new SnmpTarget { Name = "fathom", EndPoint = new IPEndPoint(IPAddress.Loopback, 10161), Retries = 0 }, agent, codec);
+
+        _ = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+        SnmpVariableSet again = await channel.ReadAsync([SysDescr.ToString()], cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
+        Assert.Equal(TsmCodec.LocalEngineId.ToArray(), codec.ContextEngineId.ToArray());
+        Assert.Equal(3, agent.Heard.Count);                                                        // one probe, two reads
+    }
 }

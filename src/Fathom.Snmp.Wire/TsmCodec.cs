@@ -19,12 +19,15 @@ namespace Fathom.Snmp;
 /// whole-message forms an agent answers with, where the context and the level come from the request.
 /// </para>
 /// <para>
-/// The context engine defaults to RFC 5343's <c>localEngineID</c> (<c>0x8000000006</c>), which an agent reads as its
-/// own: a TSM manager has no USM discovery to learn the agent's engine from.
+/// A TSM manager has no USM discovery to learn the agent's engine from, so when no context engine is given the codec
+/// starts at RFC 5343's <c>localEngineID</c> (<c>0x8000000006</c>), and the <c>SnmpChannel</c> it is given to discovers
+/// the agent's own engine (RFC 5343 §3.1) before its first request: one GET of <c>snmpEngineID.0</c>, remembered by the
+/// codec. net-snmp takes <c>localEngineID</c> only in that probe and drops any other request that names it (beta PROTO-002).
+/// An agent that does not serve <c>snmpEngineID</c> keeps being addressed by <c>localEngineID</c>.
 /// </para>
 /// </remarks>
 /// <param name="contextName">The context every message is in; the default context when empty.</param>
-/// <param name="contextEngineId">The context engine; RFC 5343's <c>localEngineID</c> when empty.</param>
+/// <param name="contextEngineId">The context engine; discovered (RFC 5343) when empty.</param>
 public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> contextEngineId = default) : ISnmpCodec
 {
     /// <summary>The Transport Security Model's <c>SnmpSecurityModel</c> value (RFC 5591 §6).</summary>
@@ -35,7 +38,26 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
 
     private const byte Seq = AsnIdentifiers.Sequence;
     private readonly BerSnmpCodec _peek = new();
-    private readonly ReadOnlyMemory<byte> _contextEngineId = contextEngineId.IsEmpty ? LocalEngineId : contextEngineId;
+    private readonly ReadOnlyMemory<byte> _given = contextEngineId;
+    private byte[]? _discovered;
+
+    /// <summary>The context engine the codec names: the one given, else the one discovered, else <see cref="LocalEngineId"/>.</summary>
+    public ReadOnlyMemory<byte> ContextEngineId => !_given.IsEmpty ? _given : Volatile.Read(ref _discovered) ?? LocalEngineId;
+
+    /// <summary>Whether a channel still has to discover the context engine before its first request (RFC 5343 §3.1).</summary>
+    internal bool Discovering => _given.IsEmpty && Volatile.Read(ref _discovered) is null && !_settled;
+
+    private volatile bool _settled;
+
+    /// <summary>
+    /// What the discovery found: the agent's engine, or <see langword="null"/> when it serves no <c>snmpEngineID</c> and is
+    /// addressed by <see cref="LocalEngineId"/> from then on.
+    /// </summary>
+    internal void Discovered(byte[]? engine)
+    {
+        if (engine is { Length: > 0 }) Volatile.Write(ref _discovered, engine);
+        _settled = true;
+    }
 
     /// <inheritdoc/>
     public void Encode(SnmpMessage message, IBufferWriter<byte> writer)
@@ -48,7 +70,7 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
             Reportable = message.Pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest
                 or PduType.SetRequest or PduType.InformRequest,
             SecurityLevel = SnmpSecurityLevel.AuthPriv,
-            ScopedPdu = new ScopedPdu { ContextEngineId = _contextEngineId, ContextName = contextName, Pdu = message.Pdu },
+            ScopedPdu = new ScopedPdu { ContextEngineId = ContextEngineId, ContextName = contextName, Pdu = message.Pdu },
         }));
     }
 

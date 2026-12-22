@@ -39,6 +39,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
     private readonly FathomMetrics? _metrics;
+    private Task? _discovering;
 
     /// <summary>Create a channel.</summary>
     /// <param name="target">Whose values it carries.</param>
@@ -394,6 +395,9 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     private async IAsyncEnumerable<SnmpVariableSample> OnceAsync(
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
+        // Over TLS or DTLS the agent's context engine is learned before the first request names it (RFC 5343 §3.1).
+        if (_codec is TsmCodec { Discovering: true } tsm && !Probe(type, bindings))
+            await Discovery(tsm).WaitAsync(cancellationToken).ConfigureAwait(false);
         SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
         int requestId;
         ReadOnlyMemory<byte> reply;
@@ -468,6 +472,51 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         {
             if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(Target.ResolvedEndPoint, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
             yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
+        }
+    }
+
+    // RFC 5343 §3.1's probe: the one request an agent takes under localEngineID whatever else it would refuse.
+    private static bool Probe(PduType type, IReadOnlyList<Varbind> bindings)
+        => type is PduType.GetRequest && bindings is [{ } only] && only.Oid == SnmpEngineGroup.EngineId;
+
+    /// <summary>
+    /// The context engine discovery a TSM codec still needs, run once however many requests wait on it: an agent that
+    /// answers without an <c>snmpEngineID</c> (or refuses it) settles on <c>localEngineID</c>; one that does not answer
+    /// leaves it to the next request to try again, as its own request would have failed anyway.
+    /// </summary>
+    private Task Discovery(TsmCodec tsm)
+    {
+        if (Volatile.Read(ref _discovering) is { } running) return running;
+        var made = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _discovering, made.Task, null) is { } raced) return raced;
+        _ = RunAsync();
+        return made.Task;
+
+        async Task RunAsync()
+        {
+            try
+            {
+                byte[]? engine;
+                try
+                {
+                    engine = await this.ContextEngineIdAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (SnmpErrorException)
+                {
+                    engine = null;                                                                    // heard, and declined
+                }
+
+                tsm.Discovered(engine);
+                _logger.ContextEngineDiscovered(Target.ResolvedEndPoint, engine is null ? "localEngineID" : Convert.ToHexString(engine));
+                made.SetResult();
+            }
+#pragma warning disable CA1031 // handed to every request waiting on it, which throws it as its own failure
+            catch (Exception failure)
+#pragma warning restore CA1031
+            {
+                Volatile.Write(ref _discovering, null);
+                made.SetException(failure);
+            }
         }
     }
 
