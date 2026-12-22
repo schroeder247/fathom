@@ -192,6 +192,8 @@
       href: reference/mibs-as-types.md
     - name: Analysis and sinks
       href: reference/analysis.md
+    - name: Dependency injection
+      href: reference/dependency-injection.md
     - name: Network requirements
       href: reference/network-requirements.md
     - name: Errors and exceptions
@@ -200,6 +202,8 @@
       href: reference/diagnostics.md
     - name: RFC conformance
       href: reference/rfc-conformance.md
+    - name: Compatibility and support
+      href: reference/compatibility-and-support.md
     - name: Limits and known issues
       href: reference/limits-and-known-issues.md
     - name: Glossary

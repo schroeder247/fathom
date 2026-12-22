@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Docs for the architect.** A *Dependency injection* reference: every registration call, the package it is in, what
+  it lets you inject, the keyed services, and what to register first to replace a default. *Compatibility and support*:
+  platforms, SNMP versions and transports, which packages are AOT-compatible, what an alpha may break and where fixes
+  go. The API reference now covers `Fathom.Snmp.AgentX`, `Fathom.Snmp.Configuration`, `Fathom.Snmp.Mib.Runtime` and
+  `Fathom.Snmp.Compute`.
 - **Docs for the person who runs it.** An *Operate* group in the how-to guides: *Deploy Fathom* (as a hosted service,
   under systemd, in a container), *Monitor Fathom* (every metric instrument, the health check, what to alert on),
   *Harden a deployment*, *Alert on a condition*, a symptom table at the top of *Troubleshoot* and a capacity section in
