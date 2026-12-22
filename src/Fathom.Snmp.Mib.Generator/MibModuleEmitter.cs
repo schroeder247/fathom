@@ -90,7 +90,8 @@ internal static class MibModuleEmitter
     /// Textual conventions in scope, by name: an object typed by one takes its named numbers, so a column declared
     /// <c>SYNTAX AcmeStatus</c> is the convention's enum rather than a bare integer, and its DISPLAY-HINT.
     /// </param>
-    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus, IReadOnlyDictionary<string, SmiTextualConvention>? conventions = null)
+    /// <param name="lost">Given the definitions that hang under a name nothing defines, once every entry has been read.</param>
+    internal static IEnumerable<Entry> Placed(IEnumerable<SmiRawDefinition> parsed, ImmutableArray<Entry> corpus, IReadOnlyDictionary<string, SmiTextualConvention>? conventions = null, ICollection<SmiRawDefinition>? lost = null)
     {
         var known = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (Entry entry in corpus) known[entry.Name] = entry.Oid;
@@ -119,7 +120,12 @@ internal static class MibModuleEmitter
                 placed.Add((raw, oid));
             }
 
-            if (still.Count == pending.Count) break;                  // nothing placed this pass: the rest anchor on nothing known
+            if (still.Count == pending.Count)                         // nothing placed this pass: the rest anchor on nothing known
+            {
+                foreach (SmiRawDefinition raw in pending) lost?.Add(raw);
+                break;
+            }
+
             still.Reverse();                                         // keep the order the passes walk it in
             pending = still;
         }

@@ -32,6 +32,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     private readonly SnmpSessionTelemetry _telemetry;
     private readonly ConcurrentDictionary<IPEndPoint, Lazy<Task<Session>>> _sessions = new();
     private readonly CancellationTokenSource _stop = new();
+    private volatile bool _disposed;
 
     /// <summary>An exchange that opens DTLS sessions with <paramref name="options"/>, asked per agent.</summary>
     /// <param name="options">The client options for an agent: its client certificate, and how the agent's certificate is judged.</param>
@@ -82,6 +83,10 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
             throw new SnmpUnreachableException(
                 SnmpUnreachableReason.NoAnswer, target, $"'{target}' did not answer within {timeout.TotalSeconds:0.##}s over DTLS");
         }
+        catch (Exception failure) when (_disposed && failure is (IOException or SocketException or ObjectDisposedException))
+        {
+            throw new ObjectDisposedException(nameof(DtlsSnmpExchange), failure);                 // this end closed it: the device did not fail
+        }
         catch (IOException) when (retryOnPeerClose && session.PeerClosed)
         {
             return null;
@@ -117,6 +122,7 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     {
         while (true)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             Lazy<Task<Session>> opening = _sessions.GetOrAdd(target, endPoint => new Lazy<Task<Session>>(() => Task.Run(() => Open(endPoint))));
             Session session;
             try
@@ -217,6 +223,8 @@ public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        if (_disposed) return;
+        _disposed = true;
         await _stop.CancelAsync().ConfigureAwait(false);
         var reading = new List<Task>();
         foreach ((IPEndPoint target, Lazy<Task<Session>> opening) in _sessions)

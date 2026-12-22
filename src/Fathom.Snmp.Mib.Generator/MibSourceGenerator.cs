@@ -163,9 +163,9 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 
         // A whole module, the same way: a class the author declared with [MibModule("X")], filled with every
         // object X defines -- from the shipped corpus index and from the .mib files given to the compiler.
-        IncrementalValuesProvider<ImmutableArray<SmiRawDefinition>> raw = context.AdditionalTextsProvider
+        IncrementalValuesProvider<Parsed> raw = context.AdditionalTextsProvider
             .Where(static file => file.Path.EndsWith(".mib", StringComparison.OrdinalIgnoreCase))
-            .Select(static (file, cancellationToken) => ReadRaw(file, cancellationToken));
+            .Select(static (file, cancellationToken) => new Parsed(file.Path, ReadRaw(file, cancellationToken)));
         // The conventions each file defines, so a column typed by one another file defines is its type (beta MIB-003: FnIndex
         // in FORTINET-CORE-MIB, used by FORTINET-FORTIGATE-MIB, made every such column a string).
         IncrementalValuesProvider<ImmutableArray<SmiTextualConvention>> defined = context.AdditionalTextsProvider
@@ -183,7 +183,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
 
         context.RegisterSourceOutput(moduleHooks.Collect().Combine(raw.Collect()).Combine(compileAll).Combine(defined.Collect()), static (production, all4) =>
         {
-            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<ImmutableArray<SmiRawDefinition>> parsed), Directory? asked), ImmutableArray<ImmutableArray<SmiTextualConvention>> files) = all4;
+            (((ImmutableArray<MibModuleEmitter.ModuleHook> declared, ImmutableArray<Parsed> parsed), Directory? asked), ImmutableArray<ImmutableArray<SmiTextualConvention>> files) = all4;
 
             // The modules the files hold that no class declares.
             List<MibModuleEmitter.ModuleHook> hooks = [.. declared];
@@ -196,7 +196,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
                 // Case-insensitively: CISCO-VSIMASTER-MIB and CISCO-VSI-MASTER-MIB are CiscoVsimasterMib and CiscoVsiMasterMib,
                 // two legal classes, but the compiler compares generated file names ignoring case.
                 var names = new HashSet<string>(declared.Select(static hook => $"{hook.Namespace}.{hook.Name}"), StringComparer.OrdinalIgnoreCase);
-                foreach (string module in parsed.SelectMany(static file => file).Select(static d => d.Module).Distinct(StringComparer.Ordinal).OrderBy(static m => m, StringComparer.Ordinal))
+                foreach (string module in parsed.SelectMany(static file => file.Definitions).Select(static d => d.Module).Distinct(StringComparer.Ordinal).OrderBy(static m => m, StringComparer.Ordinal))
                 {
                     if (!MibModuleEmitter.Matches(module, directory.Include) || !taken.Add(module)) continue;
                     string name = MibModuleEmitter.ClassOf(module);
@@ -214,7 +214,9 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
             ImmutableArray<MibModuleEmitter.Entry> shipped = MibModuleEmitter.Shipped;
             var conventions = new Dictionary<string, SmiTextualConvention>(StringComparer.Ordinal);
             foreach (SmiTextualConvention convention in files.SelectMany(static file => file)) conventions.TryAdd(convention.Name, convention);
-            List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static module => module), shipped, conventions), .. shipped];
+            var lost = new List<SmiRawDefinition>();
+            List<MibModuleEmitter.Entry> all = [.. MibModuleEmitter.Placed(parsed.SelectMany(static file => file.Definitions), shipped, conventions, lost), .. shipped];
+            SayMissing(production, lost, hooks, parsed);
             var corpus = new MibModuleEmitter.CorpusIndex(all);                // indexed once, not once per module
             foreach (MibModuleEmitter.ModuleHook hook in hooks)
             {
@@ -242,6 +244,23 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
                     $"{(hook.Namespace.Length == 0 ? "" : hook.Namespace + ".")}{hook.Name}.MibTable.g.cs",
                     SourceText.From(FillRow(hook, definitions), Encoding.UTF8));
         });
+    }
+
+    /// <summary>One .mib file and the definitions it holds.</summary>
+    private readonly record struct Parsed(string Path, ImmutableArray<SmiRawDefinition> Definitions);
+
+    // What a module lost because its parent is in a file the project lacks (FA2001), as the run-time import says it: the class
+    // came out empty, and only the first use of it failed, with a missing member (beta DEV-010). Of the modules compiled
+    // here; another's is not this project's to mend.
+    private static void SayMissing(SourceProductionContext production, List<SmiRawDefinition> lost, List<MibModuleEmitter.ModuleHook> hooks, ImmutableArray<Parsed> files)
+    {
+        var compiled = new HashSet<string>(hooks.Select(static hook => hook.Module), StringComparer.Ordinal);
+        foreach (SmiMissingAnchor missing in SmiMissingAnchor.Of(lost.Where(d => compiled.Contains(d.Module))))
+        {
+            SmiDiagnostic said = missing.Diagnostic;
+            string path = files.First(file => file.Definitions.Any(d => d.Module == missing.Module)).Path;
+            production.ReportDiagnostic(Diagnostic.Create(DefinitionSkipped, Location.Create(path, default, default), said.Module, $"{said.Symbol}: {said.Message}"));
+        }
     }
 
     /// <summary>

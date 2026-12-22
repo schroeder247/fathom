@@ -110,10 +110,10 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
             else reply!.TrySetResult(datagram);
         }
 
-        public void Cancel()
+        public void Fail(Exception failure)
         {
-            arrived?.Writer.TryComplete();
-            reply?.TrySetCanceled();
+            arrived?.Writer.TryComplete(failure);
+            reply?.TrySetException(failure);
         }
     }
 
@@ -385,6 +385,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
         RateLimitLease lease = await _inFlight.AcquireAsync(1, cancellationToken).ConfigureAwait(false);
         if (lease.IsAcquired) return lease;
 
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);              // the limiter, disposed, lets its queue go unserved
         lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter);
         lease.Dispose();
         throw new SnmpOverloadedException(
@@ -486,7 +487,9 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
         foreach (Socket socket in _sockets) socket.Dispose();
         if (_sockets6 is { IsValueCreated: true } six) foreach (Socket socket in six.Value) socket.Dispose();
 
-        foreach (Waiting waiting in _pending.Values.SelectMany(static held => held)) waiting.Cancel();
+        // Failed and not cancelled: a cancellation nobody asked for reads as a device that did not answer, and a scope's read
+        // came back short instead of saying what happened to it (beta BRK-008).
+        foreach (Waiting waiting in _pending.Values.SelectMany(static held => held)) waiting.Fail(new ObjectDisposedException(nameof(UdpSnmpExchange)));
         _pending.Clear();
         _inFlight?.Dispose();
         _stop.Dispose();

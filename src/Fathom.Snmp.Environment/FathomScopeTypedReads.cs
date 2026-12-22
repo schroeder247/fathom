@@ -21,7 +21,8 @@ namespace Fathom;
 /// entry, and <c>TryGetValue</c> says so — where a single target's read has to throw, because it must return
 /// a value. A table is the exception that proves it: an empty table is an answer, so every target has one.
 /// A target that does not answer at all, or answers with an error, is left out of the answer and the others are
-/// read: one dark device does not cost the scope its reading. Ask a single target to have its failure thrown.
+/// read: one dark device does not cost the scope its reading. A device this process had no room to ask is neither, and the
+/// read throws <see cref="SnmpOverloadedException"/>. Ask a single target to have its failure thrown.
 /// </para>
 /// <para>
 /// A target node is a scope of one, and the overloads on <see cref="IFathomTargetNode"/> keep its answer the
@@ -335,6 +336,12 @@ public static class FathomScopeTypedReads
 
         // The stream carries its caller's token: the read was asked with it.
         List<SnmpVariableSample> samples = await stream.ToListAsync().ConfigureAwait(false);
+
+        // A device this process had no room to ask is not one that did not answer: left out, a live device looked dead
+        // (beta BRK-009).
+        if (samples.FirstOrDefault(static sample => sample.Failure is SnmpOverloadedException) is { Failure: SnmpOverloadedException refused } first)
+            throw new SnmpOverloadedException(
+                $"{samples.Where(static sample => sample.Failure is SnmpOverloadedException).Select(static sample => sample.Target).Distinct().Count()} device(s) beneath '{scope.Name}' were not asked, '{first.Target}' first: {refused.Message}", refused);
 
         var answers = new Dictionary<string, T>(StringComparer.OrdinalIgnoreCase);
         foreach ((IFathomTargetNode node, IReadOnlyList<SnmpVariableSample> answered) in samples.PerTarget(scope))

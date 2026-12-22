@@ -125,6 +125,19 @@ public static class SnmpChannelDecorators
     /// <summary>This channel under a confinement already resolved: the one a node hands the channels beneath it.</summary>
     internal static ISnmpChannel Within(this ISnmpChannel channel, SnmpConfinement confinement) => new ConfinedSnmpChannel(channel, confinement);
 
+    /// <summary>
+    /// Refuse what a confinement on this channel would refuse, before a poll of it is started: each tick would be refused, and
+    /// a typed watch, which yields only what a device said, would be silent for ever.
+    /// </summary>
+    /// <param name="channel">The channel about to be polled.</param>
+    /// <param name="asked">What it will be asked, resolved.</param>
+    /// <exception cref="SnmpRefusedException">A confinement does not cover it.</exception>
+    internal static void EnsureCovers(this ISnmpChannel channel, SnmpObjectReference asked)
+    {
+        for (ISnmpChannel? link = channel; link is not null; link = (link as SnmpChannelDecorator)?.Beneath)
+            (link as ConfinedSnmpChannel)?.Checked(asked);
+    }
+
     /// <summary>This module client, with writes refused.</summary>
     /// <typeparam name="TClient">The generated client.</typeparam>
     /// <param name="client">The client to confine.</param>
@@ -155,7 +168,7 @@ public static class SnmpChannelDecorators
         ISnmpChannel inner, SnmpConfinement confinement)
         : SnmpChannelDecorator(inner)
     {
-        private SnmpObjectReference Checked(SnmpObjectReference reference) => confinement.Checked(reference, Target.Name);
+        public SnmpObjectReference Checked(SnmpObjectReference reference) => confinement.Checked(reference, Target.Name);
 
         public override IAsyncEnumerable<SnmpVariableSample> GetAsync(
             IReadOnlyList<SnmpObjectReference> objects, CancellationToken cancellationToken = default)

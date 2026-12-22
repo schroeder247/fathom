@@ -15,6 +15,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   step starts its context, so its rule fires; and Install gives the two project-file items that turn a vendor's `.mib` into
   C# when you reference a checkout. A test compiles each page as one program and runs the first two.
 
+- **The build says when a MIB's parent is missing.** A module whose objects hang under a name no `.mib` file in the project
+  defines compiled to an empty class in silence; it is now warning FA2001, in the words of the run-time import.
+
 - **`FathomSecrets.Register<T>()`**: name a model whose properties carry `[Secret]`, and its keys are redacted,
   encrypted and audited like the SDK's own. Naming the type is what keeps the marks in a trimmed or native AOT binary;
   `Register(Assembly)` stays for an untrimmed application and says so.
@@ -675,6 +678,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **What you hold follows a reload.** A target, a scope, an environment or a typed client taken before the configuration
+  changed went on reading, and writing, the device at its old address. It now asks the one the configuration has, and fails by
+  name once the configuration has it no longer. A service given its `IFathomTargetNode` in a constructor sees every reload.
+- **A read of many devices never comes back short in silence.** One overtaken by a dispose throws `ObjectDisposedException`,
+  one across more devices than `Exchange:InFlight` waits its turn, and a device there was still no room to ask is a
+  `SnmpOverloadedException`, whose message now names the key to raise. Each used to look like devices that did not answer.
+- **A guarded watch outside its subtree is refused at once**, where it waited for ever.
+- **A tree declared in code (`AddFathom(f => ...)`) is a configured one to `Watch`**: watching what nothing polls names the variable
+  to add, and an interval in the call is refused.
 
 - **A YAML file with a circular alias is refused** naming the key and line, where it ran the process out of stack: one bad
   save of a followed file ended the shell or the service.
@@ -1448,6 +1461,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A typed read of a scope throws `SnmpOverloadedException`** when this process had no room to ask one of its devices, where
+  that device was left out of the answer.
 - **A setting said in the wrong shape stops the start.** A value where a section or a list belongs (`Discover: 10.0.0.0/30`,
   `Variables: [ sysName ]`, `Targets: core-1`), keys beneath a word that is one value (`Rate: { PerSecond: 50 }`), and a
   number for a word that is one of a few names are refused by their key. All of them were ignored, or misread, without a
