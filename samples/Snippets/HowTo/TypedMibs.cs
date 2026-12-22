@@ -100,23 +100,4 @@ internal static class TypedMibs
         #endregion
         return fans;
     }
-
-    [ConfigurationExample("typed-mibs-trusted-keys")]
-    public static FathomConfiguration TrustedKeys()
-    {
-        #region typed-mibs-trusted-keys
-        FathomConfiguration configuration = new FathomConfiguration()
-            .WithMibs(mibs =>
-            {
-                mibs.Assemblies.Add("/opt/acme/mibs/acme");
-                mibs.TrustedKeys.Add("""
-                    -----BEGIN PUBLIC KEY-----
-                    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE8WvkFZMI2/5kbrbupJEBTDkX0rRy
-                    wDy+zZsLhbQIX9ww3lOc6HUR7IgvPvYYo5UR96zrRjGaEHlDlLB38ZSCpQ==
-                    -----END PUBLIC KEY-----
-                    """);
-            });
-        #endregion
-        return configuration;
-    }
 }

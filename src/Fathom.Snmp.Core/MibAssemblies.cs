@@ -84,9 +84,9 @@ public enum MibAssemblyState
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Only what Fathom produced, or what the configuration names.</b> The loader never enumerates a directory
-/// for assemblies: an entry is found from a source file the configuration names (its path decides the entry),
-/// and an assembly elsewhere is loaded only when <c>Mibs:Assemblies</c> names it. Either way the manifest must
+/// <b>Only what Fathom compiled here.</b> The loader never enumerates a directory for assemblies: an entry is
+/// found from a source file the configuration names (its path decides the entry), and a configuration names MIB
+/// text, never an assembly. The manifest must
 /// verify under a scope's public key, the assembly must hash to what it says, and its sources must hash to what
 /// they were — and the bytes loaded are the bytes hashed, so a file swapped after the check is never the one run.
 /// </para>
@@ -204,21 +204,7 @@ public static class MibAssemblyStore
     /// <param name="assembly">The assembly's bytes, when <see cref="MibAssemblyState.Current"/>.</param>
     /// <param name="reason">Why it is not current.</param>
     public static MibAssemblyState Check(string entry, IEnumerable<ECDsa> keys, out MibAssemblyManifest? manifest, out byte[]? assembly, out string reason)
-        => Check(entry, keys, vouching: [], out manifest, out assembly, out reason);
-
-    /// <summary>
-    /// <b>Check an entry, where some keys vouch for what they sign</b> — the configuration's trusted keys, whose
-    /// signer built the assembly elsewhere: a manifest that verifies under one is not held to MIB text on this machine.
-    /// </summary>
-    /// <param name="entry">The entry's directory, or an assembly path whose directory is the entry.</param>
-    /// <param name="keys">The public keys a manifest may verify under: the scopes'.</param>
-    /// <param name="vouching">Further keys it may verify under, whose signature stands for the sources.</param>
-    /// <param name="manifest">The manifest, when it verified.</param>
-    /// <param name="assembly">The assembly's bytes, when <see cref="MibAssemblyState.Current"/>.</param>
-    /// <param name="reason">Why it is not current.</param>
-    public static MibAssemblyState Check(string entry, IEnumerable<ECDsa> keys, IEnumerable<ECDsa> vouching, out MibAssemblyManifest? manifest, out byte[]? assembly, out string reason)
     {
-        ArgumentNullException.ThrowIfNull(vouching);
         ArgumentNullException.ThrowIfNull(entry);
         ArgumentNullException.ThrowIfNull(keys);
         manifest = null;
@@ -233,15 +219,10 @@ public static class MibAssemblyStore
 
         byte[] signed = File.ReadAllBytes(manifestPath);
         byte[] signature = File.Exists(signaturePath) ? File.ReadAllBytes(signaturePath) : [];
-        bool vouched = false;
         if (!keys.Any(key => key.VerifyData(signed, signature, HashAlgorithmName.SHA256)))
         {
-            vouched = vouching.Any(key => key.VerifyData(signed, signature, HashAlgorithmName.SHA256));
-            if (!vouched)
-            {
-                reason = "its manifest's signature does not verify under this machine's or this user's key, or a trusted key";
-                return MibAssemblyState.Refused;
-            }
+            reason = NotCompiledHere;
+            return MibAssemblyState.Refused;
         }
 
         manifest = System.Text.Json.JsonSerializer.Deserialize(signed, MibAssemblyJson.Default.MibAssemblyManifest)!;
@@ -260,7 +241,7 @@ public static class MibAssemblyStore
             return MibAssemblyState.Stale;
         }
 
-        foreach (MibSourceHash source in vouched ? [] : manifest.Sources)
+        foreach (MibSourceHash source in manifest.Sources)
         {
             if (!File.Exists(source.Path) || !string.Equals(Hash(source.Path), source.Sha256, StringComparison.Ordinal))
             {
@@ -275,43 +256,10 @@ public static class MibAssemblyStore
     }
 
     /// <summary>
-    /// The configuration's trusted keys (<see cref="SnmpMibOptions.TrustedKeys"/>) as keys: each PEM text, or the path
-    /// of a PEM or DER file.
+    /// Why an assembly Fathom did not compile on this machine is refused: only what this user or this machine
+    /// compiled, and signed with a key only they hold, is ever loaded as code. The remedy is the MIB text.
     /// </summary>
-    /// <param name="keys">The keys as the configuration says them.</param>
-    /// <exception cref="FormatException">One is neither a public key nor a file holding one; the message names it.</exception>
-    public static IReadOnlyList<ECDsa> TrustedKeys(IEnumerable<string> keys)
-    {
-        ArgumentNullException.ThrowIfNull(keys);
-        var trusted = new List<ECDsa>();
-        foreach (string said in keys)
-        {
-#pragma warning disable CA2000 // the key is the caller's: it is returned, and a verifier holds it for as long as it checks
-            var key = ECDsa.Create();
-#pragma warning restore CA2000
-            try
-            {
-                if (said.Contains("-----BEGIN", StringComparison.Ordinal)) key.ImportFromPem(said);
-                else if (File.Exists(said))
-                {
-                    byte[] bytes = File.ReadAllBytes(said);
-                    string text = System.Text.Encoding.ASCII.GetString(bytes);
-                    if (text.Contains("-----BEGIN", StringComparison.Ordinal)) key.ImportFromPem(text);
-                    else key.ImportSubjectPublicKeyInfo(bytes, out _);
-                }
-                else throw new FormatException($"the trusted key '{said}' is neither a PEM public key nor a file that exists");
-            }
-            catch (Exception failed) when (failed is CryptographicException or ArgumentException)
-            {
-                key.Dispose();
-                throw new FormatException($"the trusted key '{(said.Length > 60 ? said[..60] + "..." : said)}' is not an EC public key: {failed.Message}", failed);
-            }
-
-            trusted.Add(key);
-        }
-
-        return trusted;
-    }
+    public const string NotCompiledHere = "it was not compiled here: its manifest's signature does not verify under this user's or this machine's key. A compiled MIB assembly loads only where Fathom compiled it; name the .mib file in Mibs:Modules or Mibs:Directories instead, and it is compiled here";
 
     /// <summary>
     /// A scope's public key, when the scope has one it can trust: none, or the one its first compile made. A key

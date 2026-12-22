@@ -313,7 +313,8 @@ simulator, a proxy, a twin of a device that was read. What was bound from a devi
 A vendor module given as text need not wait for a build. With `Fathom.Snmp.Mib.Runtime` registered
 (`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the configuration's `Mibs:` names
 is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible load
-context; `Mibs: Assemblies:` names compiled assemblies to load directly, compiler or not. `MibTypes`, in the
+context; a host without the compiler loads what is already compiled there and current. A configuration names MIB
+text, never an assembly: an instance runs only the MIB code it compiled itself. `MibTypes`, in the
 container, is every module the context knows as a type — the built-in ones, then the machine's cache, then the
 user's — by module name, with tables and groups by OID. The cache, its keys and what the loader checks are in the
 [typed MIBs how-to](../how-to/typed-mibs.md#5a-compile-vendor-mib-text-into-types-at-run-time).
