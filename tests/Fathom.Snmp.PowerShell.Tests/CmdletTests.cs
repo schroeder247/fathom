@@ -1613,7 +1613,7 @@ public sealed class CmdletTests : IAsyncLifetime
 
     /// <summary>
     /// <b>An imported module is types.</b> Import-SnmpMib compiles it — parse, generate, compile, sign, reported as
-    /// progress and completed — writes the assembly to <c>Mibs.Assemblies</c>, and a table of it then reads as its
+    /// progress and completed — names the MIB file in <c>Mibs.Modules</c>, and a table of it then reads as its
     /// compiled records, a group as its record and the module as its snapshot.
     /// </summary>
     [Fact]
@@ -1644,7 +1644,7 @@ public sealed class CmdletTests : IAsyncLifetime
             Assert.Equal("Fathom.Mibs.AcmeMib+AcmeFanEntry", fan.BaseObject.GetType().FullName);
             Assert.Equal("Failed", Text(fan, "acmeFanState"));
             Assert.Equal(["SN-42", "1200"], group.Select(item => item.BaseObject.ToString()));
-            Assert.Contains(context.Options.Mibs!.Assemblies, assembly => assembly.EndsWith("Fathom.Mibs.ACME-MIB.dll", StringComparison.Ordinal));
+            Assert.Contains(context.Options.Mibs!.Modules, module => module.EndsWith("ACME-MIB.mib", StringComparison.Ordinal));   // the text is the word; the assembly is found from it
             Assert.Contains(shell.Streams.Progress, record => record.StatusDescription.Contains("compile ACME-MIB", StringComparison.Ordinal));
             Assert.Equal(ProgressRecordType.Completed, shell.Streams.Progress[^1].RecordType);
         }
