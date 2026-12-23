@@ -15,10 +15,10 @@ address or, with a config, a name.
 | `snmpstatus`, a ping | `fathom probe host` | `Test-SnmpTarget -Target host` | `SnmpProbe` |
 | `snmptranslate -On sysName` | `fathom resolve sysName` | `Resolve-SnmpName -Name sysName` | `mib.TryResolve("sysName", out Oid oid)`, `mib.Describe(oid)` |
 | `snmptranslate -Td` | `fathom describe ifAdminStatus` | `Get-SnmpMibNode -Name ifAdminStatus` | `mib["ifAdminStatus"]` (a `MibNode`) |
-| `snmptrapd` | `fathom traps --listen 0.0.0.0:162` | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
-| `snmptrap`, `snmpinform` | `fathom trap host linkDown ifIndex.2 2`, `--inform` | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | `SnmpNotifications.Trap(...)`, `Inform(...)` |
+| `snmptrapd` | `fathom trap listen --listen 0.0.0.0:162` | `Receive-SnmpTrap` | `UdpSnmpNotificationReceiver` |
+| `snmptrap`, `snmpinform` | `fathom trap send host linkDown ifIndex.2 2`, `--inform` | `Send-SnmpTrap`, `Send-SnmpTrap -Inform` | `SnmpNotifications.Trap(...)`, `Inform(...)` |
 | `snmpd` serving a recording | `fathom serve edge-1.snmprec` | | `SnmpVariableSet.Serve(...)` |
-| a recording for snmpsim | `fathom snapshot host --out edge-1.snmprec` | `Export-SnmpSnapshot -Target host -Path edge-1.snmprec` | `GetSubtreeAsync` |
+| a recording for snmpsim | `fathom record host --out edge-1.snmprec` | `Export-SnmpRecording -Target host -Path edge-1.snmprec` | `GetSubtreeAsync` |
 
 An empty cell means that face does not do the task yet.
 

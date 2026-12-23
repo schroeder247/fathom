@@ -39,12 +39,12 @@ public sealed class CancellationTests : IDisposable
     [Theory]
     [InlineData("walk")]
     [InlineData("table")]
-    [InlineData("snapshot")]
+    [InlineData("record")]
     [InlineData("probe")]
     public async Task Every_command_that_reaches_a_target_ends_the_same_way(string command)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
-        string[] args = command is "probe" or "snapshot" ? [command, Silent, "--timeout", "60s", "--retries", "0"] : [command, Silent, "ifTable", "--timeout", "60s", "--retries", "0"];
+        string[] args = command is "probe" or "record" ? [command, Silent, "--timeout", "60s", "--retries", "0"] : [command, Silent, "ifTable", "--timeout", "60s", "--retries", "0"];
 
         Task<(int Code, string Out, string Error)> run = Cli.RunAsync(CliTerminal.None, new Dictionary<string, string>(), Cli.NoUserConfiguration, stop.Token, args);
         await _silent.ReceiveAsync(TestContext.Current.CancellationToken);

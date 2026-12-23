@@ -1,12 +1,12 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version: https://schroeder247.github.io/fathom/powershell/Set-SnmpIdentify.html
+online version: https://schroeder247.github.io/fathom/powershell/Set-SnmpIdentitySchedule.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 
-# Set-SnmpIdentify
+# Set-SnmpIdentitySchedule
 
 ## SYNOPSIS
 
@@ -15,16 +15,16 @@ Write the config's Identify section: when the tree asks its devices what they ar
 ## SYNTAX
 
 ```
-Set-SnmpIdentify [-Every <TimeSpan>] [-Hops <Int32>] [-Config <FathomHost>] [<CommonParameters>]
+Set-SnmpIdentitySchedule [-Every <TimeSpan>] [-Hops <Int32>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-SnmpIdentify writes the config's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the config now holds it.
+Set-SnmpIdentitySchedule writes the config's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the config now holds it.
 
 A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
 
-The section is written whole: each call replaces the Identify section the config had, so a -Hops given without -Every leaves no period.
+Only what is given changes: a -Hops given without -Every keeps the period the config had, and `-Every $null` takes the period out.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -32,7 +32,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Set-SnmpIdentify | Format-Table -Property Every, Hops
+Set-SnmpIdentitySchedule | Format-Table -Property Every, Hops
 ```
 
 ```Output
@@ -45,7 +45,7 @@ An Identify section: identify once, at start, one hop out.
 
 ### EXAMPLE 2
 ```powershell
-Set-SnmpIdentify | Out-Null
+Set-SnmpIdentitySchedule | Out-Null
 $deadline = (Get-Date).AddSeconds(5)
 while ((Get-FathomConfig).Environments.Targets.Target | Where-Object -FilterScript { -not $_.Identity }) {
     if ((Get-Date) -gt $deadline) { break }
@@ -80,7 +80,7 @@ What one target said: the product its `sysObjectID` names, the enterprise it sit
 
 ### EXAMPLE 4
 ```powershell
-Set-SnmpIdentify | Out-Null
+Set-SnmpIdentitySchedule | Out-Null
 Add-FathomPolicy -Name lldp-capable -When 'Implements("LLDP-MIB")' -Effect Append -Add @{ Tags = @{ lldp = 'yes' } } | Out-Null
 Set-FathomEnvironment -Name lab -Policies lldp-capable | Out-Null
 $deadline = (Get-Date).AddSeconds(5)
@@ -105,7 +105,7 @@ A policy that selects on what a device said, assigned to the lab (until then it 
 
 ### EXAMPLE 5
 ```powershell
-Set-SnmpIdentify -Every 1h -Hops 2 | Out-Null
+Set-SnmpIdentitySchedule -Every 1h -Hops 2 | Out-Null
 Get-FathomConfig -Effective | Where-Object -Property Key -Like 'Identify:*' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
@@ -119,7 +119,7 @@ Ask again every hour, and follow LLDP two cables out from each `lldp://` seed.
 ## PARAMETERS
 
 ### -Every
-How often to identify again, so a device whose firmware changed is seen. An interval: seconds (`3600`), a number with a unit (`1h`, `30m`), or a timespan (`01:00:00`). When not given, the pass runs once, when the config starts.
+How often to identify again, so a device whose firmware changed is seen. An interval: seconds (`3600`), a number with a unit (`1h`, `30m`), or a timespan (`01:00:00`). When not given, the period the config has is kept; with none, the pass runs once, when the config starts.
 
 ```yaml
 Type: TimeSpan
@@ -134,7 +134,7 @@ Accept wildcard characters: False
 ```
 
 ### -Hops
-How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start); 1 when not given.
+How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start). When not given, what the config says is kept; with nothing there, 1.
 
 ```yaml
 Type: Int32
@@ -143,7 +143,7 @@ Aliases:
 
 Required: False
 Position: Named
-Default value: 1
+Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False
 ```

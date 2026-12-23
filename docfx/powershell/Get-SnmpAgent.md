@@ -28,7 +28,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 Add-SnmpAgent -Name replay-a -Bind 127.0.0.1:0 -Serves ./core-1.snmprec | Out-Null
 Add-SnmpAgent -Name replay-b -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -SecurityLevel AuthNoPriv | Out-Null
 Get-SnmpAgent -Name replay-* | Format-Table -Property Name, Bind, SecurityLevel

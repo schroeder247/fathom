@@ -66,13 +66,13 @@ public sealed class FailureTests
 
     /// <summary>A walk of a whole device takes minutes; a path that cannot be written is known before the first request.</summary>
     [Fact]
-    public async Task Snapshot_to_a_folder_that_is_not_there_fails_before_anything_is_asked_of_the_target()
+    public async Task Recording_to_a_folder_that_is_not_there_fails_before_anything_is_asked_of_the_target()
     {
         var agent = new Counting(new SnmpAgent(Recorded()));
         await using ISnmpListener device = agent.Serve();
         string nowhere = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName, "no-such-folder", "edge-1.snmprec");
 
-        (int code, string output, string error) = await Cli.RunAsync("snapshot", device.EndPoint.ToString(), "--out", nowhere);
+        (int code, string output, string error) = await Cli.RunAsync("record", device.EndPoint.ToString(), "--out", nowhere);
 
         Assert.Equal(2, code);
         Assert.Equal("", output);
@@ -81,7 +81,7 @@ public sealed class FailureTests
     }
 
     [Fact]
-    public async Task Snapshot_to_a_folder_this_account_may_not_write_fails_before_anything_is_asked_and_says_to_elevate()
+    public async Task Recording_to_a_folder_this_account_may_not_write_fails_before_anything_is_asked_and_says_to_elevate()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "a folder's mode refuses nobody here");
         var agent = new Counting(new SnmpAgent(Recorded()));
@@ -91,7 +91,7 @@ public sealed class FailureTests
 
         try
         {
-            (int code, _, string error) = await Cli.RunAsync("snapshot", device.EndPoint.ToString(), "--out", Path.Combine(folder, "edge-1.snmprec"));
+            (int code, _, string error) = await Cli.RunAsync("record", device.EndPoint.ToString(), "--out", Path.Combine(folder, "edge-1.snmprec"));
 
             Assert.Equal(1, code);
             Assert.Contains("run elevated", Assert.Single(Cli.Lines(error)), StringComparison.Ordinal);
@@ -110,7 +110,7 @@ public sealed class FailureTests
         string recording = Recording();
         string before = await File.ReadAllTextAsync(recording, TestContext.Current.CancellationToken);
 
-        (int code, _, _) = await Cli.RunAsync("snapshot", "127.0.0.1:9", "--out", recording, "--timeout", "300ms", "--retries", "0");
+        (int code, _, _) = await Cli.RunAsync("record", "127.0.0.1:9", "--out", recording, "--timeout", "300ms", "--retries", "0");
 
         Assert.Equal(3, code);
         Assert.Equal(before, await File.ReadAllTextAsync(recording, TestContext.Current.CancellationToken));

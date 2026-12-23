@@ -10,18 +10,18 @@ using Microsoft.Extensions.Logging;
 namespace Fathom.Cli;
 
 /// <summary>
-/// <b><c>fathom snapshot</c> and <c>fathom serve</c>: a device recorded, and played back.</b> The walk is the SDK's
+/// <b><c>fathom record</c> and <c>fathom serve</c>: a device recorded, and played back.</b> The walk is the SDK's
 /// snapshot, the file snmpsim's <c>.snmprec</c> (<see cref="SnmpRecording"/>), and the agent the SDK's own
 /// (<see cref="SnmpServe"/>) -- so any real device becomes a fixture a test or a demo can talk to.
 /// </summary>
 internal sealed partial class CliApp
 {
-    /// <summary><c>snapshot</c>: walk a device and write what it answered.</summary>
-    internal Task<int> SnapshotAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    /// <summary><c>record</c>: walk a device and write what it answered.</summary>
+    internal Task<int> RecordAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string word = parse.GetValue(_syntax.Target)!;
-        SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.SnapshotSubtree) ?? "1.3.6.1");
-        if (parse.GetValue(_syntax.SnapshotOut) is not { } path)
+        SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.RecordSubtree) ?? "1.3.6.1");
+        if (parse.GetValue(_syntax.RecordOut) is not { } path)
         {
             await using CliSource read = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
             (await read.Source.GetSubtreeAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false)).WriteSnmprec(_out);

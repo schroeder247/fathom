@@ -10,11 +10,11 @@ namespace Fathom.PowerShell;
 /// LibreNMS play back, so a real device becomes a fixture.
 /// </summary>
 /// <example>
-///   <code>Export-SnmpSnapshot -Target core-1 -Path ./core-1.snmprec</code>
+///   <code>Export-SnmpRecording -Target core-1 -Path ./core-1.snmprec</code>
 /// </example>
-[Cmdlet(VerbsData.Export, "SnmpSnapshot", SupportsShouldProcess = true)]
+[Cmdlet(VerbsData.Export, "SnmpRecording", SupportsShouldProcess = true)]
 [OutputType(typeof(void))]
-public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
+public sealed class ExportSnmpRecordingCommand : SnmpCmdletBase
 {
     /// <summary>The file to write; replaced if it exists.</summary>
     [Parameter(Mandatory = true, Position = 1)]
@@ -73,15 +73,15 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
 }
 
 /// <summary>
-/// Read a <c>.snmprec</c> recording -- Export-SnmpSnapshot's, snmpsim's or LibreNMS's -- as the variables it holds,
+/// Read a <c>.snmprec</c> recording -- Export-SnmpRecording's, snmpsim's or LibreNMS's -- as the variables it holds,
 /// one SnmpVariableSet, ready to read by name or to serve.
 /// </summary>
 /// <example>
-///   <code>$recorded = Import-SnmpSnapshot ./core-1.snmprec</code>
+///   <code>$recorded = Import-SnmpRecording ./core-1.snmprec</code>
 /// </example>
-[Cmdlet(VerbsData.Import, "SnmpSnapshot")]
+[Cmdlet(VerbsData.Import, "SnmpRecording")]
 [OutputType(typeof(SnmpVariableSet))]
-public sealed class ImportSnmpSnapshotCommand : FathomCmdlet
+public sealed class ImportSnmpRecordingCommand : FathomCmdlet
 {
     /// <summary>The recording.</summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipelineByPropertyName = true)]

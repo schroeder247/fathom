@@ -124,4 +124,4 @@ is declined.
 ## Next steps
 
 - [Test SNMP code](test-snmp-code.md)
-- [Use the CLI](cli.md) — `fathom export` writes the same template from a terminal
+- [Use the CLI](cli.md) — `fathom template` writes the same template from a terminal

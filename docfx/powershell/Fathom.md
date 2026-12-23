@@ -27,7 +27,7 @@ Write the session's config, and everything written in place, to its file.
 ### [Test-FathomConfig](Test-FathomConfig.md)
 Whether a config file would load: true or false, with what is wrong and where.
 
-### [Get-FathomInForce](Get-FathomInForce.md)
+### [Get-FathomAssignment](Get-FathomAssignment.md)
 List what is in force at a device, and the level that put it there.
 
 ## The config, a noun at a time
@@ -141,7 +141,7 @@ Change an agent: the words given, over what it said.
 ### [Remove-SnmpAgent](Remove-SnmpAgent.md)
 Take an agent out of the config: its socket closes.
 
-### [Set-SnmpIdentify](Set-SnmpIdentify.md)
+### [Set-SnmpIdentitySchedule](Set-SnmpIdentitySchedule.md)
 Say when the tree asks its devices what they are: at start, on a period, and how many cables out.
 
 ### [Export-FathomConfig](Export-FathomConfig.md)
@@ -213,8 +213,8 @@ Expand an SNMPv3 passphrase to the key a secret store should hold instead.
 Export what a device or a scope implements as a Zabbix or Prometheus template.
 
 ## Recordings
-### [Export-SnmpSnapshot](Export-SnmpSnapshot.md)
+### [Export-SnmpRecording](Export-SnmpRecording.md)
 Record what a device answers as a `.snmprec` file, which `fathom serve`, snmpsim and LibreNMS play back.
 
-### [Import-SnmpSnapshot](Import-SnmpSnapshot.md)
+### [Import-SnmpRecording](Import-SnmpRecording.md)
 Read a `.snmprec` recording as the variables it holds.
