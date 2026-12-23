@@ -12,8 +12,9 @@ using Microsoft.Extensions.Logging;
 namespace Fathom;
 
 /// <summary>
-/// <b>A rule: when a sample says this, log that.</b> A predicate over the sample and a message, at a level.
-/// "If this target's <c>ifOperStatus.1</c> comes back 2, warn" is one rule. Rules live at the data plane —
+/// <b>A rule: when a sample says this, raise an alert.</b> A predicate over the sample and a message, at a level.
+/// "If this target's <c>ifOperStatus.1</c> comes back 2, warn" is one rule. It is said once when it becomes true of an
+/// object, and once when it stops being: a port that stays down is one alert, not one each poll. Rules live at the data plane —
 /// declared under the config's <c>watch</c> section or handed to <c>FathomDataPlane.Log</c> — where
 /// every sample is fully stamped and everything done with data begins.
 /// </summary>
@@ -22,6 +23,25 @@ namespace Fathom;
 /// <param name="Message">What to say; the sample's provenance, object and value are structured properties on every match.</param>
 public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel Level, string Message)
 {
+    /// <summary>How long it must stay true before it is said; at once when zero. A port that bounces within it is never said.</summary>
+    public TimeSpan For { get; init; }
+
+    /// <summary>How often to say it again while it stays true; never when <see langword="null"/>. Zero says it of every sample that matches.</summary>
+    public TimeSpan? Repeat { get; init; }
+
+    /// <summary>
+    /// Whether it is about the device and not one object of it, so that it is said once for each device: a rule on
+    /// <see cref="SnmpVariableSample.IsUnreachable"/>. A rule written as text is, when it names no object and no value.
+    /// </summary>
+    public bool PerDevice { get; init; }
+
+    // Which samples are its to judge at all: its watch's. Kept apart from When, because a sample another watch is about does
+    // not say that a device came back.
+    internal Func<SnmpVariableSample, bool>? Admits { get; init; }
+
+    // The rule as the config wrote it, so that a changed config keeps what a rule it did not change has already said.
+    internal string? Text { get; init; }
+
     /// <summary>A rule written as text — the same predicate grammar the data plane parses — compiled once, here, so a typo fails where it was written.</summary>
     /// <param name="when">The predicate over a sample: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</param>
     /// <param name="level">At what level the match is logged.</param>
@@ -29,7 +49,10 @@ public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel
     [RequiresDynamicCode("Compiles a predicate from text at run time. Use the constructor with a lambda under Native AOT.")]
     [RequiresUnreferencedCode("Binds members named in text at run time. Use the constructor with a lambda when trimming.")]
     public static FathomLogRule Parse(string when, LogLevel level, string message)
-        => new(FathomPredicates.Compile(when), level, message);
+    {
+        System.Linq.Expressions.Expression<Func<SnmpVariableSample, bool>> parsed = FathomPredicates.Parse(when);
+        return new(FathomPredicates.Compile(parsed), level, message) { PerDevice = !FathomPredicates.ReadsObject(parsed), Text = when };
+    }
 }
 
 /// <summary>
@@ -235,6 +258,15 @@ public static partial class FathomPredicates
             sample).Compile();
     }
 
+    /// <summary>Whether a predicate asks which object, or what it said; one that does not is about the device.</summary>
+    /// <param name="predicate">The predicate.</param>
+    internal static bool ReadsObject(Expression<Func<SnmpVariableSample, bool>> predicate)
+    {
+        var reads = new ValueReads();
+        reads.Visit(predicate.Body);
+        return reads.Found || reads.Object;
+    }
+
     private static readonly System.Reflection.PropertyInfo FailureProperty = typeof(SnmpVariableSample).GetProperty(nameof(SnmpVariableSample.Failure))!;
 
     /// <summary>Whether an expression reads a sample's value, directly or as its text.</summary>
@@ -242,10 +274,14 @@ public static partial class FathomPredicates
     {
         public bool Found { get; private set; }
 
+        public bool Object { get; private set; }
+
         protected override Expression VisitMember(MemberExpression node)
         {
             if (node.Member.DeclaringType == typeof(SnmpVariableSample) && node.Member.Name is nameof(SnmpVariableSample.Value) or nameof(SnmpVariableSample.Text))
                 Found = true;
+            if (node.Member.DeclaringType == typeof(SnmpVariableSample) && node.Member.Name is nameof(SnmpVariableSample.Object) or nameof(SnmpVariableSample.Rate) or nameof(SnmpVariableSample.Definition))
+                Object = true;
             return base.VisitMember(node);
         }
     }

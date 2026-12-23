@@ -111,7 +111,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the config's text; a sample that matches is logged at that level.
+Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the config's text, logged at that level. It is said once when it becomes true of an object, and once when it is over; `For = '5m'` waits until it has been true that long, and `Repeat = '1h'` says it again while it lasts.
 
 ```yaml
 Type: Hashtable[]

@@ -194,7 +194,7 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
         private static string? Duration(IConfigurationSection written)
         {
             if (written.Value is not { Length: > 0 } text) return written.Value;
-            if (FathomDuration.TryParse(text) is { } duration) return duration.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
+            if (FathomDuration.TryParse(text, orZero: true) is { } duration) return duration.ToString("c", System.Globalization.CultureInfo.InvariantCulture);
             return double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double number) && number != 0
                 ? throw new InvalidOperationException(
                     $"{written.Path}: '{text}' is a number with no unit. Write {text}s for seconds (or a unit of its own: 500ms, 5m, 1h, 2d), or a time span such as 00:00:05; a bare number would be read as {text} days.")

@@ -143,9 +143,9 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     // read, a walk, a table and replayed history all are -- and which this type keeps by being one.
     /// <summary>
     /// Rules on the data: when a sample says this, log that. The plane reads itself once for all of them and
-    /// each rule that matches logs its message with the sample's full provenance, under
-    /// <paramref name="logger"/>'s category — <c>Fathom.Rules.{environment}</c> for the hosted plane.
-    /// A rule is a <c>Where</c> and one structured event, not an engine; disposing the result stops them.
+    /// each rule logs its message with the sample's full provenance when it becomes true of an object, and again
+    /// when it is over (<see cref="FathomAlerts.Alerts"/>), under <paramref name="logger"/>'s category —
+    /// <c>Fathom.Rules.{environment}</c> for the hosted plane. Disposing the result stops them.
     /// </summary>
     /// <param name="logger">Where matches go.</param>
     /// <param name="rules">The rules.</param>
@@ -153,10 +153,13 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     {
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(rules);
-        var tap = new FathomLogTap(logger, [.. rules]);
-        // Stopped by finishing: a sample already polled is still judged, so a reload or a stop never costs an alert.
-        return Read("rules", logger, stop => tap.WriteAsync(Buffered(FathomMonitor.Buffer, stop), CancellationToken.None));
+        return Log(logger, new FathomLogTap(logger, [.. rules]));
     }
+
+    /// <summary>The same, through a tap its caller keeps: a changed config gives it new rules and it goes on reading.</summary>
+    internal IDisposable Log(ILogger logger, FathomLogTap tap)
+        // Stopped by finishing: a sample already polled is still judged, so a reload or a stop never costs an alert.
+        => Read("rules", logger, stop => tap.WriteAsync(Buffered(FathomMonitor.Buffer, stop), CancellationToken.None));
 
     /// <summary>
     /// <b>The observed policies, applied.</b> The plane reads itself once for them: every sample goes to the

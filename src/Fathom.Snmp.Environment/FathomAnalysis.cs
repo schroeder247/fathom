@@ -175,52 +175,19 @@ public static class FathomAnalysis
                 ? sample with { DiscontinuityAt = booted }
                 : sample;
 
-            ulong count = counter.Value.Type is SmiType.Counter32 ? counter.Value.As<uint>() : counter.Value.As<ulong>();
+            ulong count = Counted(counter.Value);
             string series = $"{counter.Environment}/{counter.Scope}/{counter.Target}/{counter.Object.Name}";
             bool seen = previous.TryGetValue(series, out (ulong Count, DateTimeOffset At, bool Broken) before);
 
-            if (seen && counter.At - before.At >= MeasurableInterval)
+            if (seen && PerSecond(before.Count, before.At, counter) is { } rate)
             {
-                if (count >= before.Count)
+                yield return new FathomMeasurement(counter.Object, rate, counter.Definition?.Units is { Length: > 0 } units ? $"{units}/s" : "1/s", counter.At)
                 {
-                    // The counter advanced, so the difference is the difference -- no case analysis, and exact
-                    // for Counter64, which the old `double` arithmetic was not above 2^53.
-                    double seconds = (counter.At - before.At).TotalSeconds;
-                    string unit = counter.Definition?.Units is { Length: > 0 } units ? $"{units}/s" : "1/s";
-                    yield return new FathomMeasurement(counter.Object, (count - before.Count) / seconds, unit, counter.At)
-                    {
-                        Target = counter.Target,
-                        Scope = counter.Scope,
-                        Environment = counter.Environment,
-                        Discontinuity = before.Broken,
-                    };
-                }
-
-                // It went down. A wrap and a reset are indistinguishable on the wire -- both are "smaller than
-                // last time" -- so the device is the only thing that can tell them apart, and it does so in
-                // ifCounterDiscontinuityTime (RFC 2863 §3.1.5) or sysUpTime. When it reports a discontinuity
-                // that predates this interval, nothing restarted during the interval and the decrease is a
-                // genuine wrap: the mod-2^n difference is then exact, and unchecked subtraction *is* that
-                // difference -- no case analysis, and correct for Counter64 where the old double arithmetic
-                // was not above 2^53.
-                else if (counter.DiscontinuityAt is { } reported && reported <= before.At)
-                {
-                    double seconds = (counter.At - before.At).TotalSeconds;
-                    string unit = counter.Definition?.Units is { Length: > 0 } units ? $"{units}/s" : "1/s";
-                    ulong delta = counter.Value.Type is SmiType.Counter32
-                        ? unchecked((uint)count - (uint)before.Count)
-                        : unchecked(count - before.Count);
-                    yield return new FathomMeasurement(counter.Object, delta / seconds, unit, counter.At)
-                    {
-                        Target = counter.Target,
-                        Scope = counter.Scope,
-                        Environment = counter.Environment,
-                    };
-                }
-
-                // Otherwise: no indicator, or one inside the interval. Silence, because the bytes moved are
-                // unknown -- the heuristic this replaced reported 43 M/s for a reboot and the spike sink
-                // alarmed on it (E1).
+                    Target = counter.Target,
+                    Scope = counter.Scope,
+                    Environment = counter.Environment,
+                    Discontinuity = before.Broken && count >= before.Count,
+                };
             }
 
             // E2: the baseline only ever moves forward. It was assigned unconditionally, so a sample arriving
@@ -230,6 +197,38 @@ public static class FathomAnalysis
                 previous[series] = (count, counter.At, Broken: seen && count < before.Count);
         }
     }
+
+    /// <summary>How fast a counter went up between two readings of it, a second; <see langword="null"/> when they do not say.</summary>
+    /// <param name="before">What it counted.</param>
+    /// <param name="since">When.</param>
+    /// <param name="counter">The later reading.</param>
+    internal static double? PerSecond(ulong before, DateTimeOffset since, SnmpVariableSample counter)
+    {
+        if (counter.At - since < MeasurableInterval) return null;
+        double seconds = (counter.At - since).TotalSeconds;
+        ulong count = Counted(counter.Value);
+        // The counter advanced, so the difference is the difference -- no case analysis, and exact for Counter64, which the
+        // old `double` arithmetic was not above 2^53.
+        if (count >= before) return (count - before) / seconds;
+
+        // It went down. A wrap and a reset are indistinguishable on the wire -- both are "smaller than last time" -- so the
+        // device is the only thing that can tell them apart, and it does so in ifCounterDiscontinuityTime (RFC 2863 §3.1.5)
+        // or sysUpTime. When it reports a discontinuity that predates this interval, nothing restarted during the interval
+        // and the decrease is a genuine wrap: the mod-2^n difference is then exact, and unchecked subtraction *is* that
+        // difference. With no indicator, or one inside the interval, silence: the bytes moved are unknown -- the heuristic
+        // this replaced reported 43 M/s for a reboot and the spike sink alarmed on it (E1).
+        if (counter.DiscontinuityAt is not { } reported || reported > since) return null;
+        return (counter.Value.Type is SmiType.Counter32 ? unchecked((uint)count - (uint)before) : unchecked(count - before)) / seconds;
+    }
+
+    /// <summary><paramref name="sample"/> with its <see cref="SnmpVariableSample.Rate"/> since <paramref name="before"/>, when both are readings of one counter.</summary>
+    /// <param name="sample">The reading.</param>
+    /// <param name="before">The one before it.</param>
+    internal static SnmpVariableSample Rated(SnmpVariableSample sample, SnmpVariableSample before)
+        => sample.Value.Type is SmiType.Counter32 or SmiType.Counter64 && before.Value.Type == sample.Value.Type && PerSecond(Counted(before.Value), before.At, sample) is { } rate
+            ? sample with { Rate = rate } : sample;
+
+    private static ulong Counted(SnmpValue value) => value.Type is SmiType.Counter32 ? value.As<uint>() : value.As<ulong>();
 
     /// <summary>
     /// <b>Each series summarised per window.</b> Windows are cut by the measurements' own clock — <c>[start,
