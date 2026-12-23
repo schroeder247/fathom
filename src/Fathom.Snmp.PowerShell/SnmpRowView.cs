@@ -71,8 +71,11 @@ internal static class SnmpRowView
         view.Properties.Add(new PSNoteProperty("Target", target));
         view.Properties.Add(new PSNoteProperty("Index", row.Index.ToString()));            // the arcs as text: an Oid is a list, and would print as one
 
-        // The INDEX columns (ifIndex) restate Index, so the default view spends its two cells on something else.
-        var shown = new List<string> { "Target", "Index" };
+        // An INDEX column the agent answers (ifIndex) restates Index, so the default view spends its two cells on something
+        // else. One read out of the row's OID says what the arcs only spell (a VLAN and a MAC address), so up to two of
+        // those stand in Index's place, and the first of the device's own columns still fits beside them.
+        string[] decoded = [.. row.Keys.Where(column => indexing.Contains(column) && mib.Find(column) is { Access: SmiAccess.NotAccessible })];
+        List<string> shown = decoded.Length is 1 or 2 ? ["Target", .. decoded] : ["Target", "Index"];
         foreach ((string column, SnmpValue value) in row)
         {
             if (view.Properties[column] is not null) continue;                 // a column named like ours keeps ours

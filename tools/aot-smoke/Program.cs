@@ -12,7 +12,7 @@ await using ISnmpListener agent = SnmpVariableSet.From(ports).With(SnmpVariableS
 FathomConfig configuration = new FathomConfig()
     .Environment("lab", lab => lab.WithCommunity("s3cret-read").Assign("patient").WithInterval(TimeSpan.FromSeconds(1)).Variable("sysName").Target("core-1", agent.EndPoint.ToString()))
     // A configured Where is parsed when the config binds: the grammar's members must survive trimming (beta PERF-001).
-    .Watch("named", watch => watch.Where("Object.Name.StartsWith(\"sysName\") && Target.StartsWith(\"core\")").WithSinks("audit"))
+    .Watch("named", watch => watch.Where("Object.Name.StartsWith(\"sysName\") && Target.StartsWith(\"core\") && Value == \"CORE-1\"").WithSinks("audit"))
     // Every other place a condition is written as text, so each is compiled and run in this binary too: a
     // policy's condition over the target, and a sink's over the sample.
     .Policy("patient", policy => policy.Where("Name.StartsWith(\"core\")").Modify(set => set.WithRetries(3)))

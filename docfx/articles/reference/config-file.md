@@ -1067,6 +1067,10 @@ is the variables' business; which of it a consumer cares about is the watch's.
 | `Sinks` | list of names | the sinks it feeds; a sink receives only what the watches naming it let through |
 | `Rules` | list | `When` (a predicate over a sample, in the same grammar), `Level`, `Message` |
 
+A value is compared with a number or with the label the MIB gives it: `Value == 2` and `Value == "down"` are the same
+question of `ifOperStatus`, and case does not matter in the label. `Text` is the rendered value itself, for a part of it:
+`Text.StartsWith("Gi")`.
+
 # [fathom.yaml](#tab/yaml)
 
 <!-- configuration: config-file-watches -->

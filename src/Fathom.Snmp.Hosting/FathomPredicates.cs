@@ -5,6 +5,7 @@ using System.Linq.Dynamic.Core;
 using System.Linq.Dynamic.Core.CustomTypeProviders;
 using System.Linq.Dynamic.Core.Exceptions;
 using System.Linq.Expressions;
+using System.Text.RegularExpressions;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
 
@@ -36,7 +37,7 @@ public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel
 /// keeps the tree, so a second reader — a query pruning what to fetch, a trigger written for another tool —
 /// reads the same expression the plane compiles, and one rule stated once is one fact everywhere.
 /// </summary>
-public static class FathomPredicates
+public static partial class FathomPredicates
 {
     // Why the entry points that read a config (AddSnmp, AddFathom, FathomHost.From, FathomConfig.Bind)
     // carry no RequiresDynamicCode of their own though a Where or When in the config is compiled from text.
@@ -146,7 +147,11 @@ public static class FathomPredicates
     /// decides what to fetch. Compiling is a separate step so that text and a lambda arrive at the planner as
     /// the same thing, and neither gets a pruning rule the other lacks.
     /// </summary>
-    /// <param name="predicate">The filter.</param>
+    /// <param name="predicate">
+    /// The filter. A value compared with a word is compared by its label, ignoring case: <c>Value == "down"</c> is the
+    /// sample's <see cref="SnmpVariableSample.Text"/>, since an SNMP value is a number and <c>down</c> is what the MIB
+    /// calls it.
+    /// </param>
     // The grammar's members, kept through trimming: Dynamic LINQ finds them by reflection, and a member the trimmer took
     // reads as a type name it cannot find ("Type 'Object.Name' not found") only in a native binary (beta PERF-001).
     [DynamicDependency(Grammar, typeof(SnmpVariableSample))]
@@ -177,7 +182,7 @@ public static class FathomPredicates
         try
         {
             return (Expression<Func<SnmpVariableSample, bool>>)DynamicExpressionParser.ParseLambda<SnmpVariableSample, bool>(
-                Config, createParameterCtor: false, predicate);
+                Config, createParameterCtor: false, Labelled(predicate));
         }
         // Dynamic LINQ says a parse error as its own exception and a comparison of two types that have none -- an SnmpValue
         // with text, Value == "down" -- as the expression library's InvalidOperationException; both are the text's fault,
@@ -187,6 +192,21 @@ public static class FathomPredicates
             throw new ArgumentException($"'{predicate}' is not a predicate over a sample: {failed.Message}", nameof(predicate), failed);
         }
     }
+
+    // A quoted text, or Value beside one across an equality. The lone text is what keeps a comparison spelled inside
+    // another's quotes out of it: a match begins at the first quote and takes the whole text.
+    [GeneratedRegex("""(?<![\w.@])Value\s*(?<op>==?|!=|<>)\s*(?<word>"(?:[^"\\]|\\.)*")|(?<word>"(?:[^"\\]|\\.)*")(?:\s*(?<op>==?|!=|<>)\s*Value\b(?!\s*[.(\[]))?""", RegexOptions.CultureInvariant)]
+    private static partial Regex ValueBesideWord();
+
+    // Value == "down", as the shell's { $_.Value -eq 'down' } is written: the label's comparison. A quoted number is left
+    // for the parser to refuse, because an enumeration's text is its label and would never equal it.
+    private static string Labelled(string predicate) => ValueBesideWord().Replace(predicate, static match =>
+    {
+        string word = match.Groups["word"].Value;
+        if (!match.Groups["op"].Success || double.TryParse(word.AsSpan(1, word.Length - 2), System.Globalization.CultureInfo.InvariantCulture, out _)) return match.Value;
+        string not = match.Groups["op"].Value is "!=" or "<>" ? "!" : string.Empty;
+        return $"{not}string.Equals(Text, {word}, StringComparison.OrdinalIgnoreCase)";
+    });
 
     /// <summary>A predicate written as text, compiled — what the plane's filter and a policy's rules run.</summary>
     /// <param name="predicate">The filter.</param>

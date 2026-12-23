@@ -10,7 +10,7 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-A device's neighbour cache (IP-MIB ipNetToPhysicalTable): which address is at which MAC, on which interface.
+A device's neighbour cache (IP-MIB ipNetToPhysicalTable, or the older ipNetToMediaTable): which address is at which MAC, on which interface.
 
 ## SYNTAX
 
@@ -21,7 +21,7 @@ Get-SnmpArpEntry [-Target] <Object> [-Community <string>] [-Timeout <timespan>] 
 
 ## DESCRIPTION
 
-Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
+Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable`, or, when that holds nothing, the `ipNetToMediaTable` it replaced, which older switches still answer alone. It emits one object per entry: Target (the device), Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …; empty from the older table, which has none).
 
 Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 

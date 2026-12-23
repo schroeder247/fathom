@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
+using System.Net.NetworkInformation;
 using Fathom.Mibs;
 using Fathom.Snmp;
 
@@ -125,7 +126,7 @@ public sealed class GetSnmpLinkCommand : FathomCmdlet
     }
 }
 
-/// <summary>A device's neighbour cache (IP-MIB <c>ipNetToPhysicalTable</c>): which address is at which MAC, on which interface.</summary>
+/// <summary>A device's neighbour cache (IP-MIB <c>ipNetToPhysicalTable</c>, or the older <c>ipNetToMediaTable</c>): which address is at which MAC, on which interface.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpArpEntry")]
 [OutputType(typeof(PSObject))]
 public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
@@ -148,28 +149,35 @@ internal static class SnmpArp
     /// The device's neighbour cache, one object per entry, each naming the device it came from: several devices piped
     /// in (<c>'core-1', 'core-2' | Get-SnmpArpEntry</c>) are one list, and an entry without its device says nothing.
     /// </summary>
+    /// <remarks>
+    /// RFC 4293 deprecated <c>ipNetToMediaTable</c> for <c>ipNetToPhysicalTable</c>, which adds IPv6; a device that never
+    /// followed answers only the older one, so it is read when the newer one holds nothing.
+    /// </remarks>
     /// <param name="device">What to read.</param>
     /// <param name="target">The device's name, for each entry's <c>Target</c>.</param>
     /// <param name="cancellationToken">Stops the read.</param>
     public static IReadOnlyList<PSObject> Entries(ISnmpQueryable device, string target, CancellationToken cancellationToken)
     {
-        List<PSObject> entries = [];
         // INDEX { ipNetToPhysicalIfIndex, ipNetToPhysicalNetAddressType, ipNetToPhysicalNetAddress }: each row's key,
         // typed; the address is its octets, written as its type says (10.0.0.1, fe80::1%4).
-        foreach (((int ifIndex, _, SnmpInetAddress address), IpMib.IpNetToPhysicalEntry row) in device.GetAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult())
-        {
-            var entry = new PSObject();
-            entry.Properties.Add(new PSNoteProperty("Target", target));
-            entry.Properties.Add(new PSNoteProperty("Interface", ifIndex));
-            entry.Properties.Add(new PSNoteProperty("Address", address.ToString()));
-            entry.Properties.Add(new PSNoteProperty("PhysicalAddress", row.IpNetToPhysicalPhysAddress?.ToString()));
-            entry.Properties.Add(new PSNoteProperty("Type", row.IpNetToPhysicalType.ToString()));
-            entry.Properties.Add(new PSNoteProperty("State", row.IpNetToPhysicalState.ToString()));
-            entry.TypeNames.Insert(0, "Fathom.SnmpArpEntry");
-            entries.Add(entry);
-        }
+        PSObject[] entries = [.. device.GetAsync(IpMib.IpNetToPhysicalTable, cancellationToken).AsTask().GetAwaiter().GetResult()
+            .Select(row => Entry(target, row.Key.Item1, row.Key.Item3.ToString(), row.Value.IpNetToPhysicalPhysAddress, row.Value.IpNetToPhysicalType.ToString(), row.Value.IpNetToPhysicalState.ToString()))];
+        return entries.Length > 0 ? entries
+            : [.. device.GetAsync(IpMib.IpNetToMediaTable, cancellationToken).AsTask().GetAwaiter().GetResult()
+                .Select(row => Entry(target, row.Key.Item1, row.Key.Item2.ToString(), row.Value.IpNetToMediaPhysAddress, row.Value.IpNetToMediaType.ToString(), state: null))];
+    }
 
-        return entries;
+    private static PSObject Entry(string target, int ifIndex, string address, PhysicalAddress? physical, string? type, string? state)
+    {
+        var entry = new PSObject();
+        entry.Properties.Add(new PSNoteProperty("Target", target));
+        entry.Properties.Add(new PSNoteProperty("Interface", ifIndex));
+        entry.Properties.Add(new PSNoteProperty("Address", address));
+        entry.Properties.Add(new PSNoteProperty("PhysicalAddress", physical?.ToString()));
+        entry.Properties.Add(new PSNoteProperty("Type", type));
+        entry.Properties.Add(new PSNoteProperty("State", state));
+        entry.TypeNames.Insert(0, "Fathom.SnmpArpEntry");
+        return entry;
     }
 }
 

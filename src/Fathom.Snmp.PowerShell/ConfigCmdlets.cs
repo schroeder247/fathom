@@ -368,6 +368,8 @@ public sealed class TestFathomConfigCommand : PSCmdlet
                 try
                 {
                     _ = read.Environments.Targets.Count;                                 // the tree composed, as fathom config validate does
+                    // Known without starting it: a sink this session cannot make is what Set-FathomConfig would refuse.
+                    if (read.GetUnregisteredSinks() is [string unregistered, ..]) throw new InvalidOperationException(unregistered);
                     return read;
                 }
                 catch

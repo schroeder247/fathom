@@ -66,6 +66,7 @@ public static class MibIndex
                 Module = fields[2],
                 Kind = MibIndexCells.Kind(fields[3]),
                 Syntax = ParseSyntax(fields[4]),
+                FixedLength = ParseSyntax(fields[4]) is SmiType.OctetString ? MibIndexCells.FixedLength(fields[4]) : 0,
                 SyntaxName = Field(fields, 5),
                 Enumeration = MibIndexCells.Enumeration(Field(fields, 6)),
                 Access = MibIndexCells.Access(Field(fields, 7)),

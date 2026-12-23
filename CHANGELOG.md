@@ -688,6 +688,20 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **Five wrong answers in a network admin's day.**
+  - `fathom get`, `probe`, `walk`, `table` and `identify` over a scope whose devices a `Discover` finds read nothing and exited 0.
+    They now find the devices first, as `fathom watch` and the module do. `config validate` says that it does not count them.
+  - A table row now has the INDEX objects the agent cannot answer, decoded from the row's OID, before its other columns:
+    `dot1qTpFdbTable` shows the VLAN and the MAC address, in C# (`SnmpRow`), the CLI and `Get-SnmpTable`. `MibNode.FixedLength` is
+    the size that makes a MAC address readable there. `ipNetToMediaPhysAddress` and `atPhysAddress` print as a MAC address too.
+  - `Get-SnmpArpEntry` read only `ipNetToPhysicalTable`, so an older switch looked as if it had no neighbours. It now falls back to
+    `ipNetToMediaTable`.
+  - `fathom config validate` called a file valid whose sinks it could not run. It now names each one, still with exit 0, since the
+    kind may be your service's; `Test-FathomConfig` answers false, as `Set-FathomConfig` would refuse it.
+    `FathomHost.GetUnregisteredSinks()` is the same question in C#.
+  - `Value == "down"` in a watch, a rule, a sink, a policy or `fathom watch` was refused, though the module's scriptblock took it.
+    It compares the label, ignoring case.
+
 - **What a PowerShell session reads and hears is what it asked for** (beta round 3, PowerShell). Four faults in the module:
   - `Import-SnmpMib -Config $other` replaced the session's context with `$other`, so the next command read a different device. The
     import now goes into the context it names. It changes that context in place, so its file is still followed and
