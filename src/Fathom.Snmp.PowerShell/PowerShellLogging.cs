@@ -138,6 +138,7 @@ internal static class PowerShellLog
         // The session's own vaults, as Get-Secret reads them, are a place a configuration's secrets may be.
         services.AddFathomSecretStore(PowerShellSecretStore.Kind, PowerShellSecretStore.Add);
         services.AddSingleton<PowerShellLoggerProvider>();
+        services.AddSingleton<FathomContextEnding>();                                     // what the module ends with the context
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());
         // Every level reaches the provider for these, and the provider is what keeps them quiet outside -Verbose:
         // the host's filter is per category, and -Verbose is per invocation.

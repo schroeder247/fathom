@@ -22,16 +22,16 @@ public sealed class MibNameCompleter : IArgumentCompleter
         string commandName, string parameterName, string wordToComplete, CommandAst commandAst, IDictionary fakeBoundParameters)
     {
         ArgumentNullException.ThrowIfNull(wordToComplete);
-        return Complete(wordToComplete);                          // validated here, so a null throws at the call rather than at the first MoveNext
+        return Complete(wordToComplete, FathomCompletion.Context(fakeBoundParameters));   // validated here, so a null throws at the call rather than at the first MoveNext
     }
 
-    private static IEnumerable<CompletionResult> Complete(string wordToComplete)
+    private static IEnumerable<CompletionResult> Complete(string wordToComplete, FathomContext context)
     {
         // A dotted OID resolves too, but a caller typing digits wants no name list.
         if (wordToComplete.Length > 0 && (char.IsDigit(wordToComplete[0]) || wordToComplete[0] == '.')) yield break;
 
         string prefix = wordToComplete.Trim('"', '\'');
-        SnmpMib mib = FathomContexts.Current(Runspace.DefaultRunspace).Mib;
+        SnmpMib mib = context.Mib;
 
         // A path already begun completes down the tree rather than across the whole corpus:
         // `interfaces.ifTable.ifEntry.` offers that row's columns and nothing else. The corpus already
@@ -73,13 +73,13 @@ public sealed class MibModuleCompleter : IArgumentCompleter
         string commandName, string parameterName, string wordToComplete, CommandAst commandAst, IDictionary fakeBoundParameters)
     {
         ArgumentNullException.ThrowIfNull(wordToComplete);
-        return Complete(wordToComplete);
+        return Complete(wordToComplete, FathomCompletion.Context(fakeBoundParameters));
     }
 
-    private static IEnumerable<CompletionResult> Complete(string wordToComplete)
+    private static IEnumerable<CompletionResult> Complete(string wordToComplete, FathomContext context)
     {
         string prefix = wordToComplete.Trim('"', '\'');
-        foreach ((string name, MibModule module) in FathomContexts.Current(Runspace.DefaultRunspace).Mib.Modules
+        foreach ((string name, MibModule module) in context.Mib.Modules
             .OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
         {
             if (!name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
@@ -99,13 +99,13 @@ public sealed class SnmpTargetCompleter : IArgumentCompleter
         string commandName, string parameterName, string wordToComplete, CommandAst commandAst, IDictionary fakeBoundParameters)
     {
         ArgumentNullException.ThrowIfNull(wordToComplete);
-        return Complete(wordToComplete);
+        return Complete(wordToComplete, FathomCompletion.Context(fakeBoundParameters));
     }
 
-    private static IEnumerable<CompletionResult> Complete(string wordToComplete)
+    private static IEnumerable<CompletionResult> Complete(string wordToComplete, FathomContext context)
     {
         string prefix = wordToComplete.Trim('"', '\'');
-        foreach (SnmpTarget target in FathomContexts.Current(Runspace.DefaultRunspace).Environments.Targets.Select(node => node.Target))
+        foreach (SnmpTarget target in context.Environments.Targets.Select(node => node.Target))
         {
             if (!target.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
             string text = target.Name.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(target.Name)}'" : target.Name;
@@ -117,7 +117,8 @@ public sealed class SnmpTargetCompleter : IArgumentCompleter
 /// <summary>
 /// Tab-completion for the session's names that are not devices: an environment (<c>-Environment</c>), a scope's path
 /// (<c>-Scope acme/hq</c>, or beneath the <c>-Environment</c> already given), a USM user (<c>-User</c>), a sink kind
-/// (<c>-Kind</c>) and a watch (<c>-Watch</c>), each from the context as it stands.
+/// (<c>-Kind</c>), a watch (<c>-Watch</c>), a policy, a sink, a receiver, and a noun's own <c>-Name</c>, each from the
+/// context as it stands.
 /// </summary>
 public sealed class FathomNameCompleter : IArgumentCompleter
 {
@@ -127,22 +128,34 @@ public sealed class FathomNameCompleter : IArgumentCompleter
     {
         ArgumentNullException.ThrowIfNull(parameterName);
         ArgumentNullException.ThrowIfNull(wordToComplete);
-        FathomContext context = FathomContexts.Current(Runspace.DefaultRunspace);
+        FathomContext context = FathomCompletion.Context(fakeBoundParameters);
         string prefix = wordToComplete.Trim('"', '\'');
         IEnumerable<(string Name, string Tooltip)> names = parameterName switch
         {
-            "Environment" => context.Environments.Scopes.Select(environment => (environment.Name, $"{environment.Targets.Count} target(s)")),
+            "Environment" => Environments(context),
             "Scope" => Scopes(context, fakeBoundParameters?["Environment"] as string),
-            "User" or "WriteUsers" => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}")),
-            "Name" when commandName?.EndsWith("SnmpAgent", StringComparison.OrdinalIgnoreCase) is true
-                => context.Options.Agents.Select(agent => (agent.Key, $"bound to {agent.Value.Bind}")),
+            "User" or "WriteUsers" => Users(context),
+            "Path" => Scopes(context, fakeBoundParameters?["Environment"] as string),
+            "Policies" or "Exempt" => Policies(context),
+            "Sinks" => Sinks(context),
+            // A noun's own name, by the noun: every one of them offered nothing but the agent's and the store's (beta PSB-006).
+            "Name" => commandName?.Split('-')[^1].ToUpperInvariant() switch
+            {
+                "FATHOMENVIRONMENT" => Environments(context),
+                "SNMPTARGET" => context.Environments.Targets.Select(node => (node.Target.Name, SnmpAddress.Describe(node.Target.EndPoint))),
+                "SNMPUSER" => Users(context),
+                "FATHOMWATCH" => Watches(context),
+                "FATHOMPOLICY" => Policies(context),
+                "FATHOMSINK" => Sinks(context),
+                "SNMPAGENT" => context.Options.Agents.Select(agent => (agent.Key, $"bound to {agent.Value.Bind}")),
+                "FATHOMSECRETSTORE" => context.Options.Secrets.Select(store => (store.Key, $"a {store.Value.Kind} store")),
+                _ => [],
+            },
             "Kind" when commandName?.EndsWith("FathomSecretStore", StringComparison.OrdinalIgnoreCase) is true
                 => FathomSecretStoreKind.BuiltIn.Concat(context.Services.GetServices<FathomSecretStoreKind>()).Select(kind => (kind.Kind, "a registered secret store kind")),
-            "Name" when commandName?.EndsWith("FathomSecretStore", StringComparison.OrdinalIgnoreCase) is true
-                => context.Options.Secrets.Select(store => (store.Key, $"a {store.Value.Kind} store")),
             "Kind" => context.Services.GetServices<FathomSinkKind>().Select(kind => (kind.Kind, "a registered sink kind")),
             "Receiver" => context.Options.Receivers.Select(receiver => (receiver.Key, $"bound to {receiver.Value.Bind}")),
-            "Watch" => context.Options.Watches.Select(watch => (watch.Key, watch.Value.Where ?? "every sample")),
+            "Watch" => Watches(context),
             _ => [],
         };
         return names
@@ -153,6 +166,21 @@ public sealed class FathomNameCompleter : IArgumentCompleter
                 name.Name.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(name.Name)}'" : name.Name,
                 name.Name, CompletionResultType.ParameterValue, name.Tooltip));
     }
+
+    private static IEnumerable<(string Name, string Tooltip)> Environments(FathomContext context)
+        => context.Environments.Scopes.Select(environment => (environment.Name, $"{environment.Targets.Count} target(s)"));
+
+    private static IEnumerable<(string Name, string Tooltip)> Users(FathomContext context)
+        => (context.Options.Security?.Users ?? []).Select(user => (user.Name, $"{user.Auth}/{user.Priv}"));
+
+    private static IEnumerable<(string Name, string Tooltip)> Watches(FathomContext context)
+        => context.Options.Watches.Select(watch => (watch.Key, watch.Value.Where ?? "every sample"));
+
+    private static IEnumerable<(string Name, string Tooltip)> Policies(FathomContext context)
+        => context.Options.Policies.Select(policy => (policy.Key, policy.Value.When is { } when ? $"{policy.Value.Effect} when {when}" : $"{policy.Value.Effect}"));
+
+    private static IEnumerable<(string Name, string Tooltip)> Sinks(FathomContext context)
+        => context.Options.Sinks.Select(sink => (sink.Key, $"a {sink.Value.Kind} sink"));
 
     // Every scope as a path (`acme`, `acme/hq`, `acme/hq/rack-4`), or beneath an environment already given.
     private static IEnumerable<(string Name, string Tooltip)> Scopes(FathomContext context, string? environment)
@@ -175,4 +203,14 @@ public sealed class FathomNameCompleter : IArgumentCompleter
             }
         }
     }
+}
+
+/// <summary>What every completer here asks first: whose names.</summary>
+internal static class FathomCompletion
+{
+    /// <summary>The context the command line names with <c>-Context</c>, as the command itself will use it; the session's when it names none.</summary>
+    /// <param name="bound">The parameters the shell could read off the line so far.</param>
+    public static FathomContext Context(IDictionary? bound)
+        => (bound?["Context"] is PSObject wrapped ? wrapped.BaseObject : bound?["Context"]) as FathomContext
+            ?? FathomContexts.Current(Runspace.DefaultRunspace);
 }

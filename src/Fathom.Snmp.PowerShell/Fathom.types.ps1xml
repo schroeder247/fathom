@@ -71,4 +71,36 @@ property of the same name, so every sample reads this way, whichever cmdlet or p
       </ScriptProperty>
     </Members>
   </Type>
+  <!-- What an item says only when it has something to say: a target's scope, where an agent answers or why it does not. -->
+  <Type>
+    <Name>Fathom.SnmpTarget</Name>
+    <Members>
+      <CodeProperty>
+        <Name>Scope</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomItemView</TypeName>
+          <MethodName>Unsaid</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
+  <Type>
+    <Name>Fathom.SnmpAgent</Name>
+    <Members>
+      <CodeProperty>
+        <Name>EndPoint</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomItemView</TypeName>
+          <MethodName>Unsaid</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+      <CodeProperty>
+        <Name>Refused</Name>
+        <GetCodeReference>
+          <TypeName>Fathom.PowerShell.FathomItemView</TypeName>
+          <MethodName>Unsaid</MethodName>
+        </GetCodeReference>
+      </CodeProperty>
+    </Members>
+  </Type>
 </Types>

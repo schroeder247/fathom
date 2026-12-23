@@ -1,8 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom.PowerShell;
 
@@ -14,9 +14,10 @@ namespace Fathom.PowerShell;
 [OutputType(typeof(MibNode))]
 public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 {
-    /// <summary>The descriptor or dotted OID to look up.</summary>
+    /// <summary>The descriptor or dotted OID to look up; an object that has an <c>Oid</c> (a value, a node) is that OID.</summary>
     [Parameter(Mandatory = true, Position = 0, ParameterSetName = "ByName", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
     [Alias("Oid")]
+    [ObjectNameTransformation]
     [ArgumentCompleter(typeof(MibNameCompleter))]
     public string Name { get; set; } = string.Empty;
 
@@ -64,8 +65,7 @@ public sealed class GetSnmpMibNodeCommand : FathomCmdlet
         {
             // A name nothing defines is the caller's typo, and the shell's way of saying so is an error
             // record naming what was not found -- not an empty result that reads like an empty MIB.
-            WriteError(new ErrorRecord(
-                mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+            WriteError(SnmpCmdletBase.Record(mib.Unknown(Name), Name));
             return;
         }
 
@@ -77,8 +77,7 @@ public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 /// Add MIB modules to the session, from a file or a directory — as names, and compiled into types. Each file is
 /// compiled by the same emitter the SDK's build uses into a signed assembly in the scope's cache (parse, generate,
 /// compile, sign — reported as progress), and the import is then words in the configuration: <c>Mibs.Modules</c> or
-/// <c>Mibs.Directories</c> gains the path, and the context is
-/// realised again from it — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
+/// <c>Mibs.Directories</c> gains the path, and the context follows it in place — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
 /// the next session, or a service reading the same configuration, loads the cached assembly without compiling.
 /// </summary>
 /// <example>
@@ -86,7 +85,7 @@ public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 /// </example>
 [Cmdlet(VerbsData.Import, "SnmpMib", SupportsShouldProcess = true, DefaultParameterSetName = "Path")]
 [OutputType(typeof(MibNode))]
-public sealed class ImportSnmpMibCommand : FathomCmdlet
+public sealed class ImportSnmpMibCommand : FathomConfigurationCmdlet
 {
     private const string Activity = "Importing MIB modules";
 
@@ -113,10 +112,11 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
     [Parameter]
     public MibAssemblyScope Scope { get; set; } = MibAssemblyScope.CurrentUser;
 
-    // What every path piped in adds, realised into the session once, at the end: a context is rebuilt and restarted
-    // whole, and `Get-ChildItem ./mibs | Import-SnmpMib` did that once per file.
+    // What every path piped in adds, taken once, at the end: a corpus is folded whole, and `Get-ChildItem ./mibs |
+    // Import-SnmpMib` folded it once per file.
     private readonly List<string> _modules = [];
     private readonly List<string> _directories = [];
+    private SnmpMib? _before;
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
@@ -128,25 +128,34 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
         }
     }
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// The configuration with more words, written in place as every noun's is: the context stays the object it was, with
+    /// its file, its polls and what waits in its receivers, and its corpus, types and tree follow. The words are sets of
+    /// paths: the same file imported twice is one word, collapsed by Distinct, and its text is read again.
+    /// </summary>
     protected override void EndProcessing()
     {
         if (_modules.Count == 0 && _directories.Count == 0) return;
-        FathomContext current = Session;
-        SnmpMib before = current.Mib;
-
-        // The configuration with more words, realised: a corpus is immutable and composed from the configuration,
-        // so an import that fails leaves the session with the context it had. The words are sets of paths: the
-        // same file imported twice is one word, collapsed by Distinct.
-        FathomConfiguration next = FathomConfiguration.Bind(current).WithMibs(mibs =>
+        _before = Mib;
+        bool said = false;
+        Written.WithMibs(mibs => said = Add(mibs.Modules, _modules) | Add(mibs.Directories, _directories));
+        if (!said)
         {
-            Add(mibs.Modules, _modules);
-            Add(mibs.Directories, _directories);
-        });
-        FathomContexts.Replace(Runspace.DefaultRunspace, () => FathomContext.From(next, PowerShellLog.Compose));
+            Session.Services.GetRequiredService<SnmpMibSource>().Reload();
+            if (Unrunnable(Session.Options) is { } kept)
+            {
+                this.WriteLog(Session);
+                ThrowTerminatingError(new ErrorRecord(kept, "MibImportFailed", ErrorCategory.InvalidData, null));
+            }
+        }
 
-        if (PassThru) foreach (MibNode node in Mib.Except(before)) WriteObject(node);
+        base.EndProcessing();
+        if (PassThru) foreach (MibNode node in Mib.Except(_before)) WriteObject(node);
     }
+
+    // A corpus that would not fold leaves the one before in place, and the reason in the context's log.
+    private protected override Exception? Unrunnable(FathomConfiguration now)
+        => ReferenceEquals(Mib, _before) ? new InvalidDataException("the modules compiled, and the context could not import them; the warning above says why") : null;
 
     // The paths this record names: -LiteralPath as written, -Path with its wildcards expanded. A path that is not
     // there is the shell's own error, and the next one still imports (M7).
@@ -230,11 +239,12 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
         return compiled;
     }
 
-    private static void Add(IList<string> words, IEnumerable<string> added)
+    // The words with these among them; whether any was new.
+    private static bool Add(IList<string> words, IEnumerable<string> added)
     {
-        string[] distinct = [.. words.Concat(added).Distinct(StringComparer.Ordinal)];
-        words.Clear();
-        foreach (string word in distinct) words.Add(word);
+        string[] fresh = [.. added.Distinct(StringComparer.Ordinal).Except(words, StringComparer.Ordinal)];
+        foreach (string word in fresh) words.Add(word);
+        return fresh.Length > 0;
     }
 
     /// <summary>A compile's stages as one bar over every file: the file, its modules, and where it is.</summary>
@@ -254,8 +264,9 @@ public sealed class ImportSnmpMibCommand : FathomCmdlet
 [OutputType(typeof(string))]
 public sealed class ResolveSnmpNameCommand : FathomCmdlet
 {
-    /// <summary>A descriptor, an instance name, or a dotted OID.</summary>
+    /// <summary>A descriptor, an instance name, or a dotted OID; an object that has an <c>Oid</c> (a value, a node) is that OID.</summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
+    [ObjectNameTransformation]
     [ArgumentCompleter(typeof(MibNameCompleter))]
     public string Name { get; set; } = string.Empty;
 
@@ -275,7 +286,6 @@ public sealed class ResolveSnmpNameCommand : FathomCmdlet
             return;
         }
 
-        WriteError(new ErrorRecord(
-            mib.Unknown(Name), "UnknownObject", ErrorCategory.ObjectNotFound, Name));
+        WriteError(SnmpCmdletBase.Record(mib.Unknown(Name), Name));
     }
 }

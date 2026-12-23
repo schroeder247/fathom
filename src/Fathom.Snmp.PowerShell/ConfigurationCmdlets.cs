@@ -292,6 +292,13 @@ internal static class FathomConfigurationFiles
         string? section = null;
         foreach ((string[] Path, string Value) key in keys)
         {
+            // A value can be quoted and a key cannot: the provider trims the name before the '=', and reads a line that
+            // starts as a comment or a section as one. So a name it would read as another is refused (beta PSB-015).
+            string name = key.Path[^1];
+            if (key.Path.FirstOrDefault(part => part.Length != part.Trim().Length) is { } spaced)
+                throw new FormatException($"{string.Join(':', key.Path)}: the name '{spaced}' begins or ends with a space, which INI does not keep; write YAML or JSON");
+            if (name.Contains('=', StringComparison.Ordinal) || name is [';' or '#' or '/' or '[', ..])
+                throw new FormatException($"{string.Join(':', key.Path)}: the name '{name}' cannot be a key in INI, which reads '=' as its end and ';', '#', '/' or '[' at its start as something else; write YAML or JSON");
             string parent = string.Join(':', key.Path[..^1]);
             if (parent != section)
             {
@@ -302,7 +309,7 @@ internal static class FathomConfigurationFiles
 
             string value = OneLine(key);
             bool quoted = value.Length > 0 && (char.IsWhiteSpace(value[0]) || char.IsWhiteSpace(value[^1]) || (value.Length > 1 && value[0] == '"' && value[^1] == '"'));
-            text.Append(key.Path[^1]).Append('=').Append(quoted ? $"\"{value}\"" : value).Append('\n');
+            text.Append(name).Append('=').Append(quoted ? $"\"{value}\"" : value).Append('\n');
         }
 
         return text.ToString();

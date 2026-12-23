@@ -4,6 +4,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Runtime.CompilerServices;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom.PowerShell;
 
@@ -19,9 +20,6 @@ namespace Fathom.PowerShell;
 internal static class FathomContexts
 {
     private static readonly ConditionalWeakTable<Runspace, FathomContext> Contexts = [];
-
-    // The configuration each context was read from, where reading it made one: ended with the context.
-    private static readonly ConditionalWeakTable<FathomContext, IDisposable> ReadFrom = [];
 
     /// <summary>The runspace's context, realised from the empty configuration the first time it is asked for.</summary>
     public static FathomContext Current(Runspace? runspace)
@@ -56,7 +54,9 @@ internal static class FathomContexts
         IConfigurationRoot read = FathomConfigurationFiles.Read(path, reloadOnChange: true);
         try
         {
-            return Owning(FathomContext.From(read, PowerShellLog.Compose), (IDisposable)read);
+            FathomContext context = FathomContext.From(read, PowerShellLog.Compose);
+            Ending(context, ((IDisposable)read).Dispose);
+            return context;
         }
         catch
         {
@@ -81,32 +81,14 @@ internal static class FathomContexts
     }
 
     /// <summary>
-    /// The context ends the configuration it was read from: a file's is followed by a watcher for each folder it reads,
-    /// an inotify instance on Linux, until it is disposed, and a session that sets context after context from files
-    /// would otherwise hold one for every file it ever read.
+    /// Do this when the context ends, whoever ends it: this module, or a script's own <c>$ctx.Dispose()</c>. A file's
+    /// configuration is followed by a watcher for each folder it reads, an inotify instance on Linux, until it is disposed,
+    /// and a script that made context after context from files held one for every file it ever read.
     /// </summary>
-    public static FathomContext Owning(FathomContext context, IDisposable configuration)
-    {
-        ReadFrom.AddOrUpdate(context, configuration);
-        return context;
-    }
+    private static void Ending(FathomContext context, Action ended) => context.Services.GetRequiredService<FathomContextEnding>().Add(ended);
 
     /// <summary>End a context: its polls, its sockets, and the configuration it was read from.</summary>
-    public static void End(FathomContext context)
-    {
-        try
-        {
-            context.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        }
-        finally
-        {
-            if (ReadFrom.TryGetValue(context, out IDisposable? configuration))
-            {
-                ReadFrom.Remove(context);
-                configuration.Dispose();
-            }
-        }
-    }
+    public static void End(FathomContext context) => context.DisposeAsync().AsTask().GetAwaiter().GetResult();
 
     // The runspaces whose closing ends their contexts: hooked once each.
     private static readonly ConditionalWeakTable<Runspace, object> Hooked = [];
@@ -125,6 +107,7 @@ internal static class FathomContexts
         ArgumentNullException.ThrowIfNull(runspace, nameof(runspace));
         List<FathomContext> beside = Beside.GetOrCreateValue(runspace);
         lock (beside) beside.Add(context);
+        Ending(context, () => { lock (beside) beside.Remove(context); });
         Hook(runspace);
     }
 
@@ -203,6 +186,24 @@ internal static class FathomContexts
 }
 
 /// <summary>
+/// What ends with a context: a singleton of its container, which disposes what it made when the context is disposed.
+/// </summary>
+internal sealed class FathomContextEnding : IDisposable
+{
+    private readonly Stack<Action> _ended = [];
+
+    public void Add(Action ended)
+    {
+        lock (_ended) _ended.Push(ended);
+    }
+
+    public void Dispose()
+    {
+        lock (_ended) while (_ended.TryPop(out Action? ended)) ended();
+    }
+}
+
+/// <summary>
 /// <b>A cmdlet that works in a context.</b> Every Fathom cmdlet takes <c>-Context</c>: the session's own when it is not
 /// given, and any other — one <c>New-FathomContext</c> made, or the one an item came from, bound by property name — when
 /// it is. So a second context is used without being made the session's.
@@ -259,7 +260,7 @@ public sealed class SetFathomContextCommand : PSCmdlet
         else
         {
             string path = GetUnresolvedProviderPathFromPSPath(Path);
-            context = FathomContexts.Replace(Runspace.DefaultRunspace, () => FathomContexts.Read(path));
+            context = FathomContexts.Replace(Runspace.DefaultRunspace, () => FathomRefusals.Read(path, () => FathomContexts.Read(path)));
         }
 
         this.WriteLog(context);                                                          // what starting it said: a sink fed, a sink refused
@@ -307,7 +308,8 @@ public sealed class NewFathomContextCommand : PSCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = FathomContexts.Started(FathomContexts.Read(Path is null ? null : GetUnresolvedProviderPathFromPSPath(Path)));
+        string? path = Path is null ? null : GetUnresolvedProviderPathFromPSPath(Path);
+        FathomContext context = FathomRefusals.Read(path, () => FathomContexts.Started(FathomContexts.Read(path)));
         FathomContexts.Track(Runspace.DefaultRunspace, context);                         // ended with the runspace, if nobody ends it first
         this.WriteLog(context);
         WriteObject(context);

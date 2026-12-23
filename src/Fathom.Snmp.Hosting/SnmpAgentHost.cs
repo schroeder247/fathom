@@ -46,6 +46,8 @@ internal sealed class SnmpAgentHostFactory(
     private readonly ConcurrentDictionary<string, ISnmpListener> _bound = new(StringComparer.OrdinalIgnoreCase);
     // What each bound agent was bound from, as its words read: a change to them is a new agent, bound afresh.
     private readonly ConcurrentDictionary<string, string> _boundFrom = new(StringComparer.OrdinalIgnoreCase);
+    // The agents bound while there was no USM user, which serve no v3: the first user declared binds them again.
+    private readonly ConcurrentDictionary<string, bool> _withoutUsers = new(StringComparer.OrdinalIgnoreCase);
 
     public ISnmpListener Create(string name)
     {
@@ -65,13 +67,15 @@ internal sealed class SnmpAgentHostFactory(
         {
             ISnmpListener listener = Bind(key, agent, secrets.For(graph));
             _boundFrom[key] = Words(graph, key);
+            if (Users is { Count: > 0 }) _withoutUsers.TryRemove(key, out _);
+            else _withoutUsers[key] = true;
             return listener;
         });
     }
 
     /// <summary>
     /// <b>The agents follow the configuration.</b> An agent declared in it now is bound; one whose words changed is
-    /// closed and bound again on them; one no longer declared is closed. What cannot be bound is logged (1606) and the
+    /// closed and bound again on them, as is one with an engine ID when the first USM user is declared; one no longer declared is closed. What cannot be bound is logged (1606) and the
     /// rest still serve, as a receiver's or a target's failure leaves the others running.
     /// </summary>
     /// <param name="next">The configuration now in force.</param>
@@ -79,7 +83,8 @@ internal sealed class SnmpAgentHostFactory(
     {
         foreach ((string name, ISnmpListener listener) in _bound)
         {
-            if (next.Agents.ContainsKey(name) && _boundFrom.TryGetValue(name, out string? was) && was == Words(next, name)) continue;
+            if (next.Agents.TryGetValue(name, out SnmpAgentOptions? declared) && _boundFrom.TryGetValue(name, out string? was) && was == Words(next, name)
+                && !(_withoutUsers.ContainsKey(name) && Identified(declared) && Users is { Count: > 0 })) continue;
             if (_bound.TryRemove(name, out _)) listener.DisposeAsync().AsTask().GetAwaiter().GetResult();
             _boundFrom.TryRemove(name, out _);
         }
@@ -93,6 +98,11 @@ internal sealed class SnmpAgentHostFactory(
             }
         }
     }
+
+    private IReadOnlyDictionary<string, UsmUser>? Users => provider.GetService<IUsmUserStore>()?.GetUsers();
+
+    // Whether an agent has the identity v3 needs.
+    private static bool Identified(SnmpAgentOptions options) => options.EngineId is { Length: > 0 } || options.EngineIdFile is { Length: > 0 };
 
     // An agent's words as the configuration's keys say them, flattened in order: equal text, the same agent.
     // The secrets among them count as what they are now, not as the reference: one that changed in its store is a new agent.
@@ -257,7 +267,7 @@ internal sealed class SnmpAgentHostFactory(
         // No identity configured: serve v1 and v2c, and say how to serve v3. The users a configuration declares are
         // as often the manager's (the credentials it polls with) as an agent's, so their presence alone is no
         // request to serve v3 -- refusing to start was what a configuration with v3 targets and a v2c simulator got.
-        if (options.EngineId is not { Length: > 0 } && options.EngineIdFile is not { Length: > 0 })
+        if (!Identified(options))
         {
             loggers?.CreateLogger($"Fathom.Agent.{name}").NoEngineIdentity(name);
             return null;

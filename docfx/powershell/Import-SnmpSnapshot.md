@@ -25,7 +25,7 @@ the variables by OID, named through the context's MIB, read by name with `Get[T]
 by Export-SnmpSnapshot, by `fathom snapshot`, by snmpsim's `snmprec` or kept in LibreNMS's test data reads the same
 way. A path that does not exist is a non-terminating error (`PathNotFound`) naming it; a line that is not
 `OID|TAG|VALUE`, or names one of snmpsim's variation modules (whose values move, where a recording here is a still
-picture), is a non-terminating error (`RecordingNotReadable`) naming the line. To answer as the recorded device,
+picture), or records an object an earlier line already did, is a non-terminating error (`RecordingNotReadable`) naming the line. To answer as the recorded device,
 serve the file with `fathom serve`.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.

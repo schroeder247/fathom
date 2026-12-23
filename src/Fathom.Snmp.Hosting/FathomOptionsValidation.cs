@@ -99,6 +99,11 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             foreach (string network in agent.WriteCommunities.Keys)
                 if (!System.Net.IPNetwork.TryParse(network, out _)) problems.Add($"Fathom:Agents:{agentName}:WriteCommunities: '{network}' is not a network in CIDR notation");
 
+            // A write granted to a user nobody declares is granted to nobody, and the user who was meant is refused (beta PSB-012).
+            foreach (string user in agent.WriteUsers)
+                if (options.Security?.Users.Any(declared => string.Equals(declared.Name, user, StringComparison.Ordinal)) is not true)
+                    problems.Add($"Fathom:Agents:{agentName}:WriteUsers: names user '{user}', which Security:Users does not declare");
+
             // A capture that is not there is a typo in a path, and it should stop a deployment with the path to it
             // rather than leave an agent with nothing to answer from at the first request.
             if (agent.Serves is { Length: > 0 } serves && !File.Exists(serves))
@@ -147,6 +152,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         {
             string here = $"Fathom:Sinks:{sinkName}";
             if (string.IsNullOrWhiteSpace(sink.Kind)) problems.Add($"{here}: a sink needs a Kind");
+            // Said here, by its key: left to the channel it sizes, the refusal named neither the sink nor the word (beta PSB-017).
+            if (sink.Buffer is { } buffer and < 1) problems.Add($"{here}:Buffer must be at least 1, not {buffer}");
             if (sink.Where is { Length: > 0 } where)
             {
                 try { FathomPredicates.Compile(where); }
@@ -243,6 +250,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     private static void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
     {
         if (level.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
+        if (level.Timeout is { } patience && patience <= TimeSpan.Zero) problems.Add($"{here}:Timeout: {patience} is not a wait; it must be positive");
         if (level.Retries is { } retries and (< 0 or > 16)) problems.Add($"{here}:Retries must be 0 to 16, not {retries}");
         if (level.MaxRepetitions is { } page and < 1) problems.Add($"{here}:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
         if (level.Rate is { } rate and <= 0) problems.Add($"{here}:Rate must be positive, not {rate}");
@@ -252,6 +260,11 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             if (network.BaseAddress.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork) problems.Add($"{here}:Discover:Service: only an IPv4 network can be swept");
             else if (network.PrefixLength < SnmpNetworkEndpoints.NarrowestPrefix) problems.Add($"{here}:Discover:Service: a sweep of {service} is wider than /{SnmpNetworkEndpoints.NarrowestPrefix} and is refused");
         }
+
+        // Any other source is a name, bare or after a scheme. A name with white space in it is one no resolver has, so
+        // it is refused here rather than logged at every resolution (beta PSB-012).
+        if (level.Discover is { Service: { Length: > 0 } source } && !string.IsNullOrWhiteSpace(source) && source.Any(char.IsWhiteSpace))
+            problems.Add($"{here}:Discover:Service: '{source}' is not a source; name a network in CIDR notation (10.40.0.0/22), a seed (lldp://core-1), a service or a hostname");
 
         // A network named here is checked the way Agents:Communities' are: IPNetwork parses it, or the deployment
         // stops with the path to the typo -- rather than an exploration silently refusing every neighbour it
@@ -405,6 +418,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
                 (nameof(ISnmpWireWords.InFlight), target.InFlight is not null && said.InFlight is not null),
                 (nameof(ISnmpWireWords.Rate), target.Rate is not null && said.Rate is not null)])
                 if (both) problems.Add($"{here}:{word} is also said at {here}:Channel:{word}; a target says a wire word once, on the row or in its Channel");
+        if ((target.Timeout ?? target.Channel?.Timeout) is { } patience && patience <= TimeSpan.Zero) problems.Add($"{here}:Timeout: {patience} is not a wait; it must be positive");
         if (target.Interval is { } cadence && cadence <= TimeSpan.Zero) problems.Add($"{here}:Interval: {cadence} is not a cadence; it must be positive");
         Assigned(here, target.Policies, target.Exempt, configuration, problems);
         Resilience(here, target.Resilience, configuration, problems);
