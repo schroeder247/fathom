@@ -760,7 +760,7 @@ without reading them, so a build with no way into the vault can check the file. 
 `2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds; a file
 that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
 
-Sinks are the same. `fathom` runs the `log` kind; a file that names one your service registers, `store` say, is still
+Sinks are the same. `fathom` runs the `log`, `file` and `webhook` kinds; a file that names one your service registers, `store` say, is still
 valid, and the command says on standard error which sinks it could not check. `fathom watch` refuses such a file.
 
 ## Vendor names

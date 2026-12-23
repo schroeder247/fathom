@@ -775,8 +775,9 @@ public sealed class FathomWatchOptions : IFathomNamedOptions
     public IList<string> Sinks { get; } = [];
 
     /// <summary>
-    /// The rules on the data: when a sample this watch admits says this, log that. Applied once per sample by
-    /// the plane, with the sample's full provenance, under <c>Fathom.Rules</c>.
+    /// The rules on the data: when a sample this watch admits says this, raise an alert. Applied once per sample by
+    /// the plane, logged with the sample's full provenance under <c>Fathom.Rules</c>, and sent to the watch's sinks that
+    /// take alerts (<c>webhook</c>).
     /// </summary>
     public IList<FathomLogRuleOptions> Rules { get; } = [];
 }
@@ -842,4 +843,10 @@ public sealed class FathomLogRuleOptions
 
     /// <summary>What to say; the sample's provenance, object and value ride along as properties.</summary>
     public string Message { get; set; } = string.Empty;
+
+    /// <summary>How long <see cref="When"/> must stay true before it is said (<c>5m</c>); at once when unset.</summary>
+    public TimeSpan? For { get; set; }
+
+    /// <summary>How often to say it again while it stays true (<c>1h</c>); once when unset, and at every poll when <c>0s</c>.</summary>
+    public TimeSpan? Repeat { get; set; }
 }

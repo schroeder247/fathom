@@ -113,10 +113,15 @@ public static class FathomServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         services.AddSnmp(mib);
 
-        // The one sink every host has: the log. Others are registered by the packages that own them (the store,
+        // The sinks every host has: the log, a file, a webhook. Others are registered by the packages that own them (the store,
         // the analysis), and a config names them by kind.
         if (!services.Any(d => d.ServiceType == typeof(FathomSinkKind) && d.ImplementationInstance is FathomSinkKind { Kind: "log" }))
+        {
             services.AddFathomSink<FathomLogSink>();
+            services.AddFathomSink<FathomFileSink>();
+            services.AddFathomSink<FathomWebhookSink>();
+        }
+
         // The one health check, under the host's health service: composed, and every target answering. Once,
         // however many verbs call here -- and not at all when the host registered it itself, with its own name, tags,
         // failure status or timeout (AddHealthChecks().AddFathom(...)), whichever was called first.
@@ -194,7 +199,9 @@ public static class FathomServiceCollectionExtensions
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null));
             IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(options.CurrentValue);
             plane.Subscribe(watches);
-            IDisposable? tap = Apply(watches);
+            FathomLogTap? tap = rules is null ? null : new FathomLogTap(rules, []);
+            IDisposable? reading = null;
+            Apply(watches);
             // -- and the observed policies, which the plane applies sample by sample when the config has any.
             IDisposable? enforcing = Enforcing(options.CurrentValue);
             // The watches follow the config too: changed rules or policies replace the taps.
@@ -204,17 +211,24 @@ public static class FathomServiceCollectionExtensions
                 try { rewatched = FathomEnvironmentComposition.Watches(next); }
                 catch (InvalidOperationException) { return; }                // the tree refuses the same config, and says so
                 plane.Subscribe(rewatched);
-                tap?.Dispose();
-                tap = Apply(rewatched);
+                Apply(rewatched);
                 enforcing?.Dispose();
                 enforcing = Enforcing(next);
             }));
             return plane;
 
-            IDisposable? Apply(IReadOnlyList<FathomWatch> declared)
+            // One tap for the plane's life: what a rule has already said is not said again because the config changed beside it.
+            void Apply(IReadOnlyList<FathomWatch> declared)
             {
+                if (tap is null) return;
                 FathomLogRule[] parsed = [.. declared.SelectMany(watch => watch.Rules)];
-                return parsed.Length > 0 && rules is not null ? plane.Log(rules, parsed) : null;
+                tap.Follow(parsed);
+                if (parsed.Length > 0) reading ??= plane.Log(rules!, tap);
+                else
+                {
+                    reading?.Dispose();
+                    reading = null;
+                }
             }
 
             IDisposable? Enforcing(FathomConfig configuration)

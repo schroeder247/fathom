@@ -19,10 +19,10 @@ calls `AddFathom()`. If you do not, you deploy the **`fathom` command line** wit
 | | Your own service | The command line, running `watch` |
 | --- | --- | --- |
 | You write | a small C# host (`samples/Service` is one) | a `fathom.yaml` |
-| Polls, watches, rules, the `log` sink | yes | yes |
+| Polls, watches, rules, the `log`, `file` and `webhook` sinks | yes | yes |
 | History in a database, your own sinks, HTTP endpoints, health checks, metrics export | yes | no |
 | systemd readiness and watchdog, Windows service control | yes (`AddSystemd()`, `AddWindowsService()`) | no: it is a plain process the supervisor restarts |
-| Rule matches go to | the host's logging, wherever you send it | stderr, one line a record |
+| Alerts go to | the host's logging, wherever you send it, and a webhook | stderr, one line an alert, and a webhook |
 
 ## Your own service on Linux (systemd)
 

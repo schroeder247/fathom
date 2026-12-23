@@ -64,7 +64,7 @@ Accept wildcard characters: False
 ```
 
 ### -Kind
-The kind of destination, by the name the host registered it under (`log` in the PowerShell module). Not given: left as it was.
+The kind of destination, by the name the host registered it under (`log`, `file` and `webhook` in the PowerShell module). Not given: left as it was.
 
 ```yaml
 Type: String
@@ -109,7 +109,7 @@ Accept wildcard characters: False
 ```
 
 ### -Settings
-The kind's own words, as a hashtable; every value is written as text. Given, they are the whole set.
+The kind's own words, as a hashtable; every value is written as text. `@{ Url = 'secret://vault/chat-webhook' }` for a webhook, `@{ Path = 'history-{date}.jsonl' }` for a file. Given, they are the whole set.
 
 ```yaml
 Type: Hashtable

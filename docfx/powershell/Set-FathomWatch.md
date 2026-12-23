@@ -90,7 +90,7 @@ Accept wildcard characters: False
 ```
 
 ### -Rules
-Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; a sample that matches is logged at that level. Given, it is the whole list.
+Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; what it says is logged at that level. It is said once when it becomes true of an object, and once when it is over; `For = '5m'` waits until it has been true that long, and `Repeat = '1h'` says it again while it lasts. Given, it is the whole list.
 
 ```yaml
 Type: Hashtable[]

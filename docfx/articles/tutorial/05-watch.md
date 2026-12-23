@@ -111,7 +111,7 @@ filtered core-2 ifInOctets.1 = 18162
 In a config, the levels' `Variables` are this plane — what every target beneath pulls — started with the
 host and handed to every consumer that asks (`fathom.Plane`, or `FathomDataPlane` from the container). A watch is
 a named view of it that polls nothing: its `Where` narrows the samples, it feeds the sinks it names, and its
-`Rules` log a matching sample at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
+`Rules` say when one becomes true and when it is over, at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
 or in the file:
 
 # [C#](#tab/csharp)
@@ -163,7 +163,7 @@ await watching.StartAsync();                 // the polls begin, and the rules w
 await Task.Delay(TimeSpan.FromSeconds(1));   // a service runs until it is stopped; this program, for a second
 ```
 
-Output: `edge-1`'s port 1 is down, and the rule says so each time a poll finds it. The log's `info` lines are left out here.
+Output: `edge-1`'s port 1 is down, and the rule says so once, at the first poll that finds it. The log's `info` lines are left out here.
 
 ```text
 warn: Fathom.Rules[1010]

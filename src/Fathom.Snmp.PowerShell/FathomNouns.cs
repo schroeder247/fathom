@@ -1074,7 +1074,7 @@ public abstract class FathomWatchCmdlet : FathomConfigCmdlet
     [NameTransformation]
     public string[]? Sinks { get; set; }
 
-    /// <summary>Rules on the data: <c>@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }</c>.</summary>
+    /// <summary>Rules on the data: <c>@{ When = 'Value == "down"'; Level = 'Warning'; Message = 'port is down'; For = '5m' }</c>.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]
     public Hashtable[]? Rules { get; set; }
@@ -1119,14 +1119,25 @@ public abstract class FathomWatchCmdlet : FathomConfigCmdlet
             {
                 case "WHEN": rule.When = value is ScriptBlock when ? FathomPredicateText.Of(when, SessionState) : value?.ToString() ?? string.Empty; break;
                 case "MESSAGE": rule.Message = value?.ToString() ?? string.Empty; break;
+                case "FOR": rule.For = Length(value, "For"); break;
+                case "REPEAT": rule.Repeat = Length(value, "Repeat"); break;
                 case "LEVEL" when value is null: break;
                 case "LEVEL" when Enum.TryParse(value.ToString(), ignoreCase: true, out LogLevel level) && Enum.IsDefined(level): rule.Level = level; break;
                 case "LEVEL": throw Refused($"'{value}' is not a level: {string.Join(", ", Enum.GetNames<LogLevel>())}", said);
-                default: throw Refused($"'{entry.Key}' is not a word a rule says: When, Level, Message", said);
+                default: throw Refused($"'{entry.Key}' is not a word a rule says: When, Level, Message, For, Repeat", said);
             }
         }
 
         return rule;
+
+        TimeSpan? Length(object? length, string word)
+        {
+            // No wait is a thing to say here, where an interval of nothing is a mistake.
+            if ((length is PSObject wrapped ? wrapped.BaseObject : length) is string text && FathomDuration.TryParse(text, orZero: true) is { } written) return written;
+            try { return length is null ? null : (TimeSpan)new IntervalTransformationAttribute().Transform(null!, length)!; }
+            catch (ArgumentTransformationMetadataException refused) { throw Refused($"{word}: {refused.Message}", said); }
+            catch (InvalidCastException) { throw Refused($"{word}: '{length}' is not a length of time", said); }
+        }
 
         static RuntimeException Refused(string message, object? item)
             => FathomRefusals.Refused($"-Rules: {message}", "InvalidRule", ErrorCategory.InvalidArgument, item);

@@ -93,7 +93,9 @@ Registered, its `Kind` is a name the config's `Sinks:` can use:
 builder.Services.AddFathomSink<ParquetSink>();
 ```
 
-The built-in `log` sink writes every admitted sample as a structured log entry. See
+The built-in `log` sink writes every admitted sample as a structured log entry, `file` writes each as a line of JSON, and
+`webhook` posts alerts. A sink that takes alerts implements `IFathomAlertSink`: it is fed what the rules of its watches
+raise and clear, as `FathomAlert`. See
 [the config file](config-file.md#sinks) for the keys.
 
 ## Next

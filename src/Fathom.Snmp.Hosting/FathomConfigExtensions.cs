@@ -503,9 +503,15 @@ public static class FathomConfigExtensions
         return Set(watch, o => o.Where = o.Where is { Length: > 0 } already ? $"({already}) && ({predicate})" : predicate);
     }
 
-    /// <summary>A rule on the data: when a sample this watch admits says this, log that.</summary>
-    public static FathomWatchOptions Rule(this FathomWatchOptions watch, string when, LogLevel level, string message)
-        => Set(watch, o => o.Rules.Add(new FathomLogRuleOptions { When = when, Level = level, Message = message }));
+    /// <summary>A rule on the data: when a sample this watch admits says this, raise an alert; and say when it is over.</summary>
+    /// <param name="watch">The watch.</param>
+    /// <param name="when">The condition, e.g. <c>Value == "down"</c>.</param>
+    /// <param name="level">At what level it is logged.</param>
+    /// <param name="message">What to say.</param>
+    /// <param name="held">How long it must stay true first — writes <c>For</c>.</param>
+    /// <param name="repeat">How often to say it again while it stays true; once when not given.</param>
+    public static FathomWatchOptions Rule(this FathomWatchOptions watch, string when, LogLevel level, string message, TimeSpan? held = null, TimeSpan? repeat = null)
+        => Set(watch, o => o.Rules.Add(new FathomLogRuleOptions { When = when, Level = level, Message = message, For = held, Repeat = repeat }));
 
     // ── a policy ─────────────────────────────────────────────────────────────────────────────────
 

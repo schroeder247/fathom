@@ -139,7 +139,7 @@ public sealed class ConfigCommandTests : IDisposable
 
         Assert.True(code == 0, error);
         Assert.Contains("1 sink(s) only a host that registers their kind can run", output, StringComparison.Ordinal);
-        Assert.Contains("Fathom:Sinks:history:Kind: 'store' is not a registered sink kind; the host registers log", error, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Sinks:history:Kind: 'store' is not a registered sink kind; the host registers file, log, webhook", error, StringComparison.Ordinal);
         Assert.DoesNotContain("console", error, StringComparison.Ordinal);
     }
 

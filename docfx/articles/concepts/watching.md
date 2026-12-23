@@ -116,7 +116,7 @@ starts a poll of its own beside it, for a plan the config does not declare.
 
 The plane adds the operators an environment needs and nothing else: `Where(predicate)` and `Select(selector)`
 take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value == 2`), `Windows(width)` batches
-by time, `Log(logger, rules)` applies `FathomLogRule` predicates once for everybody, and `Serve()` turns the
+by time, `Log(logger, rules)` logs what `FathomLogRule` predicates raise and clear, once for everybody, and `Serve()` turns the
 plane into one twin per target. The `Watches:` section names views of it: `plane.Watch("name")` is the
 samples one watch's `Where` admits, the sinks it names are fed from that view, and its `Rules` are these rules,
 written as text. A watch polls nothing; reading one does not add a poll.

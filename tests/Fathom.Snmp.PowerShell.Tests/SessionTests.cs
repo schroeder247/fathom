@@ -544,7 +544,7 @@ public sealed class SessionTests : IAsyncLifetime
         Run($$"""
             Add-FathomEnvironment lab -Community public -Variables 'ifInOctets' -Interval 1
             Add-SnmpTarget odd {{Odd}} -Environment lab
-            Add-FathomWatch busy -Where 'Value > 0' -Rules @{ When = 'Value > 0'; Level = 'Warning'; Message = 'busy' }
+            Add-FathomWatch busy -Where 'Value > 0' -Rules @{ When = 'Value > 0'; Level = 'Warning'; Message = 'busy'; Repeat = '0s' }
             """);
 
         for (int i = 0; i < 3; i++)

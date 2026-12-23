@@ -384,8 +384,13 @@ public static class FathomEnvironmentComposition
             watches.Add(admitted with
             {
                 Rules = [.. watch.Rules
-                    .Select(text => FathomLogRule.Parse(text.When, text.Level, text.Message))
-                    .Select(one => one with { When = sample => admitted.Admits(sample) && one.When(sample) })],
+                    .Select(text => FathomLogRule.Parse(text.When, text.Level, text.Message) with
+                    {
+                        For = text.For ?? TimeSpan.Zero,
+                        Repeat = text.Repeat,
+                        Admits = admitted.Admits,
+                        Text = $"{name}\n{watch.Where}\n{text.When}\n{text.For}\n{text.Message}",
+                    })],
             });
         }
 

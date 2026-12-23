@@ -222,6 +222,20 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public bool IsFailure => Failure is not null;
 
     /// <summary>
+    /// Whether the device itself did not answer: no reply within the timeout and retries, its breaker open, or no way to send
+    /// to it (<see cref="Snmp.SnmpUnreachableException"/>). <see langword="false"/> for a value, and for a failure the device
+    /// answered with. What a rule about a dead device asks: <c>When: IsUnreachable</c>.
+    /// </summary>
+    public bool IsUnreachable => Failure is Snmp.SnmpUnreachableException;
+
+    /// <summary>
+    /// For a counter that is polled, how fast it has gone up since the poll before, in its own units a second: octets for
+    /// <c>ifHCInOctets</c>, so bits are <c>Rate * 8</c>. <see langword="null"/> for the first reading, for one that went down
+    /// without the device saying why, for anything that is not a counter, and for a one-time read.
+    /// </summary>
+    public double? Rate { get; init; }
+
+    /// <summary>
     /// The value, when the device answered with one: <see langword="false"/> for a failure (<see cref="Failure"/>) and for
     /// one of SNMP's own exceptions (<c>noSuchObject</c>, <c>noSuchInstance</c>, <c>endOfMibView</c>), neither of which
     /// is a value to compute with. The one question a reader of a stream across devices asks of each sample.

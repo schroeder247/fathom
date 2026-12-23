@@ -55,7 +55,7 @@ public class DataPlaneTests
         var plane = FathomDataPlane.Over(Samples());
         using (plane.Log(logger,
             new FathomLogRule(sample => sample.Value.AsInt64() % 2 == 0 ? throw new FormatException("not a number") : false, Microsoft.Extensions.Logging.LogLevel.Warning, "odd"),
-            new FathomLogRule(_ => true, Microsoft.Extensions.Logging.LogLevel.Information, "every")))
+            new FathomLogRule(_ => true, Microsoft.Extensions.Logging.LogLevel.Information, "every") { Repeat = TimeSpan.Zero }))
         {
             Assert.True(await Eventually.TrueAsync(() => logger.Collector.GetSnapshot().Count(record => record.Id.Id == 1010) == 20, TimeSpan.FromSeconds(10)),
                 "the rule beside the failing one matched every sample");

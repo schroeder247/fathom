@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Alerts.** A rule waits with `For: 5m`, says it again with `Repeat: 1h`, and says when it is over (event 1055). It can ask
+  whether a device is silent (`IsUnreachable`: one alert a device) and how fast a counter goes (`Rate * 8 > 800000000`).
+  The `webhook` sink posts each alert to chat, a pager or a script, and the `file` sink keeps samples as lines of JSON, a file a
+  day; `fathom watch` and the PowerShell module run both. In C#: `samples.Alerts(rules)`, `FathomAlert`, `IFathomAlertSink`.
+
 - **`fathom ports` and `Get-SnmpPort`**: a device's ports in one list, joined from `ifTable` and `ifXTable`: name, up, down or
   disabled and since when, speed, errors and discards. `--down`, `--errors` and `--busy <percent>` leave the ones to look at;
   `--over 10s` (`-Over`) watches the counters and adds bits in and out, percent busy and errors a second. The CLI command takes
@@ -1542,6 +1547,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A watch's rule speaks when it becomes true, not at every sample.** A port that stays down is one record of event 1010, and
+  one of the new event 1055 when it is up again; before, it was a record a poll. `Repeat: 0s` on the rule (`Repeat` on
+  `FathomLogRule`) gives the old behaviour. A device that does not answer neither ends nor repeats the alerts on its ports.
 
 - **It is called a config, everywhere.** One thing had three names: a "context" in PowerShell and C#, a "configuration" in
   types and commands, and `--config` at the command line; and SNMPv3 already means something else by "context" (RFC 3411), which

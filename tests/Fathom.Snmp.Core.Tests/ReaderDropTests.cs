@@ -117,7 +117,7 @@ public sealed class ReaderDropTests
         await using var plane = new FathomDataPlane(flood.Monitor);
         using var logger = new HeldLogger();
 
-        IDisposable rules = plane.Log(logger, new FathomLogRule(_ => true, LogLevel.Warning, "seen"));
+        IDisposable rules = plane.Log(logger, new FathomLogRule(_ => true, LogLevel.Warning, "seen") { Repeat = TimeSpan.Zero });
         await logger.Holding.WaitAsync(TestContext.Current.CancellationToken);    // the first match, held in the logger
         await flood.OpenAsync();
         rules.Dispose();

@@ -1057,7 +1057,7 @@ as invariant text — a number in digits (a `TimeTicks` in hundredths of a secon
 ## `Watches`
 
 **A subscription: a named view of what the variables pull.** A watch polls nothing. It narrows the one
-`FathomDataPlane` the container hands out with its `Where`, feeds the sinks it names, and logs when a rule
+`FathomDataPlane` the container hands out with its `Where`, feeds the sinks it names, and raises an alert when a rule
 matches; `plane.Watch("name")` (and `Watch-SnmpValue -Watch name`) is its stream. What is pulled, and how often,
 is the variables' business; which of it a consumer cares about is the watch's.
 
@@ -1065,11 +1065,23 @@ is the variables' business; which of it a consumer cares about is the watch's.
 | --- | --- | --- |
 | `Where` | expression | which samples, in the plane's `Where(string)` grammar: `Object.Name == "ifOperStatus.1"`, `Scope == "hq/rack-1"` (a sample's `Scope` is its scope's path), `InScope("hq")` (a scope and every scope under it), `Target.StartsWith("core-")`, `Tag("role") == "core"` (the tags of the target it came from); every sample when unset |
 | `Sinks` | list of names | the sinks it feeds; a sink receives only what the watches naming it let through |
-| `Rules` | list | `When` (a predicate over a sample, in the same grammar), `Level`, `Message` |
+| `Rules` | list | what raises an alert: the keys below |
+
+A rule raises an alert when it becomes true of an object, and clears it, once, when it stops being
+([Alert on a condition](../how-to/alert-on-a-condition.md)):
+
+| Key of a rule | Type | Meaning |
+| --- | --- | --- |
+| `When` | expression | the condition, in the same grammar. One that names no object and no value, `IsUnreachable`, is about the device: one alert for each device |
+| `Level` | level | at what level it is logged (events 1010 and 1055), and the `level` a webhook is told |
+| `Message` | string | what to say |
+| `For` | duration | how long it must stay true first; at once when unset |
+| `Repeat` | duration | how often to say it again while it stays true; once when unset, at every poll when `0s` |
 
 A value is compared with a number or with the label the MIB gives it: `Value == 2` and `Value == "down"` are the same
 question of `ifOperStatus`, and case does not matter in the label. `Text` is the rendered value itself, for a part of it:
-`Text.StartsWith("Gi")`.
+`Text.StartsWith("Gi")`. `Rate` is how fast a polled counter went up since the poll before, in its units a second, and
+`IsUnreachable` whether the device did not answer.
 
 # [fathom.yaml](#tab/yaml)
 
@@ -1162,10 +1174,18 @@ FathomConfig config = new FathomConfig()
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Kind` | string, required | a registered kind: `log` (always), `store` (`AddFathomStore`), `spikes` (`AddFathomAnalysis`), or one the host registered with `AddFathomSink<TSink>()` |
+| `Kind` | string, required | a registered kind: `log`, `file` and `webhook` (always), `store` (`AddFathomStore`), `spikes` (`AddFathomAnalysis`), or one the host registered with `AddFathomSink<TSink>()` |
 | `Where` | expression | which samples, in the plane's grammar; every sample when unset |
 | `Buffer` | int | how many samples may wait for the sink while it is busy; 1,048,576 when unset, at about 240 bytes each. A full buffer drops its oldest, counted and logged (events 1032 and 1033) |
-| `Settings` | map | the kind's own words — `Level` for `log`; `BatchSize` (samples per write) and `FlushInterval` (the longest a sample waits in a partial batch; `10s` by default) for `store`, overriding `FathomStoreOptions` for that sink; `Confidence`, `History`, `Rates`, `Level` for `spikes` |
+| `Settings` | map | the kind's own words — `Level` for `log`; `Path` for `file`; `Url`, `Body` and `Authorization` for `webhook`; `BatchSize` (samples per write) and `FlushInterval` (the longest a sample waits in a partial batch; `10s` by default) for `store`, overriding `FathomStoreOptions` for that sink; `Confidence`, `History`, `Rates`, `Level` for `spikes` |
+
+**`file`** writes each sample as a line of JSON to `Path`, and creates the folder. A `{date}` in the path is the sample's
+day in UTC, so `history-{date}.jsonl` is a file a day; deleting old ones is yours.
+
+**`webhook`** takes alerts and not samples: it posts what the rules of the watches that name it raise and clear, so one of
+those watches must have `Rules`. `Body` is the JSON to send in place of the default, with `{text}`, `{state}`, `{level}`,
+`{message}`, `{environment}`, `{scope}`, `{target}`, `{object}`, `{value}`, `{rate}`, `{since}` and `{at}` where they go;
+`Authorization` is sent as that header.
 
 A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and
 the plane continues without it. A sink of your own is a class with a `Kind` and a constructor taking its

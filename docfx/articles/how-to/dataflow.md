@@ -77,7 +77,7 @@ await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOc
 ```
 
 A watch's `Rules:` in the config are the same predicates, applied by the hosted plane and logged at the rule's
-level (event 1010) — see the [Cookbook](../cookbook.md), recipe 24.
+level when they become true (event 1010) and when they stop being (1055) — see the [Cookbook](../cookbook.md), recipe 24.
 
 ## 4. Fan out into a graph you own
 

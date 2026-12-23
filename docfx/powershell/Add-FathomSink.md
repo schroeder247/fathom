@@ -21,7 +21,7 @@ Add-FathomSink [-Name] <String> [[-Kind] <String>] [-Where <String>] [-Buffer <I
 
 ## DESCRIPTION
 
-Add-FathomSink puts a sink in the config: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level, which reaches the shell's streams.
+Add-FathomSink puts a sink in the config: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers three kinds. `log` makes each sample a log record at the sink's Level, which reaches the shell's streams. `file` writes each as a line of JSON to its Path, where `{date}` is the day. `webhook` posts each alert the watches' -Rules raise and clear to its Url.
 
 A sink the config already has is an error: Set-FathomSink changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
@@ -65,7 +65,7 @@ Accept wildcard characters: False
 ```
 
 ### -Kind
-The kind of destination, by the name the host registered it under (`log` in the PowerShell module). Required for a new sink.
+The kind of destination, by the name the host registered it under (`log`, `file` and `webhook` in the PowerShell module). Required for a new sink.
 
 ```yaml
 Type: String
@@ -110,7 +110,7 @@ Accept wildcard characters: False
 ```
 
 ### -Settings
-The kind's own words, as a hashtable; every value is written as text.
+The kind's own words, as a hashtable; every value is written as text. `@{ Url = 'secret://vault/chat-webhook' }` for a webhook, `@{ Path = 'history-{date}.jsonl' }` for a file. `@{ Url = 'secret://vault/chat-webhook' }` for a webhook, `@{ Path = 'history-{date}.jsonl' }` for a file.
 
 ```yaml
 Type: Hashtable

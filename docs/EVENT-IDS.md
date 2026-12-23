@@ -14,7 +14,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the config changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
 | Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the config changed but the tree could not follow it; the tree is as it was` |
-| Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
+| Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Device} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
 | Fathom.Snmp.Hosting | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
 | Fathom.Snmp.Hosting | 1013 | Information | `FathomLog.CorpusReloaded` | `the MIB corpus was imported again (generation {Generation}): {Nodes} node(s); the tree composes over the new names` |
@@ -56,6 +56,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
 | Fathom.Snmp.Hosting | 1053 | Information | `FathomLog.SecretsReadAgain` | `the secret store '{Store}' ({Kind}) gives every secret again` |
 | Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
+| Fathom.Snmp.Hosting | 1055 | None | `FathomLog.RuleCleared` | `cleared after {Duration}: {Message}: {Device} {ObjectName} = {Value} at {At:O}` |
+| Fathom.Snmp.Hosting | 1056 | Error | `FathomLog.AlertUndelivered` | `sink '{Name}' could not deliver an alert to {Host}, and gave it up: {Alert}` |
 | Fathom.Snmp.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1101 | Debug | `V3Log.OperationCompleted` | `{Operation} from {EndPoint} completed: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1102 | Warning | `V3Log.OperationError` | `{Operation} to {EndPoint} returned error-status {ErrorStatus} at index {ErrorIndex} (request-id {RequestId})` |

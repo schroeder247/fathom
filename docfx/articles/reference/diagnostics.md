@@ -28,7 +28,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 ## Every event
 
 A level of `None` is the config's: the method takes its level from whatever asked for the event, so a rule
-(1010), an `Audit` policy (1015), the `log` sink (1023) and the `spikes` sink (1400) each log at the level they name.
+(1010, and 1055 when it is over), an `Audit` policy (1015), the `log` sink (1023) and the `spikes` sink (1400) each log at the level they name.
 
 ### 10xx: reads and polls
 
@@ -45,7 +45,7 @@ A level of `None` is the config's: the method takes its level from whatever aske
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the config changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
 | Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the config changed but the tree could not follow it; the tree is as it was` |
-| Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
+| Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Device} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
 | Fathom.Snmp.Hosting | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
 | Fathom.Snmp.Hosting | 1013 | Information | `FathomLog.CorpusReloaded` | `the MIB corpus was imported again (generation {Generation}): {Nodes} node(s); the tree composes over the new names` |
@@ -87,6 +87,8 @@ A level of `None` is the config's: the method takes its level from whatever aske
 | Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
 | Fathom.Snmp.Hosting | 1053 | Information | `FathomLog.SecretsReadAgain` | `the secret store '{Store}' ({Kind}) gives every secret again` |
 | Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
+| Fathom.Snmp.Hosting | 1055 | None | `FathomLog.RuleCleared` | `cleared after {Duration}: {Message}: {Device} {ObjectName} = {Value} at {At:O}` |
+| Fathom.Snmp.Hosting | 1056 | Error | `FathomLog.AlertUndelivered` | `sink '{Name}' could not deliver an alert to {Host}, and gave it up: {Alert}` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -266,6 +268,7 @@ SDK logs is on this list or one of the two after it, and
 - **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
 - **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1052** a secret store could not give every secret again: those it gave before stay in use and the health check is Degraded, and **1053** says when it gives them all. Said once a reason.
+- **1056** a webhook did not take an alert, after about half a minute of trying: that alert is given up, and the next one is still sent.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.

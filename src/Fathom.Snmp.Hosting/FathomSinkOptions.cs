@@ -17,7 +17,7 @@ namespace Fathom;
 [OptionsSection("sinks", FathomOptionsCardinality.Named, Order = 150)]
 public sealed class FathomSinkOptions : IFathomNamedOptions
 {
-    /// <summary>Which registered kind: <c>log</c>, <c>store</c>, <c>spikes</c>, or one the host registered.</summary>
+    /// <summary>Which registered kind: <c>log</c>, <c>file</c>, <c>webhook</c>, <c>store</c>, <c>spikes</c>, or one the host registered.</summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "a sink needs a Kind")]
     public string Kind { get; set; } = string.Empty;
 
@@ -32,7 +32,7 @@ public sealed class FathomSinkOptions : IFathomNamedOptions
     [Range(1, int.MaxValue)]
     public int? Buffer { get; set; }
 
-    /// <summary>The kind's own words — <c>Level</c> for <c>log</c>, <c>Confidence</c> for <c>spikes</c>.</summary>
+    /// <summary>The kind's own words — <c>Level</c> for <c>log</c>, <c>Path</c> for <c>file</c>, <c>Url</c> for <c>webhook</c>, <c>Confidence</c> for <c>spikes</c>.</summary>
     public IDictionary<string, string> Settings { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }
 

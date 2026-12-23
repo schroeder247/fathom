@@ -241,6 +241,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     private static void Rule(string here, FathomLogRuleOptions rule, List<string> problems)
     {
+        if (rule.For is { } held && held < TimeSpan.Zero) problems.Add($"{here}:For: {held} is not a wait; it must not be negative");
+        if (rule.Repeat is { } again && again < TimeSpan.Zero) problems.Add($"{here}:Repeat: {again} is not a cadence; it must not be negative");
         if (string.IsNullOrWhiteSpace(rule.When)) { problems.Add($"{here}: a rule has no When"); return; }
         try { FathomPredicates.Compile(rule.When); }
         catch (ArgumentException failure) { problems.Add($"{here}:When: {failure.Message}"); }
