@@ -334,6 +334,7 @@ internal sealed partial class CliApp
     internal Task<int> IdentifyAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string scope = parse.GetValue(_syntax.Scope) ?? "*";
+        await reach.DiscoverAsync(cancellationToken).ConfigureAwait(false);
         _ = reach.Named(scope);                  // a typo is refused before anything is asked
         await reach.Fathom.Environments.IdentifyAsync(cancellationToken).ConfigureAwait(false);
 
@@ -495,6 +496,7 @@ internal sealed partial class CliApp
         if (parse.GetValue(_syntax.ShowTarget) is { } target)
         {
             // A name the config does not hold is a word of the command: the host says which names it has.
+            await reach.DiscoverAsync(cancellationToken).ConfigureAwait(false);
             IReadOnlyList<FathomEffectiveSetting> settled = reach.Fathom.GetEffectiveSettings(target);
             await using CliRecordWriter settings = CliRecordWriter.Create(Format(parse), _out, ["setting", "value", "origin"]);
             foreach (FathomEffectiveSetting setting in settled)
@@ -520,7 +522,13 @@ internal sealed partial class CliApp
         string secrets = reach.Fathom.Options.Secrets.Count == 0 ? string.Empty
             : parse.GetValue(_syntax.Resolve) ? "; every secret it refers to was read"
             : "; the secrets it refers to were not read (--resolve reads them)";
-        await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s){secrets}").ConfigureAwait(false);
+        string discovered = reach.Discovers ? "; what its Discover finds is not counted" : string.Empty;
+        // A file is checked here for the host it is for, whose sink kinds this program need not have: each it could not
+        // check is said on stderr and counted on the line, and does not fail the file.
+        IReadOnlyList<string> unregistered = reach.Fathom.GetUnregisteredSinks();
+        foreach (string sink in unregistered) await NoteAsync(parse, sink).ConfigureAwait(false);
+        string sinks = unregistered.Count == 0 ? string.Empty : $"; {unregistered.Count} sink(s) only a host that registers their kind can run";
+        await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s){discovered}{secrets}{sinks}").ConfigureAwait(false);
         return CliExit.Done;
     }, cancellationToken);
 

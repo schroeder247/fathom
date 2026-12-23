@@ -788,6 +788,7 @@ internal static class MibModuleEmitter
         if (access != SmiAccess.NotAccessible) text.Append(CultureInfo.InvariantCulture, $", Access = global::Fathom.SmiAccess.{access}");
         if (e.Units.Length > 0) text.Append(CultureInfo.InvariantCulture, $", Units = {Lit(e.Units)}");
         if (e.Hint.Length > 0) text.Append(CultureInfo.InvariantCulture, $", DisplayHint = {Lit(e.Hint)}");
+        if (FixedLength(e) is var octets and > 0) text.Append(CultureInfo.InvariantCulture, $", FixedLength = {octets}");
         if (MibIndexCells.Enumeration(e.Enums) is { Count: > 0 } named)
             text.Append(CultureInfo.InvariantCulture, $", Enumeration = [{string.Join(", ", named.Select(n => $"new({Lit(n.Name)}, {n.Value.ToString(CultureInfo.InvariantCulture)})"))}]");
         if (MibIndexCells.Index(e.Index) is { Count: > 0 } index)
@@ -986,19 +987,8 @@ internal static class MibModuleEmitter
         return name[0] == '_' ? "Mib" + name[1..] : name;
     }
 
-    /// <summary>
-    /// A fixed-size <c>OCTET STRING</c>'s octet count — <c>OCTET STRING (6)</c>, a <c>MacAddress</c> — which RFC
-    /// 2578 §7.7 encodes in an INDEX with no length prefix; zero for anything variable or not an octet string.
-    /// </summary>
-    private static int FixedLength(Entry e)
-    {
-        if (!Starts(e.Syntax, "OCTET")) return 0;
-        int open = e.Syntax.IndexOf('(', StringComparison.Ordinal);
-        int close = open < 0 ? -1 : e.Syntax.AsSpan(open).IndexOf(')') is int after and >= 0 ? open + after : -1;
-        if (open < 0 || close < 0) return 0;
-        string size = e.Syntax[(open + 1)..close].Replace("SIZE", string.Empty, StringComparison.Ordinal).Replace("(", string.Empty, StringComparison.Ordinal).Trim();
-        return size.Contains("..", StringComparison.Ordinal) || size.Contains('|', StringComparison.Ordinal) ? 0 : int.TryParse(size, NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0;
-    }
+    /// <summary>A fixed-size <c>OCTET STRING</c>'s octet count, as the run time reads it (<see cref="MibIndexCells.FixedLength"/>).</summary>
+    private static int FixedLength(Entry e) => Starts(e.Syntax, "OCTET") ? MibIndexCells.FixedLength(e.Syntax) : 0;
 
     private static string EnumMember(string name)
     {

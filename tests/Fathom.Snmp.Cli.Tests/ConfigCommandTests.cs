@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using Fathom.Snmp;
 using Xunit;
 
 namespace Fathom.Cli.Tests;
@@ -109,6 +110,65 @@ public sealed class ConfigCommandTests : IDisposable
 
         Assert.Equal(2, code);
         Assert.Contains("Fathom:Environments:lab:Scopes:dc-a:MaxRepetitions", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A sink's kind is the host's to register, and a file is checked here for the host it is for: what could not be checked
+    /// is said, by key, and does not fail the file. It said <c>valid</c> and no more, and <c>fathom watch</c> then refused it.
+    /// </summary>
+    [Fact]
+    public async Task Validate_says_which_sinks_it_could_not_check()
+    {
+        string path = Write("""
+            Fathom:
+              Sinks:
+                history: { Kind: store }
+                console: { Kind: log }
+              Watches:
+                ports: { Sinks: [history, console] }
+              Environments:
+                lab:
+                  Community: public
+                  Variables:
+                    - { Name: ports, Objects: [ifOperStatus], Interval: 00:00:30 }
+                  Targets:
+                    core-1: { Address: 127.0.0.1 }
+            """, "sinks.yaml");
+
+        (int code, string output, string error) = await Cli.RunAsync("config", "validate", "--config", path);
+
+        Assert.True(code == 0, error);
+        Assert.Contains("1 sink(s) only a host that registers their kind can run", output, StringComparison.Ordinal);
+        Assert.Contains("Fathom:Sinks:history:Kind: 'store' is not a registered sink kind; the host registers log", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("console", error, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A command reads what the config's <c>Discover</c> finds, as a running host does. Nothing starts the host for one
+    /// read, so nothing had discovered: every command over a network printed nothing and exited 0.
+    /// </summary>
+    [Fact]
+    public async Task A_command_reads_the_devices_a_network_holds()
+    {
+        await using ISnmpListener device = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))], SnmpMib.Default).Serve();
+        string path = Write($$"""
+            Fathom:
+              Environments:
+                campus:
+                  Discover: { Service: 127.0.0.1/32, Community: public, Channel: { Port: {{device.EndPoint.Port}} } }
+            """, "campus.yaml");
+
+        foreach (string scope in (string[])["campus", "*"])
+        {
+            (int code, string output, string error) = await Cli.RunAsync("get", scope, "sysName.0", "--config", path);
+            Assert.True(code == 0, error);
+            Assert.Contains("sysName.0 = core-1", output, StringComparison.Ordinal);
+        }
+
+        (int shown, string settled, string refused) = await Cli.RunAsync("config", "show", "--target", "127.0.0.1", "--config", path);
+        Assert.True(shown == 0, refused);
+        Assert.Contains("discovery 127.0.0.1/32", settled, StringComparison.Ordinal);
+        Assert.Contains("what its Discover finds is not counted", (await Cli.RunAsync("config", "validate", "--config", path)).Out, StringComparison.Ordinal);
     }
 
     /// <summary>

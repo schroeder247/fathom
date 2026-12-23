@@ -81,6 +81,13 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
+    /// <summary>What a sink of a kind the host has not registered is refused with.</summary>
+    /// <param name="name">The sink's name in the config.</param>
+    /// <param name="kind">The kind it names.</param>
+    /// <param name="registered">The kinds the host has.</param>
+    internal static string Unregistered(string name, string kind, IReadOnlyCollection<string> registered)
+        => $"Fathom:Sinks:{name}:Kind: '{kind}' is not a registered sink kind; the host registers {(registered.Count == 0 ? "none" : string.Join(", ", registered.Order(StringComparer.Ordinal)))} (AddFathomSink)";
+
     /// <summary>Every declared sink, made from its kind and fed the samples of the watches that name it, through its own <c>Where</c>; the ones fed before are stopped first.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
@@ -101,8 +108,7 @@ internal sealed class FathomHostedConfiguration(
                 FathomSecretReader secrets = plane.GetRequiredService<FathomSecretReader>().For(configuration);
                 foreach ((string name, FathomSinkOptions sinkOptions) in configuration.Sinks)
                 {
-                    if (!kinds.TryGetValue(sinkOptions.Kind, out FathomSinkKind? kind))
-                        throw new InvalidOperationException($"Fathom:Sinks:{name}:Kind: '{sinkOptions.Kind}' is not a registered sink kind; the host registers {(kinds.Count == 0 ? "none" : string.Join(", ", kinds.Keys.Order(StringComparer.Ordinal)))} (AddFathomSink)");
+                    if (!kinds.TryGetValue(sinkOptions.Kind, out FathomSinkKind? kind)) throw new InvalidOperationException(Unregistered(name, sinkOptions.Kind, kinds.Keys));
                     // Fed by the watches that name it, and by nothing else: a sink no watch names receives nothing.
                     FathomWatch[] feeding = [.. watches.Where(watch => watch.Sinks.Contains(name, StringComparer.OrdinalIgnoreCase))];
                     if (feeding.Length == 0) continue;

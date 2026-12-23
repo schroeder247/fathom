@@ -4620,13 +4620,13 @@ core-2</maml:para>
     <command:details>
       <command:name>Get-SnmpArpEntry</command:name>
       <maml:description>
-        <maml:para>A device's neighbour cache (IP-MIB ipNetToPhysicalTable): which address is at which MAC, on which interface.</maml:para>
+        <maml:para>A device's neighbour cache (IP-MIB ipNetToPhysicalTable, or the older ipNetToMediaTable): which address is at which MAC, on which interface.</maml:para>
       </maml:description>
       <command:verb>Get</command:verb>
       <command:noun>SnmpArpEntry</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
+      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable`, or, when that holds nothing, the `ipNetToMediaTable` it replaced, which older switches still answer alone. It emits one object per entry: Target (the device), Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …; empty from the older table, which has none).
 
 Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
@@ -15826,9 +15826,9 @@ $gone.CategoryInfo.Category
       <command:noun>FathomConfig</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Test-FathomConfig reads a config file and binds it exactly as Set-FathomConfig -Path would, and starts nothing: no device is polled, no port is opened, and the session's own config is left as it is. It returns `$true` when the file holds. When it does not, it returns `$false` and writes a non-terminating error that says why, with the id Set-FathomConfig would have given: PathNotFound, ConfigNotReadable (the file does not parse) or ConfigRefused (it parses, and says something the SDK does not take; the message names the key).
+      <maml:para>Test-FathomConfig reads a config file and binds it exactly as Set-FathomConfig -Path would, and starts nothing: no device is polled, no port is opened, and the session's own config is left as it is. It returns `$true` when the file holds. When it does not, it returns `$false` and writes a non-terminating error that says why, with the id Set-FathomConfig would have given: PathNotFound, ConfigNotReadable (the file does not parse) or ConfigRefused (it parses, and says something the SDK does not take, or names a sink kind this session does not have; the message names the key).
 
-What it does not check is whether a secret the config refers to can be read, or whether a port it names is free: both are known only when it starts. At the command line, `fathom config validate` is the same check, and its `--resolve` reads the secrets too.
+What it does not check is whether a secret the config refers to can be read, or whether a port it names is free: both are known only when it starts. At the command line, `fathom config validate` is the same check for a file any host may run: it accepts a sink kind it does not have and says so, and its `--resolve` reads the secrets too.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>

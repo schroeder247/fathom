@@ -53,6 +53,7 @@ internal sealed class CliReach : IAsyncDisposable
     private readonly List<SnmpTarget> _reached = [];
     private readonly List<IAsyncDisposable> _minted = [];
     private Task<UsmUser?>? _user;
+    private bool _discovered;
 
     private CliReach(CliSyntax syntax, ParseResult parse, string? configuration, FathomHost fathom, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
     {
@@ -269,6 +270,7 @@ internal sealed class CliReach : IAsyncDisposable
     public async ValueTask<CliSource> AtAsync(string word, CancellationToken cancellationToken, int? maxRepetitions = null)
     {
         UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
+        await DiscoverAsync(cancellationToken).ConfigureAwait(false);
         if (word is "-") return Reached(new CliSource(await ListedAsync(user, maxRepetitions, cancellationToken).ConfigureAwait(false)) { Named = true });
         if (Configuration is not null && TryNamed(word, out IFathomScope? scope))
             return Reached(new CliSource(Says(user, maxRepetitions) ? Overridden(scope, user, maxRepetitions) : scope));
@@ -313,6 +315,28 @@ internal sealed class CliReach : IAsyncDisposable
 
     /// <summary>Where a manager listens for notifications when its address names no port (RFC 3417 §3).</summary>
     public const int NotificationPort = 162;
+
+    /// <summary>Whether a scope of the config says where its targets are found: a network, a service.</summary>
+    public bool Discovers => Configuration is not null && Fathom.Options.Environments.Values.Any(Finds);
+
+    /// <summary>
+    /// The targets the config's <c>Discover</c> finds, as a started host has them. A command reads the tree without
+    /// starting the host -- nothing polls, no port opens -- and discovery is what a start does first, so it is asked for
+    /// here; without it <c>get campus</c> over a network read nothing and called that done. A config with no
+    /// <c>Discover</c> asks nothing: its targets' names are looked up as each is reached. A neighbour source is
+    /// learned by exploring from its seed, never resolved.
+    /// </summary>
+    /// <param name="cancellationToken">Stops the resolution.</param>
+    public async Task DiscoverAsync(CancellationToken cancellationToken)
+    {
+        if (_discovered || !Discovers) return;
+        _discovered = true;
+        await Fathom.Services.GetRequiredService<FathomDiscovery>().RefreshAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool Finds(IFathomScopeWords level)
+        => (level.Discover is { Service: { Length: > 0 } service } && !service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase))
+            || level.Scopes.Values.Any(Finds);
 
     // With a config every record says which target it came from, as a list's do: a word may then be many targets.
     private CliSource Reached(CliSource source)
