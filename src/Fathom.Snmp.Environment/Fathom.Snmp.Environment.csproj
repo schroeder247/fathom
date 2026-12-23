@@ -21,4 +21,8 @@
   <ItemGroup>
     <ProjectReference Include="../Fathom.Snmp.Hosting/Fathom.Snmp.Hosting.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The HTTP routes ask, as a configuration is written, where it would have a community sent (FathomContext.Set). -->
+    <InternalsVisibleTo Include="Fathom.Snmp.AspNetCore" />
+  </ItemGroup>
 </Project>

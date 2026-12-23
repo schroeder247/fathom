@@ -107,6 +107,136 @@ public sealed class SinkTests
         Assert.Equal("mine:x", counter.Name);
     }
 
+    private const int Cells = 3_000;                                              // what one table of a large switch is, in one tick
+
+    /// <summary>One device that answers <see cref="Cells"/> of <c>ifTable</c> in one tick, feeding a sink that is busy until it is let go.</summary>
+    private static FathomContext Busy(ISnmpListener agent, FakeTimeProvider clock, Gate gate, Func<FathomSinkOptions, FathomSinkOptions>? more = null) => FathomContext.From(
+        new FathomConfiguration()
+            .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
+            .Environment("lab", e => e.Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(10))))
+            .Watch("system", w => w.WithSinks("busy"))
+            .Sink("busy", s => (more ?? (sink => sink))(s.WithKind("busy"))),
+        services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.AddFathomSink((_, _, _) => new BusySink(gate));
+        });
+
+    private static ISnmpListener Switch() => SnmpVariableSet.From(
+        from column in (int[])[1, 4, 7]                                           // ifIndex, ifMtu, ifAdminStatus
+        from port in Enumerable.Range(1, Cells / 3)
+        select new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.{column}.{port}"), SnmpValue.Integer(column == 1 ? port : 1))).Serve();
+
+    /// <summary>The tick is polled whole while the sink holds its first sample: every one of the rest waits for it.</summary>
+    private static async Task PolledAsync(FathomContext context, FakeTimeProvider clock, Gate gate)
+    {
+        await context.StartAsync(TestContext.Current.CancellationToken);
+        Assert.True(await Eventually.TrueAsync(() => context.Plane?.Readers >= 1));
+        clock.Advance(TimeSpan.FromSeconds(10));
+        await gate.Holding.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
+        Assert.True(await Eventually.TrueAsync(() => context.Plane!.Status.Ticks >= 1));
+    }
+
+    /// <summary>
+    /// <b>One tick of a large device reaches the sink whole.</b> The history of a 200-port switch lost 60% of its samples,
+    /// because the buffer in front of every sink held 1,024 and one of its tables is four times that (beta round 3).
+    /// </summary>
+    [Fact]
+    public async Task A_busy_sink_loses_nothing_of_a_large_devices_tick()
+    {
+        var clock = new FakeTimeProvider();
+        var gate = new Gate();
+        await using ISnmpListener agent = Switch();
+        await using FathomContext context = Busy(agent, clock, gate);
+        await PolledAsync(context, clock, gate);
+
+        gate.Open();
+
+        Assert.True(await Eventually.TrueAsync(() => gate.Seen == Cells), $"the sink saw {gate.Seen} of {Cells}");
+        Assert.Equal(0, context.Plane!.DroppedCount);
+    }
+
+    /// <summary>What was polled before the host stopped is written before it has stopped, though the sink had not come to it yet.</summary>
+    [Fact]
+    public async Task Stopping_the_host_writes_what_was_waiting_for_the_sink()
+    {
+        var clock = new FakeTimeProvider();
+        var gate = new Gate();
+        await using ISnmpListener agent = Switch();
+        await using FathomContext context = Busy(agent, clock, gate);
+        await PolledAsync(context, clock, gate);
+
+        Task stopping = context.StopAsync(TestContext.Current.CancellationToken);
+        gate.Open();
+        await stopping;
+
+        Assert.Equal(Cells, gate.Seen);
+    }
+
+    /// <summary>A sink that never comes back holds a stop for the host's patience and no longer, a changed configuration's old sink included.</summary>
+    [Fact]
+    public async Task A_sink_that_never_comes_back_is_left_when_the_hosts_patience_runs_out()
+    {
+        var clock = new FakeTimeProvider();
+        var gate = new Gate();
+        await using ISnmpListener agent = Switch();
+        await using FathomContext context = Busy(agent, clock, gate);
+        await PolledAsync(context, clock, gate);
+        context.Set("Sinks:busy:Buffer", 5_000);                                  // the sinks are fed again; the old one is still held
+        using var patience = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+
+        await context.StopAsync(patience.Token).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+
+        Assert.Equal(0, gate.Seen);
+        gate.Open();
+    }
+
+    /// <summary>A sink's <c>Buffer</c> is how many may wait for it; past that the oldest give way, and are counted.</summary>
+    [Fact]
+    public async Task A_sinks_buffer_is_the_configurations_word()
+    {
+        var clock = new FakeTimeProvider();
+        var gate = new Gate();
+        await using ISnmpListener agent = Switch();
+        await using FathomContext context = Busy(agent, clock, gate, sink => sink.WithBuffer(100));
+        await PolledAsync(context, clock, gate);
+
+        gate.Open();
+
+        Assert.True(await Eventually.TrueAsync(() => gate.Seen + context.Plane!.DroppedCount == Cells), $"saw {gate.Seen}, dropped {context.Plane!.DroppedCount}");
+        Assert.InRange(gate.Seen, 100, Cells - 1);
+    }
+
+    private sealed class Gate
+    {
+        private readonly TaskCompletionSource _holding = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _open = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private int _seen;
+
+        public Task Holding => _holding.Task;
+
+        public int Seen => Volatile.Read(ref _seen);
+
+        public void Open() => _open.TrySetResult();
+
+        public async Task TakeAsync()
+        {
+            _holding.TrySetResult();
+            await _open.Task;
+            Interlocked.Increment(ref _seen);
+        }
+    }
+
+    private sealed class BusySink(Gate gate) : IFathomSink, IFathomSinkKind
+    {
+        public static string Kind => "busy";
+
+        public async Task RunAsync(IAsyncEnumerable<SnmpVariableSample> samples, CancellationToken cancellationToken)
+        {
+            await foreach (SnmpVariableSample _ in samples.WithCancellation(cancellationToken)) await gate.TakeAsync();
+        }
+    }
+
     /// <summary>What each sink was handed, and a sink that ended in failure with why, are on the host's meter by the sink's name.</summary>
     [Fact]
     public async Task A_sinks_samples_and_its_failure_are_counted_by_its_name()

@@ -272,8 +272,9 @@ waiter, a `TaskCompletionSource` and a reply copy — fine at this rate, worth p
    `Vector<T>`, and `TensorPrimitives` has no comparison mask) -- is the step after, if a profile shows the conditions
    are the cost.
 4. **Readers are honest.** PHILOSOPHY-APPLIED §5.3 gives every reader a bounded buffer with a *counted* drop. The
-   monitor's live reader holds 1,024 samples and drops the oldest -- at 16,700 samples a second about 60 ms of slack,
-   so one collection pause or one slow COPY costs history and rule input. It used to count nothing, where the trap
+   monitor's live reader held 1,024 samples and dropped the oldest -- at 16,700 samples a second about 60 ms of slack,
+   so one collection pause or one slow COPY cost history and rule input; since 2026-12-23 it holds 1,048,576, about a
+   minute (PHILOSOPHY-APPLIED §5.9ap). It used to count nothing, where the trap
    receiver counts its drops (event 1505). The first SDK item of phase 0a (§14) fixed that on 2026-11-30: every drop is
    counted (`FathomDataPlane.DroppedCount`), exported (the counter `fathom.plane.dropped`) and said by the reader, once
    when it falls behind (1032) and with the count once it has caught up (1033), as

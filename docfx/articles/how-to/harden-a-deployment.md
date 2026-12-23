@@ -67,6 +67,9 @@ If the host maps `MapFathom()`:
 - it refuses to start without `AddAuthorization`, and its routes require an authorized caller;
   `Api: AllowAnonymous` exists for a lab and should not be set anywhere else;
 - writing the configuration over HTTP is off unless enabled (`405`), so leave `Writable` unset unless you need it;
+- a caller who may write still cannot have a held community sent to a new address (`403`), but can point an SNMPv3 device
+  at one: v3 never sends a passphrase, yet whoever receives the request can guess at a weak one offline, so use long
+  passphrases and give `Api: WritePolicy` only to people who may hold the credentials;
 - terminate TLS in front of it as you would any internal API.
 
 See [Serve the context over HTTP](serve-over-http.md).

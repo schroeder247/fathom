@@ -31,6 +31,9 @@ public static class FathomEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
+    // How many samples may wait for a client of GET /plane: enough for a pause, little enough that clients which stop reading cost the server little.
+    private const int LiveView = 1024;
+
     /// <summary>Mount the context's routes.</summary>
     /// <param name="endpoints">The route builder — the application.</param>
     /// <param name="path">Where to mount; the configuration's <c>Api: { Path }</c>, or <c>/snmp</c>, when <see langword="null"/>.</param>
@@ -78,11 +81,18 @@ public static class FathomEndpoints
                 return Results.Problem(withheld, statusCode: StatusCodes.Status403Forbidden);
             }
 
-            try { context.Set(path, Plain(value)); }
+            string? disclosing;
+            try { disclosing = context.Set(new Dictionary<string, object?> { [path] = Plain(value) }, (sent, next) => Disclosing(path, value, sent, next)); }
             catch (InvalidOperationException refused)
             {
                 FathomLog.ConfigurationWriteRefused(logger, path, user, refused.Message);
                 return Results.Problem(refused.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
+
+            if (disclosing is not null)
+            {
+                FathomLog.ConfigurationWriteRefused(logger, path, user, disclosing);
+                return Results.Problem(disclosing, statusCode: StatusCodes.Status403Forbidden);
             }
 
             FathomLog.ConfigurationWritten(logger, path, user);
@@ -127,7 +137,9 @@ public static class FathomEndpoints
             if (options.CurrentValue.Api?.Plane == false) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             if (Plane(services) is not { } plane) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             IAsyncEnumerable<SnmpVariableSample> samples;
-            try { samples = string.IsNullOrWhiteSpace(where) ? plane : plane.Where(where); }
+            // A live view: a client that stops reading holds the latest of what it missed, not a history of it.
+            IAsyncEnumerable<SnmpVariableSample> live = plane.WithBuffer(LiveView);
+            try { samples = string.IsNullOrWhiteSpace(where) ? live : live.Where(where); }
             catch (ArgumentException refused)
             {
                 http.Response.StatusCode = StatusCodes.Status400BadRequest;
@@ -203,6 +215,19 @@ public static class FathomEndpoints
             .Where(said => FathomSecretReference.Is(said.Text) && context[said.Key] != said.Text)
             .Select(said => $"{said.Key} cannot be made to refer to a secret over HTTP; write the reference where the configuration is kept")
             .FirstOrDefault();
+    }
+
+    // A community is sent in clear text to whatever address the configuration gives, so a caller who may write an address
+    // could read the communities GET /configuration withholds: point a device, or a new one beneath the same scope, at a
+    // machine of their own and listen (beta round 3). A write may therefore send a community somewhere new only when it says
+    // that community itself. The walk decides, not the key: an address, a cleared community that uncovers its scope's, a
+    // version taken down from v3, a policy assigned and a Discover are all the same change.
+    private static string? Disclosing(string key, JsonElement value, IReadOnlyCollection<FathomDisclosure> sent, IReadOnlyCollection<FathomDisclosure> next)
+    {
+        HashSet<ProtectedSecret> said = [.. Leaves(key, value).Where(leaf => FathomConfiguration.IsSecretKey(leaf.Key)).Select(leaf => (ProtectedSecret)leaf.Text)];
+        return next.Except(sent).Where(one => !said.Contains(one.Community)).Select(one =>
+            $"{one.Here} would have a community this configuration holds sent to {one.Where}, where it is not sent now; "
+            + "say that device's own Community in the same write, or make the change where the configuration is kept").FirstOrDefault();
     }
 
     private static IEnumerable<(string Key, string Text)> Leaves(string key, JsonElement value) => value.ValueKind switch

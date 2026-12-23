@@ -110,6 +110,9 @@ internal static class FathomSettlement
         /// <summary>The Discover service that found it, for a target nobody declared; <see langword="null"/> for a declared row.</summary>
         public string? Discovery { get; init; }
 
+        /// <summary>The networks that Discover may find devices in, when it names any.</summary>
+        public IList<string> DiscoveryNetworks { get; init; } = [];
+
         /// <summary>What it pulls and at what cadence (<see cref="FathomSettlement.Pulls(FathomSettlement.Composing, SnmpSettled, SnmpTarget)"/>), when the read-back asked; empty in the tree's own walk.</summary>
         public IReadOnlyList<Pulled> Pulls { get; init; } = [];
     }
@@ -201,7 +204,7 @@ internal static class FathomSettlement
             IConfiguration discoverSection = section.GetSection("Discover");
             foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
                 if (Discovered(discover, endpoint) is var found && Settle(found.Address, found, environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, context) is { } settled
-                    && leaf(settled with { Discovery = discover.Service }, context) is { } node)
+                    && leaf(settled with { Discovery = discover.Service, DiscoveryNetworks = discover.Networks }, context) is { } node)
                     children.Add(node);
         }
 

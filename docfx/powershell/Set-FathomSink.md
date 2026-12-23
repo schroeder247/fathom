@@ -15,8 +15,8 @@ Change a sink: the words given, over what it said.
 ## SYNTAX
 
 ```
-Set-FathomSink [-Name] <String> [[-Kind] <String>] [-Where <String>] [-Settings <Hashtable>]
- [-Context <FathomContext>] [<CommonParameters>]
+Set-FathomSink [-Name] <String> [[-Kind] <String>] [-Where <String>] [-Buffer <Int32>]
+ [-Settings <Hashtable>] [-Context <FathomContext>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -83,6 +83,21 @@ Which of the samples the watches feed it the sink takes, as a condition over a s
 
 ```yaml
 Type: String
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Buffer
+How many samples may wait for the sink while it is busy: 1,048,576 when not given. A full buffer gives its oldest sample up to the newest, and says so; the polls never wait.
+
+```yaml
+Type: Int32
 Parameter Sets: (All)
 Aliases:
 
