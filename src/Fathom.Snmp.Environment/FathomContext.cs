@@ -271,13 +271,23 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
 
     /// <summary>Write several keys as one change: validated together, announced once.</summary>
     /// <param name="keys">The keys and what to write at each.</param>
-    public void Set(System.Collections.IDictionary keys)
+    public void Set(System.Collections.IDictionary keys) => Set(keys, null);
+
+    /// <summary>
+    /// <see cref="Set(System.Collections.IDictionary)"/>, judged before it is taken: <paramref name="refuses"/> is handed what
+    /// would send which community where, now and as the write would leave it, and says why not, or <see langword="null"/>.
+    /// </summary>
+    /// <param name="keys">The keys and what to write at each.</param>
+    /// <param name="refuses">Why the change is refused, given the places a community goes now and would go; <see langword="null"/> to take it.</param>
+    /// <returns>Why it was refused, nothing having changed; <see langword="null"/> when it was written.</returns>
+    internal string? Set(System.Collections.IDictionary keys, Func<IReadOnlyCollection<FathomDisclosure>, IReadOnlyCollection<FathomDisclosure>, string?>? refuses)
     {
         ArgumentNullException.ThrowIfNull(keys);
         lock (_writable.Commit)
         {
             object? before = _writable.Snapshot();
             List<string> remembered = [];
+            IReadOnlyCollection<FathomDisclosure> sent = refuses is null ? [] : Discloses(Configuration);
             try
             {
                 foreach (System.Collections.DictionaryEntry entry in keys)
@@ -296,16 +306,28 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
                     bool item = int.TryParse(key[(key.LastIndexOf(ConfigurationPath.KeyDelimiter, StringComparison.Ordinal) + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _);
                     _writable.Write(key, entry.Value ?? (_base is not null && !item ? FathomConfigurationProvider.Removed : null));
                 }
-                Composes(FathomConfiguration.Bind(_configuration, _claimed, Secrets));     // the whole configuration, as it would stand
+                FathomConfiguration next = FathomConfiguration.Bind(_configuration, _claimed, Secrets);     // the whole configuration, as it would stand
+                Composes(next);
+                if (refuses?.Invoke(sent, Discloses(next)) is { } refusal)
+                {
+                    Undo();
+                    return refusal;
+                }
             }
             catch
             {
-                foreach (string path in remembered) _base!.Forget(path);
-                _writable.Restore(before);                                               // a refused write changes nothing
+                Undo();
                 throw;
             }
 
             _writable.Announce();                                                        // the root's token, then every IOptionsMonitor
+            return null;
+
+            void Undo()                                                                  // a refused write changes nothing
+            {
+                foreach (string path in remembered) _base!.Forget(path);
+                _writable.Restore(before);
+            }
         }
     }
 
@@ -362,6 +384,14 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
         }
     }
 
+    // Every place a configuration has a community sent.
+    private IReadOnlyCollection<FathomDisclosure> Discloses(FathomConfiguration configuration)
+        => FathomDisclosure.In(configuration, Services.GetRequiredService<SnmpMibSource>().For(configuration.Mibs), Secrets, Identities);
+
+    // The graph's own store answers for the configuration in force, not for the one asked about, which says its users itself.
+    private Func<IReadOnlyDictionary<string, Fathom.Snmp.UsmUser>>? Identities
+        => Services.GetService<Fathom.Snmp.IUsmUserStore>() is { } identities and not SnmpGraphUsmUserStore ? identities.GetUsers : null;
+
     // Refuse a configuration that binds and that the tree could not follow -- a USM user nobody declares, an object no MIB
     // has -- before it is taken: taken, it would leave the tree as it was, answering for a configuration no longer there.
     private void Composes(FathomConfiguration next)
@@ -369,8 +399,7 @@ public sealed partial class FathomContext : IHost, IConfigurationManager, IAsync
             next,
             Services.GetRequiredService<SnmpMibSource>().For(next.Mibs),
             Secrets,
-            // The graph's own store answers for the configuration in force, not for the one asked about, which says its users itself.
-            Services.GetService<Fathom.Snmp.IUsmUserStore>() is { } identities and not SnmpGraphUsmUserStore ? identities.GetUsers : null);
+            Identities);
 
     // ── what the configuration made ─────────────────────────────────────────────────────────────────────
 

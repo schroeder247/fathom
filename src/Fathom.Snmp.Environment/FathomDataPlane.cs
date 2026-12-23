@@ -154,7 +154,8 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
         ArgumentNullException.ThrowIfNull(logger);
         ArgumentNullException.ThrowIfNull(rules);
         var tap = new FathomLogTap(logger, [.. rules]);
-        return Read("rules", logger, stop => tap.WriteAsync(this, stop));
+        // Stopped by finishing: a sample already polled is still judged, so a reload or a stop never costs an alert.
+        return Read("rules", logger, stop => tap.WriteAsync(Buffered(FathomMonitor.Buffer, stop), CancellationToken.None));
     }
 
     /// <summary>
@@ -278,6 +279,12 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     /// <param name="cancellationToken">Stops this reader; the poll is unaffected.</param>
     public IAsyncEnumerator<SnmpVariableSample> GetAsyncEnumerator(CancellationToken cancellationToken = default)
         => _monitor.GetAsyncEnumerator(cancellationToken);
+
+    /// <inheritdoc cref="FathomMonitor.WithBuffer"/>
+    public IAsyncEnumerable<SnmpVariableSample> WithBuffer(int capacity) => _monitor.WithBuffer(capacity);
+
+    /// <inheritdoc cref="FathomMonitor.Buffered"/>
+    internal IAsyncEnumerable<SnmpVariableSample> Buffered(int capacity, CancellationToken finishing) => _monitor.Buffered(capacity, finishing);
 
     private int _disposed;
 

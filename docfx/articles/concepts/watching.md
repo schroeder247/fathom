@@ -85,7 +85,8 @@ lands in the `fathom.poll.duration` histogram whether it answered or failed; [Di
 
 | Member | Answers |
 | --- | --- |
-| `await foreach` | every sample from now on; each reader has its own buffer of 1024, oldest dropped when full |
+| `await foreach` | every sample from now on; each reader has its own buffer of 1,048,576, oldest dropped when full |
+| `WithBuffer(n)` | the same stream, its reader holding at most `n` samples |
 | `Current` | the latest sample per object across every leaf, true even with no reader attached |
 | `Status` | the fold of every leaf's `FathomPollStatus`: polls, answering, broken, ticks, failures, the last tick, the last failure |
 | `Readers` | how many enumerators are attached |

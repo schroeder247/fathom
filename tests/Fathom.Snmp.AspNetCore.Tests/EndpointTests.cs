@@ -269,6 +269,102 @@ public sealed class EndpointTests
     }
 
     /// <summary>
+    /// <b>A caller who may write the configuration may not read its communities by moving a device</b> (beta round 3). A
+    /// community goes in clear text to whatever address the configuration gives, so a write that would send one it does not
+    /// itself say to a place it does not go now is refused, whichever key does it, and changes nothing.
+    /// </summary>
+    [Fact]
+    public async Task A_write_over_http_sends_no_held_community_anywhere_new()
+    {
+        WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
+        builder.WebHost.UseTestServer();
+        builder.Logging.ClearProviders();
+        using var log = new Microsoft.Extensions.Logging.Testing.FakeLoggerProvider();
+        builder.Logging.AddProvider(log);
+        Microsoft.Extensions.Configuration.MemoryConfigurationBuilderExtensions.AddInMemoryCollection(builder.Configuration, new Dictionary<string, string?>
+        {
+            ["Fathom:Environments:lab:Community"] = "held-by-lab",
+            ["Fathom:Environments:lab:Targets:core-1:Address"] = "192.0.2.10",
+            ["Fathom:Environments:lab:Targets:core-2:Address"] = "192.0.2.11",
+            ["Fathom:Environments:lab:Targets:core-2:Community"] = "held-by-core-2",
+            ["Fathom:Environments:lab:Scopes:edge:Discover:Service"] = "lldp://core-2",
+            ["Fathom:Environments:lab:Scopes:edge:Discover:Networks:0"] = "192.0.2.0/24",
+            ["Fathom:Environments:lab:Scopes:v3:User"] = "ops",
+            ["Fathom:Environments:lab:Scopes:v3:Version"] = "V3",
+            ["Fathom:Environments:lab:Scopes:v3:Targets:core-3:Address"] = "192.0.2.12",
+            ["Fathom:Environments:bare:Targets:open:Address"] = "192.0.2.20",
+            ["Fathom:Security:Users:0:Name"] = "ops",
+            ["Fathom:Policies:legacy:When"] = "Vendor == \"acme\"",
+            ["Fathom:Policies:legacy:Set:Community"] = "held-by-policy",
+            ["Fathom:Environments:lab:Scopes:old:Policies:0"] = "legacy",
+            ["Fathom:Environments:lab:Scopes:old:Targets:core-4:Address"] = "192.0.2.13",
+            ["Fathom:Api:Path"] = "/snmp",
+            ["Fathom:Api:AllowAnonymous"] = "true",
+            ["Fathom:Api:Writable"] = "true",
+        });
+        builder.AddFathom();
+        WebApplication app = builder.Build();
+        app.MapFathom();
+        await app.StartAsync();
+        await using (app)
+        {
+            using HttpClient client = app.GetTestClient();
+            FathomEnvironments tree = app.Services.GetRequiredService<FathomEnvironments>();
+            async Task<HttpResponseMessage> PutAsync(string key, string json)
+            {
+                using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+                return await client.PutAsync(new Uri("/snmp/configuration/Environments/" + key, UriKind.Relative), body);
+            }
+
+            string before = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            foreach ((string key, string json) in ((string, string)[])
+            [
+                ("lab/Targets/core-1/Address", "\"192.0.2.66\""),                                              // the device moved
+                ("lab/Targets/core-1/Address", "\"192.0.2.10:1161\""),                                         // to another port of its host
+                ("lab/Targets/core-1/Channel/Port", "1161"),
+                ("lab/Targets/core-2/Address", "\"192.0.2.66\""),                                              // its own community, not its environment's
+                ("lab/Targets/mine", "{ \"Address\": \"192.0.2.66\" }"),                                       // a new device inherits one
+                ("lab/Scopes/edge/Targets/mine/Address", "\"192.0.2.66\""),
+                ("lab/Targets/core-2/Community", "null"),                                                      // uncovers its environment's
+                ("lab/Scopes/v3/Targets/core-3/Version", "\"V2c\""),                                           // taken down to clear text
+                ("lab/Discover", "{ \"Service\": \"192.0.2.64/30\" }"),                                        // a sweep
+                ("lab/Scopes/edge/Discover/Networks/0", "\"198.51.100.0/24\""),
+                ("lab/Targets/core-2", "{ \"Address\": \"192.0.2.66\", \"Community\": \"mine\" }"),            // the seed says where lldp goes next
+                ("lab/Scopes/old/Targets/mine", "{ \"Address\": \"192.0.2.66\", \"Community\": \"mine\" }"),   // a policy would give it one, once it says it is acme's
+            ])
+            {
+                HttpResponseMessage refused = await PutAsync(key, json);
+                string said = await refused.Content.ReadAsStringAsync();
+                Assert.True(refused.StatusCode == HttpStatusCode.Forbidden, $"{key} = {json}: {refused.StatusCode} {said}");
+                Assert.Contains("Community in the same write", said, StringComparison.Ordinal);
+                Assert.DoesNotContain("held-by", said, StringComparison.Ordinal);
+            }
+
+            Assert.Equal(before, await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative)));
+            Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1047 && record.Message.Contains("Targets:core-1:Address", StringComparison.Ordinal));
+            Assert.DoesNotContain(log.Collector.GetSnapshot(), record => record.Message.Contains("held-by", StringComparison.Ordinal));
+
+            // What sends nothing new is written: other words, a name, a device given its own community, one with none to
+            // withhold, and a v3 device, whose passphrases are never sent.
+            foreach ((string key, string json) in ((string, string)[])
+            [
+                ("lab/Targets/core-1/Timeout", "\"00:00:02\""),
+                ("lab/Targets/core-1/Name", "\"core-one\""),
+                ("lab/Targets/core-1", "{ \"Address\": \"192.0.2.66\", \"Community\": \"mine\" }"),
+                ("lab/Targets/new", "{ \"Address\": \"192.0.2.67\", \"Community\": \"mine\" }"),
+                ("lab/Scopes/v3/Targets/core-3/Address", "\"192.0.2.68\""),
+                ("bare/Targets/open/Address", "\"192.0.2.69\""),
+            ])
+            {
+                HttpResponseMessage written = await PutAsync(key, json);
+                Assert.True(written.StatusCode == HttpStatusCode.NoContent, $"{key} = {json}: {written.StatusCode} {await written.Content.ReadAsStringAsync()}");
+            }
+
+            Assert.Contains(tree.Targets, node => node.Target.EndPoint.ToString() == "192.0.2.66:161");
+        }
+    }
+
+    /// <summary>
     /// <b>Secure by default (M13).</b> Without <c>AllowAnonymous</c>, every route requires ASP.NET Core
     /// authorization: no user is 401 and nothing is sent, a user the policy refuses is 403, a user it admits is
     /// served. The reads of held state are covered too: they are the estate's inventory, its redacted configuration

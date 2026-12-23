@@ -45,8 +45,14 @@ namespace Fathom;
 /// </remarks>
 public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsyncDisposable
 {
-    /// <summary>How far a reader may fall behind before its oldest samples are dropped.</summary>
-    internal const int Buffer = 1024;
+    /// <summary>
+    /// How far a reader may fall behind before its oldest samples are dropped, unless it says (<see cref="WithBuffer"/>):
+    /// 1,048,576. Samples arrive a poll at a time, and one table of one large switch is thousands of them, so the buffer
+    /// holds a whole estate's tick rather than a moment of it: at 1,024 a 200-port switch's <c>ifTable</c> alone, some 4,200
+    /// samples, lost most of itself on the way to the history (beta round 3). It grows with what waits in it, so a reader
+    /// that keeps up pays for none of it, and it is a bound: a reader that has stopped cannot take the process's memory.
+    /// </summary>
+    internal const int Buffer = 1 << 20;
 
     private IReadOnlyList<FathomMonitor> _children;
     private readonly FathomPollShare? _poll;
@@ -209,9 +215,32 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
 
     /// <inheritdoc/>
     public IAsyncEnumerator<SnmpVariableSample> GetAsyncEnumerator(CancellationToken cancellationToken = default)
-        => ReadAllAsync(cancellationToken).GetAsyncEnumerator(cancellationToken);
+        => ReadAllAsync(new Terms(Buffer, CancellationToken.None), cancellationToken).GetAsyncEnumerator(cancellationToken);
 
-    private async IAsyncEnumerable<SnmpVariableSample> ReadAllAsync([EnumeratorCancellation] CancellationToken cancellationToken)
+    /// <summary>
+    /// This monitor's stream, each reader of it holding at most <paramref name="capacity"/> samples it has not read yet in
+    /// place of 1,048,576: fewer for a live view that wants the latest, more for a reader that must outlast a longer stall.
+    /// A full buffer gives its oldest sample up to the newest, counted in <see cref="DroppedCount"/>; the polls never wait.
+    /// </summary>
+    /// <param name="capacity">How many samples may wait for the reader.</param>
+    public IAsyncEnumerable<SnmpVariableSample> WithBuffer(int capacity) => Buffered(capacity, CancellationToken.None);
+
+    /// <summary>
+    /// <see cref="WithBuffer"/>, ended by <paramref name="finishing"/> as the monitor's own end would end it: nothing more
+    /// arrives, and the reader still reads what was waiting. Cancelling the reader instead abandons it.
+    /// </summary>
+    /// <param name="capacity">How many samples may wait for the reader.</param>
+    /// <param name="finishing">Ends the stream once what is waiting has been read.</param>
+    internal IAsyncEnumerable<SnmpVariableSample> Buffered(int capacity, CancellationToken finishing)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
+        return ReadAllAsync(new Terms(capacity, finishing), CancellationToken.None);
+    }
+
+    // What one reader asked for: how many samples may wait for it, and what ends its stream once they are read.
+    private readonly record struct Terms(int Capacity, CancellationToken Finishing);
+
+    private async IAsyncEnumerable<SnmpVariableSample> ReadAllAsync(Terms terms, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (IsEmpty) yield break;
         // A monitor already disposed has nothing left to end a reader, so one attaching now would wait forever (beta DEV-002).
@@ -223,7 +252,9 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         // every sample its reader had not caught up to, and said nothing.
         if (SingleSource(null) is ({ } leaf, var stamp))
         {
-            await foreach (SnmpVariableSample sample in leaf.ReadSourceAsync(cancellationToken).ConfigureAwait(false))
+            // Nothing waits here but the source's own next sample, so finishing is leaving.
+            using var leaving = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, terms.Finishing);
+            await foreach (SnmpVariableSample sample in leaf.ReadSourceAsync(leaving.Token).ConfigureAwait(false))
                 yield return stamp?.Invoke(sample) ?? sample;
             yield break;
         }
@@ -233,7 +264,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         // -- so it is counted there, on the writing side. The reader says so on its own side, below.
         long dropped = 0;
         Channel<SnmpVariableSample> reader = Channel.CreateBounded<SnmpVariableSample>(
-            new BoundedChannelOptions(Buffer) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true },
+            new BoundedChannelOptions(terms.Capacity) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true },
             _ =>
             {
                 Interlocked.Increment(ref dropped);
@@ -246,6 +277,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
         {
             Attach(reader.Writer, null, attachments, completion, pumps.Token);
             completion.Arm(attachments.Count);   // the stream ends when the LAST leaf has
+            using CancellationTokenRegistration finished = terms.Finishing.UnsafeRegister(static writer => ((ChannelWriter<SnmpVariableSample>)writer!).TryComplete(), reader.Writer);
 
             // Said once a stretch of drops begins and once it ends -- the buffer empty again -- never once a sample: a
             // reader that has fallen behind drops as fast as the polls write, and a line each time would be a second flood.
@@ -257,7 +289,7 @@ public sealed class FathomMonitor : IAsyncEnumerable<SnmpVariableSample>, IAsync
                 if (!behind && lost != said)
                 {
                     behind = true;
-                    if (_logger is { } logger) FathomLog.ReaderFellBehind(logger, Buffer);
+                    if (_logger is { } logger) FathomLog.ReaderFellBehind(logger, terms.Capacity);
                 }
                 else if (behind && reader.Reader.Count == 0)
                 {

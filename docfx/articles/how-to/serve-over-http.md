@@ -120,7 +120,11 @@ Fathom:
 ---
 
 A write is validated as the configuration would then stand: one that would not compose is `400` with the reason, and
-changes nothing. The tree follows a write, and a list written replaces the host's list whole. A host composed with
+changes nothing. A write that would send a community the configuration holds to an address it does not go to now is
+`403`: SNMPv1 and v2c carry the community in clear text, so moving a device to an address of the caller's would hand it
+over. Say the device's own `Community` in the same write, as `{ "Address": "10.0.0.9", "Community": "…" }`, or make the
+change where the configuration is kept. The rule covers a new device that would inherit its scope's community, and a
+`Discover`. The tree follows a write, and a list written replaces the host's list whole. A host composed with
 `builder.Services.AddFathom()` has no context to write through and answers `409`, naming the fix; with `Writable` unset,
 the route is `405`.
 
