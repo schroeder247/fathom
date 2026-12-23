@@ -225,6 +225,29 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Equal("core-1", Text(Assert.Single(walked), "Value"));
     }
 
+    /// <summary>A network is asked who is there, and what answers goes into the config as it comes.</summary>
+    [Fact]
+    public void Find_SnmpDevice_over_addresses_gives_what_Add_SnmpTarget_takes()
+    {
+        PSObject found = Assert.Single(Run($"Find-SnmpDevice -Network {Address}"));
+
+        Assert.Equal(("core-1", Address), (Text(found, "Name"), Text(found, "Address")));
+        Assert.Equal("core-1", Text(Assert.Single(Run($"Find-SnmpDevice -Network {Address} | Add-SnmpTarget -Environment swept -Scope hq | Out-Null; Get-SnmpValue core-1 sysName")), "Value"));
+    }
+
+    [Theory]
+    [InlineData("Find-SnmpDevice -Network 10.0.0.0/99", "not an address or an IPv4 network")]
+    [InlineData("Find-SnmpDevice -Network 10.0.0.0/8", "wider than /16")]
+    [InlineData("Find-SnmpDevice -Network 10.0.0.1 -User nobody", "not a user the config declares")]
+    public void Find_SnmpDevice_refuses_what_it_cannot_sweep_in_words(string script, string said)
+    {
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        shell.AddScript($"try {{ {script} -ErrorAction Stop }} catch {{ $_.Exception.Message }}");
+
+        Assert.Contains(said, Assert.Single(shell.Invoke()).ToString(), StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("Set-SnmpIdentitySchedule -Hops 0")]
     [InlineData("Set-SnmpIdentitySchedule -Hops 17")]

@@ -186,7 +186,7 @@ The cables between the devices of a scope.
 A device's ARP cache: which address is at which MAC, on which interface.
 
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
-Follow the cables: identify every device, and make its neighbours targets, that many hops out.
+Find devices: ask every address of a network its name, or follow the cables from the devices the config has.
 
 ## Watch and listen
 ### [Watch-SnmpValue](Watch-SnmpValue.md)

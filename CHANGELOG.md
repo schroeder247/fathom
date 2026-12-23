@@ -11,6 +11,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   The `webhook` sink posts each alert to chat, a pager or a script, and the `file` sink keeps samples as lines of JSON, a file a
   day; `fathom watch` and the PowerShell module run both. In C#: `samples.Alerts(rules)`, `FathomAlert`, `IFathomAlertSink`.
 
+- **A config built from the command line.** `fathom config init campus` starts a file, and `fathom config add 10.0.0.0/24` asks
+  every address its name and puts the devices that answer in it, a line each; your comments and layout stay. `--to campus/hq`
+  says where, `--what-if` shows it first, `--no-probe` adds an address without asking. In PowerShell it is
+  `Find-SnmpDevice -Network 10.0.0.0/24 | Add-SnmpTarget -Environment campus`, then `Save-FathomConfig`. In C#:
+  `SnmpSweep.SweepAsync`, `FathomConfigText.AddTargets` and `FathomConfigFile.Write`.
+
 - **`fathom ports` and `Get-SnmpPort`**: a device's ports in one list, joined from `ifTable` and `ifXTable`: name, up, down or
   disabled and since when, speed, errors and discards. `--down`, `--errors` and `--busy <percent>` leave the ones to look at;
   `--over 10s` (`-Over`) watches the counters and adds bits in and out, percent busy and errors a second. The CLI command takes

@@ -66,6 +66,16 @@ public static class SnmpProbe
         }
     }
 
+    /// <summary>Only whether it is an agent, and which: a sweep's question, with no ping first.</summary>
+    internal static async Task<SnmpTargetProbe> AskAsync(SnmpTarget target, ISnmpChannelFactory channels, CancellationToken cancellationToken)
+    {
+        ISnmpChannel channel = channels.Create(target);
+        await using (channel.ConfigureAwait(false))
+        {
+            return await ReadAsync(target, channel, TimeProvider.System, reachable: false, pinged: false, pingRoundTrip: null, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     private static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannel channel, TimeProvider clock, CancellationToken cancellationToken)
     {
         IPEndPoint endPoint = channel.Target.ResolvedEndPoint;
@@ -91,6 +101,12 @@ public static class SnmpProbe
             pinged = false;
         }
 
+        return await ReadAsync(target, channel, clock, reachable, pinged, pingRoundTrip, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<SnmpTargetProbe> ReadAsync(SnmpTarget target, ISnmpChannel channel, TimeProvider clock, bool reachable, bool pinged, TimeSpan? pingRoundTrip, CancellationToken cancellationToken)
+    {
+        IPEndPoint endPoint = channel.Target.ResolvedEndPoint;
         long started = clock.GetTimestamp();
         try
         {
