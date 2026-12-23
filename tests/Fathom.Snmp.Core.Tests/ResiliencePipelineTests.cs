@@ -42,7 +42,7 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public async Task A_file_binds_Pollys_own_options()
     {
-        await using FathomContext context = FathomContext.From(Json("""
+        await using FathomHost fathom = FathomHost.From(Json("""
             { "Fathom": {
                 "Resilience": { "fragile": {
                     "Retry": { "MaxRetryAttempts": 5, "BackoffType": "Exponential", "Delay": "00:00:00.200" },
@@ -50,7 +50,7 @@ public sealed class ResiliencePipelineTests
                 "Environments": { "lab": { "Resilience": [ "fragile" ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
             """));
 
-        FathomResilienceOptions fragile = context.Options.Resilience["FRAGILE"];
+        FathomResilienceOptions fragile = fathom.Options.Resilience["FRAGILE"];
 
         Assert.Equal((5, DelayBackoffType.Exponential, TimeSpan.FromMilliseconds(200)), (fragile.Retry!.MaxRetryAttempts, fragile.Retry.BackoffType, fragile.Retry.Delay));
         Assert.Equal(TimeSpan.FromSeconds(9), fragile.Timeout!.Timeout);
@@ -61,15 +61,15 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public async Task The_nearest_level_that_names_a_pipeline_wins_and_says_so()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Resilience("steady", r => r.Retry = new() { MaxRetryAttempts = 1 })
             .Resilience("fragile", r => r.Retry = new() { MaxRetryAttempts = 6 })
             .Environment("lab", lab => lab.WithResilience("steady")
                 .Target("core-1", "10.0.0.1")
                 .Scope("dc-a/rack-4", rack => rack.WithResilience("fragile").Target("edge-1", "10.0.4.1"))));
 
-        Dictionary<string, FathomEffectiveSetting> core = context.GetEffectiveSettings("core-1").ToDictionary(s => s.Setting, StringComparer.Ordinal);
-        Dictionary<string, FathomEffectiveSetting> edge = context.GetEffectiveSettings("edge-1").ToDictionary(s => s.Setting, StringComparer.Ordinal);
+        Dictionary<string, FathomEffectiveSetting> core = fathom.GetEffectiveSettings("core-1").ToDictionary(s => s.Setting, StringComparer.Ordinal);
+        Dictionary<string, FathomEffectiveSetting> edge = fathom.GetEffectiveSettings("edge-1").ToDictionary(s => s.Setting, StringComparer.Ordinal);
 
         Assert.Equal(("steady", "environment lab"), (core["Resilience"].Value, core["Resilience"].Origin));
         Assert.Equal(("fragile", "scope lab/dc-a/rack-4"), (edge["Resilience"].Value, edge["Resilience"].Origin));
@@ -79,12 +79,12 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public async Task A_policy_can_assign_a_pipeline()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Resilience("fragile", r => r.Retry = new() { MaxRetryAttempts = 6 })
             .Environment("lab", lab => lab.Assign("edges").Target("core-1", "10.0.0.1", row => row.WithTags("role=edge")))
             .Policy("edges", p => p.Where("Tag(\"role\") == \"edge\"").Modify(set => set.WithResilience("fragile"))));
 
-        FathomEffectiveSetting resilience = context.GetEffectiveSettings("core-1").Single(s => s.Setting == "Resilience");
+        FathomEffectiveSetting resilience = fathom.GetEffectiveSettings("core-1").Single(s => s.Setting == "Resilience");
 
         Assert.Equal(("fragile", "policy edges"), (resilience.Value, resilience.Origin));
     }
@@ -120,11 +120,11 @@ public sealed class ResiliencePipelineTests
         Assert.Equal(4, wire.Attempts);                                                    // two retries of one, nested
     }
 
-    /// <summary>Strategies in code cannot cross a dictionary, so a context read from one refuses them by name.</summary>
+    /// <summary>Strategies in code cannot cross a dictionary, so a host read from one refuses them by name.</summary>
     [Fact]
-    public void Strategies_in_code_are_refused_by_a_context_read_as_a_configuration()
+    public void Strategies_in_code_are_refused_by_a_host_read_as_a_configuration()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(new FathomConfiguration()
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomHost.From(new FathomConfig()
             .Resilience("hedged", r => r.Strategies(b => b.AddRetry(new())))));
 
         Assert.StartsWith("Fathom:Resilience:hedged:", refused.Message, StringComparison.Ordinal);
@@ -135,7 +135,7 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public void An_undeclared_pipeline_is_refused_where_it_is_named()
     {
-        Exception refused = Assert.ThrowsAny<Exception>(() => FathomContext.From(new FathomConfiguration()
+        Exception refused = Assert.ThrowsAny<Exception>(() => FathomHost.From(new FathomConfig()
             .Resilience("steady", r => r.Retry = new())
             .Environment("lab", lab => lab.Scope("dc-a", dc => dc.WithResilience("fragile")))));
 
@@ -147,7 +147,7 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public void An_empty_pipeline_is_refused()
     {
-        Exception refused = Assert.ThrowsAny<Exception>(() => FathomContext.From(Json("""{ "Fathom": { "Resilience": { "nothing": { "Retry": null } } } }""")));
+        Exception refused = Assert.ThrowsAny<Exception>(() => FathomHost.From(Json("""{ "Fathom": { "Resilience": { "nothing": { "Retry": null } } } }""")));
 
         Assert.Contains("Fathom:Resilience:nothing", refused.Message, StringComparison.Ordinal);
     }
@@ -156,7 +156,7 @@ public sealed class ResiliencePipelineTests
     [Fact]
     public void Pollys_validation_is_reported_at_the_key()
     {
-        Exception refused = Assert.ThrowsAny<Exception>(() => FathomContext.From(new FathomConfiguration()
+        Exception refused = Assert.ThrowsAny<Exception>(() => FathomHost.From(new FathomConfig()
             .Resilience("bad", r => r.Retry = new() { MaxRetryAttempts = -1 })));
 
         Assert.Contains("Fathom:Resilience:bad:Retry", refused.Message, StringComparison.Ordinal);

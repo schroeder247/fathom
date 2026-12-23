@@ -497,7 +497,7 @@ internal static partial class NotificationLog
     [LoggerMessage(EventId = 1506, Level = LogLevel.Warning, Message = "An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}")]
     public static partial void NotificationRefused(this ILogger logger, string source, string reason);
 
-    [LoggerMessage(EventId = 1509, Level = LogLevel.Error, Message = "Receiver '{Receiver}', written into the running configuration, could not be opened: {Reason}")]
+    [LoggerMessage(EventId = 1509, Level = LogLevel.Error, Message = "Receiver '{Receiver}', written into the running config, could not be opened: {Reason}")]
     public static partial void ReceiverNotOpened(this ILogger logger, Exception failure, string receiver, string reason);
 
     [LoggerMessage(EventId = 1045, Level = LogLevel.Error, Message = "The receiver failed handling a datagram from {Source} and it was dropped")]

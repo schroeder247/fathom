@@ -105,8 +105,8 @@ public sealed partial class FathomSpikeSink : IFathomSink, IFathomSinkKind
     private readonly bool _rates;
     private readonly FathomAnomalyOptions _options;
 
-    /// <summary>Create the sink, as the container does from the configuration.</summary>
-    /// <param name="name">The sink's name in the configuration — its logger's category.</param>
+    /// <summary>Create the sink, as the container does from the config.</summary>
+    /// <param name="name">The sink's name in the config — its logger's category.</param>
     /// <param name="options">Its options: <c>Confidence</c>, <c>History</c>, <c>Rates</c>, <c>Level</c>.</param>
     /// <param name="loggers">Where to log; silent when the host has no logging.</param>
     public FathomSpikeSink(string name, FathomSinkOptions options, ILoggerFactory? loggers = null)
@@ -136,7 +136,7 @@ public sealed partial class FathomSpikeSink : IFathomSink, IFathomSinkKind
     private static partial void Spike(ILogger logger, LogLevel level, string series, double value, string? unit, double score, double pValue, DateTimeOffset at);
 }
 
-/// <summary>Registering the analysis sinks a configuration may name.</summary>
+/// <summary>Registering the analysis sinks a config may name.</summary>
 public static class FathomAnalysisServiceCollectionExtensions
 {
     /// <summary>The <c>spikes</c> sink kind.</summary>

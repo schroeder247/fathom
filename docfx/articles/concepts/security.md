@@ -80,7 +80,7 @@ ID assigned elsewhere, which is what a configured `EngineId` does. `SnmpEngineId
 mints an ephemeral one (fine in a lab, wrong in production), and `FromEngineId` adopts an ID whose count you
 keep yourself. The identity carries the engine's clock too: `Time` is snmpEngineTime, counted from the start,
 and the engine and every trap sender built on one identity tell it. `enterprise` is your
-IANA Private Enterprise Number. The configuration has no key for it: an identity is passed where a v3 agent or
+IANA Private Enterprise Number. The config has no key for it: an identity is passed where a v3 agent or
 sender is built, and the container's sender factory mints an ephemeral one when none is composed.
 
 ## VACM: who may see what
@@ -105,8 +105,8 @@ communities. The view also admits **predicates** (`AddView("writables", mib, nod
 SmiAccess.ReadWrite)`) — a Fathom extension above RFC 3415 for selections a subtree cannot express; the
 longest matching subtree rule still wins wherever one matches.
 
-VACM is `Vacm` (the declarative configuration) applied by the `VacmAgent` decorator — `agent.WithVacm(vacm)`
-by hand, `AddSnmpAgent("core", _ => agent).AddVacm(vacm => …)` through DI, on that one agent's builder. The configuration freezes when serving starts; changing it afterwards
+VACM is `Vacm` (the declarative config) applied by the `VacmAgent` decorator — `agent.WithVacm(vacm)`
+by hand, `AddSnmpAgent("core", _ => agent).AddVacm(vacm => …)` through DI, on that one agent's builder. The config freezes when serving starts; changing it afterwards
 throws. The notify view is declared and readable (`AccessFor(group).Notify`) but not yet enforced on the
 sending path; that and what else Fathom does not implement of RFC 3415 (context matching, view-family masks)
 is listed in [RFC conformance](../reference/rfc-conformance.md).
@@ -142,13 +142,13 @@ value are equal (a `UsmUser` still keys a cache) while the plaintext stays seale
 At rest a secret is one of three things. It is a **reference**, `secret://store/path`, to a store the
 [`Secrets`](../reference/config-file.md#secrets) section names: a directory of files, the environment, or a vault. Or it
 is **not in the file** — the configuration providers that already exist lay it over
-the configuration, a key-per-file directory (systemd's `LoadCredential` mounts one at `$CREDENTIALS_DIRECTORY`) or
+the config, a key-per-file directory (systemd's `LoadCredential` mounts one at `$CREDENTIALS_DIRECTORY`) or
 an environment variable, under the same key the file would use. Or it is an **`enc.v1.` token** produced by
 `FathomSecretProtector` (PBKDF2-SHA256 + AES-256-GCM; a wrong passphrase fails the GCM tag, never returns
 garbage). `AddFathomSecretProtection` composes the passphrase, and then a token reads as the secret it holds
 wherever a secret may be written: a community at any level, in a policy or on an agent, and a v3 user's
 passphrases and keys. A token nothing composed can read is refused **at start**, naming the key, and never used as
-if it were the secret. The configuration keeps the token, so an export carries what the file says.
+if it were the secret. The config keeps the token, so an export carries what the file says.
 
 Where an agent's users come from is a pluggable store, `IUsmUserStore`: inline (`UsmUsers.Inline`), a
 directory of credential files (`UsmUsers.FromDirectory`), systemd credentials (`UsmUsers.FromSystemdCredentials`),

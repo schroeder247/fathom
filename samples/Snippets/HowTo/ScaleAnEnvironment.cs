@@ -8,10 +8,10 @@ namespace Snippets.HowTo;
 internal static class ScaleAnEnvironment
 {
     [ConfigurationExample("scale-an-environment-discovered")]
-    public static FathomConfiguration Discovered()
+    public static FathomConfig Discovered()
     {
         #region scale-an-environment-discovered
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .Variable("sysUpTime", counters => counters.WithObjects("ifHCInOctets"))
                 .WithInterval(TimeSpan.FromMinutes(1))
@@ -24,14 +24,14 @@ internal static class ScaleAnEnvironment
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/16", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
         #endregion
-        return configuration;
+        return config;
     }
 
     [ConfigurationExample("scale-an-environment-exchange")]
-    public static FathomConfiguration Exchange()
+    public static FathomConfig Exchange()
     {
         #region scale-an-environment-exchange
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .WithExchange(exchange =>
             {
                 exchange.Sockets = 4;                       // receive loops; more spread a burst of replies across cores
@@ -39,6 +39,6 @@ internal static class ScaleAnEnvironment
                 exchange.InFlight = 16_384;                 // exchanges outstanding across the whole process; a memory ceiling
             });
         #endregion
-        return configuration;
+        return config;
     }
 }

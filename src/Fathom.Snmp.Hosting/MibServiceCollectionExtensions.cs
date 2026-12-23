@@ -30,7 +30,7 @@ public static class FathomMibServiceCollectionExtensions
     /// <param name="configure">
     /// What to add to the corpus, e.g. <c>mib =&gt; mib.With(AcmeFanMib.Module)</c>, a module the build compiled. Composes with every other
     /// MIB verb, in registration order. A delegate, because a MIB is immutable and composing one returns a
-    /// new one — and because what code hands over here a configuration could never carry.
+    /// new one — and because what code hands over here a config could never carry.
     /// </param>
     public static IServiceCollection AddSnmpMib(
         this IServiceCollection services, Func<SnmpMib, SnmpMib>? configure = null)
@@ -43,18 +43,18 @@ public static class FathomMibServiceCollectionExtensions
         services.TryAddSingleton<SnmpMibSource>();
         services.TryAddTransient(provider => provider.GetRequiredService<SnmpMibSource>().Current);
         // The modules known as types: what a surface without generics asks for a name's compiled shape.
-        // The configuration's compiled MIB assemblies are loaded once per container, and unloaded with it.
+        // The config's compiled MIB assemblies are loaded once per container, and unloaded with it.
         // They follow the section as the corpus does: composed again when it or its MIB text changes, the old set
         // unloaded. The source owns every set it composed; a resolved MibTypes is whatever is current at that moment.
         services.TryAddSingleton(provider => new MibTypesSource(
-            provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>(),
+            provider.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfig>>(),
             provider.GetRequiredService<SnmpMibSource>(),
             provider.GetService<IMibAssemblyCompiler>(),
             provider.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()));
         services.TryAddTransient(provider => provider.GetRequiredService<MibTypesSource>().Current);
 
         if (configure is not null)
-            services.Configure<FathomConfiguration>(options => Mibs(options).Configure.Add(configure));
+            services.Configure<FathomConfig>(options => Mibs(options).Configure.Add(configure));
 
         return services;
     }
@@ -67,7 +67,7 @@ public static class FathomMibServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(directory);
 
-        services.Configure<FathomConfiguration>(options => Mibs(options).Directories.Add(directory));
+        services.Configure<FathomConfig>(options => Mibs(options).Directories.Add(directory));
         return services.AddSnmpMib();
     }
 
@@ -79,7 +79,7 @@ public static class FathomMibServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(path);
 
-        services.Configure<FathomConfiguration>(options => Mibs(options).Modules.Add(path));
+        services.Configure<FathomConfig>(options => Mibs(options).Modules.Add(path));
         return services.AddSnmpMib();
     }
 
@@ -92,7 +92,7 @@ public static class FathomMibServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(text);
 
-        services.Configure<FathomConfiguration>(options => Mibs(options).Inline.Add(new SnmpInlineModule(name, text)));
+        services.Configure<FathomConfig>(options => Mibs(options).Inline.Add(new SnmpInlineModule(name, text)));
         return services.AddSnmpMib();
     }
 
@@ -101,5 +101,5 @@ public static class FathomMibServiceCollectionExtensions
     /// something declares it — the generated property is nullable for exactly that reason — so a verb that
     /// writes one takes responsibility for its existence.
     /// </summary>
-    private static SnmpMibOptions Mibs(FathomConfiguration options) => options.Mibs ??= new SnmpMibOptions();
+    private static SnmpMibOptions Mibs(FathomConfig options) => options.Mibs ??= new SnmpMibOptions();
 }

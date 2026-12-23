@@ -63,8 +63,8 @@ public sealed class AzureKeyVaultTests
         public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) => new(GetToken(requestContext, cancellationToken));
     }
 
-    private static FathomContext Context(KeyVault vault, string community = "secret://ops/lab")
-        => FathomContext.From(
+    private static FathomHost Context(KeyVault vault, string community = "secret://ops/lab")
+        => FathomHost.From(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "azure-key-vault",
@@ -84,10 +84,10 @@ public sealed class AzureKeyVaultTests
     public async Task The_secrets_referred_to_are_read_and_no_other_is_fetched()
     {
         using var vault = new KeyVault();
-        await using FathomContext context = Context(vault);
+        await using FathomHost fathom = Context(vault);
 
-        Assert.Equal("community-from-the-vault", context.Environments.Targets["core-1"].Target.Community.Reveal());
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
+        Assert.Equal("community-from-the-vault", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
         Assert.Equal(["core-routers--auth", "lab"], vault.Fetched.Order(StringComparer.Ordinal));
     }
 
@@ -117,7 +117,7 @@ public sealed class AzureKeyVaultTests
     [InlineData(null, "Settings:Uri is missing")]
     [InlineData("http://example.vault.azure.net", "is not a vault's address")]
     public void The_vaults_address_is_checked(string? address, string why)
-        => Assert.Contains(why, Assert.Throws<InvalidOperationException>(() => FathomContext.From(
+        => Assert.Contains(why, Assert.Throws<InvalidOperationException>(() => FathomHost.From(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "azure-key-vault",

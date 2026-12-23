@@ -7,7 +7,7 @@ module — so the template describes the device you have, not the MIB's idea of 
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`.
 
 ## From a device
@@ -91,7 +91,7 @@ modules:
 ## Name it
 
 `-TemplateName` is what the other system will call it; without it the target's own name is used, so a
-target named in the context exports as itself:
+target named in the config exports as itself:
 
 ```powershell
 (Export-SnmpTemplate -Target core-2 -Format zabbix -Subtree system) -split "`n" | Select-String -Pattern 'template:'
@@ -112,6 +112,6 @@ Whether the template polls the same values Fathom reads is a question for Zabbix
 
 ## Next steps
 
-- [9. Configuration files](09-config-files.md)
+- [9. Config files](09-config-files.md)
 - Reference: [Export-SnmpTemplate](../../powershell/Export-SnmpTemplate.md)
 - The same in C#: [Export a template](../tutorial/08-export-a-template.md)

@@ -41,7 +41,7 @@ internal static class ExtendFathom
     }
 
     [ConfigurationExample("extend-fathom-mib-directory")]
-    public static FathomConfiguration MibDirectory()
+    public static FathomConfig MibDirectory()
     {
         var services = new ServiceCollection();
         #region extend-fathom-mib-directory
@@ -50,14 +50,14 @@ internal static class ExtendFathom
         return Configured(services);
     }
 
-    // The configuration a container holds, as its options factory builds it. Validation is the host's, at start --
+    // The config a container holds, as its options factory builds it. Validation is the host's, at start --
     // and it would refuse ./vendor-mibs on a machine without the directory, which is not what this pair is about.
-    private static FathomConfiguration Configured(IServiceCollection services)
+    private static FathomConfig Configured(IServiceCollection services)
     {
         using ServiceProvider provider = services.BuildServiceProvider();
-        return new OptionsFactory<FathomConfiguration>(
-            provider.GetServices<IConfigureOptions<FathomConfiguration>>(),
-            provider.GetServices<IPostConfigureOptions<FathomConfiguration>>()).Create(Options.DefaultName);
+        return new OptionsFactory<FathomConfig>(
+            provider.GetServices<IConfigureOptions<FathomConfig>>(),
+            provider.GetServices<IPostConfigureOptions<FathomConfig>>()).Create(Options.DefaultName);
     }
 
     #region extend-fathom-console-sink
@@ -71,10 +71,10 @@ internal static class ExtendFathom
     }
     #endregion
 
-    public static async Task FeedSinkAsync(FathomContext context, CancellationToken stoppingToken)
+    public static async Task FeedSinkAsync(FathomHost fathom, CancellationToken stoppingToken)
     {
         #region extend-fathom-feed-sink
-        await new ConsoleSink().WriteAsync(context.Plane!, stoppingToken);
+        await new ConsoleSink().WriteAsync(fathom.Plane!, stoppingToken);
         #endregion
     }
 

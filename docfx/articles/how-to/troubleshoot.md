@@ -20,19 +20,19 @@ the same things the SDK throws.
 | The agent answers with an error-status, exit `5` | the device refused the request: `notWritable`, `wrongType`, `noAccess` | read the status name; for writes, [Write safely](write-safely.md) |
 | A walk never ends, or ends early | a broken agent, or a v1 agent | [§5](#5-walks-that-behave-oddly) |
 | Traps or informs do not arrive | the receiver's address or port, privilege for port 162, a firewall | [§8](#8-notifications-that-do-not-arrive), [Network requirements](../reference/network-requirements.md) |
-| The process stops at start, naming a key | a typo or an invalid value in the configuration | `fathom config validate --config <file>`; [§9](#9-configuration-that-does-not-bind) |
+| The process stops at start, naming a key | a typo or an invalid value in the config | `fathom config validate --config <file>`; [§9](#9-config-that-does-not-bind) |
 | Samples go missing; event 1032 | a reader slower than the polls | [Scale, buffer and back-pressure](scale-and-buffering.md) |
 | `Broken` above zero in the status | a circuit breaker is open for a device that stopped answering | [§7](#7-read-the-status), [Add resilience](resilience.md#3-catch-an-open-circuit) |
 | `fathom` exit `1`: another program holds that address and port | a second lab, agent or receiver on the same port | stop the other one, or choose another port |
 | `dotnet --version` fails inside the repository | an older SDK is first on the PATH | [Install: build from source](../get-started/install.md#build-from-source) |
 
-To see what is on the wire from a shell, add `-Verbose` to any cmdlet, or raise the log level in the configuration's
+To see what is on the wire from a shell, add `-Verbose` to any cmdlet, or raise the log level in the config's
 `Logging` section; [§2](#2-turn-on-the-log) does the same in C#. When you open an issue, include the event IDs you
 saw, the exit code or exception type, the SNMP version, and the output of `fathom config show` (secrets print as `***`).
 
 ## Prerequisites
 
-The sections below are C#, and use the Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`,
+The sections below are C#, and use the Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `core`, `mib`,
 and from its channel block `factory` and `target`, plus `using Microsoft.Extensions.Logging;`.
 
 - **Minimum:** one target node and a logger.
@@ -73,7 +73,7 @@ core-1: SnmpUnreachableException: '10.0.0.1:161' did not answer within 15s (3 at
 
 ## 2. Turn on the log
 
-Logging is a word at a level, like `Interval`: the context's `Logging:` applies to everything, an
+Logging is a word at a level, like `Interval`: the host's `Logging:` applies to everything, an
 environment's, a scope's or a target's narrows it. Four kinds exist — `Reads`, `Polls`, `Wire`, `Rules` — and `Wire` at
 `Trace` prints every varbind that crosses the socket.
 
@@ -81,7 +81,7 @@ environment's, a scope's or a target's narrows it. Four kinds exist — `Reads`,
 
 <!-- snippet: troubleshoot-logging -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithLogging(logging => logging.WithLevel(LogLevel.Information))
     .Environment("lab", lab => lab
         .Scope("dc-a", dc => dc
@@ -196,7 +196,7 @@ Every tier reports `FathomPollStatus`: `Polls`, `Answering`, `Broken` (circuits 
 
 <!-- snippet: troubleshoot-status -->
 ```csharp
-FathomPollStatus status = context.Status;
+FathomPollStatus status = fathom.Status;
 Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken} broken, last failure: {status.LastFailure}");
 ```
 
@@ -216,13 +216,13 @@ Bind the receiver to the address the device sends to, on a port the process may 
 elevation). Event 1502 says a datagram arrived that was not a notification; a v1 trap is translated, not
 dropped. An inform the receiver could not acknowledge logs 1504, and the sender sends it again.
 
-## 9. Configuration that does not bind
+## 9. Config that does not bind
 
 The binder is strict: a key no property has stops the process at start, naming the key. `Objcets` under a
 variable in `Variables:` is refused as `Objcets`, not silently ignored; so is a watch written the old way, with
 `Objects` or `Interval` under `Watches:`, naming them: a watch no longer pulls, so move them to a `Variables:` entry
 on the level whose devices should be asked. A breaker ratio outside 0..1, or a deadline shorter
-than one attempt, is refused the same way — see [the configuration file](../reference/config-file.md).
+than one attempt, is refused the same way — see [the config file](../reference/config-file.md).
 
 ## Next steps
 

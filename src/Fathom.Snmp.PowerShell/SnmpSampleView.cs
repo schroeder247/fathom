@@ -32,7 +32,7 @@ namespace Fathom.PowerShell;
 /// <para>
 /// They are members of the type, not of each object a cmdlet writes: the shell's extended type system puts a
 /// member a types file declares in front of the .NET property of the same name, wherever the object came from.
-/// So a sample a cmdlet emitted, one read from the context's plane and one a script made with the SDK all compare
+/// So a sample a cmdlet emitted, one read from the config's plane and one a script made with the SDK all compare
 /// the same way, and the object is the SDK's own record throughout (applied §5.9t: the module adapts to the shell,
 /// the SDK does not). An earlier form wrapped each emitted sample's value in an object that printed as its
 /// rendering; it printed right and compared wrong, and only on the samples a cmdlet had touched.
@@ -69,7 +69,7 @@ public static class SnmpSampleView
     // The session's MIB names what a sample does not carry: an OID value, and the definition of a sample read
     // before its module was loaded. A member read where there is no runspace (a test, a host's own thread) has
     // the built-in MIB.
-    private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomContexts.Current(runspace).Mib : SnmpMib.Default;
+    private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomHosts.Current(runspace).Mib : SnmpMib.Default;
 
     private static MibNode? Definition(SnmpVariableSample sample)
         => sample.Definition ?? (sample.Object.IsResolved ? Mib.Find(sample.Object.Oid) : Mib.Find(sample.Object.Name));

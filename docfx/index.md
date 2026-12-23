@@ -18,7 +18,7 @@ _layout: landing
 <div class="row row-cols-1 row-cols-md-3 g-3 fathom-cards">
 <div class="col"><div class="card h-100"><div class="card-body">
 <h3 class="card-title">C#</h3>
-<p class="card-text">Reference the SDK, name a device in a configuration, read it. Then inject devices into an app or run a monitoring service.</p>
+<p class="card-text">Reference the SDK, name a device in a config, read it. Then inject devices into an app or run a monitoring service.</p>
 <a class="stretched-link" href="articles/get-started/quickstart.md">Quickstart: C#</a>
 </div></div></div>
 <div class="col"><div class="card h-100"><div class="card-body">
@@ -39,7 +39,7 @@ Coming from `snmpget` and `snmpwalk`? See [Coming from Net-SNMP](articles/how-to
 ## What you can do with it
 
 - **Read with the MIB's own types**. Every MIB compiles to C# types, so `SnmpV2Mib.SysName` is a `string` and `IfMib.IfTable` is rows with properties, not OIDs and bytes. [Read a device](articles/tutorial/01-read-a-device.md)
-- **Describe the network once**. Devices, sites and credentials in one configuration, in code or in a `fathom.yaml`. [The environment](articles/tutorial/02-the-environment.md)
+- **Describe the network once**. Devices, sites and credentials in one config, in code or in a `fathom.yaml`. [The environment](articles/tutorial/02-the-environment.md)
 - **Use the same verbs at every level**. What reads one device reads a site or the whole environment. [One set of verbs, at every level](articles/concepts/every-level.md)
 - **Watch it**. Poll what you name and get every device as one stream you can filter, alert on and store. [Watch the environment](articles/tutorial/05-watch.md)
 - **Receive and send traps**. Traps and informs, v1 to v3. [Traps and informs](articles/how-to/traps-and-informs.md)
@@ -79,13 +79,13 @@ await using ISnmpListener device = SnmpVariableSet.From(
 ], SnmpMib.Default).Serve(new IPEndPoint(IPAddress.Loopback, 16161), community: "public");
 ```
 
-**3. Name the device in a configuration**, in code or as the YAML a file says for the same thing:
+**3. Name the device in a config**, in code or as the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: index-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab.Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
 ```
 
@@ -104,14 +104,14 @@ Fathom:
 
 ---
 
-**4. Open a context and read the device by its name.** `FathomContext` is the front door: it takes the
-configuration and gives you every device in it. `SnmpV2Mib.SysName` comes from the MIB, compiled to a C# type, so the
+**4. Open a host and read the device by its name.** `FathomHost` is the front door: it takes the
+config and gives you every device in it. `SnmpV2Mib.SysName` comes from the MIB, compiled to a C# type, so the
 read returns a `string` with no OID and no cast:
 
 <!-- snippet: index-read-one-device -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
-IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+await using FathomHost fathom = FathomHost.From(config);
+IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];
 
 string name = await core1.GetAsync(SnmpV2Mib.SysName);                 // typed by the MIB: a string, not bytes
 string description = await core1.GetAsync(SnmpV2Mib.SysDescr);
@@ -130,7 +130,7 @@ environment it returns the answer of each device, by name
 
 <!-- snippet: index-read-every-device -->
 ```csharp
-IReadOnlyDictionary<string, string> names = await context.Environments.GetAsync(SnmpV2Mib.SysName);
+IReadOnlyDictionary<string, string> names = await fathom.Environments.GetAsync(SnmpV2Mib.SysName);
 foreach ((string target, string sysName) in names) Console.WriteLine($"{target} = {sysName}");
 ```
 
@@ -140,8 +140,8 @@ Output:
 core-1 = core-1
 ```
 
-**In an application that already has a host**, there is no context to open. `AddFathom` reads the same
-configuration from the host's `Fathom` section, and a device is injected by its name. This is a program of its own, with
+**In an application that already has a host**, there is no Fathom host to open. `AddFathom` reads the same
+config from the host's `Fathom` section, and a device is injected by its name. This is a program of its own, with
 the `Microsoft.Extensions.Hosting` package:
 
 <!-- snippet: index-host-usings -->
@@ -180,7 +180,7 @@ From here: the [C# quickstart](articles/get-started/quickstart.md) goes on to ta
 | Understand the ideas | [Overview](articles/overview.md) · [Concepts: the model](articles/concepts/model.md) |
 | Do one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
 | Run it as a service | [Deploy](articles/how-to/deploy.md) · [Monitor](articles/how-to/monitor-fathom.md) · [Harden](articles/how-to/harden-a-deployment.md) · [Troubleshoot](articles/how-to/troubleshoot.md) |
-| Look something up | [Glossary](articles/reference/glossary.md) · [The configuration file](articles/reference/config-file.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
+| Look something up | [Glossary](articles/reference/glossary.md) · [The config file](articles/reference/config-file.md) · [Cmdlet reference](powershell/Fathom.md) · [API reference](api/index.md) |
 | Know what to expect | [Compatibility and support](articles/reference/compatibility-and-support.md) · [Limits and known issues](articles/reference/limits-and-known-issues.md) |
 | Ask, or follow the project | [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ) · [Releases](https://github.com/schroeder247/fathom/wiki/Releases) · [Roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) |
 
@@ -195,4 +195,4 @@ net-snmp agents and a real Zabbix in the lab suite. The output shown under an ex
 Fathom is open-source software, licensed under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/).
 It is provided **"as is", without warranty of any kind**, and you use it **at your own risk**: the authors
 are not liable for any outage, data loss or misconfiguration that results from using it. Try it against a
-lab agent before you point it at production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live configuration.
+lab agent before you point it at production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live config.

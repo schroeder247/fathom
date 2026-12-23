@@ -9,28 +9,28 @@ using YamlDotNet.Serialization;
 namespace Fathom;
 
 /// <summary>
-/// <b>A Zabbix export read back as a configuration.</b> The inverse of <see cref="ZabbixTemplateExporter.Export(IFathomScope, FathomConfiguration, SnmpMib)"/>:
+/// <b>A Zabbix export read back as a config.</b> The inverse of <see cref="ZabbixTemplateExporter.Export(IFathomScope, FathomConfig, SnmpMib)"/>:
 /// a template's items and discovery rules are the variables a target pulls, their delays the variables' intervals, its
 /// triggers the rules of a watch named after the template; a host is a target, its group the environment, its tags the
 /// labels, the templates it links the variables it pulls. A template is what a target pulls, so a pull is a template.
 /// </summary>
 /// <remarks>
-/// A variable's name is not in a template — Zabbix has items and rules, not the grouping the configuration had — so
+/// A variable's name is not in a template — Zabbix has items and rules, not the grouping the config had — so
 /// imported variables are named by what they pull: a discovery rule by its table, a template's scalars by
-/// the MIB group they sit in (<c>system</c>, <c>snmp</c>). Exporting the imported configuration gives the same
+/// the MIB group they sit in (<c>system</c>, <c>snmp</c>). Exporting the imported config gives the same
 /// items, rules and triggers again; that is the round trip, and the test of the model being complete.
 /// </remarks>
 public static partial class ZabbixTemplateImporter
 {
-    /// <summary>Read an export as the configuration it describes.</summary>
+    /// <summary>Read an export as the config it describes.</summary>
     /// <param name="yaml">The export, as Zabbix writes it.</param>
     /// <param name="mib">How the OIDs are named; the standard corpus by default.</param>
     /// <exception cref="FormatException">The export is not one this reads: a trigger expression outside the subset, an item without an OID.</exception>
-    public static FathomConfiguration Import(string yaml, SnmpMib? mib = null)
+    public static FathomConfig Import(string yaml, SnmpMib? mib = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(yaml);
         mib ??= SnmpMib.Default;
-        var configuration = new FathomConfiguration();
+        var configuration = new FathomConfig();
         Dictionary<object, object> export = (Dictionary<object, object>)(new DeserializerBuilder().Build().Deserialize<Dictionary<string, object>>(yaml)?["zabbix_export"]
             ?? throw new FormatException("the export has no zabbix_export"));
 
@@ -70,7 +70,7 @@ public static partial class ZabbixTemplateImporter
     }
 
     // One template's items and rules as the variables a linking host pulls; its triggers as rules on a watch named after it.
-    private static List<SnmpVariableOptions> Variables(FathomConfiguration configuration, Dictionary<object, object> template, string templateName, SnmpMib mib)
+    private static List<SnmpVariableOptions> Variables(FathomConfig configuration, Dictionary<object, object> template, string templateName, SnmpMib mib)
     {
         var made = new List<SnmpVariableOptions>();
         var keyToObject = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -50,12 +50,11 @@ Add-SnmpTarget
 Add-SnmpUser
 Compare-SnmpValue
 ConvertTo-SnmpUsmKey
-Export-FathomConfiguration
+Export-FathomConfig
 Export-SnmpSnapshot
 Export-SnmpTemplate
 Find-SnmpDevice
-Get-FathomConfiguration
-Get-FathomContext
+Get-FathomConfig
 Get-FathomEnvironment
 Get-FathomInForce
 Get-FathomPolicy
@@ -77,7 +76,7 @@ Get-SnmpValue
 Import-SnmpMib
 Import-SnmpSnapshot
 Invoke-SnmpWalk
-New-FathomContext
+New-FathomConfig
 Receive-SnmpTrap
 Remove-FathomEnvironment
 Remove-FathomPolicy
@@ -89,9 +88,9 @@ Remove-SnmpAgent
 Remove-SnmpTarget
 Remove-SnmpUser
 Resolve-SnmpName
-Save-FathomContext
+Save-FathomConfig
 Send-SnmpTrap
-Set-FathomContext
+Set-FathomConfig
 Set-FathomEnvironment
 Set-FathomPolicy
 Set-FathomScope
@@ -103,11 +102,12 @@ Set-SnmpIdentify
 Set-SnmpTarget
 Set-SnmpUser
 Set-SnmpValue
+Test-FathomConfig
 Test-SnmpTarget
 Watch-SnmpValue
 ```
 
-Most carry the `Snmp` noun; the ones that write or read the session's configuration carry
+Most carry the `Snmp` noun; the ones that write or read the session's config carry
 `Fathom`. [about_Fathom](../../powershell/about_Fathom.md#the-cmdlets) groups them by task.
 
 A session holds one version of each assembly, and the module ships its dependencies (`Microsoft.Extensions.*`
@@ -130,13 +130,13 @@ the same thing every time. Ports 1161 and 1162 rather than 161, because 161 need
 
 ## Point the session at the lab
 
-The session's **context** is the configuration it reads by: which devices exist, what they are called and how to
+The session's **config** is what it reads by: which devices exist, what they are called and how to
 reach them. `samples/Lab/lab.yaml` names the two switches in the environment `lab`, scope `dc-a`
-([step 9](09-config-files.md) shows what it says, and the cmdlets that build the same context without a file):
+([step 9](09-config-files.md) shows what it says, and the cmdlets that build the same config without a file):
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
-(Get-FathomContext).Environments.Targets | Select-Object -Property Name
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
+(Get-FathomConfig).Environments.Targets | Select-Object -Property Name
 ```
 
 ```Output
@@ -187,5 +187,5 @@ Press Ctrl+C in the lab's terminal. Not yet, though — the next steps use it.
 ## Next steps
 
 - [1. Read a device](01-read-a-device.md)
-- Reference: [Get-SnmpValue](../../powershell/Get-SnmpValue.md) · [Test-SnmpTarget](../../powershell/Test-SnmpTarget.md) · [Set-FathomContext](../../powershell/Set-FathomContext.md)
+- Reference: [Get-SnmpValue](../../powershell/Get-SnmpValue.md) · [Test-SnmpTarget](../../powershell/Test-SnmpTarget.md) · [Set-FathomConfig](../../powershell/Set-FathomConfig.md)
 - What the lab is made of, in C#: `samples/Lab/LabDevices.cs`, and [Serve an agent](../how-to/serve-an-agent.md)

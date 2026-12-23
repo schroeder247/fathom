@@ -48,10 +48,10 @@ internal static class TypedMibs
     }
 
     [ConfigurationExample("typed-mibs-import-configuration")]
-    public static FathomConfiguration ImportConfiguration()
+    public static FathomConfig ImportConfiguration()
     {
         #region typed-mibs-import-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .WithMibs(mibs =>
             {
                 mibs.Directories.Add("/etc/fathom/mibs");
@@ -59,7 +59,7 @@ internal static class TypedMibs
                 mibs.Follow = true;
             });
         #endregion
-        return configuration;
+        return config;
     }
 
     public static IServiceCollection ImportInServices()
@@ -82,20 +82,20 @@ internal static class TypedMibs
     }
 
     [ConfigurationExample("typed-mibs-compile-configuration")]
-    public static FathomConfiguration CompileConfiguration()
+    public static FathomConfig CompileConfiguration()
     {
         #region typed-mibs-compile-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib"));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task<MibModuleTypes> CompileAtRunTimeAsync(FathomConfiguration configuration)
+    public static async Task<MibModuleTypes> CompileAtRunTimeAsync(FathomConfig config)
     {
         #region typed-mibs-compile-at-run-time
-        await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
-        MibTypes types = context.Services.GetRequiredService<MibTypes>();
+        await using FathomHost fathom = FathomHost.From(config, services => services.AddSnmpMibCompiler());
+        MibTypes types = fathom.Services.GetRequiredService<MibTypes>();
         MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
         #endregion
         return fans;

@@ -6,11 +6,11 @@ application over SNMP, to build a lab, or to stand in for a device.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`,
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `factory`, `mib`,
 plus `using System.Net;`.
 
 - **Minimum:** an `SnmpVariableSet` and `values.Serve()` — no container.
-- **Fits into:** the configuration's `Agents:` section and `context.Agents.Create(name)` (§4), and the twins the
+- **Fits into:** the config's `Agents:` section and `fathom.Agents.Create(name)` (§4), and the twins the
   data plane serves (§6) — see [Composition](../concepts/composition.md).
 
 ## 1. Serve a set
@@ -91,9 +91,9 @@ a SET without write access, an object outside its view — gets the RFC's error 
 known to be talking to an agent and needs to know why it was refused. A `WithVacm` write view, when there
 is one, decides writes in place of `writeCommunity`.
 
-## 4. Serve from the configuration
+## 4. Serve from the config
 
-The configuration names an agent, says where it binds and who may read and write it, and — with `Serves` — what it
+The config names an agent, says where it binds and who may read and write it, and — with `Serves` — what it
 answers from: a variable set saved with `set.ToJson()`. `Agents:` is a map, so the name is the key and one name is
 one listener.
 
@@ -101,7 +101,7 @@ one listener.
 
 <!-- snippet: serve-an-agent-agents -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Agent("sim", sim => sim
         .WithBind("0.0.0.0:1161")
         .WithServes("captures/core-1.json")                     // File.WriteAllText("captures/core-1.json", set.ToJson())
@@ -132,21 +132,21 @@ Fathom:
 
 ---
 
-With `Serves`, `context.Agents.Create("sim")` (or the host starting) binds it with no code at all. State richer
+With `Serves`, `fathom.Agents.Create("sim")` (or the host starting) binds it with no code at all. State richer
 than a saved set — a live twin, an implementation of your own — is supplied in code instead of `Serves` (an agent
 given both is refused), the rest of its section read as before:
 
 <!-- snippet: serve-an-agent-configuration -->
 ```csharp
-FathomContext context = FathomContext.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
+FathomHost fathom = FathomHost.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
     services => services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public")));
 
-await using ISnmpListener sim = context.Agents.Create("sim");
+await using ISnmpListener sim = fathom.Agents.Create("sim");
 ```
 
 `AddSnmpAgent(name, factory)` on a service collection is the same registration for a host of your own;
 `Create` binds on first use and the container disposes the listener with the provider. Asking for a name the
-configuration does not declare is refused with the names it does.
+config does not declare is refused with the names it does.
 
 ## 5. Tune the listener
 
@@ -176,7 +176,7 @@ Managers read the twins; the devices see one poll.
 
 <!-- snippet: serve-an-agent-twins -->
 ```csharp
-await using SnmpServedTwins proxies = context.Plane!.Serve();
+await using SnmpServedTwins proxies = fathom.Plane!.Serve();
 IPEndPoint core1 = proxies.EndPoints["core-1"];
 ```
 

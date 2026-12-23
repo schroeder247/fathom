@@ -251,12 +251,12 @@ public sealed class ResilienceTests
     [Fact]
     public void The_wire_words_cascade_from_the_environment_to_the_target()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithRetries(4).WithDeadline(TimeSpan.FromSeconds(9)).WithBreaker(b => b.FailureRatio = 0.25)
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.WithRetries(4).WithDeadline(TimeSpan.FromSeconds(9)).WithBreaker(b => b.FailureRatio = 0.25)
             .Scope("dc-a", scope => scope.WithRetries(1)
                 .Target("core-1", "10.0.0.1")
                 .Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.Retries = 0))));
 
-        (SnmpTarget Target, FathomTargetResilience Resilience)[] targets = [.. FathomConfiguration.Settled(configuration)];
+        (SnmpTarget Target, FathomTargetResilience Resilience)[] targets = [.. FathomConfig.Settled(configuration)];
 
         Assert.Equal(1, targets[0].Target.Retries);                                        // the scope's word, nearer than the environment's
         Assert.Equal(0, targets[1].Target.Retries);                                        // its own
@@ -267,9 +267,9 @@ public sealed class ResilienceTests
     [Fact]
     public void A_breakers_words_are_checked_like_any_others()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithBreaker(b => b.FailureRatio = 1.5).WithTimeout(TimeSpan.FromSeconds(5)).WithDeadline(TimeSpan.FromSeconds(1)));
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.WithBreaker(b => b.FailureRatio = 1.5).WithTimeout(TimeSpan.FromSeconds(5)).WithDeadline(TimeSpan.FromSeconds(1)));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(configuration)));
 
         Assert.Contains("FailureRatio", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Deadline", refused.Message, StringComparison.Ordinal);

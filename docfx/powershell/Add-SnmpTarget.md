@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put a device in the context, from anything that has a name and an address.
+Put a device in the config, from anything that has a name and an address.
 
 ## SYNTAX
 
 ```
 Add-SnmpTarget [-Name] <String> [[-Address] <String>] [-Environment <String>] [-Scope <String>] [-Tags <Object>]
  [-Community <String>] [-Version <SnmpVersion>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
- [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Add-SnmpTarget puts a target in an environment (-Environment), or in a scope beneath it (-Scope). It binds by property name, so a CSV row, an API's record or a CMDB export pipes in through its own field names; the aliases of -Name and -Address cover the common ones. A target says the same words a scope does, and inherits the ones it does not.
 
-A target the context already has in that level is an error: Set-SnmpTarget changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A target the config already has in that level is an error: Set-SnmpTarget changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -69,7 +69,7 @@ $refused[0].Exception.Message
 ```
 
 ```Output
-the context already has a target 'core-1'; Set-SnmpTarget changes it, Remove-SnmpTarget takes it out
+the config already has a target 'core-1'; Set-SnmpTarget changes it, Remove-SnmpTarget takes it out
 ```
 
 The lab has core-1 already; Set-SnmpTarget changes it.
@@ -271,17 +271,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -297,7 +297,7 @@ Anything with a name and an address, by property name.
 ## OUTPUTS
 
 ### Fathom.SnmpTargetOptions
-The target as the context holds it, with its Name, Environment, Scope and Context.
+The target as the config holds it, with its Name, Environment, Scope and Config.
 
 ## RELATED LINKS
 

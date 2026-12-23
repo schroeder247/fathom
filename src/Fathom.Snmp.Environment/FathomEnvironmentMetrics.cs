@@ -16,7 +16,7 @@ namespace Fathom;
 /// <remarks>
 /// A poll's duration does not name its device unless <see cref="PerDevice"/> says so. A series per device is what an
 /// estate of ten thousand cannot afford, and OpenTelemetry's SDK folds a metric's series past its limit (2,000 by
-/// default) into one. Which device it was is on the poll's span, its log event, and <c>FathomContext.Status</c>, always.
+/// default) into one. Which device it was is on the poll's span, its log event, and <c>FathomHost.Status</c>, always.
 /// </remarks>
 public sealed class FathomEnvironmentMetrics
 {
@@ -50,7 +50,7 @@ public sealed class FathomEnvironmentMetrics
 
     /// <summary>
     /// Whether a poll's duration names the node that polled (<see cref="FathomTelemetryNames.TagNode"/>): the
-    /// configuration's <c>Telemetry:PerDevice</c>, followed live by the tree composed from it. Off by default.
+    /// config's <c>Telemetry:PerDevice</c>, followed live by the tree composed from it. Off by default.
     /// </summary>
     public bool PerDevice { get; set; }
 
@@ -85,7 +85,7 @@ public sealed class FathomEnvironmentMetrics
 
     /// <summary>
     /// The tree's targets, read when an exporter collects: an up-down counter over what the environment holds right
-    /// now, so a discovered target arriving or a configuration losing one changes the number with nothing counting.
+    /// now, so a discovered target arriving or a config losing one changes the number with nothing counting.
     /// Once per instance; a later call is ignored.
     /// </summary>
     /// <param name="count">How many targets the environment holds.</param>

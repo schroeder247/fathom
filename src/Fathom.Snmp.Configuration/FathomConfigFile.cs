@@ -8,7 +8,7 @@ using Microsoft.Extensions.FileProviders;
 namespace Fathom;
 
 /// <summary>
-/// <b>The one way a configuration file is read</b> (CONVENTIONS §2b) — the sources a host lays over its own
+/// <b>The one way a config file is read</b> (CONVENTIONS §2b) — the sources a host lays over its own
 /// <c>appsettings.json</c>, laid over a Fathom file the same way, by the framework's own providers, followed as they change.
 /// Farthest to closest, the later winning each key it holds:
 /// <list type="number">
@@ -21,18 +21,33 @@ namespace Fathom;
 /// Docker and Kubernetes hand a process its secrets.</item>
 /// </list>
 /// </summary>
-public static class FathomConfigurationFile
+public static class FathomConfigFile
 {
+    private static readonly string[] DefaultNames = ["fathom.yaml", "fathom.yml", "fathom.json"];
+
     /// <summary>
-    /// <b>Add a Fathom configuration file and what is laid over it</b>, in that order, to any builder — a host's included,
+    /// <b>The folder a user's own config is kept in</b>, the one the command line and the PowerShell module both look in:
+    /// <c>fathom-snmp</c> in the platform's config folder — <c>~/.config</c> on Linux, <c>~/Library/Application Support</c>
+    /// on macOS, <c>%APPDATA%</c> on Windows — as the MIB cache is <c>fathom-snmp</c> in its data folder.
+    /// </summary>
+    public static string UserFolder
+        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "fathom-snmp");
+
+    /// <summary>The config a folder holds: its <c>fathom.yaml</c>, else <c>fathom.yml</c>, else <c>fathom.json</c>, else none.</summary>
+    /// <param name="folder">The folder, <see cref="UserFolder"/> most often.</param>
+    public static string? InFolder(string folder)
+        => DefaultNames.Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
+
+    /// <summary>
+    /// <b>Add a Fathom config file and what is laid over it</b>, in that order, to any builder — a host's included,
     /// after its own sources.
     /// </summary>
     /// <param name="builder">The builder.</param>
     /// <param name="path">The file, or a key-per-file directory.</param>
     /// <param name="reloadOnChange">Whether the files are followed as they are saved — on, as a host's are.</param>
     /// <exception cref="ArgumentException">The path is an environment file, or its extension names no format.</exception>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the folder's file provider is handed to the FileProviders source added after the files, which disposes it with the configuration")]
-    public static IConfigurationBuilder AddFathomConfiguration(this IConfigurationBuilder builder, string path, bool reloadOnChange = true)
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the folder's file provider is handed to the FileProviders source added after the files, which disposes it with the config")]
+    public static IConfigurationBuilder AddFathomConfig(this IConfigurationBuilder builder, string path, bool reloadOnChange = true)
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentException.ThrowIfNullOrEmpty(path);
@@ -72,16 +87,16 @@ public static class FathomConfigurationFile
             ".INI" => (into, files, at, optional) => into.AddIniFile(files, at, optional, reloadOnChange),
             ".ENV" => throw new ArgumentException(
                 $"'{path}' is an environment file: it is read by the process it starts (docker run --env-file, systemd's EnvironmentFile), "
-                + "not as a file. Set its variables, and they are read over the configuration", nameof(path)),
-            _ => throw new ArgumentException($"'{path}': the extension says no format; a configuration is .yaml, .yml, .json or .ini, or a key-per-file directory", nameof(path)),
+                + "not as a file. Set its variables, and they are read over the config", nameof(path)),
+            _ => throw new ArgumentException($"'{path}': the extension says no format; a config is .yaml, .yml, .json or .ini, or a key-per-file directory", nameof(path)),
         };
     }
 
     /// <summary>
-    /// <b>Read a Fathom configuration file</b> into a root of its own, with what is laid over it
-    /// (<see cref="AddFathomConfiguration"/>) — what the CLI's <c>--config</c> and the module's <c>-Path</c> read. A file that
-    /// does not parse is refused; one saved broken later is not thrown on the watcher, and reloads to nothing, so a context
-    /// following it keeps its last good configuration and says so. Dispose the root to stop following the files: that
+    /// <b>Read a Fathom config file</b> into a root of its own, with what is laid over it
+    /// (<see cref="AddFathomConfig"/>) — what the CLI's <c>--config</c> and the module's <c>-Path</c> read. A file that
+    /// does not parse is refused; one saved broken later is not thrown on the watcher, and reloads to nothing, so a host
+    /// following it keeps its last good config and says so. Dispose the root to stop following the files: that
     /// releases their watchers.
     /// </summary>
     /// <param name="path">The file, or a key-per-file directory.</param>
@@ -93,7 +108,7 @@ public static class FathomConfigurationFile
         bool loaded = false;
         IConfigurationBuilder builder = new ConfigurationBuilder()
             .SetFileLoadExceptionHandler(failure => failure.Ignore = loaded)
-            .AddFathomConfiguration(path, reloadOnChange);
+            .AddFathomConfig(path, reloadOnChange);
         IConfigurationRoot root;
         try
         {
@@ -102,7 +117,7 @@ public static class FathomConfigurationFile
         catch (InvalidDataException unread) when (unread.InnerException is not null)
         {
             foreach (FileProviders files in builder.Sources.OfType<FileProviders>()) files.Release();   // a file that does not parse is not followed
-            // The framework's own words name the file and nothing else ("Failed to load configuration from file"); the reason,
+            // The framework's own words name the file and nothing else ("Failed to load config from file"); the reason,
             // with its line and column, is the parser's, beneath it (beta CFG-006, NET-015, SEC-013).
             throw new InvalidDataException($"'{path}' does not parse: {Reason(unread)}", unread);
         }
@@ -114,17 +129,17 @@ public static class FathomConfigurationFile
 
         loaded = true;
 
-        // A file with no Fathom: at its root is not a configuration that says nothing; it is not a configuration. Refused
+        // A file with no Fathom: at its root is not a config that says nothing; it is not a config. Refused
         // naming the file and what its root does hold -- the file's own keys, not the environment's -- rather than read
-        // as an empty context, an empty tree that looks like a working one.
-        if (!root.GetSection(FathomConfiguration.Section).Exists())
+        // as an empty host, an empty tree that looks like a working one.
+        if (!root.GetSection(FathomConfig.Section).Exists())
         {
             string[] found = [.. root.Providers.First().GetChildKeys([], null).Distinct(StringComparer.OrdinalIgnoreCase)];
             (root as IDisposable)?.Dispose();                                             // its watchers with it
             throw new InvalidDataException(
-                $"'{path}' has no '{FathomConfiguration.Section}:' section at its root, so it describes no context"
+                $"'{path}' has no '{FathomConfig.Section}:' section at its root, so it describes no host"
                 + (found.Length == 0 ? " (the file is empty)" : $" (its root holds: {string.Join(", ", found)})")
-                + $"; put the configuration under '{FathomConfiguration.Section}:'");
+                + $"; put the config under '{FathomConfig.Section}:'");
         }
 
         return root;
@@ -151,13 +166,13 @@ public static class FathomConfigurationFile
             : "Production";
 
     /// <summary>
-    /// <b>The file providers a configuration's file sources read through, released with it.</b> A source keeps the file
-    /// provider it is given or resolves, and disposing the configuration disposes the source's provider but never that
+    /// <b>The file providers a config's file sources read through, released with it.</b> A source keeps the file
+    /// provider it is given or resolves, and disposing the config disposes the source's provider but never that
     /// file provider -- so its watcher, an inotify instance on Linux, where a user has 128, would follow the file for the
-    /// life of the process. Added after the sources it holds the providers of; it holds no keys. Every configuration built
+    /// life of the process. Added after the sources it holds the providers of; it holds no keys. Every config built
     /// from the sources reads through the same file providers -- a builder built twice, a host's
     /// <see cref="ConfigurationManager"/> rebuilding every provider when its sources change and disposing the old ones
-    /// after -- so they are released when the last configuration over them is disposed.
+    /// after -- so they are released when the last config over them is disposed.
     /// </summary>
     private sealed class FileProviders(IDisposable[] files) : IConfigurationSource
     {
@@ -169,7 +184,7 @@ public static class FathomConfigurationFile
             return new Owner(this);
         }
 
-        // Release them now: no configuration was built over them, or none is left.
+        // Release them now: no config was built over them, or none is left.
         public void Release()
         {
             foreach (IDisposable file in files) file.Dispose();

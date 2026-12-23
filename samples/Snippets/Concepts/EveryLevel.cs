@@ -24,10 +24,10 @@ internal static class EveryLevel
         Console.WriteLine(name + held);
     }
 
-    public static async Task EnvironmentAsync(FathomContext context)
+    public static async Task EnvironmentAsync(FathomHost fathom)
     {
         #region every-level-environment
-        FathomEnvironment site = context.Environments["lab"];
+        FathomEnvironment site = fathom.Environments["lab"];
 
         IReadOnlyDictionary<string, string> names = await site.GetAsync(SnmpV2Mib.SysName);              // every device beneath, by its name
         try

@@ -9,7 +9,7 @@ itself. This page says what lives where, what a restart loses, and what running 
 
 | State | Lives in | After a restart |
 | --- | --- | --- |
-| The configuration | the file, or the host's configuration | read again; the process starts from what it says |
+| The config | the file, or the host's config | read again; the process starts from what it says |
 | What each target last answered (`Current`) | memory | empty until the first poll answers |
 | Samples already taken | memory, unless a `store` sink keeps them | gone, except what the store flushed |
 | The phase of each poll within its interval | computed from each target's place in its scope | the same spread as before, so load does not bunch up |
@@ -32,7 +32,7 @@ Two things are worth a file on a disk that survives the process.
   on the watch that matters ([Keep a durable store](../how-to/durability.md)). On shutdown, what was taken by then is
   flushed.
 
-Everything else is rebuilt from the configuration and the network within one poll interval.
+Everything else is rebuilt from the config and the network within one poll interval.
 
 ## A device that stops answering
 
@@ -41,9 +41,9 @@ that set them cascade from the environment down ([Add resilience](../how-to/resi
 counted and logged, the monitor's `Status` says the target is broken, and the health check reports it
 ([Monitor Fathom](../how-to/monitor-fathom.md)).
 
-## Two copies of one configuration
+## Two copies of one config
 
-There is no clustering and no leader election. Two processes on the same configuration both poll every device, and
+There is no clustering and no leader election. Two processes on the same config both poll every device, and
 both evaluate every watch, so each rule matches twice and each sink is written twice.
 
 | You want | Do this |

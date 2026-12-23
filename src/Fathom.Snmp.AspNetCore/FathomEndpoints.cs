@@ -13,16 +13,16 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>The context over HTTP.</b> <c>app.MapFathom()</c> mounts, where the configuration's <c>Api</c> section says:
-/// the control plane — <c>GET /configuration</c>, <c>PUT /configuration/{key}</c> when writable, the tree under
+/// <b>The host over HTTP.</b> <c>app.MapFathom()</c> mounts, where the config's <c>Api</c> section says:
+/// the control plane — <c>GET /config</c>, <c>PUT /config/{key}</c> when writable, the tree under
 /// <c>/environments</c> and <c>/targets</c> with reads through it, <c>POST /identify</c>, <c>POST /explore</c> — and
 /// the data plane, <c>GET /plane</c>, one stream of server-sent events filtered in the plane's grammar. Every
-/// route is a read of the tree or a write to the configuration; nothing here has logic the SDK does not.
+/// route is a read of the tree or a write to the config; nothing here has logic the SDK does not.
 /// </summary>
 /// <remarks>
 /// <b>Secure by default, composed the native way.</b> Every route carries <c>RequireAuthorization</c>: the
-/// configuration's <c>Api: { AuthorizationPolicy }</c>, or the host's default policy. The reads of state the context
-/// already holds (the redacted configuration, the tree, the plane) are an inventory of the estate and a live stream
+/// config's <c>Api: { AuthorizationPolicy }</c>, or the host's default policy. The reads of state the Fathom host
+/// already holds (the redacted config, the tree, the plane) are an inventory of the estate and a live stream
 /// of its data, so they are authorized like the routes that send SNMP or write. A plan for a loopback lab says
 /// <c>Api: { AllowAnonymous: true }</c> to serve all of it to anyone. <c>MapFathom</c> returns the group, so a host
 /// adds to it as to any endpoint group.
@@ -34,16 +34,16 @@ public static class FathomEndpoints
     // How many samples may wait for a client of GET /plane: enough for a pause, little enough that clients which stop reading cost the server little.
     private const int LiveView = 1024;
 
-    /// <summary>Mount the context's routes.</summary>
+    /// <summary>Mount the host's routes.</summary>
     /// <param name="endpoints">The route builder — the application.</param>
-    /// <param name="path">Where to mount; the configuration's <c>Api: { Path }</c>, or <c>/snmp</c>, when <see langword="null"/>.</param>
+    /// <param name="path">Where to mount; the config's <c>Api: { Path }</c>, or <c>/snmp</c>, when <see langword="null"/>.</param>
     public static RouteGroupBuilder MapFathom(this IEndpointRouteBuilder endpoints, string? path = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
-        FathomApiOptions api = endpoints.ServiceProvider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Api ?? new FathomApiOptions();
+        FathomApiOptions api = endpoints.ServiceProvider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Api ?? new FathomApiOptions();
         if (!api.AllowAnonymous && endpoints.ServiceProvider.GetService<IAuthorizationPolicyProvider>() is null)
             throw new InvalidOperationException(
-                "MapFathom's routes (the configuration, the tree, the plane, a read through a target, a table, identify, explore, PUT /configuration) require authorization, "
+                "MapFathom's routes (the config, the tree, the plane, a read through a target, a table, identify, explore, PUT /config) require authorization, "
                 + "and this host has none: add builder.Services.AddAuthentication(...) and builder.Services.AddAuthorization() (naming a policy in Api: { AuthorizationPolicy }), "
                 + "or say Api: { AllowAnonymous: true } to serve them to anyone, as a loopback lab may");
         RouteGroupBuilder group = endpoints.MapGroup(path ?? api.Path);
@@ -55,9 +55,9 @@ public static class FathomEndpoints
             else group.RequireAuthorization();
         }
 
-        // ── the control plane: the configuration ────────────────────────────────────────────────────────
-        group.MapGet("/configuration", (IOptionsMonitor<FathomConfiguration> options) => Results.Json(FathomConfiguration.ToRedactedDictionary(options.CurrentValue), Json));
-        RouteHandlerBuilder write = group.MapPut("/configuration/{**key}", (string key, JsonElement value, HttpContext http, IOptionsMonitor<FathomConfiguration> options, IServiceProvider services, ILoggerFactory loggers) =>
+        // ── the control plane: the config ────────────────────────────────────────────────────────
+        group.MapGet("/config", (IOptionsMonitor<FathomConfig> options) => Results.Json(FathomConfig.ToRedactedDictionary(options.CurrentValue), Json));
+        RouteHandlerBuilder write = group.MapPut("/config/{**key}", (string key, JsonElement value, HttpContext http, IOptionsMonitor<FathomConfig> options, IServiceProvider services, ILoggerFactory loggers) =>
         {
             if (options.CurrentValue.Api is not { Writable: true } writable) return Results.StatusCode(StatusCodes.Status405MethodNotAllowed);
             // Who wrote what, never the value: a write changes what the host runs, and one policy used to reach every
@@ -74,15 +74,15 @@ public static class FathomEndpoints
                 return Results.Problem(reason, statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (services.GetService<FathomContextAccessor>()?.Context is not { } context) return Results.Problem("this host has no writable configuration: compose it with builder.AddFathom() on its builder, or with FathomContext.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
-            if (Withheld(context, path, value) is { } withheld)
+            if (services.GetService<FathomHostAccessor>()?.Host is not { } fathom) return Results.Problem("this host has no writable config: compose it with builder.AddFathom() on its builder, or with FathomHost.From, to write over HTTP", statusCode: StatusCodes.Status409Conflict);
+            if (Withheld(fathom, path, value) is { } withheld)
             {
                 FathomLog.ConfigurationWriteRefused(logger, path, user, withheld);
                 return Results.Problem(withheld, statusCode: StatusCodes.Status403Forbidden);
             }
 
             string? disclosing;
-            try { disclosing = context.Set(new Dictionary<string, object?> { [path] = Plain(value) }, (sent, next) => Disclosing(path, value, sent, next)); }
+            try { disclosing = fathom.Set(new Dictionary<string, object?> { [path] = Plain(value) }, (sent, next) => Disclosing(path, value, sent, next)); }
             catch (InvalidOperationException refused)
             {
                 FathomLog.ConfigurationWriteRefused(logger, path, user, refused.Message);
@@ -130,9 +130,9 @@ public static class FathomEndpoints
         group.MapPost("/explore", async (int? hops, FathomEnvironments root, CancellationToken cancellationToken) => Results.Json(new { targets = await root.ExploreAsync(hops ?? 1, cancellationToken).ConfigureAwait(false) }, Json));
 
         // ── the data plane: one stream ─────────────────────────────────────────────────────────────
-        group.MapGet("/plane/status", (IOptionsMonitor<FathomConfiguration> options, IServiceProvider services)
+        group.MapGet("/plane/status", (IOptionsMonitor<FathomConfig> options, IServiceProvider services)
             => options.CurrentValue.Api?.Plane != false && Plane(services) is { } plane ? Results.Json(plane.Status, Json) : Results.NotFound());
-        group.MapGet("/plane", async (HttpContext http, string? where, IOptionsMonitor<FathomConfiguration> options, FathomEnvironments root, IServiceProvider services, CancellationToken cancellationToken) =>
+        group.MapGet("/plane", async (HttpContext http, string? where, IOptionsMonitor<FathomConfig> options, FathomEnvironments root, IServiceProvider services, CancellationToken cancellationToken) =>
         {
             if (options.CurrentValue.Api?.Plane == false) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
             if (Plane(services) is not { } plane) { http.Response.StatusCode = StatusCodes.Status404NotFound; return; }
@@ -186,7 +186,7 @@ public static class FathomEndpoints
         };
     }
 
-    // The plane refuses to exist for a configuration that watches nothing; over HTTP that is a 404, not a fault.
+    // The plane refuses to exist for a config that watches nothing; over HTTP that is a 404, not a fault.
     private static FathomDataPlane? Plane(IServiceProvider services)
     {
         try { return services.GetService<FathomDataPlane>(); }
@@ -204,30 +204,30 @@ public static class FathomEndpoints
         => new(sample.Environment, sample.Scope, sample.Target, mib.Describe(sample.Object.Oid), sample.Object.Oid.ToString(), sample.Value.Type.ToString(), sample.Value.ToString(sample.Definition?.DisplayHint), sample.At,
             sample.Failure is { } failure ? $"{failure.GetType().Name}: {failure.Message}" : null);
 
-    // Where secrets come from is the file's to say. A caller allowed to write the configuration could otherwise point a
+    // Where secrets come from is the file's to say. A caller allowed to write the config could otherwise point a
     // store at a vault of its own, or have any secret the host can read sent, as a community, to an address it chose; so
-    // the route writes no store, and no reference but the one the configuration already has at that key.
-    private static string? Withheld(FathomContext context, string key, JsonElement value)
+    // the route writes no store, and no reference but the one the config already has at that key.
+    private static string? Withheld(FathomHost fathom, string key, JsonElement value)
     {
-        if (key.Split(':', 2)[0].Equals(nameof(FathomConfiguration.Secrets), StringComparison.OrdinalIgnoreCase))
-            return "the secret stores are not written over HTTP; declare them where the configuration is kept";
+        if (key.Split(':', 2)[0].Equals(nameof(FathomConfig.Secrets), StringComparison.OrdinalIgnoreCase))
+            return "the secret stores are not written over HTTP; declare them where the config is kept";
         return Leaves(key, value)
-            .Where(said => FathomSecretReference.Is(said.Text) && context[said.Key] != said.Text)
-            .Select(said => $"{said.Key} cannot be made to refer to a secret over HTTP; write the reference where the configuration is kept")
+            .Where(said => FathomSecretReference.Is(said.Text) && fathom[said.Key] != said.Text)
+            .Select(said => $"{said.Key} cannot be made to refer to a secret over HTTP; write the reference where the config is kept")
             .FirstOrDefault();
     }
 
-    // A community is sent in clear text to whatever address the configuration gives, so a caller who may write an address
-    // could read the communities GET /configuration withholds: point a device, or a new one beneath the same scope, at a
+    // A community is sent in clear text to whatever address the config gives, so a caller who may write an address
+    // could read the communities GET /config withholds: point a device, or a new one beneath the same scope, at a
     // machine of their own and listen (beta round 3). A write may therefore send a community somewhere new only when it says
     // that community itself. The walk decides, not the key: an address, a cleared community that uncovers its scope's, a
     // version taken down from v3, a policy assigned and a Discover are all the same change.
     private static string? Disclosing(string key, JsonElement value, IReadOnlyCollection<FathomDisclosure> sent, IReadOnlyCollection<FathomDisclosure> next)
     {
-        HashSet<ProtectedSecret> said = [.. Leaves(key, value).Where(leaf => FathomConfiguration.IsSecretKey(leaf.Key)).Select(leaf => (ProtectedSecret)leaf.Text)];
+        HashSet<ProtectedSecret> said = [.. Leaves(key, value).Where(leaf => FathomConfig.IsSecretKey(leaf.Key)).Select(leaf => (ProtectedSecret)leaf.Text)];
         return next.Except(sent).Where(one => !said.Contains(one.Community)).Select(one =>
-            $"{one.Here} would have a community this configuration holds sent to {one.Where}, where it is not sent now; "
-            + "say that device's own Community in the same write, or make the change where the configuration is kept").FirstOrDefault();
+            $"{one.Here} would have a community this config holds sent to {one.Where}, where it is not sent now; "
+            + "say that device's own Community in the same write, or make the change where the config is kept").FirstOrDefault();
     }
 
     private static IEnumerable<(string Key, string Text)> Leaves(string key, JsonElement value) => value.ValueKind switch

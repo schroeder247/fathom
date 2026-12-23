@@ -9,13 +9,13 @@ namespace Fathom;
 /// <summary>
 /// <b>The device a name means, as a channel that follows it</b> — what <c>[FromKeyedServices("core-1")] ISnmpChannel</c>
 /// injects, and what a keyed module client holds. One per name for the container's life, as a named
-/// <c>HttpClient</c>'s handler is the factory's and not the caller's: every call asks the live configuration which
+/// <c>HttpClient</c>'s handler is the factory's and not the caller's: every call asks the live config which
 /// device the name means now, so a reload that moves the device, changes its credentials or recomposes the tree is
 /// followed without a new resolution.
 /// </summary>
 /// <remarks>
 /// <para>
-/// A name means one device the configuration declares. With a tree, the tree's node lends its own channel, so the
+/// A name means one device the config declares. With a tree, the tree's node lends its own channel, so the
 /// tree's breaker and the injected channel's are the same breaker; without one, the factory mints a channel to the
 /// declared target over the process's <see cref="SnmpEngine"/>, settled exactly as the tree would settle it. A name
 /// that two targets share, or none has, is refused naming what it found.
@@ -32,21 +32,21 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
 {
     private readonly string _name;
     private readonly IServiceProvider _provider;
-    private readonly IOptionsMonitor<FathomConfiguration> _options;
+    private readonly IOptionsMonitor<FathomConfig> _options;
     // The tree's side of a name, when the container composes one; it resolves the tree per call, the container's to close.
     private readonly IFathomChannelLender? _lender;
     private readonly Lock _minting = new();
 
     // What the factory minted for the graph it was minted under. A reload writes a new graph, so a new graph is a new mint;
     // the tree's lent channel is never kept here, because the tree recomposes on its own schedule.
-    private (FathomConfiguration Graph, ISnmpChannel Channel)? _minted;
+    private (FathomConfig Graph, ISnmpChannel Channel)? _minted;
     private bool _disposed;
 
     private FathomNamedChannel(string name, IServiceProvider provider)
     {
         _name = name;
         _provider = provider;
-        _options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+        _options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
         _lender = provider.GetService<IFathomChannelLender>();
     }
 
@@ -55,7 +55,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
     {
         ArgumentNullException.ThrowIfNull(provider);
         string name = key as string
-            ?? throw new InvalidOperationException($"a keyed SNMP channel is keyed by a device's name in the configuration; '{key}' is not a name");
+            ?? throw new InvalidOperationException($"a keyed SNMP channel is keyed by a device's name in the config; '{key}' is not a name");
         FathomNamedChannel channel = new(name, provider);
         _ = channel.Current;
         provider.GetRequiredService<FathomNamedChannels>().Own(channel);
@@ -65,7 +65,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
     /// <inheritdoc/>
     public SnmpTarget Target => Current.Target;
 
-    /// <summary>What the device's channel names with now: the container's MIB, the modules its configuration loads included.</summary>
+    /// <summary>What the device's channel names with now: the container's MIB, the modules its config loads included.</summary>
     SnmpMib? IMibNaming.NamingMib => Current.NamesWith();
 
     /// <inheritdoc/>
@@ -115,7 +115,7 @@ internal sealed class FathomNamedChannel : ISnmpChannel, IFathomCircuit, IMibNam
     {
         get
         {
-            FathomConfiguration graph = _options.CurrentValue;
+            FathomConfig graph = _options.CurrentValue;
             if (_lender?.Lend(_name) is { } lent) return lent;
 
             lock (_minting)

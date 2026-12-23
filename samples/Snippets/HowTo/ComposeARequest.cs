@@ -9,26 +9,26 @@ namespace Snippets.HowTo;
 internal static class ComposeARequest
 {
     [ConfigurationExample("compose-a-request-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         #region compose-a-request-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task SetupAsync(FathomConfiguration configuration)
+    public static async Task SetupAsync(FathomConfig config)
     {
         #region compose-a-request-setup
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomHost fathom = FathomHost.From(config);
 
-        IFathomTargetNode core = context.Environments.Targets["core-1"];   // the device, by its name
-        SnmpMib mib = context.Mib;                                         // the names the context resolves against
+        IFathomTargetNode core = fathom.Environments.Targets["core-1"];   // the device, by its name
+        SnmpMib mib = fathom.Mib;                                         // the names the host resolves against
         #endregion
 
         #region compose-a-request-setup-channel
-        ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
+        ISnmpChannelFactory factory = fathom.Channels;        // mints channels over the host's one socket set
         SnmpTarget target = core.Target;
         await using ISnmpChannel channel = factory.Create(target);
         #endregion
@@ -63,10 +63,10 @@ internal static class ComposeARequest
         #endregion
     }
 
-    public static async Task AnyDepthAsync(FathomContext context)
+    public static async Task AnyDepthAsync(FathomHost fathom)
     {
         #region compose-a-request-any-depth
-        FathomEnvironments environment = context.Environments;
+        FathomEnvironments environment = fathom.Environments;
 
         await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
             Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");

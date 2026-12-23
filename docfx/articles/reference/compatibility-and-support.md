@@ -32,7 +32,7 @@ Fathom is versioned `0.1.0-alpha.N` until the public surface settles.
 | | In an alpha |
 | --- | --- |
 | The public API | can change in any release |
-| Configuration keys | can change in any release; a file with a key that is gone is refused at start, naming the key |
+| Config keys | can change in any release; a file with a key that is gone is refused at start, naming the key |
 | Cmdlet names and parameters | can change in any release |
 | Compatibility shims, migrations | none are shipped |
 | Where a break is recorded | the *Breaking changes* section of the [changelog](https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md), with what to write instead |

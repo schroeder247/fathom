@@ -71,7 +71,7 @@ public sealed class ObservedPolicyTests
             IConfigurationSection section = Section(Lab(policy));
             Root = FathomEnvironments.Build(section, channels: t => new Wire(t, Status), clock: Clock, loggers: loggers);
             Plane = new FathomDataPlane(Root.Watch(FathomPollPlan.Declared));
-            Plane.Subscribe(FathomEnvironmentComposition.Watches(FathomConfiguration.Bind(section)));
+            Plane.Subscribe(FathomEnvironmentComposition.Watches(FathomConfig.Bind(section)));
             _enforcing = Plane.Enforce(Root, Clock, loggers.CreateLogger("Fathom.Policies"));
             _reading = Task.Run(async () => { await foreach (SnmpVariableSample sample in Plane) lock (Seen) Seen.Add(sample); });
         }
@@ -319,11 +319,11 @@ public sealed class ObservedPolicyTests
     [Fact]
     public void A_reach_word_in_an_observed_policy_is_refused()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing("Value.ToInt64() == 2").Modify(s => s.Community = "other"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:hot", refused.Message, StringComparison.Ordinal);
         Assert.Contains("cadence only", refused.Message, StringComparison.Ordinal);
     }
@@ -332,11 +332,11 @@ public sealed class ObservedPolicyTests
     [Fact]
     public void An_observed_denial_without_a_hold_is_refused()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("drowning", p => p.Observing("Value.ToInt64() == 2").Deny());
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:drowning:Holds", refused.Message, StringComparison.Ordinal);
     }
 
@@ -344,30 +344,30 @@ public sealed class ObservedPolicyTests
     [Fact]
     public void Text_that_is_not_a_predicate_over_a_sample_is_refused()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing("Nonsense.Word > 2").Modify(s => s.Interval = TimeSpan.FromSeconds(1)));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Declared(configuration).ToList());
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Declared(configuration).ToList());
         Assert.Contains("Fathom:Policies:hot:Observed", refused.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The fluent verbs write the configuration's keys, and a lambda is refused where a configuration is read.</summary>
+    /// <summary>The fluent verbs write the config's keys, and a lambda is refused where a config is read.</summary>
     [Fact]
     public void The_verbs_write_the_keys_a_configuration_reads()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing("Value.ToInt64() == 2").WithHolds(TimeSpan.FromMinutes(1)).Modify(s => s.Interval = TimeSpan.FromSeconds(1)));
 
         Assert.Equal("Value.ToInt64() == 2", configuration.Policies["hot"].Observed);
         Assert.Equal(TimeSpan.FromMinutes(1), configuration.Policies["hot"].Holds);
-        Assert.Equal("00:01:00", System.Text.Json.Nodes.JsonNode.Parse(FathomConfiguration.ToJson(configuration))!["Policies"]!["hot"]!["Holds"]!.GetValue<string>());
+        Assert.Equal("00:01:00", System.Text.Json.Nodes.JsonNode.Parse(FathomConfig.ToJson(configuration))!["Policies"]!["hot"]!["Holds"]!.GetValue<string>());
 
-        FathomConfiguration coded = new FathomConfiguration()
+        FathomConfig coded = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Policy("hot", p => p.Observing(s => s.Value.As<int>() == 2).Modify(s => s.Interval = TimeSpan.FromSeconds(1)));
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(coded));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomHost.From(coded));
         Assert.Contains("Fathom:Policies:hot:Observed", refused.Message, StringComparison.Ordinal);
     }
 }

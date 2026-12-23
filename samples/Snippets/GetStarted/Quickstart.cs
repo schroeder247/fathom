@@ -31,40 +31,40 @@ internal static class Quickstart
     }
 
     [ConfigurationExample("quickstart-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         #region quickstart-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(2)))
                 .Target("core-1", "127.0.0.1:16161", t => t.WithCommunity("public")));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task ReadByNameAsync(FathomConfiguration configuration, Func<FathomContext, Task> steps)
+    public static async Task ReadByNameAsync(FathomConfig config, Func<FathomHost, Task> steps)
     {
         #region quickstart-read-by-name
-        await using FathomContext context = FathomContext.From(configuration);
-        IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(config);
+        IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];
         string name = await core1.GetAsync(SnmpV2Mib.SysName);
         Console.WriteLine(name);
         #endregion
-        await steps(context);
+        await steps(fathom);
     }
 
-    public static async Task WalkATableAsync(FathomContext context)
+    public static async Task WalkATableAsync(FathomHost fathom)
     {
         #region quickstart-walk-a-table
-        IReadOnlyDictionary<int, IfMib.IfEntry> ports = await context.Environments.Targets["core-1"].GetAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> ports = await fathom.Environments.Targets["core-1"].GetAsync(IfMib.IfTable);
         Console.WriteLine($"{ports.Count} row(s); port 1 is {ports[1].IfDescr}, {ports[1].IfInOctets} octets in");
         #endregion
     }
 
-    public static async Task WatchAsync(FathomContext context)
+    public static async Task WatchAsync(FathomHost fathom)
     {
         #region quickstart-watch
-        await foreach (SnmpValueSample<TimeSpan> up in context.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
+        await foreach (SnmpValueSample<TimeSpan> up in fathom.Environments.Watch(SnmpV2Mib.SysUpTime).Take(2))
             Console.WriteLine($"{up.Environment}/{up.Target} has been up {up.Value}");
         #endregion
     }

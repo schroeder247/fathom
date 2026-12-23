@@ -7,7 +7,7 @@ design to it. What it does do against each RFC is [RFC conformance](rfc-conforma
 
 | | |
 | --- | --- |
-| Maturity | alpha: the public API and the configuration keys can change between releases, with no compatibility shims |
+| Maturity | alpha: the public API and the config keys can change between releases, with no compatibility shims |
 | Production use | not recommended yet; run it beside what you have, not instead of it |
 | Distribution | not on nuget.org or the PowerShell Gallery; installers are not code-signed |
 | Supported runtimes | .NET 10 and .NET 11; PowerShell 7.6 or later; no .NET Framework |
@@ -20,7 +20,7 @@ design to it. What it does do against each RFC is [RFC conformance](rfc-conforma
 | A daemon | no prebuilt service ships: you host `AddFathom()` yourself, or run `fathom watch` ([Deploy Fathom](../how-to/deploy.md)) |
 | Alert delivery | no email, chat or paging: a matched rule is a log record ([Alert on a condition](../how-to/alert-on-a-condition.md)) |
 | Sinks | `log`, `store` and `spikes` are the kinds that ship; anything else is a sink you write |
-| High availability | no clustering or leader election: two processes on one configuration both poll every device |
+| High availability | no clustering or leader election: two processes on one config both poll every device |
 | `usmUserTable` | key change works; cloning a user, creating a row and reading the table do not |
 | The VACM MIB | access control is enforced, but the `vacm*` tables are not served to managers |
 | Community-to-context mapping (RFC 3584) | v1 and v2c requests are always in the default context |

@@ -10,7 +10,7 @@
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`.
 
 ## Read one object
@@ -171,7 +171,7 @@ True
 True
 ```
 
-## A device the context does not name
+## A device the config does not name
 
 An address works wherever a name does. A target is built on the spot: v2c, the community `public` and a
 five-second timeout unless you say otherwise. Splat the settings when they repeat:
@@ -190,7 +190,7 @@ Target             Object                       Value
 
 The `Target` is the address, since nothing named it. A wrong community is answered with silence, as the
 standard requires, so it looks exactly like the next section. Retries, the version and SNMPv3 are words of a
-target in the context — [step 3](03-targets-and-sessions.md) and [step 5](05-snmpv3.md).
+target in the config — [step 3](03-targets-and-sessions.md) and [step 5](05-snmpv3.md).
 
 ## A target that does not answer
 

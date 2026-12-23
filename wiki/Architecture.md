@@ -13,7 +13,7 @@ and [Components](https://schroeder247.github.io/fathom/articles/concepts/compone
 | `ISnmpQueryable` | `GetAsync(objects)`, `WalkAsync(root)` — a read now, at any depth | every node, every channel, a twin |
 | `IFathomPollable` | `Watch(plan)` — a poll from now on, returning an `FathomMonitor` | every node |
 
-`IFathomNode` is both, plus `Children`, `PollOverrides` and `Configuration` (the live section of the configuration the
+`IFathomNode` is both, plus `Children`, `PollOverrides` and `Configuration` (the live section of the config the
 node was composed from). The tiers are the same interface with a name for their place in the tree:
 
 | Tier (`FathomTier`) | Type | Stamps on a sample |
@@ -59,10 +59,10 @@ A listener (`UdpSnmpListener`) and a receiver (`UdpSnmpNotificationReceiver`) si
 socket per address the host has when bound to the unspecified address, following `NetworkChange`, so a reply
 leaves from the address the request arrived on. Every socket is prepared once (`SnmpSockets`).
 
-## The configuration is one thing
+## The config is one thing
 
-`FathomConfiguration` is the graph; the fluent verbs, a file, a hashtable and the host's own
-configuration all write it. `FathomEnvironmentComposition.Compose` walks it once into the tree, and again on
+`FathomConfig` is the graph; the fluent verbs, a file, a hashtable and the host's own
+config all write it. `FathomEnvironmentComposition.Compose` walks it once into the tree, and again on
 every change (`FathomEnvironments.Reconcile`): a target whose words did not change is the same node with its
 poll untouched; one that changed or appeared is composed from its section; one that is gone is disposed. The
 environment follows three sources through that one reconcile: the options monitor, `FathomDiscovery` (the
@@ -74,22 +74,22 @@ how it is reached*: an address space, its words cascading down until the nearest
 `SnmpReach.Over`, and its `Variables` say what every device beneath pulls, adding up level by level
 (`FathomPull.Settle`). `Watches` are subscriptions: named views of the one plane, narrowed by `Where`, feeding the
 sinks they name; they poll nothing. `Policies` is enforcement: a condition and an effect, defined at the
-root and assigned in the path; `FathomPolicies.Compile` settles each once when the configuration is read,
+root and assigned in the path; `FathomPolicies.Compile` settles each once when the config is read,
 `FathomPolicies.InForce` orders the ones in force at a node root first, and `FathomPolicies.Apply` runs them over
 the device the tree just settled, so the nearest assignment speaks last. One walk
 (`FathomSettlement.Walk`, in the hosting layer) settles every device for the tree, the channel factory and a listing
 alike, which is why they cannot disagree; the tree hands it what to make of each level.
 
-## The context is the root
+## The host is the root
 
-`FathomContext` is an `IHost` over the configuration, and an `IConfiguration` of it: `Environments`, `Plane`,
+`FathomHost` is an `IHost` over the config, and an `IConfiguration` of it: `Environments`, `Plane`,
 `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`. An application with its own host
 calls `AddFathom()` instead and gets the same graph as keyed services. A PowerShell runspace has exactly one
-context (`Set-FathomContext`), whose dynamic parameters are the configuration's keys.
+host (`Set-FathomConfig`), whose dynamic parameters are the config's keys.
 
 ## Above the environment
 
-`FathomDataPlane` is the integration point: one live leaf per watch the configuration declares, shared by every
+`FathomDataPlane` is the integration point: one live leaf per watch the config declares, shared by every
 consumer — a `Where(string)` and `Select(string)` in Dynamic LINQ, `Log(logger, rules)`, `Windows(width)`,
 `Serve(...)` as one twin per target. Agents are the same interfaces from the other side: `SnmpAgent` answers
 from a variable set, `SnmpTwin` is a served set that follows a stream, `VacmAgent` and
@@ -98,7 +98,7 @@ from a variable set, `SnmpTwin` is a served set that follows a stream, `VacmAgen
 ## Telemetry at every layer
 
 The data is the stream. What the SDK knows about itself is state that composes like the tree:
-`FathomPollStatus` from a poll, folded by every monitor, answered by the plane and the context. The exporters
+`FathomPollStatus` from a poll, folded by every monitor, answered by the plane and the host. The exporters
 get the BCL's shapes: a meter and an activity source per package, named after it (`Fathom.Snmp.*`), the health check `fathom`,
 the log categories `Fathom.{Kind}.{path}`.
 
@@ -108,7 +108,7 @@ The tree sits on three layers that know nothing of it, as the typed `HttpClient`
 
 ```mermaid
 flowchart TB
-    E["Fathom.Snmp.Environment: FathomContext, AddFathom, the tree, the plane, watches, policies, sinks"]
+    E["Fathom.Snmp.Environment: FathomHost, AddFathom, the tree, the plane, watches, policies, sinks"]
     H["Fathom.Snmp.Hosting: AddSnmp, the one configuration graph, keyed channels and clients"]
     C["Fathom.Snmp.Core: SnmpEngine, channels, decorators, the MIB, module clients, agents, notifications"]
     W["Fathom.Snmp.Wire: OIDs, values, varbinds, PDUs, targets, USM, the codecs"]
@@ -119,8 +119,8 @@ flowchart TB
 | --- | --- | --- |
 | Wire | values, no sockets | `SnmpTarget`, `Varbind` |
 | Core | one `SnmpEngine` per process (sockets, engine ID, v3 peers, a pipeline per target); channels and module clients are cheap views of it | `new SnmpEngine().CreateChannel(target)` |
-| Hosting | the configuration graph, composed into a keyed channel and client per declared device | `services.AddSnmp(...).AddClient<T>()` |
-| Environment | the tree and everything that watches through it | `services.AddFathom(...)`, `FathomContext` |
+| Hosting | the config graph, composed into a keyed channel and client per declared device | `services.AddSnmp(...).AddClient<T>()` |
+| Environment | the tree and everything that watches through it | `services.AddFathom(...)`, `FathomHost` |
 
 Each assembly references only those below it, and `DesignConformanceTests.Each_layer_references_nothing_above_it`
 holds that.
@@ -132,9 +132,9 @@ holds that.
 | `Fathom.Snmp.Asn` | BER, with `System.Formats.Asn1` as the tests' oracle |
 | `Fathom.Snmp.Wire` | the messages, PDUs, values, targets, USM, TSM and the codecs: what the RFCs say, no shape |
 | `Fathom.Snmp.Core` | the SNMP parts: `SnmpEngine`, the wire's substrate (UDP, TCP, TLS), channels and decorators, the corpus and the standard modules as types (`Fathom.Mibs`), module clients, agents, notifications |
-| `Fathom.Snmp.Hosting` | `AddSnmp`: the configuration graph and its one settling walk, the channel factory, keyed channels and clients, discovery, hosted agents and receivers |
-| `Fathom.Snmp.Environment` | `AddFathom` and `FathomContext`: the tree, monitors, the data plane, watches, policies, sinks, telemetry |
-| `Fathom.Snmp.Configuration` | every source a configuration is read from: `AddYamlFile`, `AddFathomConfiguration` |
+| `Fathom.Snmp.Hosting` | `AddSnmp`: the config graph and its one settling walk, the channel factory, keyed channels and clients, discovery, hosted agents and receivers |
+| `Fathom.Snmp.Environment` | `AddFathom` and `FathomHost`: the tree, monitors, the data plane, watches, policies, sinks, telemetry |
+| `Fathom.Snmp.Configuration` | every source a config is read from: `AddYamlFile`, `AddFathomConfig` |
 | `Fathom.Snmp.Configuration.Generator` | the source generator that folds every options section into the graph |
 | `Fathom.Snmp.Mib.Generator` | the source generator that makes each `.mib` file in a project a C# class |
 | `Fathom.Snmp.Mib.Runtime` | compiles MIB modules into typed, signed assemblies at run time (`Import-SnmpMib`) |
@@ -145,16 +145,16 @@ holds that.
 | `Fathom.Snmp.Secrets.AzureKeyVault` | the `azure-key-vault` secret store kind (`AddFathomAzureKeyVault`) |
 | `Fathom.Snmp.Secrets.HashiCorpVault` | the `hashicorp-vault` secret store kind (`AddFathomHashiCorpVault`) |
 | `Fathom.Snmp.Secrets.Aws` | the `aws-secrets-manager` secret store kind (`AddFathomAwsSecretsManager`) |
-| `Fathom.Snmp.AspNetCore` | `MapFathom`: the configuration, the tree and the plane over HTTP |
+| `Fathom.Snmp.AspNetCore` | `MapFathom`: the config, the tree and the plane over HTTP |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): a master for snmpd's subagents, and a subagent of another master |
 | `Fathom.Snmp.Dtls` | SNMP over DTLS (RFC 6353 §5), on BouncyCastle, kept out of the core |
 | `Fathom.Snmp.Cli` | the `fathom` command |
-| `Fathom.Snmp.PowerShell` | the module: `Set-FathomContext`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate`, ... |
+| `Fathom.Snmp.PowerShell` | the module: `Set-FathomConfig`, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate`, ... |
 
 ## What falls out, and therefore must never be written
 
 No scheduler, no merger, no policy resolver, no fan-out manager, no cache of the last value, no re-projection
-after a configuration change. Each is a consequence of the tree; a hand-written one would be a second model of
+after a config change. Each is a consequence of the tree; a hand-written one would be a second model of
 the tree free to disagree with it.
 
 ## See also

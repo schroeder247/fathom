@@ -32,8 +32,8 @@
     <PackageReference Include="System.Management.Automation" PrivateAssets="all" IncludeAssets="compile" />
     <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <PackageReference Include="YamlDotNet" />
-    <!-- Set-FathomContext and Import-FathomConfiguration read YAML through the provider the CLI and every host use;
-         YamlDotNet above writes it, for Export-FathomConfiguration. -->
+    <!-- Set-FathomConfig and Import-FathomConfig read YAML through the provider the CLI and every host use;
+         YamlDotNet above writes it, for Export-FathomConfig. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
   </ItemGroup>
   <ItemGroup>

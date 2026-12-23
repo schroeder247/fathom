@@ -1,19 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     Hosting: what a process that talks to devices stands on, in a container; AddSnmp. The one options graph
-    (FathomConfiguration as data, its cascade and its one settling walk), the channel factory, every declared device as a
+    (FathomConfig as data, its cascade and its one settling walk), the channel factory, every declared device as a
     keyed channel and module client, the agents and receivers bound with the host, discovery and the logging policy.
     The IHttpClientFactory layer: no tree, no plane, no polling. Fathom.Snmp.Environment is the layer above.
   -->
   <PropertyGroup>
-    <Description>Fathom's SNMP parts in a container: AddSnmp(configuration) registers one engine for the process, the configuration graph, the channel factory, and every declared device as a keyed ISnmpChannel and module client, with agents and receivers bound with the host.</Description>
+    <Description>Fathom's SNMP parts in a container: AddSnmp(config) registers one engine for the process, the config graph, the channel factory, and every declared device as a keyed ISnmpChannel and module client, with agents and receivers bound with the host.</Description>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Hosting</AssemblyName>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Configuration.Binder" />
-    <!-- A configuration file the graph follows (FathomConfigurationSource), and MIB directories watched as files. -->
+    <!-- A configuration file the graph follows (FathomConfigSource), and MIB directories watched as files. -->
     <PackageReference Include="Microsoft.Extensions.Configuration.FileExtensions" />
     <!-- The secret stores the framework reads by itself: a directory of one file per secret, and the environment. -->
     <PackageReference Include="Microsoft.Extensions.Configuration.KeyPerFile" />

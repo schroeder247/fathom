@@ -9,19 +9,19 @@ using static Fathom.FathomSettlement;
 namespace Fathom;
 
 /// <summary>
-/// <b>Graph to tree.</b> The one place a <see cref="FathomConfiguration"/> becomes running objects, whether a
+/// <b>Graph to tree.</b> The one place a <see cref="FathomConfig"/> becomes running objects, whether a
 /// fluent verb wrote it or a file bound to it.
 /// </summary>
 /// <remarks>
 /// <para>
 /// <b>Every section is composed, and the compiler says so.</b> The dispatch below switches over the
-/// generated <see cref="FathomConfigurationSection"/> with no discard arm, so adding an
+/// generated <see cref="FathomConfigSection"/> with no discard arm, so adding an
 /// <see cref="OptionsSectionAttribute"/> to a new options type stops the build until an arm names what
 /// composes it — including "nothing here; something else does" as a named method.
 /// </para>
 /// <para>
-/// <b>One walk settles a device, and everything reads it.</b> The tree, the list of a configuration's targets
-/// (<see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/>), the channel factory and the validator all walk
+/// <b>One walk settles a device, and everything reads it.</b> The tree, the list of a config's targets
+/// (<see cref="FathomConfig.Declared(FathomConfig, IFathomSecretProtector)"/>), the channel factory and the validator all walk
 /// the graph through the hosting layer's settlement: the reach words cascade, the policies in force apply, and a target
 /// declared twice in one address space is composed once. The tree hands that walk what to make of each level — a
 /// scope, an environment, a node per settled device — and there is no second walk to disagree with the first.
@@ -34,7 +34,7 @@ public static class FathomEnvironmentComposition
     private static readonly SnmpObjectReference Everything = new(Oid.Parse("1"));
 
     /// <summary>
-    /// Compose the tree a graph describes. The root keeps how it was composed, so when the configuration changes it
+    /// Compose the tree a graph describes. The root keeps how it was composed, so when the config changes it
     /// composes itself again the same way — keeping every target whose words did not change.
     /// </summary>
     /// <param name="options">The graph.</param>
@@ -42,19 +42,19 @@ public static class FathomEnvironmentComposition
     /// <param name="channels">How a target becomes something readable, given its resilience words and its path in the tree (<c>environment.scope.target</c>).</param>
     /// <param name="clock">The clock the tree polls by; the system clock by default.</param>
     /// <param name="loggers">Where the tree logs, each node under its own path; silent when <see langword="null"/>.</param>
-    /// <param name="configuration">The configuration the graph was bound from, so every node holds its own live section; empty when there is none.</param>
+    /// <param name="configuration">The config the graph was bound from, so every node holds its own live section; empty when there is none.</param>
     /// <param name="discovered">What a discovered scope's service resolves to right now; nothing when there is no discovery.</param>
     /// <param name="metrics">Where the tree's polls measure themselves; the package's own meter when <see langword="null"/>.</param>
     /// <param name="corpus">The corpus as it stands when the tree composes again; <paramref name="mib"/> for good when <see langword="null"/>.</param>
     /// <param name="resolve">How a named target gets its address — discovery's answer, as it stands; a name stays unresolved when <see langword="null"/>.</param>
     /// <param name="identities">
-    /// Where a USM user named by a device is found when the configuration does not declare it — a directory, a
-    /// keyring, systemd credentials. The configuration's own declaration wins on a name they both hold: it is the
+    /// Where a USM user named by a device is found when the config does not declare it — a directory, a
+    /// keyring, systemd credentials. The config's own declaration wins on a name they both hold: it is the
     /// nearer of the two, as everything nearer wins here.
     /// </param>
-    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a configuration that holds one is refused.</param>
+    /// <param name="secrets">What opens an <c>enc.v1.</c> secret; without one, a config that holds one is refused.</param>
     public static FathomEnvironments Compose(
-        FathomConfiguration options,
+        FathomConfig options,
         SnmpMib mib,
         Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
         TimeProvider? clock = null,
@@ -71,7 +71,7 @@ public static class FathomEnvironmentComposition
     // The container's own reader, so a token it has opened is not opened again for the tree.
     internal static FathomEnvironments Compose(
         FathomSecretReader secrets,
-        FathomConfiguration options,
+        FathomConfig options,
         SnmpMib mib,
         Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
         TimeProvider? clock,
@@ -120,7 +120,7 @@ public static class FathomEnvironmentComposition
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
     private static SnmpAssembly Assemble(
-        FathomConfiguration options,
+        FathomConfig options,
         SnmpMib mib,
         Func<SnmpTarget, FathomTargetResilience, string, ISnmpQueryable> channels,
         TimeProvider? clock,
@@ -146,7 +146,7 @@ public static class FathomEnvironmentComposition
                 if (!doubledBefore.Contains(doubled)) FathomLog.Doubled(unusedLog, doubled);
         }
 
-        Composing context = Composing.Of(options, mib, configuration, discovered, resolve, loggers, secrets, identities) with
+        Composing fathom = Composing.Of(options, mib, configuration, discovered, resolve, loggers, secrets, identities) with
         {
             Identify = previous is null ? static _ => null : previous.Identity,
         };
@@ -167,7 +167,7 @@ public static class FathomEnvironmentComposition
         // Ordered by the sections' own declared Order, which is the one thing a schema cannot derive:
         // security before the targets that reference its users, MIB directories before the modules under
         // them. Stated once, on the section.
-        foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrder)
+        foreach (FathomConfigSection section in FathomConfigSections.InOrder)
         {
             // A switch EXPRESSION, because only an expression is checked for exhaustiveness: a declared member with no
             // arm is CS8509, an error under -warnaserror, so a new [OptionsSection] type -- a new member of the
@@ -180,59 +180,59 @@ public static class FathomEnvironmentComposition
             {
                 // Composed before this method is ever called: the corpus has to exist to resolve the names
                 // every other section uses, so it is folded where the MIB service is built.
-                FathomConfigurationSection.Mibs => ComposedWithTheMib,
+                FathomConfigSection.Mibs => ComposedWithTheMib,
 
                 // Opened by the one reader of secrets, when a target, a user or a policy refers to one.
-                FathomConfigurationSection.Secrets => AlreadyFolded,
+                FathomConfigSection.Secrets => AlreadyFolded,
 
-                // Folded into the user table the context holds, before any target that names one is built.
-                FathomConfigurationSection.Security => AlreadyFolded,
+                // Folded into the user table the host holds, before any target that names one is built.
+                FathomConfigSection.Security => AlreadyFolded,
 
                 // Identification asks the devices once the host is up -- and again on its schedule -- and the tree
                 // composes again with the answers (FathomHostedConfiguration): a question to the network, not a node.
-                FathomConfigurationSection.Identify => AskedOnceTheHostRuns,
+                FathomConfigSection.Identify => AskedOnceTheHostRuns,
 
                 // A policy composes nothing of its own: it is in force where it is assigned, and applied where a
                 // row becomes a target (Walk).
-                FathomConfigurationSection.Policies => AppliedWhereAssigned,
+                FathomConfigSection.Policies => AppliedWhereAssigned,
 
                 // A resilience pipeline composes nothing of its own either: a target names it, and the channel to
                 // that target is made through it (SnmpChannelFactory).
-                FathomConfigurationSection.Resilience => AppliedWhereAssigned,
+                FathomConfigSection.Resilience => AppliedWhereAssigned,
 
                 // The tree: every environment, its scopes and its targets, each target settled by the one walk.
-                FathomConfigurationSection.Environments => () => environments = Walk<IFathomNode, FathomEnvironment>(
+                FathomConfigSection.Environments => () => environments = Walk<IFathomNode, FathomEnvironment>(
                     options,
-                    context,
+                    fathom,
                     (settled, composing) => Target(settled, composing, building),
                     (name, children, overrides, section) => FathomScope.Of(name, children, overrides, mib, section),
                     (name, children, overrides, section) => new FathomEnvironment(children, overrides, mib, name, section)),
 
                 // The top-level targets are the default environment's, folded there when the graph was bound
-                // (FathomConfiguration.Fold), so the Environments arm walks them.
-                FathomConfigurationSection.Targets => FoldedIntoTheDefaultEnvironment,
+                // (FathomConfig.Fold), so the Environments arm walks them.
+                FathomConfigSection.Targets => FoldedIntoTheDefaultEnvironment,
 
                 // A receiver owns a bound socket and is a stream in its own right, not a node of the polled
                 // tree: nothing is beneath it and no plan travels to it. ISnmpNotificationReceiverFactory
                 // opens them.
-                FathomConfigurationSection.Receivers => BoundSeparately,
+                FathomConfigSection.Receivers => BoundSeparately,
 
                 // An agent is served, not polled: it is the other end of the conversation, so it has no
                 // place in a tree of things this process reads. ISnmpAgentHostFactory binds them.
-                FathomConfigurationSection.Agents => BoundSeparately,
+                FathomConfigSection.Agents => BoundSeparately,
 
                 // A watch is not a node: it is a plan the root watches over the targets it is in force at,
                 // and the plane that watches it is registered beside the root (AddFathom) so every consumer
                 // shares one poll. Which targets it is in force at is decided per target, in the walk.
-                FathomConfigurationSection.Watches => ObservedNotComposed,
+                FathomConfigSection.Watches => ObservedNotComposed,
 
                 // A sink reads the data plane and writes elsewhere -- a store, a log -- so the hosted service starts
                 // each one beside the plane (FathomHostedConfiguration); nothing of it is in the tree.
-                FathomConfigurationSection.Sinks => ReadFromThePlane,
+                FathomConfigSection.Sinks => ReadFromThePlane,
 
                 // The HTTP surface is mapped by the web host (Fathom.Snmp.AspNetCore's MapFathom), reading this section per
                 // request; the tree it serves is the one composed here.
-                FathomConfigurationSection.Api => MappedByTheWebHost,
+                FathomConfigSection.Api => MappedByTheWebHost,
 
                 // NO discard arm, deliberately: a discard would make the expression exhaustive by swallowing the
                 // very section this exists to catch.
@@ -272,7 +272,7 @@ public static class FathomEnvironmentComposition
     /// <summary>The node one settled device becomes — kept from the previous composition when nothing about it changed.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "every branch becomes a child of the node, which disposes its children")]
-    private static FathomTargetNode? Target(SnmpSettled settled, Composing context, Building building)
+    private static FathomTargetNode? Target(SnmpSettled settled, Composing fathom, Building building)
     {
         SnmpTarget target = settled.Shaped.Target;
         string path = Path(settled.Parent, target.Name);
@@ -281,9 +281,9 @@ public static class FathomEnvironmentComposition
         // the same node -- kept as it is, its polls untouched. Anything else composes afresh. The node keeps the
         // words' SHA-256, never the words: they hold its community, and through the version every user's
         // passphrase, and a node lives as long as the tree does. A digest is all an equality needs.
-        string key = Digest($"{path}|{JsonSerializer.Serialize(settled.Row, FathomConfigurationJson.Default.SnmpTargetOptions)}"
-            + $"|{JsonSerializer.Serialize((IList<SnmpVariableOptions>)[.. settled.Inherited.Select(one => one.Variable), .. settled.Shaped.Variables], FathomConfigurationJson.Default.IListSnmpVariableOptions)}"
-            + $"|{Describe(settled.Reach)}|{Secrets(target)}|{context.Version}|mib{Identity(context.Mib)}|at{target.Resolved}"
+        string key = Digest($"{path}|{JsonSerializer.Serialize(settled.Row, FathomConfigJson.Default.SnmpTargetOptions)}"
+            + $"|{JsonSerializer.Serialize((IList<SnmpVariableOptions>)[.. settled.Inherited.Select(one => one.Variable), .. settled.Shaped.Variables], FathomConfigJson.Default.IListSnmpVariableOptions)}"
+            + $"|{Describe(settled.Reach)}|{Secrets(target)}|{fathom.Version}|mib{Identity(fathom.Mib)}|at{target.Resolved}"
             + $"|policies:{string.Join(',', settled.Shaped.Applied)}|armed:{string.Join(',', settled.Shaped.Armed.Select(policy => policy.Name))}"
             + $"|{settled.Shaped.Cadence}|id:{target.Identity}");
         if (building.Reusable is { } reusable && reusable.TryGetValue(key, out Stack<FathomTargetNode>? same) && same.TryPop(out FathomTargetNode? kept))
@@ -292,7 +292,7 @@ public static class FathomEnvironmentComposition
             return kept;
         }
 
-        SnmpMib mib = context.Mib;
+        SnmpMib mib = fathom.Mib;
         TimeProvider? clock = building.Clock;
 
         // One channel for the target, shared by every variable beneath it -- which is what lets a target's
@@ -304,10 +304,10 @@ public static class FathomEnvironmentComposition
         if (building.Loggers is { } loggers)
             channel = channel.Logged(loggers.CreateLogger(FathomLogKind.Category(FathomLogKind.Reads, path)), target.Name);
 
-        IReadOnlyList<Pulled> polled = Pulls(context, settled, target);
+        IReadOnlyList<Pulled> polled = Pulls(fathom, settled, target);
 
         List<SnmpVariableScope> branches = [];
-        // One branch per object, ordered by OID, never by declaration or by name: configuration keys arrive sorted as
+        // One branch per object, ordered by OID, never by declaration or by name: config keys arrive sorted as
         // text, where "ifTable" precedes "system" and "1.10" precedes "1.9" -- an ordering that is neither the
         // operator's nor the tree's, and which would make a tree's shape depend on its names.
         foreach ((SnmpObjectReference reference, Declared one, FathomPollOverrides? enforced) in polled
@@ -360,13 +360,13 @@ public static class FathomEnvironmentComposition
            + (reach.Breaker is { } b ? $"|{b.FailureRatio}/{b.MinimumThroughput}/{b.SamplingDuration}/{b.BreakDuration}" : "|");
 
     /// <summary>
-    /// The watches a configuration declares, read: each <c>Where</c> and each rule compiled, so a predicate that does
+    /// The watches a config declares, read: each <c>Where</c> and each rule compiled, so a predicate that does
     /// not parse fails at composition rather than at the first sample. A rule logs on the samples its watch admits.
     /// </summary>
-    /// <param name="options">The configuration.</param>
+    /// <param name="options">The config.</param>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
-    public static IReadOnlyList<FathomWatch> Watches(FathomConfiguration options)
+    public static IReadOnlyList<FathomWatch> Watches(FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
         List<FathomWatch> watches = [];
@@ -393,8 +393,8 @@ public static class FathomEnvironmentComposition
     }
 
     /// <summary>The rules every watch declares on the data, compiled here — so a typo fails at composition, not at the first sample — for the plane to apply.</summary>
-    /// <param name="options">The configuration.</param>
-    public static IReadOnlyList<FathomLogRule> Rules(FathomConfiguration options)
+    /// <param name="options">The config.</param>
+    public static IReadOnlyList<FathomLogRule> Rules(FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return [.. Watches(options).SelectMany(watch => watch.Rules)];

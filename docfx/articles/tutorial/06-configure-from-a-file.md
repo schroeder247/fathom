@@ -1,6 +1,6 @@
 # 6. Configure from a file
 
-The configuration of [step 2](02-the-environment.md) is the same words in a file. Any configuration provider binds it — YAML, JSON,
+The config of [step 2](02-the-environment.md) is the same words in a file. Any configuration provider binds it — YAML, JSON,
 environment variables, a secrets directory — and the tree follows the file while it runs.
 
 ## Prerequisites
@@ -22,13 +22,13 @@ dotnet add reference ../fathom/src/Fathom.Snmp.Configuration/Fathom.Snmp.Configu
 
 ## The file
 
-Save the YAML tab as `fathom.yaml` beside `Program.cs`. The C# tab is the same configuration with no file.
+Save the YAML tab as `fathom.yaml` beside `Program.cs`. The C# tab is the same config with no file.
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-configure-from-a-file-the-file -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Variable("sysUpTime", counters => counters.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))
         .WithInterval(TimeSpan.FromSeconds(10))         // the environment's word
@@ -103,7 +103,7 @@ The program reads the file from the folder it runs in, so the project copies it 
 ```csharp
 IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
-await using FathomContext context = FathomContext.From(file);   // a context over its Fathom section
+await using FathomHost fathom = FathomHost.From(file);   // a host over its Fathom section
 // or, in a container:
 await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
 FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
@@ -141,10 +141,10 @@ on the stream it already holds. Discovery follows the same way.
 
 <!-- snippet: tutorial-configure-from-a-file-discovery -->
 ```csharp
-FathomConfiguration discovered = new FathomConfiguration()
+FathomConfig discovered = new FathomConfig()
     .Environment("lab", lab => lab
         .Scope("switches", switches => switches
-            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
+            .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in config
         .Scope("campus", campus => campus
             .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
 ```
@@ -177,7 +177,7 @@ when the host's addresses change.
 `Security` (USM users a target names), `Mibs`, `Identify`, `Policies`, `Environments` (each holding `Scopes`,
 `Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Targets` (devices without an environment:
 the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
-`FathomConfiguration` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
+`FathomConfig` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
 
 ## Next steps
 

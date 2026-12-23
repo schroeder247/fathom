@@ -9,7 +9,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/10-channels-by-hand.md: below the context, one channel built by hand: one device, one
+// docfx/articles/tutorial/10-channels-by-hand.md: below the host, one channel built by hand: one device, one
 // object, one round trip, then the same channel minted by the container and reading by name.
 internal static class ChannelsByHand
 {

@@ -106,7 +106,7 @@
           href: how-to/alert-on-a-condition.md
         - name: Inject devices into an app
           href: how-to/inject-devices.md
-        - name: Serve the context over HTTP
+        - name: Serve the host over HTTP
           href: how-to/serve-over-http.md
         - name: Keep a durable store
           href: how-to/durability.md
@@ -174,14 +174,14 @@
       href: powershell/07-explore-the-mib.md
     - name: 8. Export a template
       href: powershell/08-export-a-template.md
-    - name: 9. Configuration files
+    - name: 9. Config files
       href: powershell/09-config-files.md
     - name: 10. Watch continuously
       href: powershell/10-watch-continuously.md
     - name: 11. Compare and test
       href: powershell/11-compare-and-test.md
-    - name: 12. Build a configuration in the shell
-      href: powershell/12-build-a-configuration.md
+    - name: 12. Build a config in the shell
+      href: powershell/12-build-a-config.md
 - name: Cookbook
   href: cookbook.md
 - name: Reference
@@ -190,7 +190,7 @@
       href: reference/fluent-surface.md
     - name: Feature catalog
       href: reference/feature-catalog.md
-    - name: The configuration file
+    - name: The config file
       href: reference/config-file.md
     - name: MIBs as types
       href: reference/mibs-as-types.md

@@ -23,7 +23,7 @@ public sealed class CompositionVerbAnalyzerTests
         }
         namespace Fathom
         {
-            public sealed class FathomConfiguration { }
+            public sealed class FathomConfig { }
             public sealed class ThingOptions { }
         }
         """;
@@ -60,7 +60,7 @@ public sealed class CompositionVerbAnalyzerTests
             public static class ThingExtensions
             {
                 public static IServiceCollection AddThing(this IServiceCollection services, string name, System.Action<ThingOptions> configure)
-                    => services.Configure<FathomConfiguration>(options => { });
+                    => services.Configure<FathomConfig>(options => { });
             }
         }
         """);
@@ -89,7 +89,7 @@ public sealed class CompositionVerbAnalyzerTests
             {
                 public static IServiceCollection AddThing(this IServiceCollection services, string name) => AddThing(services, name, _ => { });
                 public static IServiceCollection AddThing(this IServiceCollection services, string name, System.Action<ThingOptions> configure)
-                    => services.Configure<FathomConfiguration>(options => { });
+                    => services.Configure<FathomConfig>(options => { });
             }
         }
         """);

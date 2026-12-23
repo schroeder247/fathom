@@ -8,7 +8,7 @@ modules are compiled in, so names work at once, and you can browse them with no 
 ## Prerequisites
 
 - The module is imported ([step 0](00-install-and-lab-agent.md)). Only the last read needs the lab running,
-  with the session's context `./samples/Lab/lab.yaml`; everything else is the MIB alone.
+  with the session's config `./samples/Lab/lab.yaml`; everything else is the MIB alone.
 
 ## Translate, both directions
 
@@ -135,7 +135,7 @@ END
 
 Get-ChildItem -Path ./vendor-mibs -Filter *.mib | Import-SnmpMib -PassThru | Format-Table -Property Name, @{ Name = 'Oid'; Expression = { $_.Oid.Text } }, Kind, Syntax
 Resolve-SnmpName -Name acmeSerial
-(Get-FathomContext).Options.Mibs.Modules
+(Get-FathomConfig).Options.Mibs.Modules
 ```
 
 ```Output
@@ -150,11 +150,11 @@ acmeFanSpeed 1.3.6.1.4.1.9999.1.2         Scalar Counter32
 ./vendor-mibs/ACME-MIB.mib
 ```
 
-An import is a word in the configuration: `Mibs.Modules` gains the path (or `Mibs.Directories`, for a
-directory), and the context takes it in place, so what the runspace resolves is what its configuration
-says — `(Get-FathomContext).Options.Mibs.Modules` lists it. `-PassThru` emits the nodes that are new;
-`-WhatIf` says what would be imported. The same word written through the context is
-`$ctx['Mibs:Directories:0'] = './vendor-mibs'`, and in a configuration file it is the `Mibs`
+An import is a word in the config: `Mibs.Modules` gains the path (or `Mibs.Directories`, for a
+directory), and the config takes it in place, so what the runspace resolves is what its config
+says — `(Get-FathomConfig).Options.Mibs.Modules` lists it. `-PassThru` emits the nodes that are new;
+`-WhatIf` says what would be imported. The same word written through the config is
+`$config['Mibs:Directories:0'] = './vendor-mibs'`, and in a config file it is the `Mibs`
 section — [step 9](09-config-files.md).
 
 A device that implements the module answers by the new names. The lab's switches do not hold `acmeSerial.0`,
@@ -172,7 +172,7 @@ core-1             acmeSerial.0                 noSuchObject
 
 ## Names complete as you type
 
-Every object parameter has an argument completer backed by the context's corpus: `Get-SnmpValue
+Every object parameter has an argument completer backed by the config's corpus: `Get-SnmpValue
 -Target core-1 -Object sys` then Tab cycles `sysDescr`, `sysObjectID`, `sysUpTime`, with the OID
 and the kind in the tooltip, and a name imported a moment ago completes too.
 

@@ -65,7 +65,7 @@ public sealed class ScaleTests(ITestOutputHelper output)
         using IHost host = builder.Build();
 
         long binding = Stopwatch.GetTimestamp();
-        FathomConfiguration bound = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfiguration>>().Value;
+        FathomConfig bound = host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfig>>().Value;
         TimeSpan boundIn = Stopwatch.GetElapsedTime(binding);
         long discovering = Stopwatch.GetTimestamp();
         await host.Services.GetRequiredService<FathomDiscovery>().RefreshAsync(CancellationToken.None);

@@ -167,6 +167,6 @@ internal static partial class ListenerLog
         Message = "Agent '{Agent}' serves v3 and names no community, so it answers no v1 or v2c request. Set Fathom:Agents:{Agent}:Community (or Communities) to answer a community as well")]
     public static partial void CommunitiesClosed(this ILogger logger, string agent);
 
-    [LoggerMessage(EventId = 1606, Level = LogLevel.Error, Message = "Agent '{Agent}', written into the running configuration, could not be bound: {Reason}")]
+    [LoggerMessage(EventId = 1606, Level = LogLevel.Error, Message = "Agent '{Agent}', written into the running config, could not be bound: {Reason}")]
     public static partial void AgentNotBound(this ILogger logger, Exception failure, string agent, string reason);
 }

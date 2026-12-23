@@ -51,10 +51,10 @@ retyping it.
 | `fathom.plane.dropped` | counter | `{sample}` | | samples a slow reader lost, oldest first |
 | `fathom.targets` | up-down counter | `{target}` | | targets the environment holds now |
 | `fathom.sink.samples` | counter | `{sample}` | `fathom.sink` | samples handed to each sink |
-| `fathom.sink.failures` | counter | `{failure}` | `fathom.sink`, `error.type` | sinks that ended in failure: one stays stopped until the configuration changes or the host restarts |
+| `fathom.sink.failures` | counter | `{failure}` | `fathom.sink`, `error.type` | sinks that ended in failure: one stays stopped until the config changes or the host restarts |
 | `fathom.reconcile.duration` | histogram | `s` | `error.type` when refused | how long composing the tree again took |
 | `fathom.discovery.duration` | histogram | `s` | `error.type` when it failed | how long resolving a discovered name took |
-| `fathom.configuration.reload.duration` | histogram | `s` | `error.type` when refused | how long taking a changed configuration took |
+| `fathom.config.reload.duration` | histogram | `s` | `error.type` when refused | how long taking a changed config took |
 | `fathom.mib.import.duration` | histogram | `s` | `error.type` when it failed | how long reading a set of MIB modules took |
 | `fathom.mib.compile.duration` | histogram | `s` | `error.type` when it failed | how long compiling a MIB file into its types took |
 | `snmp.server.operation.duration` | histogram | `s` | `snmp.operation`, `snmp.version`, `network.transport`; `error.type` when it was refused or failed | how long an agent this process serves took to answer. Its count is the requests answered |
@@ -93,9 +93,9 @@ each one sent again.
 
 | Status | Means |
 | --- | --- |
-| Unhealthy | the configuration the host started on does not bind or validate |
+| Unhealthy | the config the host started on does not bind or validate |
 | Healthy | the tree is composed, every secret store answered when last read, and nothing is polled or every target has answered at least once |
-| Degraded | polls are declared and some target has not answered yet (the description says how many have), a secret store could not be read again and the secrets it gave before are in use, or a change to the configuration did not validate and the last good configuration is in force (the exception says why; event 1027) |
+| Degraded | polls are declared and some target has not answered yet (the description says how many have), a secret store could not be read again and the secrets it gave before are in use, or a change to the config did not validate and the last good config is in force (the exception says why; event 1027) |
 
 Its data carries `targets`, `answered`, `polls`, `answering`, `ticks`, `failures` and the last failure, and `secrets:{store}`, the reason, for a store that
 could not be read again.
@@ -132,8 +132,8 @@ These events do not fail a call, so nothing surfaces them unless you look. Each 
 
 ## 5. Read the same state in process
 
-`FathomContext.Status` (and the monitor's or plane's `Status`) is the poll state folded up the tree: polls, how many
-are answering, ticks, failures and the last failure. `Get-FathomContext` shows it from a shell.
+`FathomHost.Status` (and the monitor's or plane's `Status`) is the poll state folded up the tree: polls, how many
+are answering, ticks, failures and the last failure. `Get-FathomConfig` shows it from a shell.
 
 ## Next steps
 

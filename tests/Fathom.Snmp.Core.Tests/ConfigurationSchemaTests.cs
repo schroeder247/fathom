@@ -52,10 +52,10 @@ public sealed class ConfigurationSchemaTests
         using JsonDocument schema = JsonDocument.Parse(Render());
         JsonElement fathom = schema.RootElement.GetProperty("properties").GetProperty("Fathom").GetProperty("properties");
 
-        foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrder)
+        foreach (FathomConfigSection section in FathomConfigSections.InOrder)
             Assert.True(
-                fathom.TryGetProperty(Pascal(FathomConfigurationSections.Key(section)), out _),
-                $"the '{FathomConfigurationSections.Key(section)}' section is missing from the schema");
+                fathom.TryGetProperty(Pascal(FathomConfigSections.Key(section)), out _),
+                $"the '{FathomConfigSections.Key(section)}' section is missing from the schema");
     }
 
     // ── rendering ──────────────────────────────────────────────────────────────────────────────────
@@ -64,7 +64,7 @@ public sealed class ConfigurationSchemaTests
     {
         // Every options type the root reaches, by following its properties: the definitions the refs need.
         var reached = new SortedDictionary<string, Type>(StringComparer.Ordinal);
-        Reach(typeof(FathomConfiguration), reached);
+        Reach(typeof(FathomConfig), reached);
 
         var text = new StringBuilder();
         text.AppendLine("{");
@@ -74,7 +74,7 @@ public sealed class ConfigurationSchemaTests
         text.AppendLine("  \"type\": \"object\",");
         text.AppendLine("  \"properties\": {");
         text.AppendLine("    \"Fathom\": {");
-        Body(text, typeof(FathomConfiguration), indent: 6);
+        Body(text, typeof(FathomConfig), indent: 6);
         text.AppendLine("    }");
         text.AppendLine("  },");
         text.AppendLine("  \"$defs\": {");

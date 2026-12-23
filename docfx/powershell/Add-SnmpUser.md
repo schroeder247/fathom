@@ -10,28 +10,28 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put an SNMPv3 user in the context: the entry a level's -User names.
+Put an SNMPv3 user in the config: the entry a level's -User names.
 
 ## SYNTAX
 
 ### Name (Default)
 ```
 Add-SnmpUser [-Name] <String> [-Auth <AuthProtocol>] [-AuthPassword <SecureString>] [-AuthKey <SecureString>]
- [-Priv <PrivProtocol>] [-PrivPassword <SecureString>] [-PrivKey <SecureString>] [-Context <FathomContext>]
+ [-Priv <PrivProtocol>] [-PrivPassword <SecureString>] [-PrivKey <SecureString>] [-Config <FathomHost>]
  [<CommonParameters>]
 ```
 
 ### Credential
 ```
 Add-SnmpUser -Credential <PSCredential> [-Auth <AuthProtocol>] [-Priv <PrivProtocol>] [-PrivPassword <SecureString>]
- [-PrivKey <SecureString>] [-Context <FathomContext>] [<CommonParameters>]
+ [-PrivKey <SecureString>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-SnmpUser puts a user in the context's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it. A reference to one in a secret store (`secret://ops/core-routers/auth`, Add-FathomSecretStore) is not a secret and is given as text.
+Add-SnmpUser puts a user in the config's `Security:Users`, for a level's or a read's -User to name. Every secret is a SecureString, or the name and authentication passphrase together as a PSCredential, so none is typed where the shell's history, a transcript or script-block logging would keep it. A reference to one in a secret store (`secret://ops/core-routers/auth`, Add-FathomSecretStore) is not a secret and is given as text.
 
-A user the context already has is an error: Set-SnmpUser says it again. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A user the config already has is an error: Set-SnmpUser says it again. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -58,7 +58,7 @@ $auth = ConvertTo-SecureString -String 'auth-passphrase-1' -AsPlainText -Force
 $priv = ConvertTo-SecureString -String 'priv-passphrase-1' -AsPlainText -Force
 Add-SnmpUser -Name ops -Auth HmacSha256 -AuthPassword $auth -Priv Aes128 -PrivPassword $priv | Out-Null
 Set-FathomEnvironment -Name lab -Version V3 -User ops | Out-Null
-Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
+Get-FathomConfig -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
@@ -70,7 +70,7 @@ Security:Users:0:Name = ops
 Security:Users:0:Priv = Aes128
 Security:Users:0:PrivPassword = ***
 
-Add-SnmpUser: the context already has a user 'ops'; Set-SnmpUser changes it, Remove-SnmpUser takes it out
+Add-SnmpUser: the config already has a user 'ops'; Set-SnmpUser changes it, Remove-SnmpUser takes it out
 ```
 
 The lab's targets now speak v3 as that user.
@@ -197,17 +197,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -222,7 +222,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ### Fathom.SnmpUserOptions
-The user as the context holds it, its secrets withheld.
+The user as the config holds it, its secrets withheld.
 
 ## RELATED LINKS
 

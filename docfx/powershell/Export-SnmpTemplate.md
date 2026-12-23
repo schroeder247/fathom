@@ -10,27 +10,27 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Walk a device and export what it implements as a Zabbix or Prometheus template, or project a scope of the context as one.
+Walk a device and export what it implements as a Zabbix or Prometheus template, or project a scope of the config as one.
 
 ## SYNTAX
 
 ### Device (Default)
 ```
 Export-SnmpTemplate [-Target] <Object> [[-Format] <string>] [-Subtree <string>] [-TemplateName <string>]
- [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>] [-User <string>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>] [-User <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ### Scope
 ```
 Export-SnmpTemplate [[-Format] <string>] -Scope <string> [-Subtree <string>] [-TemplateName <string>]
- [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>] [-User <string>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>] [-User <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-With -Target, Export-SnmpTemplate walks -Subtree on the device (the whole of mib-2 when not given), keeps what the device actually answered, and writes it in the format -Format names: a Zabbix template (YAML the Zabbix importer accepts — items for the scalars, a discovery rule with item prototypes for each table) or a Prometheus snmp_exporter generator module (the OIDs to walk, with an ifDescr lookup for tables indexed by ifIndex). A Zabbix template's name is -TemplateName, or the target's own name; a Prometheus module's is -TemplateName, a target's name in the context, or else the device's own `sysName.0` (`fathom` when the walk did not read it) — never the address it was read at.
+With -Target, Export-SnmpTemplate walks -Subtree on the device (the whole of mib-2 when not given), keeps what the device actually answered, and writes it in the format -Format names: a Zabbix template (YAML the Zabbix importer accepts — items for the scalars, a discovery rule with item prototypes for each table) or a Prometheus snmp_exporter generator module (the OIDs to walk, with an ifDescr lookup for tables indexed by ifIndex). A Zabbix template's name is -TemplateName, or the target's own name; a Prometheus module's is -TemplateName, a target's name in the config, or else the device's own `sysName.0` (`fathom` when the walk did not read it) — never the address it was read at.
 
-With -Scope, it walks nothing: it projects a scope of the context's tree (`lab`, `lab/dc-a`, `*`) from its configuration. As Zabbix, that is a host group per scope, a host per target, a template per variable pulled there (named `<TemplateName> - <variable>`, `Fathom - <variable>` when not given, a variable without a name going by its first object — cut by what each pulls, as Zabbix's own templates are, so a host links one per concern and devices sharing a variable share its template) and a trigger for each watch rule, in the template whose items it is about; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the configuration's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the variables pull. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
+With -Scope, it walks nothing: it projects a scope of the config's tree (`lab`, `lab/dc-a`, `*`) from its config. As Zabbix, that is a host group per scope, a host per target, a template per variable pulled there (named `<TemplateName> - <variable>`, `Fathom - <variable>` when not given, a variable without a name going by its first object — cut by what each pulls, as Zabbix's own templates are, so a host links one per concern and devices sharing a variable share its template) and a trigger for each watch rule, in the template whose items it is about; an observed policy armed at a device is a trigger in the template whose items it is about, and adds its name to that template's (`Fathom - storage - drowning`). Each host defines the macros its interface uses — `{$SNMP_COMMUNITY}` (placeholder `public`), or for a v3 host `{$SNMPV3_AUTHPASS}`/`{$SNMPV3_PRIVPASS}` beside its security name, level and protocols — and never carries the config's secret; as Prometheus, one module (named -TemplateName, or the scope's name) walking what the variables pull. -Subtree, -Community, -Timeout, -Version and -User have no effect on a scope.
 
 Either way the template is one string, the same on every run for the same input; pipe it to Set-Content. The exporters are the SDK's ZabbixTemplateExporter and PrometheusTemplateExporter; the same export from a variable set or a plan is the C# side of the documentation site.
 
@@ -162,7 +162,7 @@ The same scope as one snmp_exporter module, named after the scope, walking what 
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -177,7 +177,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -192,7 +192,7 @@ Accept wildcard characters: False
 ```
 
 ### -Scope
-A scope of the context to project instead of a device to walk: a path in the context's tree from an environment down — `lab`, `lab/dc-a` — or `*` for the whole context. A path the context does not hold is an error that names the environments it declares.
+A scope of the config to project instead of a device to walk: a path in the config's tree from an environment down — `lab`, `lab/dc-a` — or `*` for the whole config. A path the config does not hold is an error that names the environments it declares.
 
 ```yaml
 Type: String
@@ -253,7 +253,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this walk. No effect with -Scope.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this walk. No effect with -Scope.
 
 ```yaml
 Type: String
@@ -268,7 +268,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange of the walk may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. No effect with -Scope.
+How long one exchange of the walk may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. No effect with -Scope.
 
 ```yaml
 Type: TimeSpan
@@ -283,7 +283,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for the walk: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it. No effect with -Scope.
+The protocol version for the walk: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it. No effect with -Scope.
 
 ```yaml
 Type: SnmpVersion
@@ -298,7 +298,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows. No effect with -Scope.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows. No effect with -Scope.
 
 ```yaml
 Type: String
@@ -312,17 +312,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -339,7 +339,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A node of the context's tree.
+A node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour another device heard: the device at the other end of the cable.
@@ -351,7 +351,7 @@ The template document.
 
 ## NOTES
 
-For a device the SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `exporter.Export(set, mib)`; for a scope it is `exporter.Export(scope, context.Options, mib)`, with `new ZabbixTemplateExporter(name)` or `new PrometheusTemplateExporter(name)` as the exporter.
+For a device the SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `exporter.Export(set, mib)`; for a scope it is `exporter.Export(scope, $config.Options, mib)`, with `new ZabbixTemplateExporter(name)` or `new PrometheusTemplateExporter(name)` as the exporter.
 
 ## RELATED LINKS
 

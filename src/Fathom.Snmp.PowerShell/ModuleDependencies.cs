@@ -7,7 +7,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>
 /// <b>An import that would fail later fails now, saying why.</b> A binary module's dependencies load into the session's
-/// one assembly context, so whichever module loads <c>Microsoft.Extensions.Logging.Abstractions</c> first decides
+/// one assembly config, so whichever module loads <c>Microsoft.Extensions.Logging.Abstractions</c> first decides
 /// its version for every module after it. When another module (the Az modules ship their own) already loaded an
 /// older copy of an assembly Fathom ships, the first cmdlet that touches it threw <see cref="FileLoadException"/>,
 /// naming neither the module that loaded it nor the fix.
@@ -15,7 +15,7 @@ namespace Fathom.PowerShell;
 /// <remarks>
 /// This checks, at import, every assembly the module ships against what the session already loaded from elsewhere,
 /// and refuses the import naming each conflict, where it was loaded from, and the two fixes: import Fathom.Snmp
-/// first, or in a session of its own. Loading each dependency in a context of its own (the isolation PowerShell's
+/// first, or in a session of its own. Loading each dependency in a config of its own (the isolation PowerShell's
 /// guidance describes) would remove the conflict rather than name it; that changes how the module is laid out and
 /// installed, and is tracked as its own piece of work.
 /// </remarks>

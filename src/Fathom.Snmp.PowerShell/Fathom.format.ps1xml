@@ -297,12 +297,12 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
-    <!-- A context: where its configuration came from and whether it holds, the tree it made, how its polls are going.
-         Its factories, service provider and sources are there to use (Get-FathomContext | Format-List *), not to read. -->
+    <!-- A config: where it came from and whether it holds, the tree it made, how its polls are going.
+         Its factories, service provider and sources are there to use (Get-FathomConfig | Format-List *), not to read. -->
     <View>
-      <Name>Fathom.FathomContext</Name>
+      <Name>Fathom.FathomHost</Name>
       <ViewSelectedBy>
-        <TypeName>Fathom.FathomContext</TypeName>
+        <TypeName>Fathom.FathomHost</TypeName>
       </ViewSelectedBy>
       <ListControl>
         <ListEntries>
@@ -314,7 +314,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
               </ListItem>
               <ListItem>
                 <Label>Error</Label>
-                <ScriptBlock>if ($_.ConfigurationError) { $_.ConfigurationError.Message } else { '(none)' }</ScriptBlock>
+                <ScriptBlock>if ($_.ConfigError) { $_.ConfigError.Message } else { '(none)' }</ScriptBlock>
               </ListItem>
               <ListItem>
                 <Label>Environments</Label>

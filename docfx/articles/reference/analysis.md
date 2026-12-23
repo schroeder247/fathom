@@ -8,7 +8,7 @@ takes it from there.
 
 ## The operators
 
-`plane` is any `FathomDataPlane`: `context.Plane`, or one over a stream ([Build a pipeline over the plane](../how-to/dataflow.md)).
+`plane` is any `FathomDataPlane`: `fathom.Plane`, or one over a stream ([Build a pipeline over the plane](../how-to/dataflow.md)).
 
 <!-- snippet: analysis-operators -->
 ```csharp
@@ -36,16 +36,16 @@ await foreach (FathomAnomaly spike in plane.Rates().Spikes(new FathomAnomalyOpti
 ML.NET is a consumer of the plane, not a member of it. Anything ML.NET does — `LoadFromEnumerable` over
 `FathomMeasurement`, a forecast, a model of your own — starts from these streams.
 
-## Sinks: where the data goes, in the configuration
+## Sinks: where the data goes, in the config
 
-A sink is a class with a `Kind`, registered in code and named in the configuration. The host feeds every declared
+A sink is a class with a `Kind`, registered in code and named in the config. The host feeds every declared
 sink from the plane at start, filtered by its `Where`, and the sink reads what it wants of the stream:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: analysis-sinks-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Watch("interfaces", interfaces => interfaces.WithSinks("history", "odd"))   // what feeds them
     .Sink("history", history => history.WithKind("store").Where("Object.Name.StartsWith(\"if\")"))
     .Sink("odd", odd => odd.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("Rates", true).WithSetting("Level", "Warning"));
@@ -86,7 +86,7 @@ public sealed class ParquetSink(string name, FathomSinkOptions options, IHostEnv
 }
 ```
 
-Registered, its `Kind` is a name the configuration's `Sinks:` can use:
+Registered, its `Kind` is a name the config's `Sinks:` can use:
 
 <!-- snippet: analysis-register-sink -->
 ```csharp
@@ -94,8 +94,8 @@ builder.Services.AddFathomSink<ParquetSink>();
 ```
 
 The built-in `log` sink writes every admitted sample as a structured log entry. See
-[the configuration file](config-file.md#sinks) for the keys.
+[the config file](config-file.md#sinks) for the keys.
 
 ## Next
 
-- [The configuration file: `Api`](config-file.md#api) — the same context over HTTP, where the configuration says.
+- [The config file: `Api`](config-file.md#api) — the same host over HTTP, where the config says.

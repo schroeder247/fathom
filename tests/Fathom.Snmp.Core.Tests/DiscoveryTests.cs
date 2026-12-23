@@ -139,7 +139,7 @@ public sealed class DiscoveryTests : IAsyncLifetime
     [Fact]
     public void A_hostname_discovers_itself()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.Scope("edge", scope => scope.Discover("edge-1.example.invalid", d => d.Community = "ro")));
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.Scope("edge", scope => scope.Discover("edge-1.example.invalid", d => d.Community = "ro")));
 
         Assert.Equal("edge-1.example.invalid", configuration.Environments["lab"].Scopes["edge"].Discover!.Service);
         Assert.Contains("edge-1.example.invalid", FathomDiscovery.Services(configuration));

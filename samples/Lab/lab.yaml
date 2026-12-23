@@ -2,7 +2,7 @@
 # License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 #
 # The configuration for the lab `dotnet run --project samples/Lab` serves: one environment, one scope, the two
-# switches. `Set-FathomContext -Path ./samples/Lab/lab.yaml` makes it the session's context, and every
+# switches. `Set-FathomConfig -Path ./samples/Lab/lab.yaml` makes it the session's config, and every
 # PowerShell example in the documentation reads the lab through it by name.
 Fathom:
   Environments:

@@ -15,14 +15,14 @@ Change an agent: the words given, over what it said.
 ## SYNTAX
 
 ```
-Set-SnmpAgent [-Name] <String> [-Bind <String>] [-Serves <String>] [-SecurityLevel <SnmpSecurityLevel>] [-WriteUsers <String[]>] [-Community <String>] [-WriteCommunity <String>] [-EngineIdFile <String>] [-EngineId <String>] [-Concurrency <Int32>] [-Context <FathomContext>] [<CommonParameters>]
+Set-SnmpAgent [-Name] <String> [-Bind <String>] [-Serves <String>] [-SecurityLevel <SnmpSecurityLevel>] [-WriteUsers <String[]>] [-Community <String>] [-WriteCommunity <String>] [-EngineIdFile <String>] [-EngineId <String>] [-Concurrency <Int32>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-SnmpAgent changes the words of an agent in the context, and leaves the rest as they were; a list given (-WriteUsers) is the whole list. The context binds the agent again on its new words at once, so a changed -Bind or a new write user is in force when the command returns. Bound again on port 0, it takes a new free port: the item it writes says which.
+Set-SnmpAgent changes the words of an agent in the config, and leaves the rest as they were; a list given (-WriteUsers) is the whole list. The config binds the agent again on its new words at once, so a changed -Bind or a new write user is in force when the command returns. Bound again on port 0, it takes a new free port: the item it writes says which.
 
-A name the context does not hold is an error; Add-SnmpAgent puts one in.
+A name the config does not hold is an error; Add-SnmpAgent puts one in.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -201,17 +201,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -227,7 +227,7 @@ An agent's name, from the Name property of a piped object.
 ## OUTPUTS
 
 ### Fathom.SnmpAgentOptions
-The agent as the context holds it, its communities withheld, with its Name, the EndPoint it answers at, and the Context it lives in.
+The agent as the config holds it, its communities withheld, with its Name, the EndPoint it answers at, and the Config it lives in.
 
 ## RELATED LINKS
 

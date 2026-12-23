@@ -251,15 +251,15 @@ public class DataPlaneTests
     }
 
     /// <summary>
-    /// The context owns the polls a monitor it handed out reads, so disposing it ends every reader's <c>await foreach</c>
+    /// The host owns the polls a monitor it handed out reads, so disposing it ends every reader's <c>await foreach</c>
     /// (beta DEV-001), as disposing the monitor does: a reader with no token of its own no longer waits forever.
     /// </summary>
     [Fact]
-    public async Task Disposing_the_context_ends_the_readers_of_every_monitor_it_handed_out()
+    public async Task Disposing_the_host_ends_the_readers_of_every_monitor_it_handed_out()
     {
         await using ISnmpListener agent = IdentityTests.Twin("core-1").Serve();
-        FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
+        FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        FathomMonitor monitor = fathom.Environments.Watch(new FathomPollPlan(["sysName.0"], TimeSpan.FromMilliseconds(100)));
         var first = new TaskCompletionSource();
         Task<int> reader = Task.Run(async () =>
         {
@@ -274,7 +274,7 @@ public class DataPlaneTests
         }, TestContext.Current.CancellationToken);
         await first.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
 
-        await context.DisposeAsync();
+        await fathom.DisposeAsync();
 
         Assert.Same(reader, await Task.WhenAny(reader, Task.Delay(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)));
         Assert.True(await reader > 0);
@@ -374,7 +374,7 @@ public sealed class SampleQueryTests
     /// <summary>
     /// A projection works on the same stream, by the same grammar. A member selector is what the parser is
     /// configured for; the <c>new(…)</c> anonymous-shape form needs a parameter constructor the projection
-    /// deliberately does not enable, which is a limit of the configuration rather than of the grammar.
+    /// deliberately does not enable, which is a limit of the config rather than of the grammar.
     /// </summary>
     [Fact]
     public async Task A_one_time_read_projects_by_text_too()

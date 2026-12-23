@@ -11,9 +11,9 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The host is the context.</b> An application with a host calls <c>AddFathom()</c> and its own
-/// configuration is the configuration; what the configuration declares runs with the host; named things are keyed
-/// services; every node holds its own section. And <see cref="FathomContext"/> is that host, over a
+/// <b>The host is the Fathom host.</b> An application with a host calls <c>AddFathom()</c> and its own
+/// config is the config; what the config declares runs with the host; named things are keyed
+/// services; every node holds its own section. And <see cref="FathomHost"/> is that host, over a
 /// configuration manager, for a process that has no host of its own.
 /// </summary>
 public sealed class HostingTests
@@ -38,7 +38,7 @@ public sealed class HostingTests
     private static ISnmpAgent Simulated() => new SnmpAgent(SnmpVariableSet.From(
         [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"u8.ToArray()))], SnmpMib.Default), community: "public");
 
-    /// <summary>The host's own configuration is the configuration: AddFathom() with no arguments binds its Fathom section.</summary>
+    /// <summary>The host's own config is the config: AddFathom() with no arguments binds its Fathom section.</summary>
     [Fact]
     public async Task A_host_binds_the_configuration_from_its_own_configuration()
     {
@@ -50,14 +50,14 @@ public sealed class HostingTests
         Assert.Equal("lab", environment["lab"].Name);
         Assert.Equal("core-1", environment.Targets["core-1"].Target.Name);
 
-        // And it follows the host's configuration, the way everything bound to it does.
+        // And it follows the host's config, the way everything bound to it does.
         builder.Configuration["Fathom:Environments:lab:Scopes:dc-a:Targets:core-2:Address"] = "10.0.0.2";
         ((IConfigurationRoot)builder.Configuration).Reload();
         Assert.Equal(["core-1", "core-2", "uplink"], environment.Targets.Select(target => target.Name));   // uplink is the default environment's
         await host.StopAsync();
     }
 
-    /// <summary>What the configuration declares runs with the host: the agent is bound and the plane watches when the host starts.</summary>
+    /// <summary>What the config declares runs with the host: the agent is bound and the plane watches when the host starts.</summary>
     [Fact]
     public async Task What_the_configuration_declares_starts_with_the_host()
     {
@@ -73,7 +73,7 @@ public sealed class HostingTests
         await host.StopAsync();
     }
 
-    /// <summary>Named things are keyed services, resolved from the live configuration by their names.</summary>
+    /// <summary>Named things are keyed services, resolved from the live config by their names.</summary>
     [Fact]
     public async Task Named_things_are_keyed_services()
     {
@@ -87,7 +87,7 @@ public sealed class HostingTests
         await host.StopAsync();
     }
 
-    /// <summary>Every node holds its own section of the configuration, live.</summary>
+    /// <summary>Every node holds its own section of the config, live.</summary>
     [Fact]
     public async Task A_node_holds_its_section_of_the_configuration()
     {
@@ -105,47 +105,47 @@ public sealed class HostingTests
         await host.StopAsync();
     }
 
-    /// <summary>The context is a host over a configuration manager: sources layer live, and what it declares starts and stops with it.</summary>
+    /// <summary>The Fathom host is a host over a configuration manager: sources layer live, and what it declares starts and stops with it.</summary>
     [Fact]
-    public async Task A_context_is_a_host_over_a_configuration_manager()
+    public async Task A_fathom_host_is_a_host_over_a_configuration_manager()
     {
-        await using FathomContext context = FathomContext.From(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
+        await using FathomHost fathom = FathomHost.From(new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase)
         {
             ["Environments"] = new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Interval"] = "00:00:10" } },
             ["Agents"] = new Dictionary<string, object?> { ["sim"] = new Dictionary<string, object?> { ["Bind"] = "127.0.0.1:0" } },
         }, services => services.AddSnmpAgent("sim", _ => Simulated()));
 
-        Assert.IsType<FathomConfigurationSource>(context.Sources[^1]);                             // the writable layer, over the framework's own default source
-        await context.StartAsync();
-        Assert.NotEqual(0, context.Services.GetRequiredKeyedService<ISnmpListener>("sim").EndPoint.Port);
+        Assert.IsType<FathomConfigSource>(fathom.Sources[^1]);                             // the writable layer, over the framework's own default source
+        await fathom.StartAsync();
+        Assert.NotEqual(0, fathom.Services.GetRequiredKeyedService<ISnmpListener>("sim").EndPoint.Port);
 
-        // A source added to a running context is loaded and layered at once; everything bound to it follows.
-        context.Sources.Add(new FathomConfigurationSource(new Dictionary<string, object?> { ["Environments"] = new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Interval"] = "00:00:03" } } }));
-        Assert.Equal(TimeSpan.FromSeconds(3), context.Options.Environments["lab"].Interval);
-        Assert.Equal(TimeSpan.FromSeconds(3), context.Environments["lab"].PollOverrides?.Interval);
-        Assert.Equal("00:00:03", context["Environments:lab:Interval"]);
+        // A source added to a running host is loaded and layered at once; everything bound to it follows.
+        fathom.Sources.Add(new FathomConfigSource(new Dictionary<string, object?> { ["Environments"] = new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Interval"] = "00:00:03" } } }));
+        Assert.Equal(TimeSpan.FromSeconds(3), fathom.Options.Environments["lab"].Interval);
+        Assert.Equal(TimeSpan.FromSeconds(3), fathom.Environments["lab"].PollOverrides?.Interval);
+        Assert.Equal("00:00:03", fathom["Environments:lab:Interval"]);
 
-        await context.StopAsync();
+        await fathom.StopAsync();
     }
 
-    /// <summary>A context in code — no host of its own — is the same host: its declared agent binds when it starts.</summary>
+    /// <summary>A Fathom host in code — no host of its own — is the same host: its declared agent binds when it starts.</summary>
     [Fact]
-    public async Task A_context_starts_what_its_configuration_declares()
+    public async Task A_host_starts_what_its_configuration_declares()
     {
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0")),
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig().Agent("sim", a => a.WithBind("127.0.0.1:0")),
             services => services.AddSnmpAgent("sim", _ => Simulated()));
 
-        await context.StartAsync();
+        await fathom.StartAsync();
 
-        ISnmpListener sim = context.Services.GetRequiredKeyedService<ISnmpListener>("sim");
-        ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
+        ISnmpListener sim = fathom.Services.GetRequiredKeyedService<ISnmpListener>("sim");
+        ISnmpChannel channel = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
         Assert.Equal("sim", (await channel.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
     }
 
     /// <summary>
-    /// A variable written into a running context starts polling when it is written — not when something first
-    /// asks for the plane. Found from the PowerShell prompt: a pull set on a started context, then ten seconds, then
+    /// A variable written into a running host starts polling when it is written — not when something first
+    /// asks for the plane. Found from the PowerShell prompt: a pull set on a started host, then ten seconds, then
     /// a status of zero ticks.
     /// </summary>
     [Fact]
@@ -153,15 +153,15 @@ public sealed class HostingTests
     {
         await using ISnmpListener device = SnmpVariableSet.From(
             [new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"u8.ToArray()))], SnmpMib.Default).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration().Environment("lab", lab => lab.WithInterval(TimeSpan.FromMilliseconds(200)).Target("core-1", device.EndPoint.ToString())));
-        await context.StartAsync();
-        Assert.Null(context.Plane);                                                       // nothing pulled, no plane
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig().Environment("lab", lab => lab.WithInterval(TimeSpan.FromMilliseconds(200)).Target("core-1", device.EndPoint.ToString())));
+        await fathom.StartAsync();
+        Assert.Null(fathom.Plane);                                                       // nothing pulled, no plane
 
-        context.Set("Environments:lab:Variables:0:Objects:0", "sysName.0");
+        fathom.Set("Environments:lab:Variables:0:Objects:0", "sysName.0");
 
         // Nobody asks; the plane polls on its own once the write lands.
-        Assert.True(await Eventually.TrueAsync(() => context.Status.Ticks >= 1), $"the plane should have been polling since the write: {context.Status}");
+        Assert.True(await Eventually.TrueAsync(() => fathom.Status.Ticks >= 1), $"the plane should have been polling since the write: {fathom.Status}");
     }
     /// <summary>
     /// <b>A composition root with two agents, access control and a trap receiver builds under the container's

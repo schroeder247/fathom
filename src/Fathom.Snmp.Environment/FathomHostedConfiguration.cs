@@ -8,7 +8,7 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>What the configuration declares runs with the host: the tree's half.</b> Registered by <c>AddFathom</c>, after
+/// <b>What the config declares runs with the host: the tree's half.</b> Registered by <c>AddFathom</c>, after
 /// the devices' half (<see cref="SnmpHostedConfiguration"/>) has resolved discovery and bound the agents and receivers:
 /// when the host starts, the tree is composed, the data plane the <c>watches</c> section declares begins watching,
 /// the sinks the watches name are fed and identification runs on its cadence — without anyone resolving them first.
@@ -16,7 +16,7 @@ namespace Fathom;
 /// autonomous: it begins with the host, never with the first consumer.
 /// </summary>
 internal sealed class FathomHostedConfiguration(
-    IOptionsMonitor<FathomConfiguration> options,
+    IOptionsMonitor<FathomConfig> options,
     FathomEnvironments root,
     FathomEnvironmentMetrics metrics,
     IServiceProvider plane) : IHostedService, IAsyncDisposable
@@ -39,29 +39,29 @@ internal sealed class FathomHostedConfiguration(
     /// <inheritdoc/>
     public Task StartAsync(CancellationToken cancellationToken)
     {
-        FathomConfiguration configuration = options.CurrentValue;
-        // A `watch` section written into a running configuration starts polling then, not when a consumer first
+        FathomConfig configuration = options.CurrentValue;
+        // A `watch` section written into a running config starts polling then, not when a consumer first
         // asks for the plane: the plane is autonomous, and this is the one place that knows the host is up.
         _following = options.OnChange(next => { if (_plane is null && Pulls(next)) _plane = plane.GetRequiredService<FathomDataPlane>(); });
         // Discovered targets were resolved by the devices' half, which started first, so a started host has them.
         _ = root;                                                                        // composed by being asked for
         root.Reconcile(configuration);                                                        // with what discovery found, if it was asked for first
-        // The plane is the one thing resolved late: it refuses to exist for a configuration that watches nothing.
+        // The plane is the one thing resolved late: it refuses to exist for a config that watches nothing.
         if (Pulls(configuration)) _plane = plane.GetRequiredService<FathomDataPlane>();
 
-        // The sinks the configuration's watches name are fed from the plane, from now; a changed configuration feeds them again.
+        // The sinks the config's watches name are fed from the plane, from now; a changed config feeds them again.
         Feed(configuration, starting: true);
         _following = Chain(_following, options.OnChange(next => Feed(next, starting: false)));
 
         // Identification runs beside the host, not before it: a device slow to answer sysORTable must not
         // hold the host's start, and the tree it recomposes is the one already running. An Identify section written
-        // into the running configuration starts it then; a changed one restarts it on its new cadence, a removed one stops it.
+        // into the running config starts it then; a changed one restarts it on its new cadence, a removed one stops it.
         Identify(configuration.Identify);
         _following = Chain(_following, options.OnChange(next => Identify(next.Identify)));
         return Task.CompletedTask;
     }
 
-    // The identification the configuration asks for, now: the pass running for the same words is left running.
+    // The identification the config asks for, now: the pass running for the same words is left running.
     private void Identify(SnmpIdentifyOptions? identify)
     {
         lock (_identifyGate)
@@ -84,10 +84,10 @@ internal sealed class FathomHostedConfiguration(
     /// <summary>Every declared sink, made from its kind and fed the samples of the watches that name it, through its own <c>Where</c>; the ones fed before are stopped first.</summary>
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
-    private void Feed(FathomConfiguration configuration, bool starting)
+    private void Feed(FathomConfig configuration, bool starting)
     {
         ILogger log = (plane.GetService<ILoggerFactory>() ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null));
-        // Everything the configuration asks for is made before anything running is stopped: a changed configuration
+        // Everything the config asks for is made before anything running is stopped: a changed config
         // that names a kind nobody registered, or a Where that does not parse, is refused whole -- at start
         // as the failure it is, later as a logged refusal that leaves the sinks fed as they were.
         List<(string Name, FathomSinkKind Kind, IFathomSink Sink, IAsyncEnumerable<SnmpVariableSample> Samples, string Where)> made = [];
@@ -154,7 +154,7 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
-    // The sink's options with the settings that refer to a secret read, for the sink alone; the configuration keeps the reference.
+    // The sink's options with the settings that refer to a secret read, for the sink alone; the config keeps the reference.
     private static FathomSinkOptions Opened(string name, FathomSinkOptions said, FathomSecretReader secrets)
     {
         var opened = new FathomSinkOptions { Kind = said.Kind, Where = said.Where, Buffer = said.Buffer };
@@ -256,8 +256,8 @@ internal sealed class FathomHostedConfiguration(
         }
     }
 
-    /// <summary>Whether the configuration polls anything at all: one variable naming one object is a plane.</summary>
-    internal static bool Pulls(FathomConfiguration configuration) => FathomSettlement.Pulls(configuration);
+    /// <summary>Whether the config polls anything at all: one variable naming one object is a plane.</summary>
+    internal static bool Pulls(FathomConfig configuration) => FathomSettlement.Pulls(configuration);
 
     /// <inheritdoc/>
     public async Task StopAsync(CancellationToken cancellationToken)

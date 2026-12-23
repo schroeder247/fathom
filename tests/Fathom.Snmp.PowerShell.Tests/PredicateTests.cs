@@ -32,9 +32,9 @@ public sealed class PredicateTests : IDisposable
         shell.AddScript($$"""
             $limit = 90
             $names = 'core-1', 'core-2'
-            $ctx = New-FathomContext
-            Add-FathomWatch -Name w -Where {{predicate}} -Context $ctx | Out-Null
-            $ctx['Watches:w:Where']
+            $config = New-FathomConfig
+            Add-FathomWatch -Name w -Where {{predicate}} -Config $config | Out-Null
+            $config['Watches:w:Where']
             """);
         Collection<PSObject> results = shell.Invoke();
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error.Select(e => e.ToString())));
@@ -90,9 +90,9 @@ public sealed class PredicateTests : IDisposable
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
         shell.AddScript("""
-            $ctx = New-FathomContext
-            Add-FathomPolicy -Name lldp -When { $_.Implements('LLDP-MIB') -and $_.Name -like 'core-*' } -Set @{ Retries = 2 } -Context $ctx | Out-Null
-            $ctx['Policies:lldp:When']
+            $config = New-FathomConfig
+            Add-FathomPolicy -Name lldp -When { $_.Implements('LLDP-MIB') -and $_.Name -like 'core-*' } -Set @{ Retries = 2 } -Config $config | Out-Null
+            $config['Policies:lldp:When']
             """);
         Assert.Equal("Implements(\"LLDP-MIB\") && Name.StartsWith(\"core-\", StringComparison.OrdinalIgnoreCase)", Assert.Single(shell.Invoke()).BaseObject.ToString());
     }
@@ -106,7 +106,7 @@ public sealed class PredicateTests : IDisposable
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript($"Add-FathomWatch -Name w -Where {predicate} -Context (New-FathomContext)");
+        shell.AddScript($"Add-FathomWatch -Name w -Where {predicate} -Config (New-FathomConfig)");
         string error;
         try
         {

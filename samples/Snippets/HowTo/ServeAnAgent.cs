@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 
 namespace Snippets.HowTo;
 
-// docfx/articles/how-to/serve-an-agent.md: a set, a twin, decorators, the configuration, the listener, the plane, v3, TCP.
+// docfx/articles/how-to/serve-an-agent.md: a set, a twin, decorators, the config, the listener, the plane, v3, TCP.
 internal static class ServeAnAgent
 {
     public static async Task<SnmpVariableSet> ServeASetAsync(SnmpMib mib)
@@ -56,10 +56,10 @@ internal static class ServeAnAgent
     }
 
     [ConfigurationExample("serve-an-agent-agents")]
-    public static FathomConfiguration Agents()
+    public static FathomConfig Agents()
     {
         #region serve-an-agent-agents
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Agent("sim", sim => sim
                 .WithBind("0.0.0.0:1161")
                 .WithServes("captures/core-1.json")                     // File.WriteAllText("captures/core-1.json", set.ToJson())
@@ -69,16 +69,16 @@ internal static class ServeAnAgent
                 .WithNetworkCommunity("10.0.0.0/8", "ops")              // optional: a community per source network
                 .WithNetworkWriteCommunity("10.0.0.0/8", "ops-rw"));    // optional: a listed network writes only with its own entry
         #endregion
-        return configuration;
+        return config;
     }
 
     public static async Task FromConfigurationAsync(IConfiguration settings, SnmpVariableSet values)
     {
         #region serve-an-agent-configuration
-        FathomContext context = FathomContext.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
+        FathomHost fathom = FathomHost.From(settings.GetSection("Fathom"),     // the agent's section, without Serves
             services => services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public")));
 
-        await using ISnmpListener sim = context.Agents.Create("sim");
+        await using ISnmpListener sim = fathom.Agents.Create("sim");
         #endregion
     }
 
@@ -92,10 +92,10 @@ internal static class ServeAnAgent
         #endregion
     }
 
-    public static async Task<IPEndPoint> TwinsAsync(FathomContext context)
+    public static async Task<IPEndPoint> TwinsAsync(FathomHost fathom)
     {
         #region serve-an-agent-twins
-        await using SnmpServedTwins proxies = context.Plane!.Serve();
+        await using SnmpServedTwins proxies = fathom.Plane!.Serve();
         IPEndPoint core1 = proxies.EndPoints["core-1"];
         #endregion
         return core1;

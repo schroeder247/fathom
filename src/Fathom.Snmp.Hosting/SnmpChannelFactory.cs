@@ -19,7 +19,7 @@ namespace Fathom;
 /// sockets (<see cref="SnmpAgentHostFactory"/>, <see cref="SnmpNotificationReceiverFactory"/>).
 /// </remarks>
 internal sealed class SnmpChannelFactory(
-    IOptionsMonitor<FathomConfiguration> options,
+    IOptionsMonitor<FathomConfig> options,
     SnmpEngine engine,
     IServiceProvider services,
     ILoggerFactory? loggers = null,
@@ -33,7 +33,7 @@ internal sealed class SnmpChannelFactory(
 
     private SnmpMib Mib => _registered ?? corpus?.Current ?? SnmpMib.Default;
 
-    // The device the configuration declares by that name, settled exactly as the tree settles it: its reach words
+    // The device the config declares by that name, settled exactly as the tree settles it: its reach words
     // cascaded, its policies applied, its resilience words beside it. A name held twice is refused naming both places.
     public ISnmpChannel Create(string name)
     {
@@ -47,8 +47,8 @@ internal sealed class SnmpChannelFactory(
             throw new InvalidOperationException($"'{name}' names {named.Length} targets, at {string.Join(", ", named.Select(one => one.Path))}; a name means one device, so rename one of them");
         if (named.Length == 0)
             throw new InvalidOperationException(all.Count == 0
-                ? $"no target named '{name}': the configuration declares none"
-                : $"no target named '{name}'; the configuration declares {string.Join(", ", all.Select(one => one.Path))}");
+                ? $"no target named '{name}': the config declares none"
+                : $"no target named '{name}'; the config declares {string.Join(", ", all.Select(one => one.Path))}");
 
         FathomSettlement.SnmpSettled settled = named[0].Settled;
         SnmpTarget target = settled.Shaped.Target;
@@ -64,7 +64,7 @@ internal sealed class SnmpChannelFactory(
     }
 
     // An environment's own socket set, minted once from its Exchange words and closed with the factory; the
-    // context's one set for every environment that names none. The path names the environment first
+    // host's one set for every environment that names none. The path names the environment first
     // (environment.scope.target), which is how a channel knows whose sockets it sits on. Minted under the gate,
     // not through ConcurrentDictionary.GetOrAdd: that may run its value factory twice and keep one result,
     // and the other socket set would belong to nobody. The gate also orders a mint against DisposeAsync.
@@ -148,19 +148,19 @@ internal sealed class SnmpChannelFactory(
 
     // The named pipelines as the engine should see them. A reload binds new option objects even for a pipeline whose
     // words did not change, and the engine keys a target's pipeline by them: handed on as they are, any change anywhere
-    // in the configuration would build every such target a new pipeline and forget its breaker (design review DI-06).
+    // in the config would build every such target a new pipeline and forget its breaker (design review DI-06).
     // So the object first seen for a name's words is the one handed on for as long as the words stay the same.
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (string Words, FathomResilienceOptions Pipeline)> _pipelines = new(StringComparer.OrdinalIgnoreCase);
     // A reference, so a channel minted on another thread reads either the last graph's answer or this one's, never half of each.
-    private Tuple<FathomConfiguration, IDictionary<string, FathomResilienceOptions>>? _settled;
+    private Tuple<FathomConfig, IDictionary<string, FathomResilienceOptions>>? _settled;
 
     private IDictionary<string, FathomResilienceOptions> Pipelines()
     {
-        FathomConfiguration graph = options.CurrentValue;
+        FathomConfig graph = options.CurrentValue;
         if (Volatile.Read(ref _settled) is { } settled && ReferenceEquals(settled.Item1, graph)) return settled.Item2;
         if (graph.Resilience.Count == 0) return graph.Resilience;
 
-        FathomConfiguration.ToDictionary(graph).TryGetValue(nameof(FathomConfiguration.Resilience), out object? written);
+        FathomConfig.ToDictionary(graph).TryGetValue(nameof(FathomConfig.Resilience), out object? written);
         var stable = new Dictionary<string, FathomResilienceOptions>(StringComparer.OrdinalIgnoreCase);
         foreach ((string name, FathomResilienceOptions pipeline) in graph.Resilience)
         {

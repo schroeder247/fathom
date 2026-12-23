@@ -38,7 +38,7 @@ public sealed class SessionTests : IAsyncLifetime
         state.ImportPSModule(Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1"));
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
-        Run("New-FathomContext | Set-FathomContext");
+        Run("New-FathomConfig | Set-FathomConfig");
         return ValueTask.CompletedTask;
     }
 
@@ -129,7 +129,7 @@ public sealed class SessionTests : IAsyncLifetime
             END
             """);
 
-        Run($"Set-FathomContext '{path}'; Set-FathomContext '{path}'; Import-SnmpMib '{mib}'");
+        Run($"Set-FathomConfig '{path}'; Set-FathomConfig '{path}'; Import-SnmpMib '{mib}'");
 
         Assert.Equal("1.3.6.1.4.1.9971", Run("Resolve-SnmpName acmeHeld").Single().BaseObject.ToString());
         Assert.Single(Run("$text = 'x'; " + Trapped(port)));
@@ -147,23 +147,23 @@ public sealed class SessionTests : IAsyncLifetime
         return path;
     }
 
-    /// <summary>A MIB imported into a context beside the session's goes into that one, and the session's own stays (beta PSB-001).</summary>
+    /// <summary>A MIB imported into a config beside the session's goes into that one, and the session's own stays (beta PSB-001).</summary>
     [Fact]
-    public void A_mib_imported_into_another_context_leaves_the_sessions_own()
+    public void A_mib_imported_into_another_config_leaves_the_sessions_own()
     {
         Collection<PSObject> said = Run($$"""
-            $mine = Get-FathomContext
-            $other = New-FathomContext
-            Import-SnmpMib '{{Mib("acmeBeside", 9972)}}' -Context $other
-            [object]::ReferenceEquals($mine, (Get-FathomContext))
-            Resolve-SnmpName acmeBeside -Context $other
+            $mine = Get-FathomConfig
+            $other = New-FathomConfig
+            Import-SnmpMib '{{Mib("acmeBeside", 9972)}}' -Config $other
+            [object]::ReferenceEquals($mine, (Get-FathomConfig))
+            Resolve-SnmpName acmeBeside -Config $other
             $null -ne $mine.Mib.Find('acmeBeside')
             """);
 
         Assert.Equal(["True", "1.3.6.1.4.1.9972", "False"], said.Select(item => item.ToString()));
     }
 
-    /// <summary>An import writes the context in place: its file is still followed and saved, and a trap waiting in a receiver still waits (beta PSB-004).</summary>
+    /// <summary>An import writes the config in place: its file is still followed and saved, and a trap waiting in a receiver still waits (beta PSB-004).</summary>
     [Fact]
     public void An_import_keeps_the_file_and_the_traps_waiting()
     {
@@ -171,13 +171,13 @@ public sealed class SessionTests : IAsyncLifetime
         string path = Listening(port, FreePort());
 
         Collection<PSObject> said = Run($$"""
-            Set-FathomContext '{{path}}'
+            Set-FathomConfig '{{path}}'
             Send-SnmpTrap 127.0.0.1:{{port}} coldStart -Community x -Inform
             Import-SnmpMib '{{Mib("acmeKept", 9973)}}'
-            (Get-FathomContext).IsModified
+            (Get-FathomConfig).IsModified
             (Receive-SnmpTrap -First 1 -Timeout 10s).Notification
-            Save-FathomContext
-            (Get-FathomContext).IsModified
+            Save-FathomConfig
+            (Get-FathomConfig).IsModified
             """);
 
         Assert.Equal(["True", "coldStart", "False"], said.Select(item => item.ToString()));
@@ -200,13 +200,13 @@ public sealed class SessionTests : IAsyncLifetime
     {
         int port = FreePort();
         Collection<PSObject> said = Run($$"""
-            Set-FathomContext '{{Listening(port, FreePort())}}'
-            $open = (Get-FathomContext).Receivers.Create('traps')
+            Set-FathomConfig '{{Listening(port, FreePort())}}'
+            $open = (Get-FathomConfig).Receivers.Create('traps')
             $pass = ConvertTo-SecureString 'trap-auth-1' -AsPlainText -Force
             Add-SnmpUser late -Auth HmacSha1 -AuthPassword $pass | Out-Null
             Send-SnmpTrap 127.0.0.1:{{port}} coldStart -User late
             (Receive-SnmpTrap -First 1 -Timeout 10s).Notification
-            [object]::ReferenceEquals($open, (Get-FathomContext).Receivers.Create('traps'))
+            [object]::ReferenceEquals($open, (Get-FathomConfig).Receivers.Create('traps'))
             """);
 
         Assert.Equal(["coldStart", "True"], said.Select(item => item.ToString()));
@@ -231,22 +231,22 @@ public sealed class SessionTests : IAsyncLifetime
         Assert.Equal(["me", "me"], said.Select(item => item.ToString()));
     }
 
-    /// <summary>What ends with a context ends when a script disposes it, not only when the module does (beta PSB-003).</summary>
+    /// <summary>What ends with a config ends when a script disposes it, not only when the module does (beta PSB-003).</summary>
     [Fact]
-    public void A_context_a_script_disposes_ends_what_was_made_for_it()
+    public void A_config_a_script_disposes_ends_what_was_made_for_it()
     {
-        var context = (FathomContext)Run("$short = New-FathomContext; $short").Single().BaseObject;
+        var fathom = (FathomHost)Run("$short = New-FathomConfig; $short").Single().BaseObject;
         bool ended = false;
-        context.Services.GetRequiredService<FathomContextEnding>().Add(() => ended = true);
+        fathom.Services.GetRequiredService<FathomHostEnding>().Add(() => ended = true);
 
         Run("$short.Dispose()");
 
         Assert.True(ended);
     }
 
-    /// <summary>A context disposed by a script lets go of the watchers on its file, of which an account has few on Linux (beta PSB-003).</summary>
+    /// <summary>A config disposed by a script lets go of the watchers on its file, of which an account has few on Linux (beta PSB-003).</summary>
     [Fact]
-    public void Contexts_disposed_by_a_script_leave_no_file_watchers()
+    public void Configs_disposed_by_a_script_leave_no_file_watchers()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "it counts inotify instances, which only Linux has");
         const int Made = 40;                                                              // far more than the other tests in this process open meanwhile
@@ -254,7 +254,7 @@ public sealed class SessionTests : IAsyncLifetime
         File.WriteAllText(path, "Fathom:\n  Environments: { lab: { Community: public } }\n");
         int before = Watchers();
 
-        Run($"1..{Made} | ForEach-Object {{ $short = New-FathomContext '{path}'; $short.Dispose() }}");
+        Run($"1..{Made} | ForEach-Object {{ $short = New-FathomConfig '{path}'; $short.Dispose() }}");
 
         Assert.InRange(Watchers() - before, int.MinValue, Made / 2);
 
@@ -267,17 +267,17 @@ public sealed class SessionTests : IAsyncLifetime
         }
     }
 
-    /// <summary>A port another program holds is named, and the session keeps the context, and the ports, it had.</summary>
+    /// <summary>A port another program holds is named, and the session keeps the config, and the ports, it had.</summary>
     [Fact]
     public void A_port_somebody_else_holds_is_named_and_the_session_listens_on()
     {
         int port = FreePort();
-        Run($"Set-FathomContext '{Listening(port, FreePort())}'");
+        Run($"Set-FathomConfig '{Listening(port, FreePort())}'");
         using var other = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         other.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         int taken = ((IPEndPoint)other.LocalEndPoint!).Port;
 
-        ErrorRecord refused = Assert.Single(Invoke($"Set-FathomContext '{Listening(port, taken)}'").Errors);
+        ErrorRecord refused = Assert.Single(Invoke($"Set-FathomConfig '{Listening(port, taken)}'").Errors);
 
         Assert.Contains($"127.0.0.1:{taken}", refused.Exception.ToString(), StringComparison.Ordinal);
         Assert.Contains($"127.0.0.1:{taken}", refused.Exception.Message, StringComparison.Ordinal);
@@ -289,7 +289,7 @@ public sealed class SessionTests : IAsyncLifetime
     public void A_trap_shows_its_community_only_when_asked()
     {
         int port = FreePort();
-        Run($"Set-FathomContext '{Listening(port, FreePort())}'; $text = 'x'; {Trapped(port, "$trap = ")}");
+        Run($"Set-FathomConfig '{Listening(port, FreePort())}'; $text = 'x'; {Trapped(port, "$trap = ")}");
 
         string shown = string.Concat(Run("""
             $trap | Format-List * -Force | Out-String
@@ -308,7 +308,7 @@ public sealed class SessionTests : IAsyncLifetime
     public void Control_characters_are_escaped_where_text_is_shown()
     {
         int port = FreePort();
-        Run($"Set-FathomContext '{Listening(port, FreePort())}'");
+        Run($"Set-FathomConfig '{Listening(port, FreePort())}'");
         _runspace.SessionStateProxy.SetVariable("text", Hostile);
 
         string trap = string.Concat(Run($"{Trapped(port)} | Format-List Payload | Out-String -Width 400"));
@@ -384,7 +384,7 @@ public sealed class SessionTests : IAsyncLifetime
     {
         Run($"Add-SnmpTarget v 192.0.2.1 -Environment lab -Version {said} | Out-Null");
 
-        Assert.Equal(version, Run("(Get-FathomContext).Environments.Targets['v'].Target.Version").Single().BaseObject);
+        Assert.Equal(version, Run("(Get-FathomConfig).Environments.Targets['v'].Target.Version").Single().BaseObject);
         Assert.Contains("1, 2c or 3", Assert.Single(Invoke("Add-SnmpTarget w 192.0.2.1 -Environment lab -Version 2").Errors).Exception.Message, StringComparison.Ordinal);
     }
 
@@ -414,11 +414,11 @@ public sealed class SessionTests : IAsyncLifetime
         Assert.Equal("500", read.RootElement.GetProperty("Text").GetString());
     }
 
-    /// <summary>Sessions that share a context through -Context change it one at a time (beta PSX-026): none loses another's target.</summary>
+    /// <summary>Sessions that share a config through -Context change it one at a time (beta PSX-026): none loses another's target.</summary>
     [Fact]
-    public async Task Targets_added_to_one_context_at_once_are_all_there()
+    public async Task Targets_added_to_one_config_at_once_are_all_there()
     {
-        await using FathomContext shared = FathomContext.From(new FathomConfiguration());
+        await using FathomHost shared = FathomHost.From(new FathomConfig());
         string module = Path.Combine(Path.GetDirectoryName(typeof(GetSnmpValueCommand).Assembly.Location)!, "Fathom.Snmp.psd1");
 
         await Task.WhenAll(Enumerable.Range(0, 4).Select(session => Task.Factory.StartNew(() =>
@@ -430,7 +430,7 @@ public sealed class SessionTests : IAsyncLifetime
             runspace.SessionStateProxy.SetVariable("shared", shared);
             using var shell = System.Management.Automation.PowerShell.Create();
             shell.Runspace = runspace;
-            shell.AddScript($"0..9 | ForEach-Object {{ Add-SnmpTarget \"p{session}-$_\" 192.0.2.1 -Environment lab -Context $shared | Out-Null }}");
+            shell.AddScript($"0..9 | ForEach-Object {{ Add-SnmpTarget \"p{session}-$_\" 192.0.2.1 -Environment lab -Config $shared | Out-Null }}");
             shell.Invoke();
             Assert.Empty(shell.Streams.Error);
         }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default)));
@@ -438,11 +438,11 @@ public sealed class SessionTests : IAsyncLifetime
         Assert.Equal(40, shared.Options.Environments["lab"].Targets.Count);
     }
 
-    /// <summary>What a read, a walk of the tree or a watch says beside a name applies to a target the context names too (beta PSB-007).</summary>
+    /// <summary>What a read, a walk of the tree or a watch says beside a name applies to a target the config names too (beta PSB-007).</summary>
     [Theory]
     [InlineData("Get-SnmpNeighbor")]
     [InlineData("Get-SnmpArpEntry")]
-    public void The_words_of_a_command_apply_to_a_target_named_in_the_context(string command)
+    public void The_words_of_a_command_apply_to_a_target_named_in_the_config(string command)
     {
         Run($"Add-FathomEnvironment lab -Community public; Add-SnmpTarget odd {Odd} -Environment lab");
 
@@ -463,12 +463,12 @@ public sealed class SessionTests : IAsyncLifetime
 
     /// <summary>A refusal says which one it is and names what was wrong, so a script can tell a typo from an outage (beta PSB-010 to PSB-012, PSB-015, PSB-017).</summary>
     [Theory]
-    [InlineData("New-FathomContext ./absent.yaml", "PathNotFound", "absent.yaml")]
-    [InlineData("'[Fathom' | Set-Content ./cut.ini; New-FathomContext ./cut.ini", "ConfigurationNotReadable", "[Fathom")]
-    [InlineData("'{\"Fathom\":{\"Enviroments\":{}}}' | Set-Content ./word.json; New-FathomContext ./word.json", "ConfigurationRefused", "Enviroments")]
-    [InlineData("'{\"Fathom\":{\"Sinks\":{\"s\":{\"Kind\":\"log\",\"Buffer\":0}}}}' | Set-Content ./sink.json; New-FathomContext ./sink.json", "ConfigurationRefused", "Fathom:Sinks:s:Buffer")]
-    [InlineData("Add-FathomEnvironment lab -Community x; Add-FathomScope lab hq -Discover 'not a source'", "ConfigurationRefused", "not a source")]
-    [InlineData("Add-SnmpAgent me -Bind 127.0.0.1:0 -WriteUsers ghost", "ConfigurationRefused", "ghost")]
+    [InlineData("New-FathomConfig ./absent.yaml", "PathNotFound", "absent.yaml")]
+    [InlineData("'[Fathom' | Set-Content ./cut.ini; New-FathomConfig ./cut.ini", "ConfigNotReadable", "[Fathom")]
+    [InlineData("'{\"Fathom\":{\"Enviroments\":{}}}' | Set-Content ./word.json; New-FathomConfig ./word.json", "ConfigRefused", "Enviroments")]
+    [InlineData("'{\"Fathom\":{\"Sinks\":{\"s\":{\"Kind\":\"log\",\"Buffer\":0}}}}' | Set-Content ./sink.json; New-FathomConfig ./sink.json", "ConfigRefused", "Fathom:Sinks:s:Buffer")]
+    [InlineData("Add-FathomEnvironment lab -Community x; Add-FathomScope lab hq -Discover 'not a source'", "ConfigRefused", "not a source")]
+    [InlineData("Add-SnmpAgent me -Bind 127.0.0.1:0 -WriteUsers ghost", "ConfigRefused", "ghost")]
     [InlineData("Add-FathomEnvironment lab -Community x; Set-FathomScope lab ' ' -Retries 1", "InvalidScopePath", "' '")]
     [InlineData("Add-FathomEnvironment lab -Community x -Variables @{ Objcts = 'sysName' }", "InvalidVariable", "Objcts")]
     [InlineData("Add-FathomPolicy firm -Set @{ Retries = 'abc' }", "InvalidPolicyWord", "Retries")]
@@ -486,8 +486,8 @@ public sealed class SessionTests : IAsyncLifetime
     [InlineData("Get-SnmpLink -Scope nowhere", "ScopeNotFound", "nowhere")]
     [InlineData("ConvertTo-SnmpUsmKey (ConvertTo-SecureString 'abcde' -AsPlainText -Force)", "PassphraseTooShort", "RFC 3414")]
     [InlineData("Export-SnmpSnapshot 127.0.0.1:9 ./absent/x.snmprec -Community x", "PathNotFound", "absent")]
-    [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget 'edge ' 127.0.0.9 -Environment lab; Export-FathomConfiguration ./out.ini", "ConfigurationNotWritten", "'edge '")]
-    [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget edge 127.0.0.9 -Environment lab -Tags @{ 'a=b' = 'x' }; Export-FathomConfiguration ./out.ini", "ConfigurationNotWritten", "'a=b'")]
+    [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget 'edge ' 127.0.0.9 -Environment lab; Export-FathomConfig ./out.ini", "ConfigNotWritten", "'edge '")]
+    [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget edge 127.0.0.9 -Environment lab -Tags @{ 'a=b' = 'x' }; Export-FathomConfig ./out.ini", "ConfigNotWritten", "'a=b'")]
     public void A_refusal_has_its_own_id_and_names_what_was_wrong(string command, string id, string named)
     {
         (_, IReadOnlyList<ErrorRecord> errors) = Invoke($"Set-Location '{_folder}'; $null = & {{ {command} }}");
@@ -562,7 +562,7 @@ public sealed class SessionTests : IAsyncLifetime
         Assert.Equal("core\u202Egpj.exe", read.Properties["Value"].Value);
     }
 
-    /// <summary>The configuration goes through the shell's XML serializer after its items were listed, and an item answers $null for what it has not (beta PSB-016).</summary>
+    /// <summary>The config goes through the shell's XML serializer after its items were listed, and an item answers $null for what it has not (beta PSB-016).</summary>
     [Fact]
     public void A_configuration_whose_items_were_listed_converts_to_xml()
     {
@@ -579,7 +579,7 @@ public sealed class SessionTests : IAsyncLifetime
             (Get-SnmpTarget under).Scope
             $null -eq (Get-SnmpAgent me).Refused
             $null -ne (Get-SnmpAgent me).EndPoint
-            (Get-FathomConfiguration | ConvertTo-Xml -As String -Depth 3) -like '*127.0.0.9*'
+            (Get-FathomConfig | ConvertTo-Xml -As String -Depth 3) -like '*127.0.0.9*'
             """);
 
         Assert.Equal(["True", "hq", "True", "True", "True"], said.Select(item => item.ToString()));

@@ -1,10 +1,10 @@
 # Service
 
-Fathom as a long-running service, in the shape .NET gives every one: the generic host, the configuration in
+Fathom as a long-running service, in the shape .NET gives every one: the generic host, the config in
 `appsettings.json`, secrets as files from `CREDENTIALS_DIRECTORY`, `AddSystemd()` for readiness, the
 watchdog and journald levels on Linux, `AddWindowsService()` for the service control manager, and the
-configuration's `Logging.Buffer` word holding the wire's trace in the host's log buffer until a poll fails.
-`Fathom:AgentX` in the same configuration makes its agent the master snmpd's subagents register with (`Master`), or
+config's `Logging.Buffer` word holding the wire's trace in the host's log buffer until a poll fails.
+`Fathom:AgentX` in the same config makes its agent the master snmpd's subagents register with (`Master`), or
 serves a saved device into another master (`Subagents`) — [Extend an agent with AgentX](../../docfx/articles/how-to/agentx.md).
 
 Run it by hand:

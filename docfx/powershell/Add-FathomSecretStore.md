@@ -10,22 +10,22 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put a secret store in the context: where the secrets the configuration refers to are kept.
+Put a secret store in the config: where the secrets the config refers to are kept.
 
 ## SYNTAX
 
 ```
 Add-FathomSecretStore [-Name] <String> [[-Kind] <String>] [-Settings <Hashtable>] [-Refresh <TimeSpan>]
- [-Allow <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Allow <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomSecretStore names a place secrets are kept. Anywhere the configuration takes a secret, a community or a user's passphrase or key, it then takes a reference to one instead, `secret://store/path`: `-Community secret://ops/lab`, `-AuthPassword secret://ops/core-routers/auth`. The configuration holds the reference, which is what Get-FathomConfiguration shows and Save-FathomContext writes, and the secret is read from the store when a target, a user or an agent is made from it. A secret that is not there refuses the change, naming the key and the store.
+Add-FathomSecretStore names a place secrets are kept. Anywhere the config takes a secret, a community or a user's passphrase or key, it then takes a reference to one instead, `secret://store/path`: `-Community secret://ops/lab`, `-AuthPassword secret://ops/core-routers/auth`. The config holds the reference, which is what Get-FathomConfig shows and Save-FathomConfig writes, and the secret is read from the store when a target, a user or an agent is made from it. A secret that is not there refuses the change, naming the key and the store.
 
-The `powershell` kind reads with `Get-Secret`, so any vault Microsoft.PowerShell.SecretManagement has registered holds the configuration's secrets, unlocked as the session has it.
+The `powershell` kind reads with `Get-Secret`, so any vault Microsoft.PowerShell.SecretManagement has registered holds the config's secrets, unlocked as the session has it.
 
-A store the context already has is an error: Set-FathomSecretStore changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A store the config already has is an error: Set-FathomSecretStore changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -48,7 +48,7 @@ secret://ops/lab
 core-1
 ```
 
-The environment's community is in the store: the configuration shows where, and the target is read with it.
+The environment's community is in the store: the config shows where, and the target is read with it.
 
 ## PARAMETERS
 
@@ -98,7 +98,7 @@ Accept wildcard characters: False
 ```
 
 ### -Refresh
-How often the store is read again while the context runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the configuration refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.
+How often the store is read again while the config runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the config refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.
 
 ```yaml
 Type: TimeSpan
@@ -113,7 +113,7 @@ Accept wildcard characters: False
 ```
 
 ### -Allow
-The only secrets the configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.
+The only secrets the config may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.
 
 ```yaml
 Type: String[]
@@ -127,17 +127,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -152,7 +152,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ### Fathom.FathomSecretStoreOptions
-The store as the context holds it, with its Name and Context.
+The store as the config holds it, with its Name and Config.
 
 ## RELATED LINKS
 

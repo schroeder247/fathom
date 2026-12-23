@@ -12,7 +12,7 @@ namespace Fathom.PowerShell.Tests;
 /// <summary>
 /// <b>An agent that cannot bind is not kept, and never breaks a read of the agents</b> (beta PS-003). A second agent on a
 /// port the first holds stayed in the running configuration, every later <c>Get-SnmpAgent</c> threw
-/// <c>SocketException</c>, and <c>Save-FathomContext</c> wrote it to the file.
+/// <c>SocketException</c>, and <c>Save-FathomConfig</c> wrote it to the file.
 /// </summary>
 public sealed class AgentCmdletTests : IDisposable
 {
@@ -56,7 +56,7 @@ public sealed class AgentCmdletTests : IDisposable
     [Fact]
     public void An_agent_on_a_port_another_holds_is_refused_and_taken_back()
     {
-        (_, string[] made) = Run("New-FathomContext | Set-FathomContext; Add-SnmpAgent -Name a -Bind 127.0.0.1:0 -Serves '" + _serves + "' | Out-Null");
+        (_, string[] made) = Run("New-FathomConfig | Set-FathomConfig; Add-SnmpAgent -Name a -Bind 127.0.0.1:0 -Serves '" + _serves + "' | Out-Null");
         Assert.Empty(made);
         PSObject first = Assert.Single(Run("Get-SnmpAgent -Name a").Output);
         int port = ((IPEndPoint)first.Properties["EndPoint"].Value).Port;
@@ -70,13 +70,13 @@ public sealed class AgentCmdletTests : IDisposable
     }
 
     [Fact]
-    public void An_agent_the_context_holds_but_cannot_bind_is_listed_with_why()
+    public void An_agent_the_config_holds_but_cannot_bind_is_listed_with_why()
     {
         using var holder = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         holder.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         int taken = ((IPEndPoint)holder.LocalEndPoint!).Port;
 
-        _ = Run($"(New-FathomContext | Set-FathomContext -PassThru).Set(@{{ 'Agents:c:Bind' = '127.0.0.1:{taken}'; 'Agents:c:Serves' = '{_serves}' }})");
+        _ = Run($"(New-FathomConfig | Set-FathomConfig -PassThru).Set(@{{ 'Agents:c:Bind' = '127.0.0.1:{taken}'; 'Agents:c:Serves' = '{_serves}' }})");
         (List<PSObject> agents, string[] errors) = Run("Get-SnmpAgent");
 
         Assert.Empty(errors);

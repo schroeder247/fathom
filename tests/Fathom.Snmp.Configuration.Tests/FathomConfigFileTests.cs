@@ -19,7 +19,7 @@ public sealed class ProcessEnvironment;
 /// each followed as it changes — so the CLI, the module and a host read one file the same way.
 /// </summary>
 [Collection(nameof(ProcessEnvironment))]
-public sealed class FathomConfigurationFileTests : IDisposable
+public sealed class FathomConfigFileTests : IDisposable
 {
     private readonly string _folder = Directory.CreateTempSubdirectory("fathom-file-").FullName;
 
@@ -53,7 +53,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
         Environment.SetEnvironmentVariable("Fathom__Environments__lab__Retries", "3");
         Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", credentials);
 
-        IConfigurationRoot root = FathomConfigurationFile.Read(file);
+        IConfigurationRoot root = FathomConfigFile.Read(file);
         IConfigurationSection lab = root.GetSection("Fathom:Environments:lab");
 
         Assert.Equal(("00:00:10", "00:00:02", "3", "from-credentials"), (lab["Interval"], lab["Timeout"], lab["Retries"], lab["Community"]));
@@ -69,7 +69,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
         string file = Write("fathom.yaml", "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
         Write("fathom.Production.yaml", "Fathom:\n  Watches:\n    system:\n      Interval: 00:00:30\n");
 
-        IConfigurationRoot root = FathomConfigurationFile.Read(file);
+        IConfigurationRoot root = FathomConfigFile.Read(file);
         try
         {
             // One folder, one provider, one watcher: an inotify instance on Linux, where a user has 128.
@@ -91,7 +91,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
         string credentials = Directory.CreateDirectory(Path.Combine(_folder, "credentials")).FullName;
         Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", credentials);
 
-        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfiguration(file);
+        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfig(file);
         IFileProvider[] followed =
         [
             .. builder.Sources.Select(source => source switch
@@ -119,11 +119,11 @@ public sealed class FathomConfigurationFileTests : IDisposable
         string credentials = Directory.CreateDirectory(Path.Combine(_folder, "credentials")).FullName;
         Environment.SetEnvironmentVariable("CREDENTIALS_DIRECTORY", credentials);
 
-        IList<IConfigurationSource> followed = new ConfigurationBuilder().AddFathomConfiguration(file).Sources;
+        IList<IConfigurationSource> followed = new ConfigurationBuilder().AddFathomConfig(file).Sources;
         Assert.All(followed.OfType<FileConfigurationSource>(), source => Assert.True(source.ReloadOnChange));
         Assert.True(followed.OfType<KeyPerFileConfigurationSource>().Single().ReloadOnChange);
 
-        IList<IConfigurationSource> once = new ConfigurationBuilder().AddFathomConfiguration(file, reloadOnChange: false).Sources;
+        IList<IConfigurationSource> once = new ConfigurationBuilder().AddFathomConfig(file, reloadOnChange: false).Sources;
         Assert.All(once.OfType<FileConfigurationSource>(), source => Assert.False(source.ReloadOnChange));
     }
 
@@ -137,7 +137,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
     {
         string file = Write("fathom.yaml", "Fathom:\n  Watches:\n    system:\n      Objects: [ sysName ]\n");
 
-        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfiguration(file);
+        IConfigurationBuilder builder = new ConfigurationBuilder().AddFathomConfig(file);
         IFileProvider followed = builder.Sources.OfType<FileConfigurationSource>().First().FileProvider!;
         IConfigurationRoot first = builder.Build(), second = builder.Build();
         ((IDisposable)first).Dispose();
@@ -146,7 +146,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
         Assert.True(Released(followed));
 
         using var host = new ConfigurationManager();
-        host.AddFathomConfiguration(file);
+        host.AddFathomConfig(file);
         IFileProvider hosts = host.Sources.OfType<FileConfigurationSource>().First().FileProvider!;
         host.Sources.Insert(0, new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource());   // every provider rebuilt
         hosts.Watch("fathom.yaml");
@@ -163,13 +163,13 @@ public sealed class FathomConfigurationFileTests : IDisposable
 
         foreach ((string path, Type provider) in new[] { (json, typeof(JsonConfigurationProvider)), (ini, typeof(IniConfigurationProvider)), (directory, typeof(KeyPerFileConfigurationProvider)) })
         {
-            IConfigurationRoot root = FathomConfigurationFile.Read(path);
+            IConfigurationRoot root = FathomConfigFile.Read(path);
             Assert.IsType(provider, root.Providers.First());
             Assert.Equal("sysName", root["Fathom:Watches:system:Objects:0"]);
         }
 
-        Assert.Contains("environment file", Assert.Throws<ArgumentException>(() => new ConfigurationBuilder().AddFathomConfiguration(Write("fathom.env", "Fathom__Watches__system__Objects__0=sysName\n"))).Message, StringComparison.Ordinal);
-        Assert.Contains("no format", Assert.Throws<ArgumentException>(() => new ConfigurationBuilder().AddFathomConfiguration(Write("fathom.txt", ""))).Message, StringComparison.Ordinal);
+        Assert.Contains("environment file", Assert.Throws<ArgumentException>(() => new ConfigurationBuilder().AddFathomConfig(Write("fathom.env", "Fathom__Watches__system__Objects__0=sysName\n"))).Message, StringComparison.Ordinal);
+        Assert.Contains("no format", Assert.Throws<ArgumentException>(() => new ConfigurationBuilder().AddFathomConfig(Write("fathom.txt", ""))).Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -177,7 +177,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
     {
         string file = Write("fathom.yaml", "Environments:\n  lab: { Targets: { core-1: { Address: 10.0.0.1 } } }\n");
 
-        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigurationFile.Read(file));
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigFile.Read(file));
 
         Assert.Contains("its root holds: Environments", refused.Message, StringComparison.Ordinal);
     }
@@ -194,7 +194,7 @@ public sealed class FathomConfigurationFileTests : IDisposable
     {
         string file = Write(name, text);
 
-        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigurationFile.Read(file));
+        InvalidDataException refused = Assert.Throws<InvalidDataException>(() => FathomConfigFile.Read(file));
 
         Assert.Contains($"'{file}' does not parse: ", refused.Message, StringComparison.Ordinal);
         Assert.True(refused.Message.Contains(where, StringComparison.Ordinal), refused.Message);
@@ -209,12 +209,29 @@ public sealed class FathomConfigurationFileTests : IDisposable
     public void A_broken_save_after_the_first_read_is_not_thrown()
     {
         string file = Write("fathom.yaml", "Fathom: { Watches: { system: { Objects: [ sysName ] } } }\n");
-        IConfigurationRoot root = FathomConfigurationFile.Read(file);
+        IConfigurationRoot root = FathomConfigFile.Read(file);
 
         File.WriteAllText(file, "Fathom: { Watches: [ broken\n");
         root.Reload();
 
         Assert.Equal("sysName", root["Fathom:Watches:system:Objects:0"]);                        // the last good, kept
-        Assert.Throws<InvalidDataException>(() => FathomConfigurationFile.Read(file));
+        Assert.Throws<InvalidDataException>(() => FathomConfigFile.Read(file));
+    }
+
+    /// <summary>
+    /// <b>One folder, whichever shell asks.</b> The command line and the PowerShell module looked in two, so a config kept
+    /// for one was not there for the other; both now ask here, and take <c>fathom.yaml</c> before <c>fathom.json</c>.
+    /// </summary>
+    [Fact]
+    public void The_users_folder_is_one_and_its_yaml_is_taken_first()
+    {
+        Assert.Equal("fathom-snmp", Path.GetFileName(FathomConfigFile.UserFolder));
+
+        string json = Write("fathom.json", "{}");
+        string folder = Path.GetDirectoryName(json)!;
+        Assert.Equal(json, FathomConfigFile.InFolder(folder));
+        string yaml = Write("fathom.yaml", "Fathom: {}\n");
+        Assert.Equal(yaml, FathomConfigFile.InFolder(folder));
+        Assert.Null(FathomConfigFile.InFolder(Path.Combine(folder, "absent")));
     }
 }

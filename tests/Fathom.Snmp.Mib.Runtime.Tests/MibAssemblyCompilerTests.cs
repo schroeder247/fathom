@@ -94,10 +94,10 @@ public sealed class MibAssemblyCompilerTests
         return path;
     }
 
-    private static FathomContext Context(Action<SnmpMibOptions> mibs, bool compiler = true)
-        => FathomContext.From(new FathomConfiguration().WithMibs(mibs), compiler ? services => services.AddSnmpMibCompiler() : null);
+    private static FathomHost Context(Action<SnmpMibOptions> mibs, bool compiler = true)
+        => FathomHost.From(new FathomConfig().WithMibs(mibs), compiler ? services => services.AddSnmpMibCompiler() : null);
 
-    private static MibTypes Types(FathomContext context) => context.Services.GetRequiredService<MibTypes>();
+    private static MibTypes Types(FathomHost fathom) => fathom.Services.GetRequiredService<MibTypes>();
 
     [Fact]
     public void A_compiled_module_is_types_in_a_fresh_context_with_no_compile()
@@ -106,8 +106,8 @@ public sealed class MibAssemblyCompilerTests
         new MibAssemblyCompiler().Compile(source);
         int compiles = MibAssemblyCompiler.Compiles;
 
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
-        MibTypes types = Types(context);
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(fathom);
 
         Assert.True(types.TryGetValue("ACME-MIB", out MibModuleTypes? acme));
         Assert.Equal("Fathom.Mibs.AcmeMib", acme.Class.FullName);
@@ -166,14 +166,14 @@ public sealed class MibAssemblyCompilerTests
     }
 
     [Fact]
-    public void A_context_compiles_its_configured_mib_text_on_start()
+    public void A_host_compiles_its_configured_mib_text_on_start()
     {
         string source = Write();
         int compiles = MibAssemblyCompiler.Compiles;
 
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source));
 
-        Assert.True(Types(context).ContainsKey("ACME-MIB"));
+        Assert.True(Types(fathom).ContainsKey("ACME-MIB"));
         Assert.Equal(compiles + 1, MibAssemblyCompiler.Compiles);
         Assert.Equal(MibAssemblyState.Current, MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out _));
     }
@@ -187,8 +187,8 @@ public sealed class MibAssemblyCompilerTests
 
         MibAssemblyState state = MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
         int compiles = MibAssemblyCompiler.Compiles;
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
-        MibTypes types = Types(context);
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(fathom);
 
         Assert.Equal(MibAssemblyState.Stale, state);
         Assert.Contains("changed since it was compiled", reason, StringComparison.Ordinal);
@@ -206,8 +206,8 @@ public sealed class MibAssemblyCompilerTests
 
         MibAssemblyState state = MibAssemblyStore.Check(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
         int compiles = MibAssemblyCompiler.Compiles;
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
-        MibTypes types = Types(context);
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source));
+        MibTypes types = Types(fathom);
 
         Assert.Equal(MibAssemblyState.Stale, state);
         Assert.Contains("0.0.0-older", reason, StringComparison.Ordinal);
@@ -227,7 +227,7 @@ public sealed class MibAssemblyCompilerTests
         File.WriteAllBytes(dll, bytes);
 
         MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out byte[]? loaded, out string reason);
-        using FathomContext names = Context(mibs => mibs.Modules.Add(source), compiler: false);
+        using FathomHost names = Context(mibs => mibs.Modules.Add(source), compiler: false);
 
         Assert.Equal(MibAssemblyState.Refused, state);
         Assert.Null(loaded);
@@ -235,7 +235,7 @@ public sealed class MibAssemblyCompilerTests
         Assert.False(Types(names).ContainsKey("ACME-MIB"));                                 // without a compiler: names only
     }
 
-    /// <summary><b>2012, 2014.</b> A refused assembly and a MIB that will not compile are each said, by id, and the context still composes.</summary>
+    /// <summary><b>2012, 2014.</b> A refused assembly and a MIB that will not compile are each said, by id, and the host still composes.</summary>
     [Fact]
     public void A_refused_assembly_and_a_failed_compile_are_logged_by_id()
     {
@@ -267,11 +267,11 @@ public sealed class MibAssemblyCompilerTests
         File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.SignatureFile), stranger.SignData(File.ReadAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile)), HashAlgorithmName.SHA256));
 
         MibAssemblyState state = MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
-        using FathomContext named = Context(mibs => mibs.Modules.Add(source), compiler: false);
+        using FathomHost named = Context(mibs => mibs.Modules.Add(source), compiler: false);
 
         Assert.Equal(MibAssemblyState.Refused, state);
         Assert.Contains("signature", reason, StringComparison.Ordinal);
-        Assert.False(Types(named).ContainsKey("ACME-MIB"));                                 // its text named in the configuration, still refused
+        Assert.False(Types(named).ContainsKey("ACME-MIB"));                                 // its text named in the config, still refused
     }
 
     [Fact]
@@ -280,9 +280,9 @@ public sealed class MibAssemblyCompilerTests
         string source = Write();
         new MibAssemblyCompiler().Compile(source);
 
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source), compiler: false);
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source), compiler: false);
 
-        Assert.True(Types(context).TryGetGroup(Oid.Parse("1.3.6.1.4.1.9999.1"), out MibObject? system));
+        Assert.True(Types(fathom).TryGetGroup(Oid.Parse("1.3.6.1.4.1.9999.1"), out MibObject? system));
         Assert.Equal("acmeSystem", system.Name);
     }
 
@@ -426,9 +426,9 @@ public sealed class MibAssemblyCompilerTests
         new MibAssemblyCompiler().Compile(source);
         int compiles = MibAssemblyCompiler.Compiles;
 
-        using FathomContext context = Context(mibs => mibs.Modules.Add(source));
+        using FathomHost fathom = Context(mibs => mibs.Modules.Add(source));
 
-        Assert.True(Types(context).TryGetValue("ACME-MIB", out _));
+        Assert.True(Types(fathom).TryGetValue("ACME-MIB", out _));
         Assert.Equal(compiles, MibAssemblyCompiler.Compiles);                                 // loaded from the cache, not compiled again
     }
 

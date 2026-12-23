@@ -16,22 +16,22 @@ What the MIB says about one object, or every node beneath a branch.
 
 ### ByName (Default)
 ```
-Get-SnmpMibNode [-Name] <String> [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpMibNode [-Name] <String> [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ### Subtree
 ```
-Get-SnmpMibNode -Subtree <String> [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpMibNode -Subtree <String> [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ### Module
 ```
-Get-SnmpMibNode -Module <String> [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpMibNode -Module <String> [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpMibNode looks an object up in the context's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Oid, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration and Description included. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
+Get-SnmpMibNode looks an object up in the config's MIB — by descriptor (`ifInOctets`) or by dotted OID — and emits the MibNode that defines it: Name, Oid, Module (the module or modules that define it, comma-separated), Kind (Node, Scalar, Table, Row, Column, Notification, ModuleIdentity, ObjectIdentity, ObjectGroup, NotificationGroup, ModuleCompliance or AgentCapabilities), Syntax (the base SMI type), SyntaxName (the textual convention, when the corpus records one), Access, DisplayHint, Units, Description, Enumeration (the named numbers of an enumerated INTEGER), Index (a row's INDEX clause) and Augments. With -Subtree it emits every node beneath a branch, the branch first, in tree order; with -Module every node a module defines, in OID order. No device is involved. The default view is Name, Oid, Kind, Syntax (the textual convention when known, else the base type) and Access; Format-List shows the whole definition, its Units, DisplayHint, Enumeration and Description included. Description is the DESCRIPTION clause of a module Import-SnmpMib read, as one paragraph; the compiled-in standard set carries none until its modules are imported.
 
 A name or a module no loaded MIB defines is an error record naming it, not an empty result. Import-SnmpMib adds modules; the standard set is compiled in. The lab the examples below run against is described in about_Fathom.
 
@@ -175,7 +175,7 @@ An unknown name, and an unknown module, are each an error record naming what was
 ## PARAMETERS
 
 ### -Name
-The descriptor or dotted OID to look up. Tab-completes from the context's MIB; strings pipe in, and so does any object with a Name or Oid property.
+The descriptor or dotted OID to look up. Tab-completes from the config's MIB; strings pipe in, and so does any object with a Name or Oid property.
 
 ```yaml
 Type: String
@@ -190,7 +190,7 @@ Accept wildcard characters: False
 ```
 
 ### -Subtree
-A branch to list instead of one object: a descriptor or dotted OID, and every node beneath it, the branch first, in tree order. Tab-completes from the context's MIB. A name the MIB does not resolve is not an error here: the branch falls back to the root, and every node of the MIB is emitted.
+A branch to list instead of one object: a descriptor or dotted OID, and every node beneath it, the branch first, in tree order. Tab-completes from the config's MIB. A name the MIB does not resolve is not an error here: the branch falls back to the root, and every node of the MIB is emitted.
 
 ```yaml
 Type: String
@@ -226,17 +226,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

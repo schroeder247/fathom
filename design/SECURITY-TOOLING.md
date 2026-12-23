@@ -218,7 +218,7 @@ SBOM format are wanted.
 | `NuGetAuditMode` | `all` (transitive) — **SDK default *because* the projects target `net10.0`**; on `net9.0` or lower the default is `direct` |
 | `NuGetAuditLevel` | `low` — **SDK default, not set by this repo** |
 
-> **Correction (2026-09-14).** An earlier version of this table presented these as repository configuration.
+> **Correction (2026-09-14).** An earlier version of this table presented these as repository config.
 > They are not: `grep -rn NuGetAudit` over every `.props`, `.csproj` and `.config` in the repo returns
 > **nothing**. The values are right, but only as .NET 10 SDK defaults — and `NuGetAuditMode=all` holds
 > *solely* because the TFM is `net10.0`. NuGet's own guidance is that "audit is configured at a repository
@@ -240,7 +240,7 @@ So the highest-value item here is not adopting a scanner. It is **writing a Code
 
 This is not hypothetical. The dynamic predicate endpoint takes an unauthenticated query-string parameter and compiles it, crossing an assembly boundary on the way. The platform's own taint rules cannot see it for three independent reasons: the source is not registered, the sink is not registered, and those rules explicitly do not track across assemblies. That is the strongest single argument for CodeQL, which does.
 
-**`AnalysisModeSecurity` is a proven no-op here.** Byte-diffing the SDK's own configuration files shows the security-mode file is an exact subset: 94 security rules, identical, all already enabled by `latest-all`. Changing it would accomplish nothing.
+**`AnalysisModeSecurity` is a proven no-op here.** Byte-diffing the SDK's own config files shows the security-mode file is an exact subset: 94 security rules, identical, all already enabled by `latest-all`. Changing it would accomplish nothing.
 
 **Verdicts.** Adopt CodeQL, once public, with `security-extended` — of the eleven rules it adds over the default suite, nine are web-only but two catch a cached cryptographic transform, which is a classic USM bug. Avoid `security-and-quality`; its hundred quality queries duplicate rules already at error severity. Evaluate Semgrep's free tier, noting its C# support trails the language version in use here, so a clean result needs its skipped-file count checked. Skip the Sonar analyzer package: its licence changed in 2024 from LGPL to a source-available licence whose non-competition clause arguably prohibits feeding its output to an AI assistant, and its taint rules are server-side only anyway.
 
@@ -320,7 +320,7 @@ different serialisers, for two different reasons.
 
 | Package | Latest | Maps to |
 |---|---|---|
-| ~~`Microsoft.AspNetCore.DataProtection`~~ | 11.0.0-rc.1 | **Evaluated for C5 and rejected — this row was wrong.** Microsoft's documentation says the data-protection APIs are "not primarily intended for indefinite persistence of confidential payloads"; keys roll every 90 days and `Unprotect` throws on a revoked key. Decisively, a payload is bound to a **key ring**, whereas Fathom's token must travel *with the configuration file* — committed to a repository, copied between hosts, opened anywhere the operator supplies the passphrase. Passphrase-derived encryption is correct for a portable config file. .NET 10 ships no Argon2id or scrypt, so `Rfc2898DeriveBytes.Pbkdf2` **is** the platform answer and the existing hand-roll passes the design contract. Its two real defects are the iteration count and the missing AAD — see **C9** in the defect register. |
+| ~~`Microsoft.AspNetCore.DataProtection`~~ | 11.0.0-rc.1 | **Evaluated for C5 and rejected — this row was wrong.** Microsoft's documentation says the data-protection APIs are "not primarily intended for indefinite persistence of confidential payloads"; keys roll every 90 days and `Unprotect` throws on a revoked key. Decisively, a payload is bound to a **key ring**, whereas Fathom's token must travel *with the config file* — committed to a repository, copied between hosts, opened anywhere the operator supplies the passphrase. Passphrase-derived encryption is correct for a portable config file. .NET 10 ships no Argon2id or scrypt, so `Rfc2898DeriveBytes.Pbkdf2` **is** the platform answer and the existing hand-roll passes the design contract. Its two real defects are the iteration count and the missing AAD — see **C9** in the defect register. |
 | `Microsoft.AspNetCore.Authentication.Certificate` | 11.0.0-rc.1 | **C2** — the anonymous HTTP surface. Certificate authentication suits an operator-to-agent control plane better than a bearer scheme. |
 | `Microsoft.Extensions.Diagnostics.ExceptionSummarization` | 10.10.0 | turns the broad catch boundaries into dimensioned failure telemetry rather than a logged surprise. |
 | `Microsoft.Extensions.AmbientMetadata.Application` | 10.10.0 | supplies the enrichment dimensions `EnableEnrichment` would attach. |

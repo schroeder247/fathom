@@ -2,16 +2,16 @@
   <!--
     The environment: Fathom's own product on top of hosting; AddFathom. The configuration's environments composed
     into a live tree, the polls, the data plane every consumer shares, watches and sinks, the health check, and
-    FathomContext, the configuration realised in a host of its own.
+    FathomHost, the configuration realised in a host of its own.
   -->
   <PropertyGroup>
-    <Description>The Fathom environment: AddFathom() composes the configuration's environments into a live tree of targets that poll, one data plane every consumer shares, watches, sinks and a health check; FathomContext is the same in a host of its own.</Description>
+    <Description>The Fathom environment: AddFathom() composes the config's environments into a live tree of targets that poll, one data plane every consumer shares, watches, sinks and a health check; FathomHost is the same in a host of its own.</Description>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Environment</AssemblyName>
     <EmitCompilerGeneratedFiles>true</EmitCompilerGeneratedFiles>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The context is a host over a configuration manager: HostApplicationBuilder is the framework's own
+    <!-- FathomHost is a host over a configuration manager: HostApplicationBuilder is the framework's own
          composition root (configuration, options, logging, lifetime). An application that already has a host calls
          AddFathom() on it instead. -->
     <PackageReference Include="Microsoft.Extensions.Hosting" />
@@ -22,7 +22,7 @@
     <ProjectReference Include="../Fathom.Snmp.Hosting/Fathom.Snmp.Hosting.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The HTTP routes ask, as a configuration is written, where it would have a community sent (FathomContext.Set). -->
+    <!-- The HTTP routes ask, as a configuration is written, where it would have a community sent (FathomHost.Set). -->
     <InternalsVisibleTo Include="Fathom.Snmp.AspNetCore" />
   </ItemGroup>
 </Project>

@@ -104,7 +104,7 @@ public sealed class CascadeCandidateTests
     public void The_candidate_and_the_incumbent_settle_the_same_words()
     {
         IConfiguration configuration = Configuration();
-        (SnmpTarget incumbent, FathomTargetResilience words) = FathomConfiguration.Settled(FathomConfiguration.Bind(configuration.GetSection("Fathom"))).Single();
+        (SnmpTarget incumbent, FathomTargetResilience words) = FathomConfig.Settled(FathomConfig.Bind(configuration.GetSection("Fathom"))).Single();
         SnmpChannelOptions candidate = Bound(configuration, 0);
 
         Assert.Equal(incumbent.Timeout, candidate.Timeout);                                // dc-a's two seconds
@@ -138,12 +138,12 @@ public sealed class CascadeCandidateTests
             "a benchmark: set FATHOM_BENCHMARKS=1 to measure the binder cascade against the hand-written one");
         const int Targets = 2000;
         IConfiguration configuration = Configuration(Targets);
-        FathomConfiguration graph = FathomConfiguration.Bind(configuration.GetSection("Fathom"));
-        _ = FathomConfiguration.Declared(graph).Count();                                        // warm both: JIT is not the cost being compared
+        FathomConfig graph = FathomConfig.Bind(configuration.GetSection("Fathom"));
+        _ = FathomConfig.Declared(graph).Count();                                        // warm both: JIT is not the cost being compared
         _ = Bound(configuration, 0);
 
         long incumbentAt = Stopwatch.GetTimestamp();
-        int settled = FathomConfiguration.Declared(graph).Count();
+        int settled = FathomConfig.Declared(graph).Count();
         TimeSpan incumbent = Stopwatch.GetElapsedTime(incumbentAt);
 
         long candidateAt = Stopwatch.GetTimestamp();

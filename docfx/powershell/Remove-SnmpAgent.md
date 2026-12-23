@@ -10,17 +10,17 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Take an agent out of the context: its socket closes.
+Take an agent out of the config: its socket closes.
 
 ## SYNTAX
 
 ```
-Remove-SnmpAgent [-Name] <String> [-Context <FathomContext>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Remove-SnmpAgent [-Name] <String> [-Config <FathomHost>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Remove-SnmpAgent takes an agent out of the context's `Agents` section, and the context closes its socket at once: a request sent to it afterwards goes unanswered. It asks first at a $ConfirmPreference of Medium or lower; -Confirm:$false does not ask.
+Remove-SnmpAgent takes an agent out of the config's `Agents` section, and the config closes its socket at once: a request sent to it afterwards goes unanswered. It asks first at a $ConfirmPreference of Medium or lower; -Confirm:$false does not ask.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -41,7 +41,7 @@ ConnectionError
 0
 ```
 
-The agent is gone from the context, and nothing answers where it listened.
+The agent is gone from the config, and nothing answers where it listened.
 
 ## PARAMETERS
 
@@ -60,17 +60,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

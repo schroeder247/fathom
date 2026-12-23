@@ -17,16 +17,16 @@ Read one or more objects from a device in one GET, by MIB name or by OID — or 
 ```
 Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <Int32>] [-MaxRepetitions <Int32>]
  [-ThrottleLimit <Int32>] [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>]
- [-Context <FathomContext>] [<CommonParameters>]
+ [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the context's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
+Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the config's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
 Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
-A name that is a group of scalars the context knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
+A name that is a group of scalars the config knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
 
 With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
 
@@ -46,7 +46,7 @@ Target             Object                       Value
 core-1             sysName.0                    core-1
 ```
 
-One object from core-1, a target the lab's configuration names, printed in the sample's default view of Target, Object and Value.
+One object from core-1, a target the lab's config names, printed in the sample's default view of Target, Object and Value.
 
 ### EXAMPLE 2
 
@@ -88,7 +88,7 @@ Each Value is already the type it reads as: TimeTicks a timespan, a Counter32 a 
 ### EXAMPLE 4
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysName, sysLocation | Sort-Object -Property Target -Stable
+(Get-FathomConfig).Environments | Get-SnmpValue -Object sysName, sysLocation | Sort-Object -Property Target -Stable
 ```
 
 ```Output
@@ -100,7 +100,7 @@ core-2             sysName.0                    core-2
 core-2             sysLocation.0                dc-a, rack 5
 ```
 
-Every target of the context's tree piped in and read side by side, sorted by the Target each sample carries.
+Every target of the config's tree piped in and read side by side, sorted by the Target each sample carries.
 
 ### EXAMPLE 5
 
@@ -113,7 +113,7 @@ Object : sysName.0
 Oid    : 1.3.6.1.2.1.1.5.0
 Value  : core-1
 Type   : OctetString
-At     : 12/18/2026 17:01:16 +00:00
+At     : 12/23/2026 14:06:04 +00:00
 Target : core-1
 Scope  :
 Syntax : DisplayString
@@ -240,7 +240,7 @@ The system group read as its compiled record: one GET, every scalar a typed prop
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -255,7 +255,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -270,7 +270,7 @@ Accept wildcard characters: False
 ```
 
 ### -Object
-What to read: `sysDescr` (its one instance), `ifDescr` (every row), `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the context knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the context's MIB.
+What to read: `sysDescr` (its one instance), `ifDescr` (every row), `IF-MIB::ifInOctets.3`, a dotted OID, or a group of scalars the config knows as a type (`system`), which reads as its compiled record; several travel in one PDU, as many as fit 1472 bytes, and more are asked in further PDUs and come back in the order given. Names tab-complete from the config's MIB.
 
 ```yaml
 Type: String[]
@@ -330,7 +330,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.
 
 ```yaml
 Type: String
@@ -345,7 +345,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
 
 ```yaml
 Type: TimeSpan
@@ -360,7 +360,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -375,7 +375,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.
 
 ```yaml
 Type: String
@@ -404,17 +404,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -431,7 +431,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A target node of the context's tree.
+A target node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour heard over LLDP, from Get-SnmpNeighbor.

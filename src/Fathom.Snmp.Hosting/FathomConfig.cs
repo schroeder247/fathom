@@ -8,7 +8,7 @@ using Fathom.Snmp;
 namespace Fathom;
 
 /// <summary>
-/// <b>The one configuration graph: the context, the access point.</b> A fluent verb writes it, a file binds to
+/// <b>The one config graph: the host, the access point.</b> A fluent verb writes it, a file binds to
 /// it, and one composition root turns whichever wrote it into the tree — so the two faces cannot drift, because
 /// there is no projection between two shapes to forget.
 /// </summary>
@@ -30,15 +30,15 @@ namespace Fathom;
 /// <see cref="OptionsSectionAttribute"/> each options type carries (<c>FA1002</c>), so declaring an options
 /// type <i>is</i> declaring its key. The public/internal rule: a member a <i>file</i> can carry is public; a
 /// payload only <i>code</i> can hand over — a policy's lambda, a channel decorator — is internal. So the public
-/// leaves of this graph are exactly the configuration keys.
+/// leaves of this graph are exactly the config keys.
 /// </para>
 /// </remarks>
-public sealed partial class FathomConfiguration
+public sealed partial class FathomConfig
 {
     /// <inheritdoc cref="SnmpExchangeOptions"/>
     public SnmpExchangeOptions? Exchange { get; set; }
 
-    /// <summary>The logging policy for everything the context does; a level beneath says otherwise for its subtree.</summary>
+    /// <summary>The logging policy for everything the host does; a level beneath says otherwise for its subtree.</summary>
     public FathomLoggingOptions? Logging { get; set; }
 
     /// <inheritdoc cref="FathomTelemetryOptions"/>
@@ -103,11 +103,11 @@ public sealed partial class FathomConfiguration
     /// <inheritdoc cref="FathomApiOptions"/>
     public FathomApiOptions? Api { get; set; }
 
-    /// <summary>What wraps every channel this context mints.</summary>
+    /// <summary>What wraps every channel this host mints.</summary>
     internal List<Func<ISnmpChannel, ISnmpChannel>> ChannelDecorators { get; } = [];
 
     /// <summary>
-    /// What wraps the channels to one device, by its name. Internal because a decorator is a function, and a configuration
+    /// What wraps the channels to one device, by its name. Internal because a decorator is a function, and a config
     /// cannot carry one.
     /// </summary>
     internal Dictionary<string, List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>> TargetDecorators { get; } = new(StringComparer.OrdinalIgnoreCase);
@@ -116,7 +116,7 @@ public sealed partial class FathomConfiguration
     /// The top-level <see cref="Targets"/>, moved into the <see cref="DefaultEnvironment"/>: one place a device is held,
     /// whichever way it was written. A name both places hold is refused, naming it.
     /// </summary>
-    internal static void Fold(FathomConfiguration options)
+    internal static void Fold(FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (options.Targets.Count == 0) return;
@@ -147,8 +147,8 @@ public sealed class SnmpIdentifyOptions
 }
 
 /// <summary>
-/// <b>The context over HTTP.</b> Declared, <c>MapFathom()</c> in an ASP.NET Core host puts the control plane at
-/// <see cref="Path"/> — the configuration to read and, when <see cref="Writable"/>, to write; the tree to browse and
+/// <b>The Fathom host over HTTP.</b> Declared, <c>MapFathom()</c> in an ASP.NET Core host puts the control plane at
+/// <see cref="Path"/> — the config to read and, when <see cref="Writable"/>, to write; the tree to browse and
 /// read through; identify and explore to call — and the data plane as one stream of server-sent events. The
 /// plan says where its API is, so the same file drives the SDK, PowerShell, the CLI and the web.
 /// </summary>
@@ -158,11 +158,11 @@ public sealed class FathomApiOptions
     /// <summary>Where the routes are mounted; <c>/snmp</c> by default.</summary>
     public string Path { get; set; } = "/snmp";
 
-    /// <summary>Whether <c>PUT /configuration/{key}</c> writes the configuration; off by default, so a plan is read-only over the wire unless it says otherwise.</summary>
+    /// <summary>Whether <c>PUT /config/{key}</c> writes the config; off by default, so a plan is read-only over the wire unless it says otherwise.</summary>
     public bool Writable { get; set; }
 
     /// <summary>
-    /// The sections <c>PUT /configuration/{key}</c> may write, by the key's first word; <c>Environments</c> and
+    /// The sections <c>PUT /config/{key}</c> may write, by the key's first word; <c>Environments</c> and
     /// <c>Watches</c> when none is named. A key in any other section is refused (403, event 1047): the sections
     /// that hold credentials, agents' write communities, sinks, the MIB assemblies a host loads and this API's own
     /// words are written only where the plan names them here.
@@ -170,8 +170,8 @@ public sealed class FathomApiOptions
     public IList<string> WritableSections { get; } = [];
 
     /// <summary>
-    /// The ASP.NET Core authorization policy <c>PUT /configuration/{key}</c> requires as well as
-    /// <see cref="AuthorizationPolicy"/>, so that who may change the configuration is not whoever may read a table.
+    /// The ASP.NET Core authorization policy <c>PUT /config/{key}</c> requires as well as
+    /// <see cref="AuthorizationPolicy"/>, so that who may change the config is not whoever may read a table.
     /// None when unset.
     /// </summary>
     public string? WritePolicy { get; set; }
@@ -183,7 +183,7 @@ public sealed class FathomApiOptions
     public bool Plane { get; set; } = true;
 
     /// <summary>
-    /// The ASP.NET Core authorization policy every route requires — the reads of the configuration, the tree and
+    /// The ASP.NET Core authorization policy every route requires — the reads of the config, the tree and
     /// the plane as well as the routes that send SNMP or write; the host's default policy (an authenticated user)
     /// when unset.
     /// </summary>
@@ -191,7 +191,7 @@ public sealed class FathomApiOptions
 
     /// <summary>
     /// Serve those routes to anyone, without authorization: a lab on loopback. Off by default — the routes
-    /// that cause network traffic are authorized unless the configuration says otherwise.
+    /// that cause network traffic are authorized unless the config says otherwise.
     /// </summary>
     public bool AllowAnonymous { get; set; }
 }
@@ -289,7 +289,7 @@ public sealed class FathomEnvironmentOptions : FathomLevelOptions, IFathomScopeW
 
     /// <summary>
     /// This environment's own sockets, when its address space needs them: bound to the address that reaches
-    /// it (<c>Bind: 10.200.1.5</c>), sized for it. Unset, the environment shares the context's one socket set.
+    /// it (<c>Bind: 10.200.1.5</c>), sized for it. Unset, the environment shares the host's one socket set.
     /// </summary>
     [JsonPropertyOrder(1)]
     public SnmpExchangeOptions? Exchange { get; set; }
@@ -333,7 +333,7 @@ public sealed class FathomScopeOptions : FathomLevelOptions, IFathomScopeWords, 
 
 /// <summary>
 /// <b>Where a scope's targets come from, when it does not list them.</b> A service name the framework's service
-/// discovery resolves — <c>snmp://switches</c> through the <c>Services:</c> section of configuration
+/// discovery resolves — <c>snmp://switches</c> through the <c>Services:</c> section of config
 /// (<c>Services:switches:snmp: [10.0.0.1, 10.0.0.2:1161]</c>), a network to sweep (<c>10.0.0.0/24</c>), the
 /// cables out of a seed (<c>lldp://core-1</c>), or a bare hostname as one target — and the words every
 /// discovered target is spoken to with. Followed: a target that appears at the source appears in the scope,
@@ -352,7 +352,7 @@ public sealed class FathomDiscoverOptions
     /// <b>The networks this source may discover into</b> — <c>Networks: [10.0.0.0/8, 192.168.0.0/16]</c>, in CIDR
     /// notation, the way <c>Agents:Communities</c> names one. A discovered address in none of them does not
     /// become a target. <b>A neighbour source (<c>lldp://</c>) must name at least one</b>, and
-    /// <c>Networks: [0.0.0.0/0, ::/0]</c> is how a configuration says "every address there is" — out loud, on
+    /// <c>Networks: [0.0.0.0/0, ::/0]</c> is how a config says "every address there is" — out loud, on
     /// purpose. Both prefixes, because membership is per family:
     /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> answers <see langword="false"/> across
     /// families, so <c>0.0.0.0/0</c> alone leaves out a neighbour that advertises only an IPv6 management
@@ -370,8 +370,8 @@ public sealed class FathomDiscoverOptions
     /// <para>
     /// Hence required rather than defaulted, and required rather than capped. A default would be a guess at
     /// somebody's estate; a cap would be a number nobody chose, turning "scan the estate" into "scan some of the
-    /// estate" without saying which part. A configuration that must name its networks is predictable — what it
-    /// scans is what it says — and scanning everything stays possible, as something a configuration asks for.
+    /// estate" without saying which part. A config that must name its networks is predictable — what it
+    /// scans is what it says — and scanning everything stays possible, as something a config asks for.
     /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> is the entire test; nothing here parses
     /// an address itself.
     /// </para>
@@ -389,7 +389,7 @@ public sealed class FathomDiscoverOptions
     public string? User { get; set; }
 
     /// <summary>
-    /// What every device this finds is, in words this configuration chose — <c>Tags: { source: sweep, site: branch }</c>.
+    /// What every device this finds is, in words this config chose — <c>Tags: { source: sweep, site: branch }</c>.
     /// The labels land on each discovered target, which is what makes a swept range selectable afterwards
     /// without anyone naming a single one of its addresses.
     /// </summary>
@@ -439,7 +439,7 @@ public sealed class SnmpTargetOptions : FathomLevelOptions, IFathomNamedOptions
     public SnmpChannelOptions? Channel { get; set; }
 
     /// <summary>
-    /// What this device is, in words this configuration chose — <c>Tags: { site: dc-a, role: core, poe: "" }</c>.
+    /// What this device is, in words this config chose — <c>Tags: { site: dc-a, role: core, poe: "" }</c>.
     /// Nothing reads them but a condition, which is the point: a label is how a fleet is divided without the
     /// options graph growing a property for every way anyone might want to divide it. Key/value, as Azure
     /// tags and Kubernetes labels are; a label with nothing beside its name is a key with an empty value.
@@ -486,7 +486,7 @@ public sealed class SnmpChannelOptions : ISnmpWireWords
 }
 
 /// <summary>
-/// <b>A circuit breaker, as a configuration says it — a word at a level, like <c>Interval</c>.</b> A device that has
+/// <b>A circuit breaker, as a config says it — a word at a level, like <c>Interval</c>.</b> A device that has
 /// stopped answering is not asked again for a while: when, over the sampling window, at least the minimum
 /// number of exchanges ran and the failing share reached the ratio, the circuit opens for the break, and every
 /// exchange in that time is refused at once as "not answering". At the environment it covers every target; at
@@ -523,7 +523,7 @@ public sealed class FathomBreakerOptions
 public sealed class SnmpVariableOptions
 {
     /// <summary>
-    /// What it is called: where the configuration says what polls an object, and in an export (a Zabbix template per
+    /// What it is called: where the config says what polls an object, and in an export (a Zabbix template per
     /// variable). Its first object when unset.
     /// </summary>
     public string? Name { get; set; }
@@ -733,7 +733,7 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
 
     /// <summary>
     /// What it serves when code supplies it, and what wraps it. Internal because a live agent and its
-    /// decorators are things only code can hand over; a configuration says <see cref="Serves"/> instead.
+    /// decorators are things only code can hand over; a config says <see cref="Serves"/> instead.
     /// </summary>
     internal Func<IServiceProvider, ISnmpAgent>? Agent { get; set; }
 
@@ -755,7 +755,7 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
 /// </para>
 /// <para>
 /// <b>A sink is fed by the watches that name it</b>, and by nothing else: a sink no watch names receives nothing,
-/// and the configuration says so when it is read.
+/// and the config says so when it is read.
 /// </para>
 /// </remarks>
 [OptionsSection("watches", FathomOptionsCardinality.Named, Order = 140)]
@@ -764,7 +764,7 @@ public sealed class FathomWatchOptions : IFathomNamedOptions
     /// <summary>
     /// Which samples, as a predicate over a sample in the plane's grammar — <c>Object.Name.StartsWith("if")</c>,
     /// <c>Target == "core-1"</c>, <c>Scope == "dc-a"</c>, <c>Value == 2</c>. Every sample when unset.
-    /// Compiled when the configuration is read, so a typo is a startup failure naming the watch.
+    /// Compiled when the config is read, so a typo is a startup failure naming the watch.
     /// </summary>
     public string? Where { get; set; }
 
@@ -782,9 +782,9 @@ public sealed class FathomWatchOptions : IFathomNamedOptions
 }
 
 /// <summary>
-/// <b>A logging policy, as a configuration says it — a word at a level, like <c>Interval</c>.</b> Operational
-/// logging: what the engine says about itself, at what level, to which provider. At the context it is
-/// context-wide; at an environment, a scope, a target, a branch or a named channel it is that thing alone; and
+/// <b>A logging policy, as a config says it — a word at a level, like <c>Interval</c>.</b> Operational
+/// logging: what the engine says about itself, at what level, to which provider. At the host it is
+/// host-wide; at an environment, a scope, a target, a branch or a named channel it is that thing alone; and
 /// the nearest level wins, because it becomes a filter rule on the longer category prefix. Rules on the
 /// <i>data</i> are the data plane's, under a watch (<see cref="FathomWatchOptions.Rules"/>).
 /// </summary>
@@ -819,14 +819,14 @@ public sealed class FathomLoggingOptions
 }
 
 /// <summary>
-/// What the context's metrics say beyond the defaults. Where they go is the host's: it adds the exporter, and subscribes
+/// What the Fathom host's metrics say beyond the defaults. Where they go is the host's: it adds the exporter, and subscribes
 /// to the SDK's meters and sources (<see cref="FathomTelemetryNames.All"/>).
 /// </summary>
 public sealed class FathomTelemetryOptions
 {
     /// <summary>
     /// Whether metrics name each device. Off by default: a series per device is more than a large estate's exporter
-    /// keeps, and spans, log events and the context's status name the device either way.
+    /// keeps, and spans, log events and the host's status name the device either way.
     /// </summary>
     public bool PerDevice { get; set; }
 }

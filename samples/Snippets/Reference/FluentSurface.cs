@@ -11,7 +11,7 @@ namespace Snippets.Reference;
 internal static class FluentSurface
 {
     [ConfigurationExample("fluent-surface-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         IServiceCollection services = new ServiceCollection();
         #region fluent-surface-configuration
@@ -32,6 +32,6 @@ internal static class FluentSurface
 
         // The graph the container holds is the one the region wrote: what AddFathom's Configure layered into the options.
         using ServiceProvider provider = services.BuildServiceProvider();
-        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return provider.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 }

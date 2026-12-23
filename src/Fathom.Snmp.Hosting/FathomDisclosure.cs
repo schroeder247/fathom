@@ -6,15 +6,15 @@ using Microsoft.Extensions.Configuration;
 namespace Fathom;
 
 /// <summary>
-/// <b>A community, and a place a configuration has it sent.</b> SNMPv1 and v2c carry the community in clear text, so
+/// <b>A community, and a place a config has it sent.</b> SNMPv1 and v2c carry the community in clear text, so
 /// whoever holds the address reads it. Two of them are one when the community and the place are, whatever the
-/// configuration calls the device. A v3 user is not one: its passphrases never leave the process.
+/// config calls the device. A v3 user is not one: its passphrases never leave the process.
 /// </summary>
 /// <param name="Where">The address and port, or the source that finds the addresses.</param>
 /// <param name="Community">The community sent there.</param>
 internal sealed record FathomDisclosure(string Where, ProtectedSecret Community)
 {
-    /// <summary>Where the configuration says so, for a message; no part of what makes two of them one.</summary>
+    /// <summary>Where the config says so, for a message; no part of what makes two of them one.</summary>
     public string Here { get; init; } = string.Empty;
 
     /// <inheritdoc/>
@@ -24,17 +24,17 @@ internal sealed record FathomDisclosure(string Where, ProtectedSecret Community)
     public override int GetHashCode() => HashCode.Combine(Where, Community);
 
     /// <summary>
-    /// Every one a configuration makes, from the walk that settles the tree (<see cref="FathomSettlement"/>), so what a
+    /// Every one a config makes, from the walk that settles the tree (<see cref="FathomSettlement"/>), so what a
     /// device inherits counts as what it says. A policy in force that would set a community counts whether or not its
     /// condition holds now: what a device answers may be what makes it hold later. A source that finds its devices is a
     /// place of its own, by its service and networks, and a neighbour source by the devices it starts from as well,
     /// because they say where it goes next.
     /// </summary>
-    /// <param name="options">The configuration, bound.</param>
+    /// <param name="options">The config, bound.</param>
     /// <param name="mib">The corpus its policies' conditions are read over.</param>
     /// <param name="secrets">What reads its secrets.</param>
     /// <param name="identities">Where a USM user it does not declare is found.</param>
-    public static IReadOnlyCollection<FathomDisclosure> In(FathomConfiguration options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
+    public static IReadOnlyCollection<FathomDisclosure> In(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
     {
         // One stand-in per source, told apart by its port, so two sources of one environment are never taken for one device.
         int sources = 0;

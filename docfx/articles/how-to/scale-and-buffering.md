@@ -6,11 +6,11 @@ declarations, from the socket up, and what the substrate does when the environme
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, plus
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, plus
 `using System.Net;` and `using System.Threading.Channels;`.
 
 - **Minimum:** one receiver with an `FathomStreamPolicy`.
-- **Fits into:** the configuration's `Receivers:` and the words `InFlight` and `Rate` at any level — see
+- **Fits into:** the config's `Receivers:` and the words `InFlight` and `Rate` at any level — see
   [Scale an environment](scale-an-environment.md) for the numbers.
 
 ## 1. Choose a stream policy
@@ -31,8 +31,8 @@ await using var receiver = new UdpSnmpNotificationReceiver(
 
 A receiver given no policy is `Wait(1024)`: it loses nothing in the process, and a full buffer leaves the kernel to
 drop, so a flood of forged traps cannot grow its memory. Choose a drop policy when the newest traps matter more than
-the oldest. `IsLossy` says whether a policy can drop. In the configuration the same words are `Buffer:` and `WhenFull:`
-under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-configuration).
+the oldest. `IsLossy` says whether a policy can drop. In the config the same words are `Buffer:` and `WhenFull:`
+under a receiver — see [Send and receive traps and informs](traps-and-informs.md#2-declare-the-receiver-in-the-config).
 
 ## 2. Count the loss
 
@@ -51,9 +51,9 @@ buffer takes memory only for what waits in it, about 240 bytes a sample: nothing
 one that has stopped. A 200-port switch's `ifTable` is about 4,200 samples in one tick.
 
 `plane.WithBuffer(n)` is the same stream with another size: fewer for a live view, more for a reader that must outlast a
-longer stall. A sink says it in the configuration, as `Sinks: { history: { Kind: store, Buffer: 4000000 } }`. A bigger
+longer stall. A sink says it in the config, as `Sinks: { history: { Kind: store, Buffer: 4000000 } }`. A bigger
 buffer carries a sink over a burst or a pause; one that is always slower than the polls still loses samples in the end.
-When the host stops, or its configuration changes, each sink is given what was waiting for it before it ends, within the
+When the host stops, or its config changes, each sink is given what was waiting for it before it ends, within the
 host's shutdown timeout.
 
 `plane.DroppedCount` is how many its readers have lost; the hosted plane reports it on the meter as
@@ -71,7 +71,7 @@ is refused with `SnmpOverloadedException`, which names the limit.
 
 <!-- snippet: scale-and-buffering-bound-the-wire -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .WithInFlight(2)
         .WithRate(20)
@@ -115,9 +115,9 @@ An agent's `SnmpListenerOptions` is the same declaration on the receiving side: 
 ## 6. Buffer the log, not the samples
 
 At scale the wire's Debug and Trace lines are the largest stream in the process. `Logging.Buffer` in the
-configuration holds them in the host's log buffer and releases them only when a poll fails, so the journal
+config holds them in the host's log buffer and releases them only when a poll fails, so the journal
 carries the datagrams that led to a failure and none of the ones that went fine — see
-[Run as a service](run-as-a-service.md#2-the-configuration).
+[Run as a service](run-as-a-service.md#2-the-config).
 
 ## Next steps
 

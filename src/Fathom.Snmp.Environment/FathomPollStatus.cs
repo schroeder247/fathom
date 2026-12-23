@@ -6,7 +6,7 @@ namespace Fathom;
 /// <b>What a poll knows about itself, readable at any time</b> — and, folded, what a merge of polls knows
 /// about everything beneath it. A leaf's status is its own counters; a monitor over several is their sum,
 /// with the latest tick and the latest failure among them. So a plane, an environment's watch, a
-/// context all answer the same question the same way: <see cref="FathomMonitor.Status"/> composes up the
+/// host all answer the same question the same way: <see cref="FathomMonitor.Status"/> composes up the
 /// tree exactly as <see cref="FathomMonitor.Current"/> does. The meter's instruments are this, exported; this
 /// is the state itself, in process, with nothing subscribed.
 /// </summary>

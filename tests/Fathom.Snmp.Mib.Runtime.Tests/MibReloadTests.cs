@@ -6,8 +6,8 @@ using Xunit;
 namespace Fathom.Mib.Runtime.Tests;
 
 /// <summary>
-/// <b>Types follow the section, as names do.</b> A module added to a running context's <c>Mibs</c>, or a MIB file edited
-/// beneath it, is compiled and swapped in: the next reader gets the new set, with no new context.
+/// <b>Types follow the section, as names do.</b> A module added to a running host's <c>Mibs</c>, or a MIB file edited
+/// beneath it, is compiled and swapped in: the next reader gets the new set, with no new host.
 /// </summary>
 [Collection(MibCaches.Collection)]
 public sealed class MibReloadTests
@@ -20,7 +20,7 @@ public sealed class MibReloadTests
             LAST-UPDATED "202601010000Z"
             ORGANIZATION "Acme"
             CONTACT-INFO "noc@example.invalid"
-            DESCRIPTION  "Edited while a context runs."
+            DESCRIPTION  "Edited while a host runs."
             ::= { enterprises 9996 }
 
         reloadTemperature OBJECT-TYPE
@@ -46,30 +46,30 @@ public sealed class MibReloadTests
             : null;
 
     [Fact]
-    public async Task A_module_added_to_a_running_context_becomes_types_without_a_new_context()
+    public async Task A_module_added_to_a_running_host_becomes_types_without_a_new_host()
     {
         string source = Write();
-        using FathomContext context = FathomContext.From(new FathomConfiguration(), services => services.AddSnmpMibCompiler());
-        MibTypesSource types = context.Services.GetRequiredService<MibTypesSource>();
+        using FathomHost fathom = FathomHost.From(new FathomConfig(), services => services.AddSnmpMibCompiler());
+        MibTypesSource types = fathom.Services.GetRequiredService<MibTypesSource>();
         Assert.False(types.Current.ContainsKey("RELOAD-MIB"));
 
-        context.Set("Mibs:Modules:0", source);
+        fathom.Set("Mibs:Modules:0", source);
 
         Assert.True(await Eventually.TrueAsync(() => types.Current.ContainsKey("RELOAD-MIB")), string.Join(", ", types.Current.Keys));
         Assert.Equal(1, types.Generation);
-        Assert.Same(types.Current, context.Services.GetRequiredService<MibTypes>());           // a resolved set is the current one
+        Assert.Same(types.Current, fathom.Services.GetRequiredService<MibTypes>());           // a resolved set is the current one
     }
 
     [Fact]
     public async Task An_edited_mib_file_is_compiled_again_and_its_types_swapped_in()
     {
         string source = Write();
-        using FathomContext context = FathomContext.From(
-            new FathomConfiguration().WithMibs(mibs => { mibs.Modules.Add(source); mibs.Settle = TimeSpan.FromMilliseconds(100); }),
+        using FathomHost fathom = FathomHost.From(
+            new FathomConfig().WithMibs(mibs => { mibs.Modules.Add(source); mibs.Settle = TimeSpan.FromMilliseconds(100); }),
             services => services.AddSnmpMibCompiler());
-        MibTypesSource types = context.Services.GetRequiredService<MibTypesSource>();
+        MibTypesSource types = fathom.Services.GetRequiredService<MibTypesSource>();
         MibTypes before = types.Current;
-        _ = context.Mib;                                                                          // the corpus follows its files once it has been read
+        _ = fathom.Mib;                                                                          // the corpus follows its files once it has been read
         Assert.Equal("celsius", UnitsOfTemperature(before));
 
         File.WriteAllText(source, Mib.Replace("\"celsius\"", "\"kelvin\"", StringComparison.Ordinal));
@@ -83,19 +83,19 @@ public sealed class MibReloadTests
     public async Task A_set_that_cannot_be_composed_again_leaves_the_working_one_and_is_logged()
     {
         string source = Write();
-        using FathomContext context = FathomContext.From(
-            new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(source)),
+        using FathomHost fathom = FathomHost.From(
+            new FathomConfig().WithMibs(mibs => mibs.Modules.Add(source)),
             services => services.AddSnmpMibCompiler().AddFakeLogging());
-        MibTypesSource types = context.Services.GetRequiredService<MibTypesSource>();
+        MibTypesSource types = fathom.Services.GetRequiredService<MibTypesSource>();
         MibTypes working = types.Current;
         string manifest = Path.Combine(MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source), MibAssemblyStore.ManifestFile);
-        Microsoft.Extensions.Logging.Testing.FakeLogCollector log = context.Services.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>();
+        Microsoft.Extensions.Logging.Testing.FakeLogCollector log = fathom.Services.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>();
 
         // Held open exclusively, so reading it fails as a manifest on a share another process holds would; a word
         // only the types read then changes, and the set is composed again.
         using (new FileStream(manifest, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            context.Set("Mibs:Compile", "false");
+            fathom.Set("Mibs:Compile", "false");
             Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(record => record.Id.Id == 2017)), string.Join(" | ", log.GetSnapshot().Select(r => $"{r.Id.Id} {r.Message}")));
         }
 

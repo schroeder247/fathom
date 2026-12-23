@@ -30,10 +30,10 @@ public sealed class ProjectionTests
                            "Variables": [ { "Name": "storage", "Objects": [ "hrStorageTable" ] } ] } } } } } }
     """;
 
-    private static (FathomEnvironments Root, FathomConfiguration Configuration) Built()
+    private static (FathomEnvironments Root, FathomConfig Configuration) Built()
     {
         IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Lab))).Build().GetSection("Fathom");
-        return (FathomEnvironments.Build(section), FathomConfiguration.Bind(section));
+        return (FathomEnvironments.Build(section), FathomConfig.Bind(section));
     }
 
     private static Dictionary<object, object> Yaml(string yaml)
@@ -47,7 +47,7 @@ public sealed class ProjectionTests
     [Fact]
     public async Task A_scope_exports_as_hosts_in_a_group_linking_the_template_their_watches_make()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         await using (root)
         {
             Dictionary<object, object> export = Yaml(new ZabbixTemplateExporter("Fathom").Export(root["lab"], configuration, root.Mib));
@@ -92,7 +92,7 @@ public sealed class ProjectionTests
             """))).Build().GetSection("Fathom");
         await using FathomEnvironments root = FathomEnvironments.Build(section);
 
-        string yaml = new ZabbixTemplateExporter("Fathom").Export(root, FathomConfiguration.Bind(section), root.Mib);
+        string yaml = new ZabbixTemplateExporter("Fathom").Export(root, FathomConfig.Bind(section), root.Mib);
         List<object> hosts = Many(Yaml(yaml), "hosts");
 
         foreach (Dictionary<object, object> host in hosts.Cast<Dictionary<object, object>>())
@@ -116,7 +116,7 @@ public sealed class ProjectionTests
     [Fact]
     public async Task A_watch_is_items_and_discovery_rules_with_units_and_value_maps_from_the_module()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         await using (root)
         {
             Dictionary<object, object> export = Yaml(new ZabbixTemplateExporter("Fathom").Export(root["lab"].Targets["srv-1"], configuration, root.Mib));
@@ -155,7 +155,7 @@ public sealed class ProjectionTests
     [Fact]
     public async Task Every_value_map_an_export_names_is_one_it_also_defines()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         await using (root)
         {
             SnmpMib mib = root.Mib;
@@ -203,7 +203,7 @@ public sealed class ProjectionTests
     [Fact]
     public async Task A_rule_is_a_trigger_written_from_the_same_expression_the_plane_runs()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         await using (root)
         {
             Dictionary<object, object> export = Yaml(new ZabbixTemplateExporter("Fathom").Export(root["lab"].Targets["srv-1"], configuration, root.Mib));
@@ -238,7 +238,7 @@ public sealed class ProjectionTests
             """))).Build().GetSection("Fathom");
         await using FathomEnvironments root = FathomEnvironments.Build(section);
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => new ZabbixTemplateExporter("Fathom").Export(root, FathomConfiguration.Bind(section), root.Mib));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => new ZabbixTemplateExporter("Fathom").Export(root, FathomConfig.Bind(section), root.Mib));
 
         Assert.StartsWith("Fathom:Watches:system:Rules:0:When", refused.Message, StringComparison.Ordinal);
     }
@@ -247,7 +247,7 @@ public sealed class ProjectionTests
     [Fact]
     public async Task A_format_without_hosts_folds_the_scope_into_one_plan()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         await using (root)
         {
             string module = ((ISnmpTemplateExporter)new PrometheusTemplateExporter("lab")).Export(root["lab"], configuration, root.Mib);
@@ -264,11 +264,11 @@ public sealed class ProjectionTests
     [Fact]
     public async Task An_export_imports_as_the_plan_it_was_and_exports_the_same_again()
     {
-        (FathomEnvironments root, FathomConfiguration configuration) = Built();
+        (FathomEnvironments root, FathomConfig configuration) = Built();
         string first;
         await using (root) first = new ZabbixTemplateExporter("Fathom").Export(root["lab"].Targets["core-1"], configuration, root.Mib);
 
-        FathomConfiguration imported = ZabbixTemplateImporter.Import(first);
+        FathomConfig imported = ZabbixTemplateImporter.Import(first);
 
         (string name, SnmpTargetOptions core) = Assert.Single(imported.Environments["lab"].Targets);
         Assert.Equal("core-1", name);
@@ -287,7 +287,7 @@ public sealed class ProjectionTests
         Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["Fathom - system"].Rules).When);
 
         // Round trip: the imported plan, composed and exported, says the same things.
-        await using FathomEnvironments again = FathomEnvironments.Build(FathomConfiguration.ToConfiguration((System.Collections.IDictionary)FathomConfiguration.ToDictionary(imported)));
+        await using FathomEnvironments again = FathomEnvironments.Build(FathomConfig.ToConfiguration((System.Collections.IDictionary)FathomConfig.ToDictionary(imported)));
         Dictionary<object, object> a = Yaml(first), b = Yaml(new ZabbixTemplateExporter("Fathom").Export(again, imported, again.Mib));
         Dictionary<object, object> sa = One(Many(a, "templates"), "name", "Fathom - system"), sb = One(Many(b, "templates"), "name", "Fathom - system");
         Dictionary<object, object> ta = One(Many(a, "templates"), "name", "Fathom - ports"), tb = One(Many(b, "templates"), "name", "Fathom - ifTable");

@@ -2,7 +2,7 @@
 
 If your hands already know `snmpget` and `snmpwalk`, this is the translation. Each row is the same task in the
 `fathom` CLI, in PowerShell and in C#. Options are long words, never Net-SNMP's letters, and a target can be an
-address or, with a configuration, a name.
+address or, with a config, a name.
 
 | Net-SNMP | `fathom` CLI | PowerShell | C# |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@ An empty cell means that face does not do the task yet.
 | `-c public` | `--community public` | `-Community public` | or `FATHOM_COMMUNITY`, which stays out of shell history |
 | `-v 1`, `-v 2c`, `-v 3` | `--snmp-version 1\|2c\|3` | `-Version V1`, `V2c`, `V3` | `--user` implies 3 |
 | `-t 2 -r 1` | `--timeout 2s --retries 1` | `-Timeout 2s -Retries 1` | a retry resends the same bytes with the same request id |
-| `-u ops -l authPriv -a SHA-256 -x AES` | `--user ops --auth-protocol SHA-256 --priv-protocol AES` | `-User ops`, a user the context holds (`Add-SnmpUser`) | the level follows from which protocols are given |
+| `-u ops -l authPriv -a SHA-256 -x AES` | `--user ops --auth-protocol SHA-256 --priv-protocol AES` | `-User ops`, a user the host holds (`Add-SnmpUser`) | the level follows from which protocols are given |
 | `-A`, `-X` (passphrases) | `FATHOM_AUTH_PASSPHRASE`, `FATHOM_PRIV_PASSPHRASE` | `-AuthPassword`, `-PrivPassword` on `Add-SnmpUser` | never an argument; a terminal prompts without echo |
 | `-e` (engine ID) | `--engine-id` | | skips discovery |
 | `-m`, `-M` (MIBs) | `--mibs <path>` | `Import-SnmpMib` | a file or a directory, repeatable |
@@ -39,15 +39,15 @@ An empty cell means that face does not do the task yet.
 
 | Net-SNMP | Fathom |
 | --- | --- |
-| `snmp.conf` defaults (version, community, user) | a `fathom.yaml` configuration: said once on an environment or scope, inherited by every target beneath; see [the configuration file](../reference/config-file.md) |
-| `MIBDIRS`, `MIBS` | `Mibs:` in the configuration, `--mibs`, or `Import-SnmpMib` |
-| `snmpd.conf` | an agent in the configuration (`Agents:`), or `fathom serve`; see [Serve an agent](serve-an-agent.md) |
-| `snmptrapd.conf` | a receiver in the configuration (`Receivers:`); see [traps and informs](traps-and-informs.md) |
+| `snmp.conf` defaults (version, community, user) | a `fathom.yaml` config: said once on an environment or scope, inherited by every target beneath; see [the config file](../reference/config-file.md) |
+| `MIBDIRS`, `MIBS` | `Mibs:` in the config, `--mibs`, or `Import-SnmpMib` |
+| `snmpd.conf` | an agent in the config (`Agents:`), or `fathom serve`; see [Serve an agent](serve-an-agent.md) |
+| `snmptrapd.conf` | a receiver in the config (`Receivers:`); see [traps and informs](traps-and-informs.md) |
 
 ## What is different
 
 - **Names first.** `sysName` means its one instance and `ifTable` means every row: you rarely type `.0` or an OID.
-- **One configuration.** A `fathom.yaml` names your devices and the words they share, so `fathom get core-1 sysName
+- **One config.** A `fathom.yaml` names your devices and the words they share, so `fathom get core-1 sysName
   --config fathom.yaml` reads by name, and `fathom get lab/dc-a sysName` reads a whole scope at once.
 - **Writes ask first.** `fathom set` asks on a terminal, as `Set-SnmpValue` honours `-WhatIf` and `-Confirm`.
 - **The recordings are snmpsim's.** A `.snmprec` made here plays in snmpsim, and the other way round.

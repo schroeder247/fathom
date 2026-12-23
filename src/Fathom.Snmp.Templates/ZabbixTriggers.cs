@@ -11,7 +11,7 @@ namespace Fathom;
 /// trigger can say: <c>Object.Name == "x" &amp;&amp; Value == 2</c> is <c>last(/T/x)=2</c>,
 /// <c>Value.ToString(null).Contains("down")</c> is <c>find(/T/x,,"like","down")=1</c>, and <c>&amp;&amp;</c>,
 /// <c>||</c>, <c>!</c> are <c>and</c>, <c>or</c>, <c>not</c>. What a trigger cannot say is refused by name,
-/// the way a lambda is refused in a configuration, rather than exported as something that looks right.
+/// the way a lambda is refused in a config, rather than exported as something that looks right.
 /// </summary>
 public static class ZabbixTriggers
 {

@@ -217,12 +217,12 @@ public sealed class AdminFlowTests : IAsyncLifetime
     }
 
     [Fact]
-    public void A_v3_user_the_context_does_not_declare_is_refused_by_name()
+    public void A_v3_user_the_config_does_not_declare_is_refused_by_name()
     {
         (_, IReadOnlyList<ErrorRecord> errors) = Invoke($"Get-SnmpValue {Address} sysName.0 -User nobody");
 
         ErrorRecord error = Assert.Single(errors);
-        Assert.Contains("'nobody' is not a user the context declares", error.Exception.Message, StringComparison.Ordinal);
+        Assert.Contains("'nobody' is not a user the config declares", error.Exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
                           Community: public
             """);
 
-        Collection<PSObject> read = Run($"Set-FathomContext -Path '{_yaml}'; Get-SnmpValue core-1 sysName.0");
+        Collection<PSObject> read = Run($"Set-FathomConfig -Path '{_yaml}'; Get-SnmpValue core-1 sysName.0");
 
         Assert.Equal("core-1", Property(Assert.Single(read), "Value")!.ToString());
     }
@@ -255,7 +255,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
     {
         await using ISnmpListener globex = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("globex-1"u8.ToArray()))], SnmpMib.Default).Serve();
         Run($"""
-            New-FathomContext | Set-FathomContext
+            New-FathomConfig | Set-FathomConfig
             Add-FathomEnvironment acme | Out-Null; Add-FathomEnvironment globex | Out-Null
             Add-SnmpTarget core-1 {Address} -Environment acme | Out-Null
             Add-SnmpTarget core-1 127.0.0.1:{globex.EndPoint.Port} -Environment globex | Out-Null
@@ -292,7 +292,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
             $comma.NumberFormat.NumberGroupSeparator = '.'
             [cultureinfo]::CurrentCulture = $comma
             try {
-                New-FathomContext | Set-FathomContext
+                New-FathomConfig | Set-FathomConfig
                 (Add-FathomPolicy r -Effect Modify -Set @{ Rate = 2.5; Timeout = 1.5; Breaker = @{ FailureRatio = 0.25; BreakDuration = 30 } }).Set
             } finally { [cultureinfo]::CurrentCulture = $before }
             """));
@@ -311,13 +311,13 @@ public sealed class AdminFlowTests : IAsyncLifetime
         string folder = Directory.CreateTempSubdirectory("fathom-ps-").FullName;
         string file = Path.Combine(folder, "fathom.yaml");
         File.WriteAllText(file, text);
-        Assert.Empty(Invoke($"$ctx = New-FathomContext -Path '{file}'").Errors);
+        Assert.Empty(Invoke($"$config = New-FathomConfig -Path '{file}'").Errors);
         return (file, folder);
     }
 
     private void Ended(string folder)
     {
-        Invoke("$ctx.Dispose()");
+        Invoke("$config.Dispose()");
         Directory.Delete(folder, recursive: true);
     }
 
@@ -330,10 +330,10 @@ public sealed class AdminFlowTests : IAsyncLifetime
         (string file, string folder) = Followed(TwoTargets);
         try
         {
-            Invoke("Add-SnmpTarget core-3 10.0.0.3 -Environment lab -Context $ctx");
+            Invoke("Add-SnmpTarget core-3 10.0.0.3 -Environment lab -Config $config");
             File.WriteAllText(file, TwoTargets + "        hand: { Address: 10.0.0.9 }\n");
 
-            Assert.Empty(Invoke("Save-FathomContext -Context $ctx").Errors);
+            Assert.Empty(Invoke("Save-FathomConfig -Config $config").Errors);
 
             string saved = File.ReadAllText(file);
             Assert.All(["core-1", "core-2", "core-3", "hand"], name => Assert.Contains(name, saved, StringComparison.Ordinal));
@@ -351,24 +351,24 @@ public sealed class AdminFlowTests : IAsyncLifetime
         (string file, string folder) = Followed(TwoTargets);
         try
         {
-            Invoke("$ctx.Dispose()");
+            Invoke("$config.Dispose()");
             File.WriteAllText(Path.Combine(folder, "fathom.Production.yaml"), "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Community: laid-over }\n");
-            Assert.Empty(Invoke($"$ctx = New-FathomContext -Path '{file}'; Set-FathomEnvironment lab -Interval 30s -Context $ctx; Save-FathomContext -Context $ctx").Errors);
+            Assert.Empty(Invoke($"$config = New-FathomConfig -Path '{file}'; Set-FathomEnvironment lab -Interval 30s -Config $config; Save-FathomConfig -Config $config").Errors);
 
             string saved = File.ReadAllText(file);
             Assert.DoesNotContain("laid-over", saved, StringComparison.Ordinal);
             Assert.Contains("00:00:30", saved, StringComparison.Ordinal);
-            Assert.Equal("laid-over", Assert.Single(Invoke("(Get-FathomConfiguration -AsHashtable -IncludeSecret -Context $ctx).Environments.lab.Targets.'core-1'.Community").Output).ToString());
+            Assert.Equal("laid-over", Assert.Single(Invoke("(Get-FathomConfig -AsHashtable -IncludeSecret -Config $config).Environments.lab.Targets.'core-1'.Community").Output).ToString());
 
             string copy = Path.Combine(folder, "copy.json");
-            string warned = Assert.Single(Invoke($"Save-FathomContext -Path '{copy}' -Context $ctx 3>&1").Output).ToString();
+            string warned = Assert.Single(Invoke($"Save-FathomConfig -Path '{copy}' -Config $config 3>&1").Output).ToString();
             Assert.Contains("Environments:lab:Targets:core-1:Community", warned, StringComparison.Ordinal);
             Assert.DoesNotContain("laid-over", warned + File.ReadAllText(copy), StringComparison.Ordinal);
         }
         finally { Ended(folder); }
     }
 
-    /// <summary>The hashtable goes to JSON and comes back a context: its whole numbers are whole (beta PSX-004).</summary>
+    /// <summary>The hashtable goes to JSON and comes back a config: its whole numbers are whole (beta PSX-004).</summary>
     [Fact]
     public void The_configuration_as_a_hashtable_goes_to_JSON_and_back()
     {
@@ -376,9 +376,9 @@ public sealed class AdminFlowTests : IAsyncLifetime
         try
         {
             Assert.Empty(Invoke($$"""
-                Set-FathomEnvironment lab -Retries 1 -Context $ctx | Out-Null
-                @{ Fathom = (Get-FathomConfiguration -AsHashtable -IncludeSecret -Context $ctx) } | ConvertTo-Json -Depth 20 | Set-Content '{{file}}.json'
-                (New-FathomContext -Path '{{file}}.json').Dispose()
+                Set-FathomEnvironment lab -Retries 1 -Config $config | Out-Null
+                @{ Fathom = (Get-FathomConfig -AsHashtable -IncludeSecret -Config $config) } | ConvertTo-Json -Depth 20 | Set-Content '{{file}}.json'
+                (New-FathomConfig -Path '{{file}}.json').Dispose()
                 """).Errors);
         }
         finally { Ended(folder); }
@@ -392,20 +392,20 @@ public sealed class AdminFlowTests : IAsyncLifetime
             "Fathom:\n  Environments:\n    lab:\n      Scopes:\n        dc-a: { Community: secret-a }\n        dc-a/rack-4: { Targets: { e1: { Address: 10.0.0.1 } } }\n        dc-ab: { Targets: { e2: { Address: 10.0.0.2 } } }\n");
         try
         {
-            Assert.Empty(Invoke("Remove-FathomScope lab dc-a -Confirm:$false -Context $ctx").Errors);
+            Assert.Empty(Invoke("Remove-FathomScope lab dc-a -Confirm:$false -Config $config").Errors);
 
-            Assert.Equal(["dc-ab"], Invoke("(Get-FathomScope -Context $ctx).Path").Output.Select(path => path.ToString()));
-            Assert.Equal(["e2"], Invoke("(Get-SnmpTarget -Context $ctx).Name").Output.Select(name => name.ToString()));
+            Assert.Equal(["dc-ab"], Invoke("(Get-FathomScope -Config $config).Path").Output.Select(path => path.ToString()));
+            Assert.Equal(["e2"], Invoke("(Get-SnmpTarget -Config $config).Name").Output.Select(name => name.ToString()));
         }
         finally { Ended(folder); }
     }
 
     /// <summary>What a save would undo -- a file that no longer validates, a list both sides wrote -- is refused, and -Force writes it (beta PSX-002).</summary>
     [Theory]
-    [InlineData("Set-FathomEnvironment lab -Retries 2 -Context $ctx", TwoTargets + "        hand: { Address: 10.0.0.9, Timeout: banana }\n", "banana")]
-    [InlineData("Set-FathomEnvironment lab -Retries 2 -Context $ctx", "Fathom: [ {\n", "cannot be read")]
-    [InlineData("Set-SnmpTarget core-1 -Retries 2 -Context $ctx", "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1, Retries: 5 }\n", "Environments:lab:Targets:core-1:Retries")]
-    [InlineData("Add-SnmpUser a -Context $ctx", TwoTargets + "  Security:\n    Users:\n      - { Name: b }\n", "Security:Users:0:Name")]
+    [InlineData("Set-FathomEnvironment lab -Retries 2 -Config $config", TwoTargets + "        hand: { Address: 10.0.0.9, Timeout: banana }\n", "banana")]
+    [InlineData("Set-FathomEnvironment lab -Retries 2 -Config $config", "Fathom: [ {\n", "cannot be read")]
+    [InlineData("Set-SnmpTarget core-1 -Retries 2 -Config $config", "Fathom:\n  Environments:\n    lab:\n      Targets:\n        core-1: { Address: 10.0.0.1, Retries: 5 }\n", "Environments:lab:Targets:core-1:Retries")]
+    [InlineData("Add-SnmpUser a -Config $config", TwoTargets + "  Security:\n    Users:\n      - { Name: b }\n", "Security:Users:0:Name")]
     public void Save_refuses_to_undo_what_somebody_else_saved(string here, string there, string named)
     {
         (string file, string folder) = Followed(TwoTargets);
@@ -414,13 +414,13 @@ public sealed class AdminFlowTests : IAsyncLifetime
             Invoke(here);
             File.WriteAllText(file, there);
 
-            ErrorRecord refused = Refused("Save-FathomContext -Context $ctx");
+            ErrorRecord refused = Refused("Save-FathomConfig -Config $config");
 
-            Assert.StartsWith("ConfigurationChanged", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.StartsWith("ConfigChanged", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
             Assert.Contains(named, refused.Exception.Message, StringComparison.Ordinal);
             Assert.Equal(there, File.ReadAllText(file));
 
-            Assert.Empty(Invoke("Save-FathomContext -Force -Context $ctx").Errors);
+            Assert.Empty(Invoke("Save-FathomConfig -Force -Config $config").Errors);
             Assert.NotEqual(there, File.ReadAllText(file));
         }
         finally { Ended(folder); }
@@ -437,7 +437,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
             string link = Path.Combine(folder, "linked.yaml");
             File.CreateSymbolicLink(link, file);
 
-            Assert.Empty(Invoke($"Set-FathomEnvironment lab -Retries 2 -Context $ctx; Save-FathomContext -Path '{link}' -Context $ctx").Errors);
+            Assert.Empty(Invoke($"Set-FathomEnvironment lab -Retries 2 -Config $config; Save-FathomConfig -Path '{link}' -Config $config").Errors);
 
             Assert.Equal(file, File.ResolveLinkTarget(link, returnFinalTarget: true)?.FullName);
             Assert.Contains("Retries: 2", File.ReadAllText(file), StringComparison.Ordinal);
@@ -454,9 +454,9 @@ public sealed class AdminFlowTests : IAsyncLifetime
         {
             string taken = Directory.CreateDirectory(Path.Combine(folder, "fathom.yaml")).FullName;     // the rename cannot replace it
 
-            ErrorRecord refused = Refused($"New-FathomContext | Set-FathomContext; Save-FathomContext -Path '{taken}'");
+            ErrorRecord refused = Refused($"New-FathomConfig | Set-FathomConfig; Save-FathomConfig -Path '{taken}'");
 
-            Assert.StartsWith("ConfigurationNotWritten", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.StartsWith("ConfigNotWritten", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
             Assert.Equal([taken], Directory.GetFileSystemEntries(folder));
         }
         finally { Directory.Delete(folder, recursive: true); }
@@ -473,24 +473,24 @@ public sealed class AdminFlowTests : IAsyncLifetime
         (_, string folder) = Followed(TwoTargets);
         try
         {
-            ErrorRecord refused = Refused($"$PSDefaultParameterValues['*:Context'] = $ctx; {change}");
+            ErrorRecord refused = Refused($"$PSDefaultParameterValues['*:Config'] = $config; {change}");
 
-            Assert.StartsWith("ConfigurationRefused", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
+            Assert.StartsWith("ConfigRefused", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
             Assert.Contains(named, refused.Exception.Message, StringComparison.Ordinal);
-            Assert.Equal("10.0.0.7:161", Invoke("Set-SnmpTarget core-1 -Address 10.0.0.7 -Context $ctx | Out-Null; $ctx.Environments.Targets['core-1'].Target.EndPoint.ToString()").Output.Single().ToString());
+            Assert.Equal("10.0.0.7:161", Invoke("Set-SnmpTarget core-1 -Address 10.0.0.7 -Config $config | Out-Null; $config.Environments.Targets['core-1'].Target.EndPoint.ToString()").Output.Single().ToString());
         }
         finally { Ended(folder); }
     }
 
-    /// <summary>What a noun cmdlet hands on, and the context, serialise without a credential at any depth (beta PSX-010).</summary>
+    /// <summary>What a noun cmdlet hands on, and the config, serialise without a credential at any depth (beta PSX-010).</summary>
     [Theory]
     [InlineData("Get-SnmpTarget c1")]
     [InlineData("Get-SnmpUser op")]
-    [InlineData("Get-FathomContext")]
+    [InlineData("Get-FathomConfig")]
     public void An_exported_item_carries_no_credential(string item)
     {
         string text = string.Concat(Invoke($$"""
-            New-FathomContext | Set-FathomContext
+            New-FathomConfig | Set-FathomConfig
             Add-FathomEnvironment lab -Community ZZCOMMZZ | Out-Null
             Add-SnmpUser op -Auth HmacSha256 -AuthPassword (ConvertTo-SecureString 'ZZAUTHZZ1' -AsPlainText -Force) | Out-Null
             Add-SnmpTarget c1 127.0.0.1:1161 -Environment lab | Out-Null
@@ -509,7 +509,7 @@ public sealed class AdminFlowTests : IAsyncLifetime
     [InlineData("-Auth HmacSha256 -AuthPassword $secret -PrivPassword $secret", "Priv is None")]
     public void A_passphrase_without_its_protocol_is_refused(string words, string said)
     {
-        ErrorRecord refused = Refused($"New-FathomContext | Set-FathomContext; $secret = ConvertTo-SecureString 'long-enough' -AsPlainText -Force; Add-SnmpUser op {words}");
+        ErrorRecord refused = Refused($"New-FathomConfig | Set-FathomConfig; $secret = ConvertTo-SecureString 'long-enough' -AsPlainText -Force; Add-SnmpUser op {words}");
 
         Assert.Contains(said, refused.Exception.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("long-enough", refused.Exception.Message, StringComparison.Ordinal);

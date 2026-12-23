@@ -28,8 +28,8 @@ public sealed class IdentityTests
     public async Task A_device_says_what_it_is_and_which_modules_it_implements()
     {
         await using ISnmpListener agent = Twin("core-1", IfMib.Module.Identity!.Value, LldpMib.Module.Identity!.Value, Oid.Parse("1.3.6.1.4.1.99999.1")).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        IFathomTargetNode device = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        IFathomTargetNode device = fathom.Environments["lab"].Targets["core-1"];
 
         SnmpDeviceIdentity who = await device.IdentifyAsync();
 
@@ -49,7 +49,7 @@ public sealed class IdentityTests
     /// not keeps its own, and the node that did not change is the same node.
     /// </summary>
     /// <summary>
-    /// A target the configuration addresses by host name is identified like any other: the tree reads it through the
+    /// A target the config addresses by host name is identified like any other: the tree reads it through the
     /// channel factory, which resolves the name, so identifying the environment must not ask the unresolved
     /// target for its endpoint first (the CLI's <c>identify --config</c> failed with "endpoint … is unresolved").
     /// </summary>
@@ -57,13 +57,13 @@ public sealed class IdentityTests
     public async Task A_target_addressed_by_host_name_is_identified_with_the_rest()
     {
         await using ISnmpListener agent = Twin("core-1", IfMib.Module.Identity!.Value).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", $"localhost:{agent.EndPoint.Port}")));
 
-        int identified = await context.Environments.IdentifyAsync();
+        int identified = await fathom.Environments.IdentifyAsync();
 
         Assert.Equal(1, identified);
-        Assert.True(context.Environments["lab"].Targets["core-1"].Target.Identity?.Implements("IF-MIB"));
+        Assert.True(fathom.Environments["lab"].Targets["core-1"].Target.Identity?.Implements("IF-MIB"));
     }
 
     /// <summary>
@@ -75,18 +75,18 @@ public sealed class IdentityTests
     public async Task Identifying_the_tree_past_a_dark_device_identifies_the_rest_and_says_which_did_not_answer()
     {
         await using ISnmpListener agent = Twin("core-1", IfMib.Module.Identity!.Value).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration().Environment("lab", lab => lab
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig().Environment("lab", lab => lab
                 .Target("dark-1", "127.0.0.1:9", Dark)
                 .Target("core-1", agent.EndPoint.ToString())),
             services => services.AddFakeLogging());
-        FakeLogCollector log = context.Services.GetRequiredService<FakeLogCollector>();
+        FakeLogCollector log = fathom.Services.GetRequiredService<FakeLogCollector>();
 
-        int identified = await context.Environments.IdentifyAsync(TestContext.Current.CancellationToken);
+        int identified = await fathom.Environments.IdentifyAsync(TestContext.Current.CancellationToken);
 
         Assert.Equal(1, identified);
-        Assert.True(context.Environments["lab"].Targets["core-1"].Target.Implements("IF-MIB"));
-        Assert.Null(context.Environments.Identity("lab", "dark-1"));
+        Assert.True(fathom.Environments["lab"].Targets["core-1"].Target.Implements("IF-MIB"));
+        Assert.Null(fathom.Environments.Identity("lab", "dark-1"));
         FakeLogRecord said = Assert.Single(log.GetSnapshot(), record => record.Id.Id == 1021);
         Assert.Contains("dark-1", said.Message, StringComparison.Ordinal);
     }
@@ -100,14 +100,14 @@ public sealed class IdentityTests
     {
         await using ISnmpListener lab = Twin("core-1", IfMib.Module.Identity!.Value).Serve();
         await using ISnmpListener production = Twin("core-1", LldpMib.Module.Identity!.Value).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", environment => environment.Target("core-1", lab.EndPoint.ToString()))
             .Environment("production", environment => environment.Target("core-1", production.EndPoint.ToString())));
 
-        Assert.Equal(2, await context.Environments.IdentifyAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(2, await fathom.Environments.IdentifyAsync(TestContext.Current.CancellationToken));
 
-        SnmpDeviceIdentity inLab = context.Environments.Identity("lab", "core-1")!;
-        SnmpDeviceIdentity inProduction = context.Environments.Identity("production", "core-1")!;
+        SnmpDeviceIdentity inLab = fathom.Environments.Identity("lab", "core-1")!;
+        SnmpDeviceIdentity inProduction = fathom.Environments.Identity("production", "core-1")!;
         Assert.True(inLab.Implements("IF-MIB"));
         Assert.False(inLab.Implements("LLDP-MIB"));
         Assert.True(inProduction.Implements("LLDP-MIB"));
@@ -150,7 +150,7 @@ public sealed class IdentityTests
     }
 
     /// <summary>
-    /// <b>When the reads happen is the configuration's word.</b> A query never sends them; a policy reads what the
+    /// <b>When the reads happen is the config's word.</b> A query never sends them; a policy reads what the
     /// last pass recorded. <c>Identify</c> declared, the host asks every device once at start, and again on the
     /// period it names — the only times <c>sysObjectID</c> and <c>sysORTable</c> go out.
     /// </summary>
@@ -158,12 +158,12 @@ public sealed class IdentityTests
     public async Task The_host_identifies_at_start_when_the_configuration_says_so_and_never_otherwise()
     {
         await using ISnmpListener agent = Twin("core-1", LldpMib.Module.Identity!.Value).Serve();
-        await using FathomContext quiet = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await using FathomHost quiet = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
         await quiet.StartAsync();
         await quiet.Environments.GetAsync(["sysName.0"]).ToListAsync();                      // a query ...
         Assert.Null(quiet.Environments.Identity("lab", "core-1"));                             // ... asks nothing about identity
 
-        await using FathomContext told = FathomContext.From(new FathomConfiguration()
+        await using FathomHost told = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
             .WithIdentify());
         Assert.NotNull(told.Options.Identify);
@@ -177,20 +177,20 @@ public sealed class IdentityTests
     }
 
     /// <summary>
-    /// <b>An Identify section written into a running context starts identification then</b>, as one in the file does at
-    /// start: a shell that adds the section in place is answered without starting a new context.
+    /// <b>An Identify section written into a running host starts identification then</b>, as one in the file does at
+    /// start: a shell that adds the section in place is answered without starting a new host.
     /// </summary>
     [Fact]
     public async Task An_identify_section_written_in_place_starts_identifying()
     {
         await using ISnmpListener agent = Twin("core-1", LldpMib.Module.Identity!.Value).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        await context.StartAsync();
-        Assert.Null(context.Environments.Identity("lab", "core-1"));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await fathom.StartAsync();
+        Assert.Null(fathom.Environments.Identity("lab", "core-1"));
 
-        context.Set("Identify:Hops", 1);
-        for (int i = 0; i < 1500 && !context.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"); i++) await Task.Delay(10);
+        fathom.Set("Identify:Hops", 1);
+        for (int i = 0; i < 1500 && !fathom.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"); i++) await Task.Delay(10);
 
-        Assert.True(context.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));
+        Assert.True(fathom.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));
     }
 }

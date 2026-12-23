@@ -53,7 +53,7 @@ public sealed class FathomPolicyOptions : IFathomNamedOptions
     /// <summary>
     /// Which devices, as a predicate over the target — <c>Tag("role") == "core"</c>,
     /// <c>Name.StartsWith("edge-")</c>, <c>ResolvedEndPoint.Port == 161</c>. Every device when unset.
-    /// Compiled when the configuration is read, so a typo is a startup failure naming the policy.
+    /// Compiled when the config is read, so a typo is a startup failure naming the policy.
     /// </summary>
     public string? When { get; set; }
 
@@ -211,28 +211,28 @@ internal sealed record FathomShaping(
 
 /// <summary>
 /// <b>Policies, read and applied.</b> The one place a policy meets a target, so the composed tree and
-/// <see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/> cannot disagree about what a configuration says.
+/// <see cref="FathomConfig.Declared(FathomConfig, IFathomSecretProtector)"/> cannot disagree about what a config says.
 /// </summary>
 public static class FathomPolicies
 {
-    // A predicate is text in a configuration, and a configuration is read far more often than it is written: once per
+    // A predicate is text in a config, and a config is read far more often than it is written: once per
     // composition, and a composition happens on every reload. Compiled once per expression and kept, keyed by
     // the text itself, which is what makes text on this path affordable.
     private static readonly ConcurrentDictionary<string, Func<SnmpTarget, bool>> Predicates = new(StringComparer.Ordinal);
 
     /// <summary>
-    /// The configuration's policies, read: everything a policy needs is settled here — the condition compiled, the
-    /// named user found, the effect's payload present — so a configuration that cannot mean anything fails once, at
+    /// The config's policies, read: everything a policy needs is settled here — the condition compiled, the
+    /// named user found, the effect's payload present — so a config that cannot mean anything fails once, at
     /// composition, naming the policy, rather than per target or not at all.
     /// </summary>
     /// <param name="configuration">The graph.</param>
     /// <param name="users">The USM users the security section declares, for a policy that names one.</param>
     /// <param name="secrets">What reads the community a policy sets.</param>
     /// <exception cref="InvalidOperationException">A policy's condition, user or payload cannot be read; the message names the policy.</exception>
-    [RequiresDynamicCode("A policy's When is compiled from text at run time, which Native AOT cannot compile ahead of time. A configuration with no When compiles nothing.")]
+    [RequiresDynamicCode("A policy's When is compiled from text at run time, which Native AOT cannot compile ahead of time. A config with no When compiles nothing.")]
     [RequiresUnreferencedCode("A policy's When binds members of SnmpTarget by name, which a trimmer cannot see.")]
     internal static IReadOnlyDictionary<string, FathomPolicy> Compile(
-        FathomConfiguration configuration, IReadOnlyDictionary<string, UsmUser> users, FathomSecretReader secrets)
+        FathomConfig configuration, IReadOnlyDictionary<string, UsmUser> users, FathomSecretReader secrets)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         var compiled = new Dictionary<string, FathomPolicy>(StringComparer.OrdinalIgnoreCase);
@@ -259,7 +259,7 @@ public static class FathomPolicies
         if (set.MaxRepetitions is { } page and < 1)
             throw new InvalidOperationException($"{here}:Set:MaxRepetitions must be at least 1, not {page}; a page of nothing walks nowhere");
 
-        // Saying both, and disagreeing, is a configuration that cannot mean anything. Guessing which half was meant
+        // Saying both, and disagreeing, is a config that cannot mean anything. Guessing which half was meant
         // would be worse than refusing it.
         if (user is not null && set.Version is { } stated && stated != SnmpVersion.V3)
             throw new InvalidOperationException(
@@ -291,7 +291,7 @@ public static class FathomPolicies
         }
 
         // An effect without its payload is a policy that does nothing, and a policy that does nothing is a
-        // configuration to fix, not a silence to ship.
+        // config to fix, not a silence to ship.
         switch (policy.Effect)
         {
             case FathomPolicyEffect.Modify when policy.Set is null:
@@ -323,13 +323,13 @@ public static class FathomPolicies
     /// <summary>
     /// <b>The policies in force at one place: the ones assigned on the path to it, and no others.</b> Root first, so
     /// the nearest assignment speaks last: each level's assignments from the environment down. A policy assigned
-    /// nowhere is in force nowhere (the configuration refuses it as unused), so nothing reaches a device that the
+    /// nowhere is in force nowhere (the config refuses it as unused), so nothing reaches a device that the
     /// path to it does not name. An exemption at a level removes the policy for that level and everything beneath.
     /// </summary>
-    /// <param name="compiled">Every policy the configuration declares.</param>
+    /// <param name="compiled">Every policy the config declares.</param>
     /// <param name="levels">Each level from the environment to the node, its assignments and its exemptions.</param>
     /// <param name="here">Where the node is, for a failure naming an unknown policy.</param>
-    /// <exception cref="InvalidOperationException">A level assigns a policy the configuration does not declare.</exception>
+    /// <exception cref="InvalidOperationException">A level assigns a policy the config does not declare.</exception>
     internal static IReadOnlyList<FathomPolicy> InForce(
         IReadOnlyDictionary<string, FathomPolicy> compiled,
         IEnumerable<(IList<string> Policies, IList<string> Exempt, string Here)> levels,
@@ -344,13 +344,13 @@ public static class FathomPolicies
         {
             foreach (string name in exemptions)
             {
-                if (!compiled.ContainsKey(name)) throw new InvalidOperationException($"{level}:Exempt: names policy '{name}', which the configuration does not declare");
+                if (!compiled.ContainsKey(name)) throw new InvalidOperationException($"{level}:Exempt: names policy '{name}', which the config does not declare");
                 exempt.Add(name);
             }
 
             foreach (string name in policies)
             {
-                if (!compiled.TryGetValue(name, out FathomPolicy? policy)) throw new InvalidOperationException($"{level}:Policies: names policy '{name}', which the configuration does not declare");
+                if (!compiled.TryGetValue(name, out FathomPolicy? policy)) throw new InvalidOperationException($"{level}:Policies: names policy '{name}', which the config does not declare");
                 ordered.Add(policy);
             }
         }
@@ -359,9 +359,9 @@ public static class FathomPolicies
         return exempt.Count == 0 ? ordered : [.. ordered.Where(policy => !exempt.Contains(policy.Name))];
     }
 
-    /// <summary>Every policy name assigned at any node of the configuration: a declared policy missing from it is in force nowhere.</summary>
+    /// <summary>Every policy name assigned at any node of the config: a declared policy missing from it is in force nowhere.</summary>
     /// <param name="configuration">The graph.</param>
-    internal static IReadOnlySet<string> Assigned(FathomConfiguration configuration)
+    internal static IReadOnlySet<string> Assigned(FathomConfig configuration)
     {
         var assigned = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (FathomEnvironmentOptions environment in configuration.Environments.Values) Walk(environment, assigned);
@@ -493,7 +493,7 @@ public static class FathomPolicies
     /// <summary>
     /// Whether a condition selects a target, where a target with no address yet cannot be judged by one that
     /// needs an address, and is not selected. A name has an address only once something resolves it, the tree
-    /// composes from what is known at the time, and listing a configuration's targets resolves nothing at all; so
+    /// composes from what is known at the time, and listing a config's targets resolves nothing at all; so
     /// <c>ResolvedEndPoint.Port == 161</c> must be a condition that does not hold yet, never one that brings the
     /// composition down.
     /// </summary>
@@ -510,7 +510,7 @@ public static class FathomPolicies
 
     /// <summary>A predicate over a target, compiled from text, kept for as long as the text is in use.</summary>
     /// <param name="predicate">The expression.</param>
-    /// <param name="here">The configuration key the expression sits at, for the failure.</param>
+    /// <param name="here">The config key the expression sits at, for the failure.</param>
     /// <exception cref="InvalidOperationException">The expression is not a predicate over a target; the message names the key and quotes it.</exception>
     // The grammar's members, kept through trimming: Dynamic LINQ finds them by reflection, and a member the trimmer took
     // reads as a type name it cannot find ("Type 'Object.Name' not found") only in a native binary (beta PERF-001).
@@ -558,7 +558,7 @@ public static class FathomPolicies
         }
         catch (ParseException failed)
         {
-            // Not cached: a failure is a configuration to fix, and the next read should say so again. A lookup on the tag
+            // Not cached: a failure is a config to fix, and the next read should say so again. A lookup on the tag
             // map is refused by the parser whatever is admitted (FathomPredicates.Config), so the message names the word.
             string word = predicate.Contains("Tags", StringComparison.Ordinal) ? "; read a tag with Tag(\"name\"), which is null when the target has none" : string.Empty;
             throw new InvalidOperationException($"{here}:When: '{predicate}' is not a predicate over a target: {failed.Message}{word}", failed);

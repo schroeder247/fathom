@@ -1,7 +1,7 @@
 # Network requirements
 
 What Fathom sends and listens for, so a firewall rule can be written before the first poll. Every port below is a
-default that the configuration can change.
+default that the config can change.
 
 ## What Fathom opens
 
@@ -39,4 +39,4 @@ the devices.
 ## Next steps
 
 - [Harden a deployment](../how-to/harden-a-deployment.md).
-- [The configuration file](config-file.md), for `Bind`, `Address` and `Exchange`.
+- [The config file](config-file.md), for `Bind`, `Address` and `Exchange`.

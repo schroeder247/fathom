@@ -90,7 +90,7 @@ internal sealed class CliSyntax
 
     public Option<string?> User { get; } = new("--user")
     {
-        Description = "The SNMPv3 user; implies --snmp-version 3. A user the configuration's Security section declares is used as declared.",
+        Description = "The SNMPv3 user; implies --snmp-version 3. A user the config's Security section declares is used as declared.",
         HelpName = "name",
     };
 
@@ -118,13 +118,13 @@ internal sealed class CliSyntax
 
     public Option<string?> Config { get; } = new("--config")
     {
-        Description = $"The configuration (fathom.yaml or .json): targets by name, scopes by path, users by name, MIBs by path. Without it, the file {CliReach.ConfigurationVariable} names, else fathom.yaml in the per-user configuration folder.",
+        Description = $"The config (fathom.yaml or .json): targets by name, scopes by path, users by name, MIBs by path. Without it, the file {CliReach.ConfigurationVariable} names, else fathom.yaml in the per-user config folder.",
         HelpName = "file",
     };
 
     public Option<bool> Resolve { get; } = new("--resolve")
     {
-        Description = "Also read every secret the configuration refers to (secret://store/path), from the stores it names: files and environment here.",
+        Description = "Also read every secret the config refers to (secret://store/path), from the stores it names: files and environment here.",
     };
 
     public Option<string?> ShowTarget { get; } = new("--target")
@@ -135,7 +135,7 @@ internal sealed class CliSyntax
 
     public Option<string[]> Mibs { get; } = new("--mibs")
     {
-        Description = "A MIB file or directory to load first; repeat for more. What fathom mib import compiled and the configuration's Mibs: are loaded without it.",
+        Description = "A MIB file or directory to load first; repeat for more. What fathom mib import compiled and the config's Mibs: are loaded without it.",
         HelpName = "path",
         Arity = ArgumentArity.OneOrMore,
         AllowMultipleArgumentsPerToken = false,
@@ -197,7 +197,7 @@ internal sealed class CliSyntax
 
     // ── the arguments ──────────────────────────────────────────────────────────────────────────────
 
-    public Argument<string> Target { get; } = new("target") { Description = "An address (host, host:port, [v6]:port; port 161 unless given), with a configuration a target's name or a scope's path (acme, acme/hq, *), or - for the targets standard input lists, one a line." };
+    public Argument<string> Target { get; } = new("target") { Description = "An address (host, host:port, [v6]:port; port 161 unless given), with a config a target's name or a scope's path (acme, acme/hq, *), or - for the targets standard input lists, one a line." };
 
     public Argument<string[]> Objects { get; } = new("object") { Description = "Object names (sysName reads its one instance, ifDescr every row), instances (ifDescr.2) or OIDs.", Arity = ArgumentArity.OneOrMore };
 
@@ -207,23 +207,23 @@ internal sealed class CliSyntax
 
     public Argument<string[]> Assignments { get; } = new("object value") { Description = "Pairs of an object and the value to write, typed by the MIB.", Arity = ArgumentArity.OneOrMore };
 
-    public Argument<string[]> Targets { get; } = new("target") { Description = "Addresses (port 161 unless given), with a configuration target names and scope paths, or - for the targets standard input lists.", Arity = ArgumentArity.OneOrMore };
+    public Argument<string[]> Targets { get; } = new("target") { Description = "Addresses (port 161 unless given), with a config target names and scope paths, or - for the targets standard input lists.", Arity = ArgumentArity.OneOrMore };
 
     public Argument<string> Name { get; } = new("name") { Description = "A name (sysName, sysName.0, ifTable) or an OID." };
 
-    public Argument<string> Scope { get; } = new("scope") { Description = "A scope's path in the configuration (acme, acme/hq); every target when omitted.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = _ => "*" };
+    public Argument<string> Scope { get; } = new("scope") { Description = "A scope's path in the config (acme, acme/hq); every target when omitted.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = _ => "*" };
 
-    public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the configuration." };
+    public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the config." };
 
     public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
 
-    public Argument<string?> ExportTarget { get; } = new("target") { Description = "An address to walk, or with a configuration a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> ExportTarget { get; } = new("target") { Description = "An address to walk, or with a config a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
 
     public Argument<string?> ExportSubtree { get; } = new("subtree") { Description = "For a device: the subtree to walk (default: mib-2).", Arity = ArgumentArity.ZeroOrOne };
 
     public Argument<string?> SnapshotSubtree { get; } = new("subtree") { Description = "The subtree to record (default: everything beneath internet, 1.3.6.1).", Arity = ArgumentArity.ZeroOrOne };
 
-    public Option<string?> WatchName { get; } = new("--watch") { Description = "One of the configuration's watches, by name: only the samples its Where lets through (Watch-SnmpValue -Watch).", HelpName = "name" };
+    public Option<string?> WatchName { get; } = new("--watch") { Description = "One of the config's watches, by name: only the samples its Where lets through (Watch-SnmpValue -Watch).", HelpName = "name" };
 
     public Option<string?> SnapshotOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
 
@@ -231,7 +231,7 @@ internal sealed class CliSyntax
 
     public Option<string> Listen { get; } = new("--listen") { Description = "Where to answer, address:port.", DefaultValueFactory = _ => "127.0.0.1:1161" };
 
-    public Argument<string> Manager { get; } = new("manager") { Description = "Where the notification goes: an address (host, host:port, [v6]:port; port 162 unless given), or with a configuration a target's name." };
+    public Argument<string> Manager { get; } = new("manager") { Description = "Where the notification goes: an address (host, host:port, [v6]:port; port 162 unless given), or with a config a target's name." };
 
     public Argument<string> Notification { get; } = new("notification") { Description = "The notification, by its MIB name (linkDown, coldStart) or a dotted OID: its snmpTrapOID.0." };
 
@@ -239,9 +239,9 @@ internal sealed class CliSyntax
 
     public Option<bool> Inform { get; } = new("--inform") { Description = "Send an InformRequest, which the manager acknowledges (retransmitted up to --retries), rather than a trap." };
 
-    public Argument<string?> Receiver { get; } = new("receiver") { Description = "With a configuration, one of its Receivers: by name; the only one it declares when omitted.", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> Receiver { get; } = new("receiver") { Description = "With a config, one of its Receivers: by name; the only one it declares when omitted.", Arity = ArgumentArity.ZeroOrOne };
 
-    public Option<string?> TrapListen { get; } = new("--listen") { Description = "Where to listen, address:port (0.0.0.0:162 when the configuration declares no receiver; port 162 unless given).", HelpName = "address" };
+    public Option<string?> TrapListen { get; } = new("--listen") { Description = "Where to listen, address:port (0.0.0.0:162 when the config declares no receiver; port 162 unless given).", HelpName = "address" };
 
     public Option<int?> First { get; } = new("--first")
     {
@@ -314,7 +314,7 @@ internal sealed class CliSyntax
         ArgumentNullException.ThrowIfNull(verbs);
         _verbs = verbs;
         Option[] reach = [Community, SnmpVersion, Timeout, Retries, User, AuthProtocol, PrivProtocol, EngineId];
-        // The configuration nobody named on the command line is the environment's, else the per-user file's: the
+        // The config nobody named on the command line is the environment's, else the per-user file's: the
         // option's own default, so every command reads it the same way and its help shows which file that is.
         Config.DefaultValueFactory = _ => verbs.DefaultConfiguration;
 
@@ -365,13 +365,13 @@ internal sealed class CliSyntax
             [Scope], [Config, Mibs, Output],
             "fathom links --config fathom.yaml",
             "fathom links acme --config fathom.yaml");
-        Command watch = Define("watch", "Print every sample the configuration's variables pull, or one watch's, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
+        Command watch = Define("watch", "Print every sample the config's variables pull, or one watch's, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
             [Predicate], [WatchName, Config, Mibs, Output],
             "fathom watch --config fathom.yaml",
             "fathom watch --watch core-ifs --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
             "fathom watch 'Object.Name == \"ifOperStatus\"' --config fathom.yaml");
-        Command export = Define("export", "A monitoring template: from what a device implements, or from what the configuration says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,
+        Command export = Define("export", "A monitoring template: from what a device implements, or from what the config says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,
             [ExportTarget, ExportSubtree], [Format, TemplateName, .. reach, Config, Mibs],
             "fathom export 10.0.0.1 > template.yaml",
             "fathom export 10.0.0.1 --format prometheus --template-name edge",
@@ -401,18 +401,18 @@ internal sealed class CliSyntax
             "fathom traps --listen 127.0.0.1:1162 --first 1",
             "fathom traps nms --config fathom.yaml");
 
-        Command show = Define("show", "The configuration in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfiguration).", verbs.ConfigShowAsync,
+        Command show = Define("show", "The config in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfig).", verbs.ConfigShowAsync,
             [], [ShowTarget, Config, Mibs, Output],
             "fathom config show --config fathom.yaml",
             "fathom config show --target core-1 --config fathom.yaml",
             "fathom config show --output json --config fathom.yaml");
-        Command validate = Define("validate", "Whether a configuration composes: exit 0, or 2 with what is wrong and where.", verbs.ConfigValidateAsync,
+        Command validate = Define("validate", "Whether a config composes: exit 0, or 2 with what is wrong and where.", verbs.ConfigValidateAsync,
             [], [Resolve, Config, Mibs],
             "fathom config validate --config fathom.yaml",
             "fathom config validate --config fathom.yaml --resolve");
-        Command config = new("config", "Read a Fathom configuration back: what is in force and where it came from, and whether it composes.") { show, validate };
+        Command config = new("config", "Read a Fathom config back: what is in force and where it came from, and whether it composes.") { show, validate };
 
-        Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a configuration that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,
+        Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a config that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,
             [MibSource], [MibScope],
             "fathom mib import ./vendor-mibs/ACME-MIB.mib",
             "fathom mib import ./vendor-mibs",
@@ -451,7 +451,7 @@ internal sealed class CliSyntax
         export.Validators.Add(result =>
         {
             if (result.GetValue(ExportTarget) is null && Configured(result) is null)
-                result.AddError("export needs a target to walk, or a configuration to export from: fathom export <target>, or --config fathom.yaml");
+                result.AddError("export needs a target to walk, or a config to export from: fathom export <target>, or --config fathom.yaml");
         });
         // A watch never ends, and the two formats that are written whole -- one array, one aligned table -- are
         // written when their last record is known: never, for a stream.
@@ -491,7 +491,7 @@ internal sealed class CliSyntax
         explain.SetAction(verbs.HelpAsync);
         Examples[explain] = ["fathom help walk"];
 
-        Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom configuration.")
+        Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
             get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, trap, traps, export, snapshot, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
@@ -555,7 +555,7 @@ internal sealed class CliSyntax
     private void RequireConfiguration(CommandResult result)
     {
         if (Configured(result) is null)
-            result.AddError($"{Usage(result.Command)[7..]} reads the configuration's tree; give it with --config fathom.yaml, name it in {CliReach.ConfigurationVariable}, or keep one as fathom.yaml in the per-user configuration folder");
+            result.AddError($"{Usage(result.Command)[7..]} reads the config's tree; give it with --config fathom.yaml, name it in {CliReach.ConfigurationVariable}, or keep one as fathom.yaml in the per-user config folder");
     }
 
     private void OneLoudness(CommandResult result)
@@ -790,7 +790,7 @@ internal sealed class CliSyntax
             TextWriter output = parseResult.InvocationConfiguration.Output;
             if (syntax.Examples.TryGetValue(command, out string[]? lines) && lines.Length > 0) Section(output, "Examples:", lines);
             if (command.Options.Contains(syntax.Community))
-                Section(output, "How a target is reached:", ["An option given here, else the environment's variable, else the configuration's word for the target."]);
+                Section(output, "How a target is reached:", ["An option given here, else the environment's variable, else the config's word for the target."]);
             if (command != syntax.Root) return 0;
 
             Section(output, "Exit codes:", CliExit.Help);
@@ -799,11 +799,11 @@ internal sealed class CliSyntax
                 $"{CliReach.CommunityVariable}        the community, when --community is not given",
                 "FATHOM_AUTH_PASSPHRASE  the SNMPv3 authentication passphrase; asked for on a terminal when not set",
                 "FATHOM_PRIV_PASSPHRASE  the SNMPv3 privacy passphrase; asked for on a terminal when not set",
-                $"{CliReach.ConfigurationVariable}           the configuration, when --config is not given; then fathom.yaml in {CliReach.UserConfigurationFolder}",
+                $"{CliReach.ConfigurationVariable}           the config, when --config is not given; then fathom.yaml in {FathomConfigFile.UserFolder}",
                 "FATHOM_MIBS_HOME        where the compiled MIB caches are, when not the platform's folders",
                 "NO_COLOR                no colour in the log on stderr",
             ]);
-            Section(output, "Precedence:", ["An option on the command line, then the environment, then the configuration file."]);
+            Section(output, "Precedence:", ["An option on the command line, then the environment, then the config file."]);
             return 0;
         }
 

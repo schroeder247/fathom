@@ -35,7 +35,7 @@ public sealed class FathomOptionsGraphGeneratorTests
         (ImmutableArray<Diagnostic> diagnostics, _) = Run(Attribute + """
             namespace Fathom
             {
-                public sealed partial class FathomConfiguration { }
+                public sealed partial class FathomConfig { }
 
                 [OptionsSection("store")]
                 public sealed class FathomStoreOptions { }
@@ -54,7 +54,7 @@ public sealed class FathomOptionsGraphGeneratorTests
         (ImmutableArray<Diagnostic> diagnostics, string generated) = Run(Attribute + """
             namespace Fathom
             {
-                public sealed partial class FathomConfiguration
+                public sealed partial class FathomConfig
                 {
                     public FathomStoreOptions? Store { get; set; }
                 }
@@ -65,8 +65,8 @@ public sealed class FathomOptionsGraphGeneratorTests
             """);
 
         Assert.Empty(diagnostics);
-        Assert.Contains("public enum FathomConfigurationSection", generated, StringComparison.Ordinal);
-        Assert.Contains("FathomConfigurationSection.Store => \"store\"", generated, StringComparison.Ordinal);
+        Assert.Contains("public enum FathomConfigSection", generated, StringComparison.Ordinal);
+        Assert.Contains("FathomConfigSection.Store => \"store\"", generated, StringComparison.Ordinal);
     }
 
     private static (ImmutableArray<Diagnostic> Diagnostics, string Generated) Run(string source)

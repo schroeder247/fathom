@@ -81,7 +81,7 @@ public sealed class NotificationEdgeTests
     }
 
     /// <summary>
-    /// A receiver's words changed in place (<c>Set-FathomContext -Receivers</c> with a new Bind): the name now
+    /// A receiver's words changed in place (<c>Set-FathomConfig -Receivers</c> with a new Bind): the name now
     /// describes another socket, so the factory closes the old one and opens the new — not hands back the
     /// listener on the port the configuration no longer says.
     /// </summary>

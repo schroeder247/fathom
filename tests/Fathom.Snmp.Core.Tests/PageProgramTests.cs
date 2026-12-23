@@ -26,7 +26,7 @@ public sealed partial class PageProgramTests
 {
     // What a tutorial page starts from, as its Prerequisites say: the Setup, and for some pages step 2's configuration and context.
     private static readonly string[] Setup = ["tutorial-index-usings", "tutorial-index-setup"];
-    private static readonly string[] Environment = [.. Setup, "tutorial-the-environment-configuration", "tutorial-the-environment-context"];
+    private static readonly string[] Environment = [.. Setup, "tutorial-the-environment-configuration", "tutorial-the-environment-host"];
 
     [Theory]
     [InlineData("01-read-a-device.md", false)]

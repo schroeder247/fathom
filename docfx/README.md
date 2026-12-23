@@ -81,7 +81,7 @@ typed. `design/DOCS-PLAN.md` §4 has the rules.
   by", "pinned by", …) that no test file names, and on a `src/…` or `tests/…` `file.cs:line` citation that does
   not resolve.
 - `SnippetTests` and `ConfigurationPairTests` (`tests/Fathom.Snmp.Core.Tests`) fail on a C# fence that differs from
-  its region, and on a YAML fence that is not the configuration its paired C# builds.
+  its region, and on a YAML fence that is not the config its paired C# builds.
 - `MirroredPageTests` (`tests/Fathom.Snmp.Core.Tests`) fails while `rfc-conformance.md` is behind its source.
 
 Nothing checks dead links, TOC coverage or YAML style; those are review's. `articles/reference/feature-catalog.md` is the completeness ledger — every public entry verb and

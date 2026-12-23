@@ -53,14 +53,14 @@ public sealed class ConfigurationInForceTests
         await using (provider)
         {
             ISnmpChannel channel = provider.GetRequiredKeyedService<ISnmpChannel>("core-1");
-            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
-            FathomConfiguration good = options.CurrentValue;
+            IOptionsMonitor<FathomConfig> options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
+            FathomConfig good = options.CurrentValue;
             int heard = 0;
             using IDisposable? listening = options.OnChange(_ => heard++);
 
             file.Write(("Fathom:Targets:core-1:Address", address), ("Fathom:Targetz:core-2:Address", "192.0.2.9"));   // a typo: a key the graph does not have
 
-            FathomConfiguration inForce = options.CurrentValue;                                    // read, not thrown: the last one that validated
+            FathomConfig inForce = options.CurrentValue;                                    // read, not thrown: the last one that validated
             Assert.Equal(good.Environments["default"].Targets.Keys, inForce.Environments["default"].Targets.Keys);
             Assert.Equal("core-1", (await channel.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
             Assert.Equal("core-1", provider.GetRequiredKeyedService<ISnmpChannel>("core-1").Target.Name);
@@ -87,7 +87,7 @@ public sealed class ConfigurationInForceTests
         services.AddSnmp(root.GetSection("Fathom"));
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        Exception refused = Assert.ThrowsAny<Exception>(() => provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue);
+        Exception refused = Assert.ThrowsAny<Exception>(() => provider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue);
         Assert.Contains("Targetz", refused.Message, StringComparison.Ordinal);
     }
 

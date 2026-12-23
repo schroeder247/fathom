@@ -9,8 +9,8 @@ using Microsoft.Extensions.Configuration;
 namespace Fathom;
 
 /// <summary>
-/// <b>The stores a process has open.</b> Each is a configuration of its own over the kind's provider, never merged into
-/// Fathom's, so nothing in a vault can become a key of the configuration. One is opened the first time a secret in it is
+/// <b>The stores a process has open.</b> Each is a config of its own over the kind's provider, never merged into
+/// Fathom's, so nothing in a vault can become a key of the config. One is opened the first time a secret in it is
 /// asked for and shared by everything that declares the same store, so a reload that changes nothing about it asks the
 /// vault nothing.
 /// </summary>
@@ -23,7 +23,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
 
     private readonly ConcurrentDictionary<string, Opened> _open = new(StringComparer.Ordinal);
 
-    /// <summary>The kinds a configuration may name.</summary>
+    /// <summary>The kinds a config may name.</summary>
     public IEnumerable<string> Kinds => _kinds.Keys.Order(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Whether a kind is registered.</summary>
@@ -31,7 +31,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
     public bool Has(string kind) => _kinds.ContainsKey(kind);
 
     /// <summary>The store a declaration means, opened when first asked for something.</summary>
-    /// <param name="name">Its name in the configuration.</param>
+    /// <param name="name">Its name in the config.</param>
     /// <param name="options">Its declaration.</param>
     /// <exception cref="InvalidOperationException">Its kind is not registered.</exception>
     public Opened Of(string name, FathomSecretStoreOptions options)
@@ -44,7 +44,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
         return _open.GetOrAdd(declared, _ => new Opened(name, kind, options.Settings.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase)));
     }
 
-    /// <summary>Close every store but these: one no configuration declares any more holds no secret of it.</summary>
+    /// <summary>Close every store but these: one no config declares any more holds no secret of it.</summary>
     /// <param name="declared">The stores in use.</param>
     public void Keep(IEnumerable<Opened> declared)
     {
@@ -66,7 +66,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
 
     /// <summary>What is wrong with a value a store gave, or <see langword="null"/>.</summary>
     /// <param name="value">The value.</param>
-    // One step from the configuration to the secret: a store that answers with another reference, or a token, would have
+    // One step from the config to the secret: a store that answers with another reference, or a token, would have
     // its text used as the secret.
     public static string? Fault(string value)
         => value.Length == 0 ? "is empty"
@@ -82,7 +82,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
         private readonly Lock _loading = new();
         private ImmutableDictionary<string, ProtectedSecret> _held = ImmutableDictionary.Create<string, ProtectedSecret>(StringComparer.OrdinalIgnoreCase);
 
-        /// <summary>Its name in the configuration.</summary>
+        /// <summary>Its name in the config.</summary>
         public string Name => name;
 
         /// <summary>Its kind.</summary>
@@ -93,7 +93,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
 
         /// <summary>
         /// The secrets at these keys. Asks the store only for those not held yet: a secret that was missing is looked for
-        /// again, and one that is held is not, so a configuration that changed elsewhere asks the vault nothing. A key is
+        /// again, and one that is held is not, so a config that changed elsewhere asks the vault nothing. A key is
         /// absent from the answer when the store has nothing there.
         /// </summary>
         /// <param name="keys">The keys.</param>
@@ -114,7 +114,7 @@ internal sealed class FathomSecretStores(IEnumerable<FathomSecretStoreKind> kind
         /// Read these again, and hold no others. A secret the store cannot give stays as it was last read, and
         /// <see cref="Stale"/> says why.
         /// </summary>
-        /// <param name="keys">The keys the configuration refers to.</param>
+        /// <param name="keys">The keys the config refers to.</param>
         /// <returns>How many changed.</returns>
         public int Refresh(IReadOnlyCollection<string> keys)
         {

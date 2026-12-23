@@ -56,10 +56,10 @@ internal static class WalkAndTables
         #endregion
     }
 
-    public static async Task EveryTargetAsync(FathomContext context)
+    public static async Task EveryTargetAsync(FathomHost fathom)
     {
         #region walk-and-tables-every-target
-        await foreach (var device in context.Environments.WalkAsync("ifTable").GroupBy(cell => cell.Target))
+        await foreach (var device in fathom.Environments.WalkAsync("ifTable").GroupBy(cell => cell.Target))
             Console.WriteLine($"{device.Key}: {device.Count()} cells");
         #endregion
     }

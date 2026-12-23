@@ -17,7 +17,7 @@ namespace Fathom.Core.Tests;
 /// container (<c>services.AddFathom(snmp =&gt; …)</c>), the container, whose configuration is what it holds. The YAML fence is headed
 /// <c>&lt;!-- configuration: name --&gt;</c> and keeps its comments, because a person wrote it — so this binds it with the
 /// product's own YAML reader, the strict binder and the graph's validator, and holds it to the method's configuration,
-/// compared as <see cref="FathomConfiguration.ToJson"/> writes each with a map's keys in any order. A key renamed in the
+/// compared as <see cref="FathomConfig.ToJson"/> writes each with a map's keys in any order. A key renamed in the
 /// code fails the YAML's bind; a value changed on one side and not the other fails the comparison; neither can drift alone.
 /// </summary>
 public sealed partial class ConfigurationPairTests
@@ -27,7 +27,7 @@ public sealed partial class ConfigurationPairTests
     [Fact]
     public void Every_configuration_a_page_shows_is_the_same_in_its_yaml_and_its_code()
     {
-        IReadOnlyDictionary<string, Func<FathomConfiguration>> examples = Examples();
+        IReadOnlyDictionary<string, Func<FathomConfig>> examples = Examples();
         var problems = new List<string>();
         var shown = new HashSet<string>(StringComparer.Ordinal);
 
@@ -40,29 +40,29 @@ public sealed partial class ConfigurationPairTests
                 string name = pair.Groups["name"].Value;
                 shown.Add(name);
                 if (!text.Contains($"<!-- snippet: {name} -->", StringComparison.Ordinal))
-                    problems.Add($"{relative}: configuration '{name}' is shown as YAML only; its C# (<!-- snippet: {name} -->) belongs beside it");
-                if (!examples.TryGetValue(name, out Func<FathomConfiguration>? build))
+                    problems.Add($"{relative}: config '{name}' is shown as YAML only; its C# (<!-- snippet: {name} -->) belongs beside it");
+                if (!examples.TryGetValue(name, out Func<FathomConfig>? build))
                 {
-                    problems.Add($"{relative}: configuration '{name}' names no [ConfigurationExample] method under samples/");
+                    problems.Add($"{relative}: config '{name}' names no [ConfigurationExample] method under samples/");
                     continue;
                 }
 
                 string file, code;
-                try { file = Canonical(FathomConfiguration.ToJson(Bound(pair.Groups["yaml"].Value))); }
+                try { file = Canonical(FathomConfig.ToJson(Bound(pair.Groups["yaml"].Value))); }
                 catch (Exception refused) when (refused is InvalidOperationException or FormatException or ArgumentException)
                 {
-                    problems.Add($"{relative}: configuration '{name}': the YAML does not bind: {refused.Message}");
+                    problems.Add($"{relative}: config '{name}': the YAML does not bind: {refused.Message}");
                     continue;
                 }
 
-                code = Canonical(FathomConfiguration.ToJson(build()));
-                if (file != code) problems.Add($"{relative}: configuration '{name}': the YAML and the C# differ\n    yaml: {file}\n    code: {code}");
+                code = Canonical(FathomConfig.ToJson(build()));
+                if (file != code) problems.Add($"{relative}: config '{name}': the YAML and the C# differ\n    yaml: {file}\n    code: {code}");
             }
         }
 
         problems.AddRange(examples.Keys.Where(name => !shown.Contains(name)).Order(StringComparer.Ordinal)
             .Select(name => $"[ConfigurationExample(\"{name}\")] is shown on no page"));
-        Assert.True(problems.Count == 0, "configurations whose two faces disagree:\n  " + string.Join("\n  ", problems));
+        Assert.True(problems.Count == 0, "configs whose two faces disagree:\n  " + string.Join("\n  ", problems));
     }
 
     /// <summary>
@@ -113,11 +113,11 @@ public sealed partial class ConfigurationPairTests
     [GeneratedRegex(@"^\[FathomSection\(""(?<name>\w+)""\)\]", RegexOptions.Multiline)]
     private static partial Regex Claimed();
 
-    // The YAML as a host reads it: the product's YAML provider, the strict binder FathomConfiguration.Bind uses, and the
+    // The YAML as a host reads it: the product's YAML provider, the strict binder FathomConfig.Bind uses, and the
     // graph's validator -- every rule of it but one: whether a path names something on THIS machine. A page's paths are
     // the reader's (/usr/share/snmp/mibs, captures/core-1.json); the validator is right to refuse them at a real start,
     // and a page is right to show them.
-    private static FathomConfiguration Bound(string yaml, IReadOnlyCollection<string>? claimed = null)
+    private static FathomConfig Bound(string yaml, IReadOnlyCollection<string>? claimed = null)
     {
         string folder = Directory.CreateTempSubdirectory("fathom-pair-").FullName;
         try
@@ -128,18 +128,18 @@ public sealed partial class ConfigurationPairTests
             {
                 // What the core binds once the parts have claimed theirs: the file without the claimed sections.
                 KeyValuePair<string, string?>[] core = [.. root.AsEnumerable().Where(pair => pair.Value is not null && !claimed.Any(name =>
-                    pair.Key.StartsWith($"{FathomConfiguration.Section}:{name}", StringComparison.OrdinalIgnoreCase)
-                    && (pair.Key.Length == FathomConfiguration.Section.Length + 1 + name.Length || pair.Key[FathomConfiguration.Section.Length + 1 + name.Length] == ':')))];
+                    pair.Key.StartsWith($"{FathomConfig.Section}:{name}", StringComparison.OrdinalIgnoreCase)
+                    && (pair.Key.Length == FathomConfig.Section.Length + 1 + name.Length || pair.Key[FathomConfig.Section.Length + 1 + name.Length] == ':')))];
                 (root as IDisposable)?.Dispose();
                 root = new ConfigurationBuilder().AddInMemoryCollection(core).Build();
             }
 
-            IConfigurationSection section = root.GetSection(FathomConfiguration.Section);
-            try { return FathomConfiguration.Bind(section); }
+            IConfigurationSection section = root.GetSection(FathomConfig.Section);
+            try { return FathomConfig.Bind(section); }
             catch (InvalidOperationException refused) when (refused.Message.Split('\n').Where(line => line.TrimStart().StartsWith('•')).All(line => line.Contains("does not exist", StringComparison.Ordinal)))
             {
                 // Refused for this machine's paths alone: the same strict binder, without the existence check.
-                var options = new FathomConfiguration();
+                var options = new FathomConfig();
                 section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true);
                 return options;
             }
@@ -160,7 +160,7 @@ public sealed partial class ConfigurationPairTests
     private static string Canonical(string json) => Sorted(Read(System.Text.Json.Nodes.JsonNode.Parse(json)))?.ToJsonString() ?? "null";
 
     private static readonly string DefaultMibs =
-        System.Text.Json.Nodes.JsonNode.Parse(FathomConfiguration.ToJson(new FathomConfiguration { Mibs = new SnmpMibOptions() }))?["Mibs"]?.ToJsonString() ?? "null";
+        System.Text.Json.Nodes.JsonNode.Parse(FathomConfig.ToJson(new FathomConfig { Mibs = new SnmpMibOptions() }))?["Mibs"]?.ToJsonString() ?? "null";
 
     private static System.Text.Json.Nodes.JsonNode? Read(System.Text.Json.Nodes.JsonNode? node)
     {
@@ -170,11 +170,11 @@ public sealed partial class ConfigurationPairTests
         {
             System.Text.Json.Nodes.JsonObject environments = graph["Environments"] as System.Text.Json.Nodes.JsonObject ?? [];
             graph["Environments"] = environments;
-            if (environments[FathomConfiguration.DefaultEnvironment] is not System.Text.Json.Nodes.JsonObject held)
+            if (environments[FathomConfig.DefaultEnvironment] is not System.Text.Json.Nodes.JsonObject held)
             {
-                held = System.Text.Json.Nodes.JsonNode.Parse(FathomConfiguration.ToJson(new FathomConfiguration().Environment(FathomConfiguration.DefaultEnvironment, _ => { })))?["Environments"]?[FathomConfiguration.DefaultEnvironment]?.AsObject() ?? [];
+                held = System.Text.Json.Nodes.JsonNode.Parse(FathomConfig.ToJson(new FathomConfig().Environment(FathomConfig.DefaultEnvironment, _ => { })))?["Environments"]?[FathomConfig.DefaultEnvironment]?.AsObject() ?? [];
                 held = (System.Text.Json.Nodes.JsonObject)held.DeepClone();
-                environments[FathomConfiguration.DefaultEnvironment] = held;
+                environments[FathomConfig.DefaultEnvironment] = held;
             }
             System.Text.Json.Nodes.JsonObject into = held["Targets"] as System.Text.Json.Nodes.JsonObject ?? [];
             held["Targets"] = into;
@@ -197,17 +197,17 @@ public sealed partial class ConfigurationPairTests
 
     // Every [ConfigurationExample] method of the documentation's programs -- the pages' snippets and the cookbook's
     // recipes -- by name. Each program declares its own attribute; it is matched by name.
-    private static IReadOnlyDictionary<string, Func<FathomConfiguration>> Examples()
+    private static IReadOnlyDictionary<string, Func<FathomConfig>> Examples()
     {
-        var examples = new Dictionary<string, Func<FathomConfiguration>>(StringComparer.Ordinal);
+        var examples = new Dictionary<string, Func<FathomConfig>>(StringComparer.Ordinal);
         foreach (MethodInfo method in new[] { "Snippets", "Cookbook" }.Select(Assembly.Load)
             .SelectMany(programs => programs.GetTypes())
             .SelectMany(type => type.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)))
         {
             if (method.GetCustomAttributes().FirstOrDefault(attribute => attribute.GetType().Name == "ConfigurationExampleAttribute") is not { } marked) continue;
             string name = (string)marked.GetType().GetProperty("Name")!.GetValue(marked)!;
-            Assert.True(method.GetParameters().Length == 0 && (method.ReturnType == typeof(FathomConfiguration) || typeof(ServiceProvider).IsAssignableFrom(method.ReturnType)),
-                $"{method.DeclaringType!.Name}.{method.Name}: a [ConfigurationExample] method takes nothing and returns the FathomConfiguration it built, or the container it composed");
+            Assert.True(method.GetParameters().Length == 0 && (method.ReturnType == typeof(FathomConfig) || typeof(ServiceProvider).IsAssignableFrom(method.ReturnType)),
+                $"{method.DeclaringType!.Name}.{method.Name}: a [ConfigurationExample] method takes nothing and returns the FathomConfig it built, or the container it composed");
             Assert.True(examples.TryAdd(name, () => Configured(method.Invoke(null, null)!)), $"[ConfigurationExample(\"{name}\")] is declared twice");
         }
 
@@ -215,11 +215,11 @@ public sealed partial class ConfigurationPairTests
     }
 
     // What a region built: the configuration itself, or the one a container it composed holds -- read, then released.
-    private static FathomConfiguration Configured(object built)
+    private static FathomConfig Configured(object built)
     {
-        if (built is FathomConfiguration configuration) return configuration;
+        if (built is FathomConfig configuration) return configuration;
         using var services = (ServiceProvider)built;
-        return services.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return services.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 
     // The documentation's pages, the repository's README, and the cookbook's README, which shows the same recipes where

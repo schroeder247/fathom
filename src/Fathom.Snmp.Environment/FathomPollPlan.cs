@@ -32,7 +32,7 @@ public sealed record FathomPollPlan(IReadOnlyList<SnmpObjectReference> Objects, 
     public bool IsDeclared { get; init; }
 
     /// <summary>
-    /// <see cref="Declared"/>, of these objects alone: the polls the configuration's variables already declare that read any
+    /// <see cref="Declared"/>, of these objects alone: the polls the config's variables already declare that read any
     /// of them. It never adds a poll, so a device that polls none of them contributes nothing.
     /// </summary>
     /// <param name="objects">What to watch.</param>

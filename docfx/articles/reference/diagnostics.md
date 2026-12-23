@@ -4,12 +4,12 @@ Every event the SDK logs, by id. The tables below are rendered from the `[Logger
 that declares one, and `DesignConformanceTests.The_diagnostics_page_shows_the_catalogue_block_by_block` diffs them
 against this page, so they cannot rot; `docs/EVENT-IDS.md` is the same catalogue as one table. Categories are
 `Fathom.{Kind}.{path}` (`FathomLogKind`: `Reads`, `Polls`, `Wire`, `Rules`; the path is the node's place in the tree), so
-a level set on a node in the configuration (`Logging: { Level: Debug }`) is a filter rule on exactly its categories.
+a level set on a node in the config (`Logging: { Level: Debug }`) is a filter rule on exactly its categories.
 
 A record that reports a target carries it as structured state (`[LogProperties]`), and the target's community
 and USM passphrases are classified `[Secret]`. `AddFathom` registers an erasing redactor for that classification
 but does not enable redaction: a library does not reconfigure its host's logging, so an application host calls
-`builder.Logging.EnableRedaction()` itself. A `FathomContext` *is* the host — the PowerShell module and the CLI
+`builder.Logging.EnableRedaction()` itself. A `FathomHost` *is* the host — the PowerShell module and the CLI
 run on one — so it enables redaction, and the shell's streams and the CLI's stderr only ever see the value erased.
 
 ## The ranges
@@ -27,7 +27,7 @@ run on one — so it enables redaction, and the shell's streams and the CLI's st
 
 ## Every event
 
-A level of `None` is the configuration's: the method takes its level from whatever asked for the event, so a rule
+A level of `None` is the config's: the method takes its level from whatever asked for the event, so a rule
 (1010), an `Audit` policy (1015), the `log` sink (1023) and the `spikes` sink (1400) each log at the level they name.
 
 ### 10xx: reads and polls
@@ -43,8 +43,8 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Watching` | `{Node}: watching {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
-| Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
-| Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the configuration changed but the tree could not follow it; the tree is as it was` |
+| Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the config changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
+| Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the config changed but the tree could not follow it; the tree is as it was` |
 | Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
 | Fathom.Snmp.Hosting | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
@@ -61,9 +61,9 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1023 | None | `FathomLog.Sample` | `{Environment}/{Scope}/{Target}: {ObjectName} = {Value} at {At}` |
 | Fathom.Snmp.Hosting | 1024 | Error | `FathomLog.SinkFailed` | `sink '{Sink}' ({Kind}) stopped on a failure; the plane continues without it` |
 | Fathom.Snmp.Hosting | 1025 | Information | `FathomLog.SinkStarted` | `sink '{Sink}' ({Kind}) is fed{Where}` |
-| Fathom.Snmp.Hosting | 1026 | Error | `FathomLog.SinksRefused` | `the changed configuration's sinks were refused; the sinks fed before stay as they were` |
-| Fathom.Snmp.Hosting | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
-| Fathom.Snmp.Hosting | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
+| Fathom.Snmp.Hosting | 1026 | Error | `FathomLog.SinksRefused` | `the changed config's sinks were refused; the sinks fed before stay as they were` |
+| Fathom.Snmp.Hosting | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed config's change was not taken; the last good config stays live: {Reason}` |
+| Fathom.Snmp.Hosting | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed config validates again; its change is taken` |
 | Fathom.Snmp.Hosting | 1029 | Warning | `FathomLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
 | Fathom.Snmp.Hosting | 1030 | Warning | `FathomLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
 | Fathom.Snmp.Hosting | 1031 | Error | `FathomLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
@@ -81,7 +81,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Hosting | 1043 | Information | `FathomLog.ReadRecovered` | `{Node}: {Verb} {What} answered again, after {Failures} failed read(s)` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Hosting | 1046 | Information | `FathomLog.ConfigurationWritten` | `Configuration key '{Key}' was written over HTTP by '{User}'` |
-| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
+| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of config key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 | Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
@@ -149,7 +149,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 | Fathom.Snmp.Core | 1507 | Information | `Log.Withheld` | `Notification {TrapOid} withheld from {Target}: {Reason} (RFC 3413 §3.3)` |
 | Fathom.Snmp.Core | 1508 | Information | `Log.Filtered` | `Notification {TrapOid} not sent to {Target}: filter profile {Profile} does not hold {Object} (RFC 3413 §6)` |
-| Fathom.Snmp.Core | 1509 | Error | `NotificationLog.ReceiverNotOpened` | `Receiver '{Receiver}', written into the running configuration, could not be opened: {Reason}` |
+| Fathom.Snmp.Core | 1509 | Error | `NotificationLog.ReceiverNotOpened` | `Receiver '{Receiver}', written into the running config, could not be opened: {Reason}` |
 
 ### 16xx: the listener and its sockets
 
@@ -162,7 +162,7 @@ A level of `None` is the configuration's: the method takes its level from whatev
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
 | Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
 | Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
-| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running configuration, could not be bound: {Reason}` |
+| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running config, could not be bound: {Reason}` |
 | Fathom.Snmp.Core | 1607 | Warning | `ListenerLog.CommunitiesClosed` | `Agent '{Agent}' serves v3 and names no community, so it answers no v1 or v2c request. Set Fathom:Agents:{Agent}:Community (or Communities) to answer a community as well` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |
@@ -254,13 +254,13 @@ SDK logs is on this list or one of the two after it, and
 <!-- failures: logged, not thrown -->
 - **1006** a poll tick failed: the cadence continues and the objects are asked again next tick; `FathomPollStatus.Failures` counts it. Said once a streak: the next failed ticks are Debug (1040), and **1041** says when the node answers again.
 - **1311** a target's circuit opened: each request to it fails at once, unsent, as `SnmpUnreachableException` with `Reason` `CircuitOpen`, until the break passes; **1312** says when it probes and **1313** when it closes.
-- **1009** the configuration changed but the tree could not follow it: the tree is as it was.
+- **1009** the config changed but the tree could not follow it: the tree is as it was.
 - **1012** a service could not be resolved: its last known endpoints stand.
 - **1014** the MIB corpus changed but could not be imported again: the corpus is as it was.
 - **1021** a device could not be identified: it is composed as declared.
 - **1024** a sink stopped on a failure: the plane continues without it.
-- **1026** a changed configuration named a sink kind nobody registered, or a `Where` that does not parse: the sinks fed before stay as they were.
-- **1027** the followed configuration changed to one that does not validate: the last good configuration stays live, and **1028** says when it validates again and the change is taken.
+- **1026** a changed config named a sink kind nobody registered, or a `Where` that does not parse: the sinks fed before stay as they were.
+- **1027** the followed config changed to one that does not validate: the last good config stays live, and **1028** says when it validates again and the change is taken.
 - **1030** a rule could not be judged against a sample (its `When` threw): the other rules continue, and it is still asked of every sample, its later failures unsaid.
 - **1031** the plane's rules or its policies stopped on a failure: the plane and its other readers continue.
 - **1035** a policy's hold on a target ended, but the tree could not be routed again: its polls stay as they were until the next change routes it.
@@ -275,9 +275,9 @@ SDK logs is on this list or one of the two after it, and
 - **1623** the agent or receiver held back more lines like one of those in the ten seconds after it said one: the
   count is said with the next one, and usmStats still counts every refusal.
 - **1601** the agent failed handling a request: that request goes unanswered, and the listener goes on serving the rest.
-- **1606** an agent written into a running configuration could not be bound (its port is taken, its `Serves` file is
+- **1606** an agent written into a running config could not be bound (its port is taken, its `Serves` file is
   missing or unreadable): it does not serve, and every other agent goes on serving.
-- **1509** a receiver written into a running configuration could not be opened (its port is taken, its address does
+- **1509** a receiver written into a running config could not be opened (its port is taken, its address does
   not resolve): the others keep receiving, and the next change that fixes it opens it.
 - **1308** a TLS session to an agent failed, opening or later: everything waiting on it fails as unreachable, and the
   next request opens another.
@@ -321,9 +321,9 @@ SDK logs is on this list or one of the two after it, and
   receives nothing; the composition says so each time the tree is composed, and goes on.
 - **1039** one target name declared at more than one place in an environment: a lookup by that name refuses and lists
   the paths, so ask by path or give each its own name.
-- **1047** a write of a configuration key over HTTP was refused: the key's section is not one `Api:WritableSections`
-  names, or the configuration it would make is invalid. The event names the user and the key, never the value; the
-  configuration stands as it was.
+- **1047** a write of a config key over HTTP was refused: the key's section is not one `Api:WritableSections`
+  names, or the config it would make is invalid. The event names the user and the key, never the value; the
+  config stands as it was.
 - **1029** a neighbour-discovery seed names no target in its environment: it explores nothing, and the event lists the
   targets the environment holds.
 - **1032** a reader of the plane fell behind: it is losing its oldest samples, never a poll; **1033** says how many once
@@ -364,7 +364,7 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 | Package | Spans | Metrics |
 | --- | --- | --- |
 | `Fathom.Snmp.Environment` | `fathom.poll`, `fathom.identify`, `fathom.explore`, `fathom.reconcile` | `fathom.poll.duration`, `fathom.reconcile.duration`, `fathom.targets`, `fathom.plane.readers`, `fathom.plane.dropped`, `fathom.sink.samples`, `fathom.sink.failures` |
-| `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.configuration.reload` | `fathom.discovery.duration`, `fathom.configuration.reload.duration` |
+| `Fathom.Snmp.Hosting` | `fathom.discovery`, `fathom.config.reload` | `fathom.discovery.duration`, `fathom.config.reload.duration` |
 | `Fathom.Snmp.Core` | `SNMP get`, `SNMP get_next`, `SNMP get_bulk`, `SNMP set`, `SNMP walk`, `SNMP discover`, `SNMP trap`, `SNMP inform`, `SNMP session_setup`, `fathom.mib.import` | `snmp.client.operation.duration`, `snmp.client.retransmits`, `snmp.client.active_requests`, `snmp.server.operation.duration`, `snmp.server.rejected`, `snmp.notification.sent`, `snmp.notification.received`, `snmp.notification.dropped`, `snmp.session.active`, `snmp.session.setup.duration`, `snmp.usm.stats`, `snmp.engine.boots`, `fathom.host.udp.undelivered`, `fathom.mib.import.duration` |
 | `Fathom.Snmp.Mib.Runtime` | `fathom.mib.compile` (tagged `fathom.mib.source`, the file's name) | `fathom.mib.compile.duration` |
 | `Fathom.Snmp.AgentX` | `AgentX get`, `AgentX get_next`, `AgentX get_bulk`, `AgentX test_set`, `AgentX commit_set`, `AgentX undo_set`, `AgentX cleanup_set`, `AgentX notify` | `fathom.agentx.dispatch.duration`, `fathom.agentx.dispatched`, `fathom.agentx.timeouts`, `fathom.agentx.sessions`, `fathom.agentx.registrations`, `fathom.agentx.notifications`, `fathom.agentx.opened` |
@@ -374,7 +374,7 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
   a v3 agent's engine, is a span of its own beneath the first operation that needed it. A walk's duration is the time spent
   waiting on the device, not the time your loop took between rows.
 - **A request an agent answers is a server span**, named as the client's is and a trace of its own: SNMP carries no trace
-  context, so the two sides cannot be joined. It names who asked (`client.address`, `client.port`); the metrics never do. An
+  host, so the two sides cannot be joined. It names who asked (`client.address`, `client.port`); the metrics never do. An
   error-status is an answer, so its span carries `error.type` and is not in error.
 - **What a listener does not take is counted** in `snmp.server.rejected`, and `error.type` says why: `undecodable`,
   `declined` (the agent stayed silent, as it does for a community it does not accept), `below_level`, `no_engine` (a v3
@@ -396,14 +396,14 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
 - **Metrics leave the device out.** A series per device is more than a large estate's exporter keeps: OpenTelemetry's .NET
   SDK folds a metric's series past 2,000 into one by default. Set [`Telemetry: { PerDevice: true }`](config-file.md#telemetry)
   to tag `fathom.poll.duration` with `fathom.node`, and `snmp.client.operation.duration` and `snmp.client.retransmits` with
-  `server.address` and `server.port`. The spans, the log events and `FathomContext.Status` name the device either way.
+  `server.address` and `server.port`. The spans, the log events and `FathomHost.Status` name the device either way.
 - **Every poll tick is a trace of its own**, with each operation it asked for beneath it. It never joins the trace of the request
   or the reload that started the poll.
 
 Every name, and every tag, is a constant of `FathomTelemetryNames` (`PollDuration`, `SpanPoll`, `TagNode`…), and AgentX's
 of `SnmpAgentXTelemetryNames`, so a view or
 an alert written in code names them. What SNMP defines is named `snmp.*`, what Fathom adds `fathom.*`, on metrics and spans
-alike; `error.type`, `server.address`, `server.port` and `network.transport` are the semantic conventions' own. In process, `FathomContext.Status` is the same state
+alike; `error.type`, `server.address`, `server.port` and `network.transport` are the semantic conventions' own. In process, `FathomHost.Status` is the same state
 folded up the tree. See [Scale an environment](../how-to/scale-an-environment.md).
 
 `fathom` sends all of it when `OTEL_EXPORTER_OTLP_ENDPOINT` names a collector:

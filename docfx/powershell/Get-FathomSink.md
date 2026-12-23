@@ -10,17 +10,17 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The sinks the context holds.
+The sinks the config holds.
 
 ## SYNTAX
 
 ```
-Get-FathomSink [[-Name] <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+Get-FathomSink [[-Name] <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-FathomSink lists the sinks the context holds, every one or those whose names match -Name (wildcards allowed), as the context now has them: credentials withheld, each with its Name and its Context. Pipe one into Set-FathomSink or Remove-FathomSink to change it.
+Get-FathomSink lists the sinks the config holds, every one or those whose names match -Name (wildcards allowed), as the config now has them: credentials withheld, each with its Name and its Config. Pipe one into Set-FathomSink or Remove-FathomSink to change it.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -60,17 +60,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: True
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
