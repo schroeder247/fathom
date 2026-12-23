@@ -30,7 +30,7 @@ Get-SnmpIdentity asks a device what it is — `sysObjectID`, `sysDescr` and the 
 
 Without -Target it asks every target of the context's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
 
--Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know is a terminating error; a named device that does not answer writes a non-terminating error, so a piped list of names carries on past it.
+-Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 

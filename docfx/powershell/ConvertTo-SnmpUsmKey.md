@@ -25,7 +25,7 @@ RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involv
 
 It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
-A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
+A passphrase shorter than the eight octets RFC 3414 §11.2 asks for is refused (`PassphraseTooShort`). It is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
 The lab the examples below run against is described in about_Fathom.
 

@@ -40,7 +40,7 @@ public sealed class FathomConfigurationSource(IDictionary? configuration = null)
 /// <c>Load</c>: project the source of truth into the flat map. A <c>Set</c> writes the tree and re-projects,
 /// keeping the framework's contract that a set is silent until a reload is announced.
 /// </summary>
-internal sealed class FathomConfigurationProvider(FathomConfigurationSource source) : ConfigurationProvider
+internal sealed class FathomConfigurationProvider(FathomConfigurationSource source) : FathomIndexedProvider
 {
     /// <summary>The tree this provider projects.</summary>
     internal IDictionary Tree => source.Tree;
@@ -519,7 +519,7 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     }
 
     // The last good configuration's keys: the framework's own provider storage and lookup, replaced whole on a good change.
-    private sealed class Snapshot : ConfigurationProvider
+    private sealed class Snapshot : FathomIndexedProvider
     {
         public bool HasValues => Data.Values.Any(value => value is not null);
 

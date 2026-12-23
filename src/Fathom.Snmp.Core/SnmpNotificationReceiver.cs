@@ -95,7 +95,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     private readonly ILogger? _logger;
     private readonly SnmpServerTelemetry _telemetry;
     private readonly SnmpLogGate _undecodable, _refused;                                   // said once a window (beta SEC-005)
-    private readonly UsmEngine? _usm;
+    private readonly Func<UsmEngine?>? _usm;                                              // asked per v3 datagram, by the receive loop alone
     private readonly Task _receiving;
     private readonly Task _handingOn;
     private long _dropped;
@@ -135,6 +135,22 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         TimeProvider? timeProvider = null,
         ILogger? logger = null,
         UsmEngine? usm = null,
+        FathomMetrics? metrics = null)
+        : this(usm is null ? null : () => usm, bind, codec, policy, timeProvider, logger, metrics)
+    {
+    }
+
+    /// <summary>
+    /// A receiver whose v3 half may arrive after it: <paramref name="usm"/> is asked for the engine each time a v3 datagram
+    /// arrives, so users declared while it listens are heard on the socket it has, and nothing waiting in its buffer is lost.
+    /// </summary>
+    internal UdpSnmpNotificationReceiver(
+        Func<UsmEngine?>? usm,
+        IPEndPoint bind,
+        ISnmpCodec? codec = null,
+        FathomStreamPolicy? policy = null,
+        TimeProvider? timeProvider = null,
+        ILogger? logger = null,
         FathomMetrics? metrics = null)
     {
         ArgumentNullException.ThrowIfNull(bind);
@@ -350,7 +366,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
     /// </summary>
     private async Task ReceiveV3Async(SnmpSocketSet.Received received, CancellationToken token)
     {
-        if (_usm is null)
+        if (_usm?.Invoke() is not { } usm)
         {
             if (_undecodable.Admit(_logger)) _logger?.NotificationUndecodable(received.From.ToString(), "an SNMPv3 message, and this receiver has no USM engine to open it");
             _telemetry.Refused(SnmpServerTelemetry.NoEngine);
@@ -361,7 +377,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         UsmEngine.UsmOutcome outcome;
         try
         {
-            outcome = await _usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+            outcome = await usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {

@@ -44,17 +44,25 @@ public sealed class ConvertToSnmpUsmKeyCommand : PSCmdlet
     {
         var key = new PSObject();
         key.Properties.Add(new PSNoteProperty("Auth", Auth));
-        string passphrase = SecretTextTransformationAttribute.Reveal(Passphrase)!;
+        string passphrase = Checked(SecretTextTransformationAttribute.Reveal(Passphrase)!, nameof(Passphrase));
         key.Properties.Add(new PSNoteProperty("AuthKey", Convert.ToHexString(UsmCrypto.Ku(Auth, passphrase))));
         if (Priv is not PrivProtocol.None)
         {
             key.Properties.Add(new PSNoteProperty("Priv", Priv));
             // The privacy key expands under the AUTHENTICATION hash (RFC 3414 §2.6): the priv protocol says how
             // long the localized key must be, never how the passphrase is expanded.
-            key.Properties.Add(new PSNoteProperty("PrivKey", Convert.ToHexString(UsmCrypto.Ku(Auth, SecretTextTransformationAttribute.Reveal(PrivPassphrase) ?? passphrase))));
+            key.Properties.Add(new PSNoteProperty("PrivKey", Convert.ToHexString(UsmCrypto.Ku(Auth, PrivPassphrase is { } priv ? Checked(SecretTextTransformationAttribute.Reveal(priv)!, nameof(PrivPassphrase)) : passphrase))));
         }
 
         key.TypeNames.Insert(0, "Fathom.SnmpUsmKey");
         WriteObject(key);
     }
+
+    // The rule Add-SnmpUser holds a passphrase to, held before it is a key: the hex of a short one looks like any other,
+    // and is a key no agent has, since every agent refuses the passphrase (beta PSB-012). The length, never the text.
+    private static string Checked(string passphrase, string parameter)
+        => System.Text.Encoding.UTF8.GetByteCount(passphrase) is < UsmUser.MinimumPassphraseLength and int octets
+            ? throw FathomRefusals.Refused(
+                $"-{parameter} is {octets} octet(s); RFC 3414 §11.2 requires at least {UsmUser.MinimumPassphraseLength}", "PassphraseTooShort", ErrorCategory.InvalidArgument, null)
+            : passphrase;
 }

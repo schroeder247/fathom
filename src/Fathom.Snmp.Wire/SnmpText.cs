@@ -74,7 +74,8 @@ public static partial class SnmpText
     /// <b>A device's text, made safe to show.</b> A string from a device is its bytes, and anybody can send a trap: written to
     /// a terminal as it came, one clears the screen, renames the window or prints a line that looks like the tool's own. This is
     /// the text with its control characters (C0, DEL and C1)
-    /// as escapes: <c>\x1B</c>, <c>\r</c>, <c>\n</c>. A tab stays. For a view, never for the value: escaped, it is no longer what the device holds.
+    /// as escapes: <c>\x1B</c>, <c>\r</c>, <c>\n</c>, and with the characters that change the direction text is laid out in
+    /// (<c>\u202E</c>, the right-to-left override, and its kind), which show a name as another one (beta PSB-014). A tab stays. For a view, never for the value: escaped, it is no longer what the device holds.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="keepLines">Leave line breaks as they are, for text that is shown over several lines.</param>
@@ -85,13 +86,15 @@ public static partial class SnmpText
         {
             "\r" => "\\r",
             "\n" => "\\n",
-            { } other => string.Create(CultureInfo.InvariantCulture, $"\\x{(int)other[0]:X2}"),
+            [var narrow and <= '\u00FF'] => string.Create(CultureInfo.InvariantCulture, $"\\x{(int)narrow:X2}"),
+            { } other => string.Create(CultureInfo.InvariantCulture, $"\\u{(int)other[0]:X4}"),
         });
     }
 
-    [GeneratedRegex(@"[\p{Cc}-[\t]]")]
+    // The controls, and Unicode's bidirectional ones (UAX #9 §2: the embeddings, overrides and isolates; a mark moves nothing by itself, and Hebrew and Arabic text uses them).
+    [GeneratedRegex(@"[\p{Cc}\u202A-\u202E\u2066-\u2069-[\t]]")]
     private static partial Regex Controls();
 
-    [GeneratedRegex(@"\r(?!\n)|[\p{Cc}-[\t\r\n]]")]
+    [GeneratedRegex(@"\r(?!\n)|[\p{Cc}\u202A-\u202E\u2066-\u2069-[\t\r\n]]")]
     private static partial Regex ControlsWithinLines();
 }

@@ -94,7 +94,11 @@ internal sealed class SnmpNotificationReceiverFactory(
             ? (receiver.Bind.Contains(':', StringComparison.Ordinal) ? literal : new IPEndPoint(literal.Address, 162))
             : new IPEndPoint(SnmpAddress.ResolveHost(receiver.Bind), 162);
 
+        // The engine as it opens, so a configured identity that cannot be kept is refused here; and with no user yet, asked for
+        // again as v3 datagrams arrive, so the first user declared later is heard without closing the socket.
+        UsmEngine? usm = Usm(name, receiver);
         return new UdpSnmpNotificationReceiver(
+            () => usm ??= Usm(name, receiver),
             bind,
             codec,
             // The named factories rather than a mode argument, because the mode IS the policy's name and a
@@ -110,14 +114,13 @@ internal sealed class SnmpNotificationReceiverFactory(
             },
             time,
             loggers?.CreateLogger("Fathom.Notifications"),
-            Usm(name, receiver),
             metrics);
     }
 
     /// <summary>
     /// <b>The v3 half of a receiver</b>, under the users the host registered — the configuration's own security
     /// section, a directory, a keyring — exactly as an agent's is. No store, or an empty one, receives v1 and
-    /// v2c only. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
+    /// v2c only, until it has a user. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
     /// needs no identity of the receiver's, and an inform is answered under one minted for the process.
     /// </summary>
     /// <remarks>

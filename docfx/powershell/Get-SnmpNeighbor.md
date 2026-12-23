@@ -25,7 +25,7 @@ Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPo
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the context has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the context and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
-Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
+Beside a name in the context, the read takes the configuration's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -95,12 +95,12 @@ Get-SnmpNeighbor -Target 127.0.0.1:1162 | Format-List -Property Local, SystemNam
 ```
 
 ```Output
-Local      : device:Gi1/0/24
+Local      : 127.0.0.1:1162:Gi1/0/24
 SystemName : core-1
 PortId     : Gi1/0/1
 ```
 
-Read through an address, the local port is named `device`, since only a target of the context has a name to give it.
+Read through an address, the local port is named by that address, since only a target of the context has a name to give it.
 
 ### EXAMPLE 6
 ```powershell
@@ -160,7 +160,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string for a device given by address, or reached through a neighbour's management address (`public` when not given). Beside a name in the context the configuration's community is used.
+The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.
 
 ```yaml
 Type: String
@@ -175,7 +175,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take, for a device given by address or reached through a neighbour's management address: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context the configuration's timeout is used.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
 
 ```yaml
 Type: TimeSpan
@@ -190,7 +190,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for a device given by address: `V1`, `V2c` or `V3`; v2c when not given. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -205,7 +205,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
 
 ```yaml
 Type: String

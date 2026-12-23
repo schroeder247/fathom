@@ -249,6 +249,12 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ### System.String
 A descriptor or a dotted OID.
 
+### Fathom.SnmpVariableSample
+A sample a read returned: the object it is of.
+
+### Fathom.MibNode
+A node.
+
 ## OUTPUTS
 
 ### Fathom.MibNode

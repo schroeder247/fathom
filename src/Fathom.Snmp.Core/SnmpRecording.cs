@@ -46,11 +46,12 @@ public static class SnmpRecording
     /// <summary>Read a <c>.snmprec</c> recording as the variables it holds.</summary>
     /// <param name="reader">The recording.</param>
     /// <param name="mib">How to name the OIDs; the standard corpus by default.</param>
-    /// <exception cref="FormatException">A line is not <c>OID|TAG|VALUE</c>, names a tag that is not a type, or a variation module; the message names the line.</exception>
+    /// <exception cref="FormatException">A line is not <c>OID|TAG|VALUE</c>, names a tag that is not a type, a variation module, or an object an earlier line holds; the message names the line.</exception>
     public static SnmpVariableSet ReadSnmprec(TextReader reader, SnmpMib? mib = null)
     {
         ArgumentNullException.ThrowIfNull(reader);
         var varbinds = new List<Varbind>();
+        var recorded = new Dictionary<Oid, int>();
         int number = 0;
         while (reader.ReadLine() is { } line)
         {
@@ -59,6 +60,9 @@ public static class SnmpRecording
             string[] fields = line.Split('|', 3);
             if (fields.Length != 3 || !Oid.TryParse(fields[0].TrimStart('.'), out Oid oid))
                 throw new FormatException($"line {number} is not OID|TAG|VALUE: '{Trimmed(line)}'");
+            // One value to an object: which of two was meant is the recording's to say, not a guess here (beta PSB-009).
+            if (!recorded.TryAdd(oid, number))
+                throw new FormatException($"line {number} records {oid} again: line {recorded[oid]} already holds its value");
             string tag = fields[1];
             if (tag.Contains(':', StringComparison.Ordinal))
                 throw new FormatException($"line {number} names a snmpsim variation module ('{tag}'): a recording here is a still picture, and its values do not move");

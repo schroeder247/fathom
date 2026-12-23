@@ -26,7 +26,8 @@ what it answered to -Path in snmpsim's `.snmprec` format: one variable a line, `
 BER type number, an `x` after it when the value is hex. A recording is a fixture: Import-SnmpSnapshot reads it back as
 the variables it holds, and `fathom serve` answers as the device did, as do snmpsim and LibreNMS's test suite, which
 keep their devices in the same format. The walk shows its progress; -WhatIf says what would be recorded and walks
-nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded.
+nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded. A folder that
+does not exist is an error (`PathNotFound`) before the device is asked anything.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
