@@ -7,7 +7,7 @@ using Fathom.Snmp;
 namespace Fathom.Cli;
 
 /// <summary>
-/// <b><c>fathom trap</c> and <c>fathom traps</c>: notifications, sent and heard.</b> The sender is the host's own
+/// <b><c>fathom trap send</c> and <c>fathom trap listen</c>: notifications, sent and heard.</b> The sender is the host's own
 /// (<see cref="ISnmpNotificationSenderFactory"/>), reached with the same words every read takes -- community, version,
 /// v3 user -- and the receiver the host's too (<see cref="ISnmpNotificationReceiverFactory"/>): a config's
 /// <c>Receivers:</c>, or the one <c>--listen</c> describes, which acknowledges each inform and speaks v3 for the users
@@ -23,13 +23,13 @@ internal sealed partial class CliApp
     /// with <c>--inform</c> sent until acknowledged or the target's retries are spent, which is a failure naming the manager.
     /// A sent notification prints nothing, as any send does.
     /// </summary>
-    internal Task<int> TrapAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    internal Task<int> TrapSendAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string[] words = parse.GetValue(_syntax.Payload) ?? [];
         string named = parse.GetRequiredValue(_syntax.Notification);
         CliValueType? said = parse.GetValue(_syntax.ValueType);
         if (words.Length % 2 != 0)
-            throw new FormatException($"'{words[^1]}' has no value; usage: fathom trap <manager> <notification> [<object> <value>]...");
+            throw new FormatException($"'{words[^1]}' has no value; usage: fathom trap send <manager> <notification> [<object> <value>]...");
 
         // Names and values before the manager: a typo is refused before anything is looked up or sent.
         Oid identity = Oid.TryParse(named, out Oid dotted) ? dotted : reach.Mib.Resolve(named).Oid;
@@ -74,7 +74,7 @@ internal sealed partial class CliApp
     /// <c>--first</c> have. The receiver is the config's (the one it declares, or the one named), or the one
     /// <c>--listen</c> describes; with neither it listens where a manager does, on port 162 of every address.
     /// </summary>
-    internal Task<int> TrapsAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    internal Task<int> TrapListenAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         ICollection<string> declared = reach.Fathom.Options.Receivers.Keys;
         string? named = parse.GetValue(_syntax.Receiver);
@@ -83,7 +83,7 @@ internal sealed partial class CliApp
         {
             0 => "traps",
             1 => declared.Single(),
-            _ => throw new ArgumentException($"the config declares {declared.Count} receivers ({string.Join(", ", declared.Order(StringComparer.OrdinalIgnoreCase))}): say which, fathom traps <receiver>"),
+            _ => throw new ArgumentException($"the config declares {declared.Count} receivers ({string.Join(", ", declared.Order(StringComparer.OrdinalIgnoreCase))}): say which, fathom trap listen <receiver>"),
         };
         // The command line's address is the receiver's Bind, written into the host as any key is: the receiver it
         // opens is the config's with that one word changed, its buffer and v3 engine as declared.

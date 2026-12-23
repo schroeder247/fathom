@@ -7,7 +7,7 @@ using Xunit;
 namespace Fathom.Cli.Tests;
 
 /// <summary>
-/// <b><c>fathom snapshot</c> and <c>fathom serve</c></b>: a device recorded as <c>.snmprec</c>, and the recording
+/// <b><c>fathom record</c> and <c>fathom serve</c></b>: a device recorded as <c>.snmprec</c>, and the recording
 /// answering as the device did, so a real device becomes a fixture.
 /// </summary>
 public sealed partial class RecordingCommandTests
@@ -25,7 +25,7 @@ public sealed partial class RecordingCommandTests
         await using ISnmpListener device = Device().Serve();
         string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-snmprec-").FullName, "edge-1.snmprec");
 
-        (int recorded, _, string said) = await Cli.RunAsync("snapshot", device.EndPoint.ToString(), "--out", recording);
+        (int recorded, _, string said) = await Cli.RunAsync("record", device.EndPoint.ToString(), "--out", recording);
 
         Assert.Equal(0, recorded);
         Assert.Contains("3 object(s)", said, StringComparison.Ordinal);
@@ -52,7 +52,7 @@ public sealed partial class RecordingCommandTests
     {
         await using ISnmpListener device = Device().Serve();
 
-        (int code, string output, _) = await Cli.RunAsync("snapshot", device.EndPoint.ToString(), "1.3.6.1.2.1.1");
+        (int code, string output, _) = await Cli.RunAsync("record", device.EndPoint.ToString(), "1.3.6.1.2.1.1");
 
         Assert.Equal(0, code);
         Assert.Equal(["1.3.6.1.2.1.1.1.0|4|Acme edge switch", "1.3.6.1.2.1.1.3.0|67|4242", "1.3.6.1.2.1.1.5.0|4|edge-1"], output.TrimEnd('\n').Split('\n'));

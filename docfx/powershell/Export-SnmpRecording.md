@@ -1,12 +1,12 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version: https://schroeder247.github.io/fathom/powershell/Export-SnmpSnapshot.html
+online version: https://schroeder247.github.io/fathom/powershell/Export-SnmpRecording.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 
-# Export-SnmpSnapshot
+# Export-SnmpRecording
 
 ## SYNOPSIS
 
@@ -15,15 +15,15 @@ Record what a device answers as a `.snmprec` file, which `fathom serve`, snmpsim
 ## SYNTAX
 
 ```
-Export-SnmpSnapshot [-Target] <Object> [-Path] <String> [-Subtree <String>] [-Community <String>]
+Export-SnmpRecording [-Target] <Object> [-Path] <String> [-Subtree <String>] [-Community <String>]
  [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Export-SnmpSnapshot walks -Subtree on the device (everything beneath `internet`, `1.3.6.1`, when not given) and writes
+Export-SnmpRecording walks -Subtree on the device (everything beneath `internet`, `1.3.6.1`, when not given) and writes
 what it answered to -Path in snmpsim's `.snmprec` format: one variable a line, `OID|TAG|VALUE`, the tag the value's
-BER type number, an `x` after it when the value is hex. A recording is a fixture: Import-SnmpSnapshot reads it back as
+BER type number, an `x` after it when the value is hex. A recording is a fixture: Import-SnmpRecording reads it back as
 the variables it holds, and `fathom serve` answers as the device did, as do snmpsim and LibreNMS's test suite, which
 keep their devices in the same format. The walk shows its progress; -WhatIf says what would be recorded and walks
 nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded. A folder that
@@ -35,7 +35,7 @@ Which target a call addresses, and the lab the examples below run against, are w
 
 ### EXAMPLE 1
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Path ./core-1.snmprec -Subtree ifDescr
+Export-SnmpRecording -Target core-1 -Path ./core-1.snmprec -Subtree ifDescr
 Get-Content ./core-1.snmprec
 ```
 
@@ -48,7 +48,7 @@ The interfaces' names, as core-1 answered them; a value that is not text would b
 
 ### EXAMPLE 2
 ```powershell
-Export-SnmpSnapshot -Target core-2 -Path ./core-2.snmprec -WhatIf
+Export-SnmpRecording -Target core-2 -Path ./core-2.snmprec -WhatIf
 ```
 
 ```Output
@@ -245,11 +245,11 @@ The recording is written to -Path.
 
 ## NOTES
 
-The SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `set.SaveSnmprec(path)` (`SnmpRecording`); the CLI's is `fathom snapshot <target> --out <file>`.
+The SDK's side is `channel.GetSubtreeAsync(subtree, mib)` and then `set.SaveSnmprec(path)` (`SnmpRecording`); the CLI's is `fathom record <target> --out <file>`.
 
 ## RELATED LINKS
 
-[Import-SnmpSnapshot](Import-SnmpSnapshot.md)
+[Import-SnmpRecording](Import-SnmpRecording.md)
 
 [Invoke-SnmpWalk](Invoke-SnmpWalk.md)
 

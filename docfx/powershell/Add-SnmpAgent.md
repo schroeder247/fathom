@@ -32,7 +32,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 $agent = Add-SnmpAgent -Name replay -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -Community lab
 Get-SnmpValue -Target $agent.EndPoint.ToString() -Community lab -Object sysName, sysLocation | Format-Table -Property Object, Value
 ```
@@ -100,7 +100,7 @@ Accept wildcard characters: False
 ```
 
 ### -Serves
-What it serves: a recording in snmpsim's `.snmprec` format, as Export-SnmpSnapshot writes one, or a variable set saved as JSON. A relative path is taken from the current location and kept whole.
+What it serves: a recording in snmpsim's `.snmprec` format, as Export-SnmpRecording writes one, or a variable set saved as JSON. A relative path is taken from the current location and kept whole.
 
 ```yaml
 Type: String
@@ -260,6 +260,6 @@ In a file, an agent is an entry under `Agents:` with the same words. In C#, `Add
 
 [Remove-SnmpAgent](Remove-SnmpAgent.md)
 
-[Export-SnmpSnapshot](Export-SnmpSnapshot.md)
+[Export-SnmpRecording](Export-SnmpRecording.md)
 
 [Add-SnmpUser](Add-SnmpUser.md)

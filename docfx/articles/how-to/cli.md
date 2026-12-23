@@ -3,7 +3,7 @@
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
-MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
+MIB says of an object, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
 With a config, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
@@ -95,7 +95,7 @@ prints the tool's version.
 
 A word given on the command line wins over the environment, which wins over the config file — beside a
 target the config names, too. A command's own options — `get --next`, `walk --page-size`, `set --yes`,
-`--what-if` and `--type`, `export --format` and `--template-name` — are under that command below. A target of `-`
+`--what-if` and `--type`, `template --format` and `--template-name` — are under that command below. A target of `-`
 reads targets from standard input, one a line, as one scope: `cut -f1 hosts.tsv | fathom get - sysName`.
 
 ## get
@@ -331,14 +331,14 @@ Output:
 sysName.0
 ```
 
-## export
+## template
 
 Walk what a device implements and write a monitoring template of it: Zabbix by default, `--format prometheus` for
 an `snmp_exporter` module. A Zabbix template is named after the target as written, a Prometheus module after the
 device's own `sysName`; `--template-name` names either. The subtree defaults to mib-2.
 
 ```text
-fathom export 127.0.0.1:1161 system --format prometheus
+fathom template 127.0.0.1:1161 system --format prometheus
 ```
 
 Output:
@@ -359,7 +359,7 @@ modules:
 ```
 
 ```text
-fathom export 127.0.0.1:1161 system > core-1.yaml
+fathom template 127.0.0.1:1161 system > core-1.yaml
 ```
 
 Output (abridged):
@@ -539,13 +539,13 @@ core-1:Gi1/0/1	core-2:Gi1/0/24
 grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's config pulls nothing,
 so there it says `watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)`.
 
-`export` of a scope writes what the config says of it: a host per target and, per variable pulled there, a Zabbix
+`template` of a scope writes what the config says of it: a host per target and, per variable pulled there, a Zabbix
 template (`<template-name> - <variable>`) carrying the watches' rules about its items as triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
 interface uses, never the config's secret. As Prometheus, one module with the same `lookups` the module's export
 writes.
 
 ```text
-fathom export lab --config samples/Lab/lab.yaml --template-name Lab
+fathom template lab --config samples/Lab/lab.yaml --template-name Lab
 ```
 
 Output (abridged):
@@ -567,17 +567,17 @@ zabbix_export:
       port: "1161"
 ```
 
-Every command that prints records takes `--output` the same way (all but `export`, which writes a template, and
+Every command that prints records takes `--output` the same way (all but `template`, which writes a template, and
 `config validate`, which answers with its exit code): `fathom identify --config samples/Lab/lab.yaml --output table`
 aligns the identities under `target  answered  model  vendor  modules`.
 
 ## Record a device, and play it back
 
-`snapshot` records what a device answers — everything beneath `internet` by default, or a subtree — in snmpsim's
+`record` records what a device answers — everything beneath `internet` by default, or a subtree — in snmpsim's
 `.snmprec` format, one variable a line; `serve` answers as the recording until Ctrl-C:
 
 ```text
-fathom snapshot 127.0.0.1:1161 ifDescr
+fathom record 127.0.0.1:1161 ifDescr
 ```
 
 Output:
@@ -588,7 +588,7 @@ Output:
 ```
 
 ```text
-fathom snapshot 10.0.0.1 --out edge-1.snmprec
+fathom record 10.0.0.1 --out edge-1.snmprec
 fathom serve edge-1.snmprec --listen 127.0.0.1:16100
 fathom get 127.0.0.1:16100 sysName
 ```
@@ -633,13 +633,13 @@ of your own, are [Extend an agent with AgentX](agentx.md).
 
 ## Send and receive traps
 
-`trap` is `Send-SnmpTrap`: the notification by its MIB name (or a dotted OID), then its payload as pairs of an
+`trap send` is `Send-SnmpTrap`: the notification by its MIB name (or a dotted OID), then its payload as pairs of an
 object and a value, each value typed by the MIB as `set` types it. The manager is an address — port 162 unless it
 gives one — or, with a config, a target's name; the community, version and v3 user are the same options
 every read takes. A sent trap prints nothing:
 
 ```text
-fathom trap 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down
+fathom trap send 127.0.0.1:1162 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down
 ```
 
 `--inform` sends an InformRequest instead, which the manager acknowledges; it is sent again up to `--retries`
@@ -649,12 +649,12 @@ times, and one nobody acknowledges is a failure (exit `3`):
 fathom: 127.0.0.1:1199 did not acknowledge the inform within 2 attempt(s) of 1s: is a manager listening there (port 162 unless the address gives one), and does it take this community or user?
 ```
 
-`traps` is `Receive-SnmpTrap`: it prints every trap and inform it hears, acknowledging each inform, until Ctrl-C or
+`trap listen` is `Receive-SnmpTrap`: it prints every trap and inform it hears, acknowledging each inform, until Ctrl-C or
 until `--first` have arrived. With no config it listens on port 162 of every address, which takes root (or
 `CAP_NET_BIND_SERVICE`) as it does for snmptrapd; `--listen` says where instead:
 
 ```text
-fathom traps --listen 127.0.0.1:1162
+fathom trap listen --listen 127.0.0.1:1162
 ```
 
 Output:

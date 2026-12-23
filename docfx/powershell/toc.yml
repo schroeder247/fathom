@@ -14,8 +14,8 @@
       href: Save-FathomConfig.md
     - name: Test-FathomConfig
       href: Test-FathomConfig.md
-    - name: Get-FathomInForce
-      href: Get-FathomInForce.md
+    - name: Get-FathomAssignment
+      href: Get-FathomAssignment.md
 - name: The config, a noun at a time
   items:
     - name: Get-FathomEnvironment
@@ -90,8 +90,8 @@
       href: Set-SnmpAgent.md
     - name: Remove-SnmpAgent
       href: Remove-SnmpAgent.md
-    - name: Set-SnmpIdentify
-      href: Set-SnmpIdentify.md
+    - name: Set-SnmpIdentitySchedule
+      href: Set-SnmpIdentitySchedule.md
     - name: Export-FathomConfig
       href: Export-FathomConfig.md
 - name: Read and write
@@ -144,7 +144,7 @@
       href: ConvertTo-SnmpUsmKey.md
     - name: Export-SnmpTemplate
       href: Export-SnmpTemplate.md
-    - name: Export-SnmpSnapshot
-      href: Export-SnmpSnapshot.md
-    - name: Import-SnmpSnapshot
-      href: Import-SnmpSnapshot.md
+    - name: Export-SnmpRecording
+      href: Export-SnmpRecording.md
+    - name: Import-SnmpRecording
+      href: Import-SnmpRecording.md

@@ -51,12 +51,12 @@ Add-SnmpUser
 Compare-SnmpValue
 ConvertTo-SnmpUsmKey
 Export-FathomConfig
-Export-SnmpSnapshot
+Export-SnmpRecording
 Export-SnmpTemplate
 Find-SnmpDevice
+Get-FathomAssignment
 Get-FathomConfig
 Get-FathomEnvironment
-Get-FathomInForce
 Get-FathomPolicy
 Get-FathomScope
 Get-FathomSecretStore
@@ -74,7 +74,7 @@ Get-SnmpTarget
 Get-SnmpUser
 Get-SnmpValue
 Import-SnmpMib
-Import-SnmpSnapshot
+Import-SnmpRecording
 Invoke-SnmpWalk
 New-FathomConfig
 Receive-SnmpTrap
@@ -98,7 +98,7 @@ Set-FathomSecretStore
 Set-FathomSink
 Set-FathomWatch
 Set-SnmpAgent
-Set-SnmpIdentify
+Set-SnmpIdentitySchedule
 Set-SnmpTarget
 Set-SnmpUser
 Set-SnmpValue

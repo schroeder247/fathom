@@ -24,7 +24,7 @@ Find-SnmpDevice explores the config's tree. Each pass identifies every device (a
 
 A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
 
-The config can follow the cables on its own when the host starts (`Set-SnmpIdentify -Hops`, `Identify:` in the config); this cmdlet is the same exploration, on demand.
+The config can follow the cables on its own when the host starts (`Set-SnmpIdentitySchedule -Hops`, `Identify:` in the config); this cmdlet is the same exploration, on demand.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 

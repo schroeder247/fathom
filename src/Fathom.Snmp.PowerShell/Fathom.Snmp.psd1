@@ -29,7 +29,7 @@
         'Save-FathomConfig',
         'Test-FathomConfig',
         'Get-FathomEnvironment',
-        'Get-FathomInForce',
+        'Get-FathomAssignment',
         'Add-FathomEnvironment',
         'Set-FathomEnvironment',
         'Remove-FathomEnvironment',
@@ -61,7 +61,7 @@
         'Add-FathomSecretStore',
         'Set-FathomSecretStore',
         'Remove-FathomSecretStore',
-        'Set-SnmpIdentify',
+        'Set-SnmpIdentitySchedule',
         'Export-FathomConfig',
         'Get-SnmpIdentity',
         'Get-SnmpNeighbor',
@@ -87,8 +87,8 @@
         'Import-SnmpMib',
         'Resolve-SnmpName',
         'Export-SnmpTemplate',
-        'Export-SnmpSnapshot',
-        'Import-SnmpSnapshot'
+        'Export-SnmpRecording',
+        'Import-SnmpRecording'
     )
     FunctionsToExport = @()
     VariablesToExport = @()
