@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`fathom ports` and `Get-SnmpPort`**: a device's ports in one list, joined from `ifTable` and `ifXTable`: name, up, down or
+  disabled and since when, speed, errors and discards. `--down`, `--errors` and `--busy <percent>` leave the ones to look at;
+  `--over 10s` (`-Over`) watches the counters and adds bits in and out, percent busy and errors a second. The CLI command takes
+  a scope too and names each device that did not answer. In C# it is `device.InterfacesAsync(over)`, a list of `SnmpInterface`.
+
 - **`Test-FathomConfig`** says whether a file would load, true or false, with what is wrong and where, and starts nothing:
   `fathom config validate` for a script. `FathomConfigFile.UserFolder` and `InFolder` are the folder both shells read from.
 

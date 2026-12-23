@@ -395,7 +395,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("--help");
 
         Assert.Equal(0, code);
-        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "neighbors", "links", "watch", "template", "help" })
+        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "ports", "neighbors", "links", "watch", "template", "help" })
             Assert.Contains($"  {command} ", output, StringComparison.Ordinal);
     }
 
@@ -425,6 +425,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("describe", "help", "describe")]
     [InlineData("resolve", "help", "resolve")]
     [InlineData("identify", "help", "identify")]
+    [InlineData("ports", "help", "ports")]
     [InlineData("neighbors", "help", "neighbors")]
     [InlineData("links", "help", "links")]
     [InlineData("watch", "help", "watch")]

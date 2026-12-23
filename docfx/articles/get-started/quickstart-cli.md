@@ -121,6 +121,7 @@ the commands that work over a tree exist:
 fathom get core-1 sysName --config samples/Lab/lab.yaml       # a name from the configuration, with its words
 fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: every target beneath it
 fathom identify --config samples/Lab/lab.yaml                 # what every target is, which modules it implements
+fathom ports lab --down --config samples/Lab/lab.yaml         # every port that has lost its link, over the whole scope
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
 fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout

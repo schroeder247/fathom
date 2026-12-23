@@ -85,6 +85,45 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
     }
 }
 
+/// <summary>A device's ports (IF-MIB): up or down and since when, how fast, what has gone wrong on them and, watched a while, how busy they are.</summary>
+[Cmdlet(VerbsCommon.Get, "SnmpPort")]
+[OutputType(typeof(SnmpInterface))]
+public sealed class GetSnmpPortCommand : SnmpCmdletBase
+{
+    /// <summary>Only the ports that are down and should not be: enabled, with no link.</summary>
+    [Parameter]
+    public SwitchParameter Down { get; set; }
+
+    /// <summary>Only the ports losing packets, to errors or discards: during -Over, or ever without it.</summary>
+    [Parameter]
+    public SwitchParameter Errors { get; set; }
+
+    /// <summary>Only the ports at this percentage of their speed or more, in either direction; watches for five seconds unless -Over says.</summary>
+    [Parameter]
+    [ValidateRange(0, int.MaxValue)]
+    public int? Busy { get; set; }
+
+    /// <summary>Watch the counters this long, for the rates and the utilization.</summary>
+    [Parameter]
+    [IntervalTransformation]
+    public TimeSpan? Over { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessTarget()
+    {
+        ISnmpChannel device = Open();
+        TimeSpan? over = Over ?? (Busy is null ? null : SnmpInterfaces.DefaultOver);
+        CancellationToken stopping = StoppingToken;
+        // Non-terminating, like every read: one dark switch in a piped list must not end the walk of the rest.
+        if (!TryRun(async () => await device.InterfacesAsync(over, cancellationToken: stopping).ConfigureAwait(false), out IReadOnlyList<SnmpInterface>? ports)) return;
+        foreach (SnmpInterface port in ports)
+        {
+            if ((Down && !port.IsDown) || (Errors && !port.HasErrors) || (Busy is { } least && !(port.Utilization >= least))) continue;
+            WriteObject(SnmpShownText.Safe(new PSObject(port)));
+        }
+    }
+}
+
 /// <summary>Who is on each port of a device (LLDP), and how they are reached.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpNeighbor")]
 [OutputType(typeof(SnmpNeighbor))]

@@ -64,6 +64,7 @@
         'Set-SnmpIdentitySchedule',
         'Export-FathomConfig',
         'Get-SnmpIdentity',
+        'Get-SnmpPort',
         'Get-SnmpNeighbor',
         'Get-SnmpLink',
         'Get-SnmpArpEntry',

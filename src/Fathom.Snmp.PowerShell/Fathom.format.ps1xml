@@ -56,6 +56,46 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
+    <!-- A port: the state and since when, then what has gone wrong; the last three are empty unless it was watched (-Over). -->
+    <View>
+      <Name>Fathom.SnmpInterface</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpInterface</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>15</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Name</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Since</Label><Width>7</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Speed</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Errors</Label><Width>7</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Discards</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>In</Label><Width>10</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Out</Label><Width>10</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Busy</Label><Width>5</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Alias</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.AdminStatus -eq 'Down') { 'Disabled' } else { $_.OperStatus }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.SnmpInterfaces]::Elapsed($_.Since)</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.SnmpInterfaces]::BitRate($_.Speed)</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Errors</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Discards</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.SnmpInterfaces]::BitRate($_.InRate)</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.SnmpInterfaces]::BitRate($_.OutRate)</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.Utilization) { '{0:0.#}%' -f $_.Utilization }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Alias</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
     <View>
       <Name>Fathom.SnmpValueDifference#ByTarget</Name>
       <ViewSelectedBy>
