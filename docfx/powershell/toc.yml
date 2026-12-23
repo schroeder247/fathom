@@ -122,6 +122,8 @@
       href: Get-SnmpLink.md
     - name: Get-SnmpArpEntry
       href: Get-SnmpArpEntry.md
+    - name: Find-SnmpMachine
+      href: Find-SnmpMachine.md
     - name: Find-SnmpDevice
       href: Find-SnmpDevice.md
 - name: Watch and listen

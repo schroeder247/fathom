@@ -58,6 +58,8 @@ modules:
     - 1.3.6.1.2.1.1.9
     - 1.3.6.1.2.1.2.2
     - 1.3.6.1.2.1.4.35
+    - 1.3.6.1.2.1.17.1.4
+    - 1.3.6.1.2.1.17.4.3
     lookups:
     - source_indexes:
       - ifIndex
@@ -108,6 +110,8 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
       key: sysORTable.discovery
       key: ifTable.discovery
       key: ipNetToPhysicalTable.discovery
+      key: dot1dBasePortTable.discovery
+      key: dot1dTpFdbTable.discovery
 ```
 
 The whole of mib-2 to a file the Zabbix importer reads, with a discovery rule for each table the switch holds.

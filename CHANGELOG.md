@@ -11,6 +11,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   The `webhook` sink posts each alert to chat, a pager or a script, and the `file` sink keeps samples as lines of JSON, a file a
   day; `fathom watch` and the PowerShell module run both. In C#: `samples.Alerts(rules)`, `FathomAlert`, `IFathomAlertSink`.
 
+- **Find a machine.** `fathom find 10.0.0.12` and `Find-SnmpMachine` say which switch and port a machine is on, by its IP or
+  MAC address: the routers' ARP tables, then every switch's bridge table at once, asked by index. Uplinks are left out, by
+  LLDP or by how many machines are behind a port; `--path` (`-Path`) shows them. It reads the VLAN, asks a Cisco IOS switch in
+  each of its VLANs, and names the devices that did not answer. In C#: `scope.LocateAsync(machine)`.
+
 - **A config built from the command line.** `fathom config init campus` starts a file, and `fathom config add 10.0.0.0/24` asks
   every address its name and puts the devices that answer in it, a line each; your comments and layout stay. `--to campus/hq`
   says where, `--what-if` shows it first, `--no-probe` adds an address without asking. In PowerShell it is

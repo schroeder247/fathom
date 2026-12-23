@@ -3583,6 +3583,8 @@ Which target a call addresses, and the lab the examples below run against, are w
     - 1.3.6.1.2.1.1.9
     - 1.3.6.1.2.1.2.2
     - 1.3.6.1.2.1.4.35
+    - 1.3.6.1.2.1.17.1.4
+    - 1.3.6.1.2.1.17.4.3
     lookups:
     - source_indexes:
       - ifIndex
@@ -3630,7 +3632,9 @@ Get-Content -Path ./lab-switch.yaml | Where-Object { $_ -match 'template:|key: \
           <maml:para>    template: Lab switch
       key: sysORTable.discovery
       key: ifTable.discovery
-      key: ipNetToPhysicalTable.discovery</maml:para>
+      key: ipNetToPhysicalTable.discovery
+      key: dot1dBasePortTable.discovery
+      key: dot1dTpFdbTable.discovery</maml:para>
           <maml:para>The whole of mib-2 to a file the Zabbix importer reads, with a discovery rule for each table the switch holds.</maml:para>
         </dev:remarks>
       </command:example>
@@ -5378,6 +5382,192 @@ core-2    0 Gi1/0/24</maml:para>
       <maml:navigationLink>
         <maml:linkText>Find-SnmpDevice</maml:linkText>
         <maml:uri>Find-SnmpDevice.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>about_Fathom</maml:linkText>
+        <maml:uri>about_Fathom.md</maml:uri>
+      </maml:navigationLink>
+    </command:relatedLinks>
+  </command:command>
+  <command:command>
+    <command:details>
+      <command:name>Find-SnmpMachine</command:name>
+      <maml:description>
+        <maml:para>Which switch and port a machine is on, by its MAC or IP address.</maml:para>
+      </maml:description>
+      <command:verb>Find</command:verb>
+      <command:noun>SnmpMachine</command:noun>
+    </command:details>
+    <maml:description>
+      <maml:para>Find-SnmpMachine looks for a machine among the switches of a scope and emits one SnmpMachine for the port it is on: Target (the switch), Port, Alias (the port's description), Vlan, Mac, Address and Neighbor (who LLDP hears on that port, a phone or a switch the config does not have, when the machine is behind one).
+
+An IP address is looked up in the ARP tables first, so a router or a layer 3 switch the machine talks through has to be in the scope; a MAC address needs only the switches. The MAC is then on a port of every switch its traffic crosses. A port whose LLDP neighbour has it too is on the way and is left out, and where LLDP does not say, the port with the fewest machines behind it is taken for the nearest. -Path shows the ports on the way as well, each with IsHere false.
+
+Each device is asked for the one address by index and not for its whole tables, in BRIDGE-MIB and Q-BRIDGE-MIB. A Cisco IOS switch keeps one table a VLAN, and is asked in each of its VLANs: with `community@vlan`, or in SNMPv3 the context `vlan-&lt;n&gt;`, which the switch has to allow.
+
+A device that does not answer is a warning, because the machine may be behind it. A machine in no table is an error that says how far the search got. A switch forgets a machine that has been silent for a few minutes, so ping it first if it is quiet.
+
+Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
+    </maml:description>
+    <command:syntax>
+      <command:syntaxItem>
+        <maml:name>Find-SnmpMachine</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByPropertyName, ByValue)" position="0" aliases="Mac, PhysicalAddress, IPAddress">
+          <maml:name>Address</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+          <maml:name>Scope</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Path</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Config</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomHost</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
+    </command:syntax>
+    <command:parameters>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByPropertyName, ByValue)" position="0" aliases="Mac, PhysicalAddress, IPAddress">
+        <maml:name>Address</maml:name>
+        <maml:description>
+          <maml:para>The machine: its MAC address, however it is written (`a4:5e:60:01:00:0c`, `a45e.6001.000c`), or its IP address.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Config</maml:name>
+        <maml:description>
+          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
+        <dev:type>
+          <maml:name>Fathom.FathomHost</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Path</maml:name>
+        <maml:description>
+          <maml:para>The ports on the way to the machine too; IsHere says which one it is on.</maml:para>
+        </maml:description>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
+        <maml:name>Scope</maml:name>
+        <maml:description>
+          <maml:para>The devices to ask: a path in the config's tree, an environment (`lab`) or a scope beneath it (`lab/dc-a`).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+    </command:parameters>
+    <command:inputTypes>
+      <command:inputType>
+        <dev:type>
+          <maml:name>System.String</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A MAC or an IP address, by value or by property name: an entry of Get-SnmpArpEntry pipes in.</maml:para>
+        </maml:description>
+      </command:inputType>
+    </command:inputTypes>
+    <command:returnValues>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpMachine</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>Target, Index, Port, Alias, Vlan, Mac, Address, Neighbor, IsHere.</maml:para>
+        </maml:description>
+      </command:returnValue>
+    </command:returnValues>
+    <maml:alertSet>
+      <maml:alert>
+        <maml:para>The SDK's side is `scope.LocateAsync(machine, channels)`, an extension on any IFathomScope. At the CLI it is `fathom find`.</maml:para>
+      </maml:alert>
+    </maml:alertSet>
+    <command:examples>
+      <command:example>
+        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Find-SnmpMachine -Address 10.40.0.9</dev:code>
+        <dev:remarks>
+          <maml:para>Target          Port           Vlan  Mac               Address         Here  Neighbor        Alias
+------          ----           ----  ---               -------         ----  --------        -----
+core-2          Gi1/0/23             00:1A:2B:00:00:09 10.40.0.9       True</maml:para>
+          <maml:para>The machine at 10.40.0.9 is on core-2, port Gi1/0/23. The lab's switches keep no table by VLAN, so Vlan is empty.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Find-SnmpMachine -Address 001a.2b00.0009 -Path | Format-Table -Property Target, Port, Neighbor, IsHere</dev:code>
+        <dev:remarks>
+          <maml:para>Target Port     Neighbor IsHere
+------ ----     -------- ------
+core-2 Gi1/0/23            True
+core-1 Gi1/0/1  core-2    False</maml:para>
+          <maml:para>By MAC address, as Cisco writes it, with the port on the way: core-1 has the machine on its uplink to core-2.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Find-SnmpMachine -Address 10.40.0.77</dev:code>
+        <dev:remarks>
+          <maml:para>Find-SnmpMachine: '10.40.0.77' is in no ARP table here</maml:para>
+          <maml:para>An address no device has heard of is a non-terminating error.</maml:para>
+        </dev:remarks>
+      </command:example>
+    </command:examples>
+    <command:relatedLinks>
+      <maml:navigationLink>
+        <maml:linkText>Online Version</maml:linkText>
+        <maml:uri>https://schroeder247.github.io/fathom/powershell/Find-SnmpMachine.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpArpEntry</maml:linkText>
+        <maml:uri>Get-SnmpArpEntry.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpPort</maml:linkText>
+        <maml:uri>Get-SnmpPort.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
+        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Get-SnmpLink</maml:linkText>
+        <maml:uri>Get-SnmpLink.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>

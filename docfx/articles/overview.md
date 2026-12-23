@@ -67,7 +67,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 | --- | --- |
 | C# | `FathomHost`, or `AddFathom()` in a host: `fathom.Environments`, `fathom.Plane`, `fathom.Status` |
 | PowerShell | `Set-FathomConfig` holds one config per runspace; `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget`, `Export-SnmpTemplate` |
-| the CLI | `get`, `walk`, `table`, `set`, `probe`, `ports`, `describe`, `resolve`, `template`, and with a config `identify`, `neighbors`, `links`, `watch` — named for the task, mirroring the cmdlets |
+| the CLI | `get`, `walk`, `table`, `set`, `probe`, `ports`, `describe`, `resolve`, `template`, and with a config `identify`, `neighbors`, `links`, `find`, `watch` — named for the task, mirroring the cmdlets |
 | a service | the generic host with `AddSystemd()` and `AddWindowsService()`; see [Run as a service](how-to/run-as-a-service.md) |
 
 ## What is built
