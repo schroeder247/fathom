@@ -191,6 +191,14 @@ public abstract class FathomNounCmdlet : FathomConfigurationCmdlet
             : names.Where(name => patterns.Any(pattern => WildcardPattern.Get(pattern, WildcardOptions.IgnoreCase).IsMatch(name)));
 }
 
+/// <summary>What an item answers for a word it has nothing to say for: a target under no scope, an agent that was not refused. The module's types file reads it.</summary>
+public static class FathomItemView
+{
+    /// <summary>Nothing, as <c>$null</c>.</summary>
+    /// <param name="item">The item.</param>
+    public static object? Unsaid(PSObject item) => null;
+}
+
 /// <summary>Items as the noun cmdlets hand them on.</summary>
 internal static class FathomItems
 {
@@ -199,9 +207,22 @@ internal static class FathomItems
         var item = new PSObject(options);
         item.TypeNames.Insert(0, typeName);
         // An instance member is read before the options' own property of the same name: the key, where the options say none.
-        foreach ((string name, object? value) in where) item.Properties.Add(new PSNoteProperty(name, value));
+        foreach ((string name, object? value) in where) Say(item, name, value);
         item.Properties.Add(new PSNoteProperty("Context", context));
         return item;
+    }
+
+    /// <summary>
+    /// Says a word beside the options. One with nothing to say is left to the type's own member (Fathom.types.ps1xml), which
+    /// answers <c>$null</c>: the shell's XML serializer, meeting these options again inside the configuration, fails on an
+    /// instance member that holds null (beta PSB-016). One with a value is read before the type's.
+    /// </summary>
+    /// <param name="item">The item.</param>
+    /// <param name="name">The word.</param>
+    /// <param name="value">What it says, or nothing.</param>
+    public static void Say(PSObject item, string name, object? value)
+    {
+        if (value is not null) item.Properties.Add(new PSNoteProperty(name, value), preValidated: true);
     }
 }
 
@@ -255,6 +276,13 @@ internal static class FathomLevels
     /// <summary>A path as segments, whichever separator it was written with.</summary>
     public static string[] Segments(string? path)
         => (path ?? string.Empty).Split(['/', '\\', ':'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+
+    /// <summary>The path a <c>-Path</c> names, in the one spelling; one that names no scope is refused, and never read as the environment.</summary>
+    /// <param name="path">What was given.</param>
+    public static string Path(string path)
+        => Segments(path) is { Length: > 0 } segments
+            ? string.Join('/', segments)
+            : throw FathomRefusals.Refused($"-Path '{path}' names no scope: give its path under the environment (hq, hq/rack-4)", "InvalidScopePath", ErrorCategory.InvalidArgument, path);
 
     /// <summary>
     /// The scope a path names under an environment — through the keys the configuration already has, so a scope a file
@@ -401,7 +429,11 @@ public abstract class FathomLevelCmdlet : FathomConfigurationCmdlet
         if (Variables is not null)
         {
             level.Variables.Clear();
-            foreach (object variable in Variables) level.Variables.Add(FathomVariableArgument.Of(variable));
+            try { foreach (object variable in Variables) level.Variables.Add(FathomVariableArgument.Of(variable)); }
+            catch (Exception wrong) when (wrong is ArgumentException or ArgumentTransformationMetadataException)
+            {
+                throw FathomRefusals.Refused($"-Variables: {wrong.Message}", "InvalidVariable", ErrorCategory.InvalidArgument, Variables, wrong);
+            }
         }
 
         if (Policies is not null)
@@ -565,8 +597,8 @@ public abstract class FathomScopeCmdlet : FathomLevelCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
+        string path = FathomLevels.Path(Path);
         FathomConfiguration configuration = Written;
-        string path = string.Join('/', FathomLevels.Segments(Path));
         bool exists = FathomLevels.Find(configuration, Environment, path) is not null;
         if (!(Adding ? Absent(exists, "scope", $"{Environment}/{path}") : Present(exists, "scope", $"{Environment}/{path}"))) return;
         IFathomScopeWords scope = FathomLevels.Make(configuration, Environment, path);
@@ -654,8 +686,8 @@ public sealed class RemoveFathomScopeCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
+        string path = FathomLevels.Path(Path);
         FathomConfiguration configuration = Written;
-        string path = string.Join('/', FathomLevels.Segments(Path));
         if (!configuration.Environments.TryGetValue(Environment, out FathomEnvironmentOptions? root)) { Present(false, "scope", $"{Environment}/{path}"); return; }
         var found = FathomLevels.Beneath(root).FirstOrDefault(scope => string.Equals(scope.Path, path, StringComparison.OrdinalIgnoreCase));
         if (!Present(found.Scope is not null, "scope", $"{Environment}/{path}")) return;
@@ -1067,19 +1099,37 @@ public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
         if (Rules is not null)
         {
             watch.Rules.Clear();
-            foreach (Hashtable rule in Rules)
-            {
-                watch.Rules.Add(new FathomLogRuleOptions
-                {
-                    When = (rule["When"] is PSObject { BaseObject: var inner } ? inner : rule["When"]) is ScriptBlock when ? FathomPredicateText.Of(when, SessionState) : rule["When"]?.ToString() ?? string.Empty,
-                    Level = rule["Level"] is { } level && Enum.TryParse(level.ToString(), ignoreCase: true, out LogLevel parsed) ? parsed : LogLevel.Information,
-                    Message = rule["Message"]?.ToString() ?? string.Empty,
-                });
-            }
+            foreach (Hashtable? rule in Rules) watch.Rules.Add(Rule(rule));
         }
 
         string name = Name;
         Result($"the watch '{name}'", now => now.Watches.TryGetValue(name, out FathomWatchOptions? held) ? Item(held, "Fathom.FathomWatch", ("Name", name)) : null);
+    }
+
+    // A rule as the hashtable says it. What it cannot mean is refused naming it: a level read as Information, or a word
+    // skipped, is a rule that never warns (beta PSB-011, PSB-012).
+    private FathomLogRuleOptions Rule(Hashtable? said)
+    {
+        if (said is null) throw Refused("a rule is a hashtable of When, Level and Message; not $null", said);
+        var rule = new FathomLogRuleOptions();
+        foreach (DictionaryEntry entry in said)
+        {
+            object? value = entry.Value is PSObject wrapped ? wrapped.BaseObject : entry.Value;
+            switch (entry.Key.ToString()!.ToUpperInvariant())
+            {
+                case "WHEN": rule.When = value is ScriptBlock when ? FathomPredicateText.Of(when, SessionState) : value?.ToString() ?? string.Empty; break;
+                case "MESSAGE": rule.Message = value?.ToString() ?? string.Empty; break;
+                case "LEVEL" when value is null: break;
+                case "LEVEL" when Enum.TryParse(value.ToString(), ignoreCase: true, out LogLevel level) && Enum.IsDefined(level): rule.Level = level; break;
+                case "LEVEL": throw Refused($"'{value}' is not a level: {string.Join(", ", Enum.GetNames<LogLevel>())}", said);
+                default: throw Refused($"'{entry.Key}' is not a word a rule says: When, Level, Message", said);
+            }
+        }
+
+        return rule;
+
+        static RuntimeException Refused(string message, object? item)
+            => FathomRefusals.Refused($"-Rules: {message}", "InvalidRule", ErrorCategory.InvalidArgument, item);
     }
 }
 
@@ -1209,14 +1259,27 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
         if (Set is { } set)
         {
             var words = new FathomPolicySetOptions();
-            foreach (DictionaryEntry entry in set) Word(words, entry.Key.ToString()!, entry.Value);
+            foreach (DictionaryEntry entry in set)
+            {
+                try { Word(words, entry.Key.ToString()!, entry.Value); }
+                catch (Exception wrong) when (wrong is ArgumentException or FormatException or OverflowException or PSArgumentException or ArgumentTransformationMetadataException)
+                {
+                    throw FathomRefusals.Refused(wrong is PSArgumentException ? wrong.Message : $"-Set: {entry.Key}: {wrong.Message}", "InvalidPolicyWord", ErrorCategory.InvalidArgument, set, wrong);
+                }
+            }
+
             policy.Set = words;
         }
 
         if (Add is { } add)
         {
             var added = new FathomPolicyAddOptions();
-            foreach (object? variable in Items(add["Variables"])) added.Variables.Add(FathomVariableArgument.Of(variable));
+            try { foreach (object? variable in Items(add["Variables"])) added.Variables.Add(FathomVariableArgument.Of(variable)); }
+            catch (Exception wrong) when (wrong is ArgumentException or ArgumentTransformationMetadataException)
+            {
+                throw FathomRefusals.Refused($"-Add: Variables: {wrong.Message}", "InvalidVariable", ErrorCategory.InvalidArgument, add, wrong);
+            }
+
             if (add["Tags"] is IDictionary tags) foreach (DictionaryEntry tag in tags) added.Tags[tag.Key.ToString()!] = InvariantText(tag.Value) ?? string.Empty;
             policy.Add = added;
         }
@@ -1607,8 +1670,8 @@ internal static class SnmpAgentItems
         // A Get never throws for an agent's bind: one that cannot bind is listed with why (beta PS-003).
         try { endpoint = cmdlet.Session.Agents.Create(name).EndPoint; }
         catch (Exception unbound) when (Unbound(unbound)) { refused = unbound.Message; }
-        item.Properties.Add(new PSNoteProperty("EndPoint", endpoint));
-        item.Properties.Add(new PSNoteProperty("Refused", refused));
+        FathomItems.Say(item, "EndPoint", endpoint);
+        FathomItems.Say(item, "Refused", refused);
         return item;
     }
 

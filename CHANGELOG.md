@@ -685,6 +685,34 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **What a PowerShell session reads and hears is what it asked for** (beta round 3, PowerShell). Four faults in the module:
+  - `Import-SnmpMib -Context $other` replaced the session's context with `$other`, so the next command read a different device. The
+    import now goes into the context it names. It changes that context in place, so its file is still followed and
+    `Save-FathomContext` works after it, and a trap waiting in a receiver is kept. A module edited and imported again is read again.
+  - A receiver or an agent opened before the first v3 user was declared never took that user's messages, in any host. It does now.
+  - A context a script disposed kept its file watchers and logging. They end with it.
+  - `Get-SnmpNeighbor` and `Get-SnmpArpEntry` ignored `-Community`, `-Timeout`, `-Version` and `-User` beside a name in the context.
+
+- **A context with thousands of targets loads and changes quickly** (beta round 3). Reading the configuration grew with the square of its
+  size: with 5,000 targets, each change took 6 to 9 seconds and now takes about 1.5.
+
+- **A refusal in PowerShell has its own error id and says which word was wrong** (beta round 3). A missing file, a file that does not
+  parse, an undeclared user, an unknown watch or scope and a rule, variable or policy word that means nothing were all
+  the shell's general errors. One bad name piped to `Get-SnmpIdentity`, or one bad file to `Import-SnmpSnapshot`, no longer
+  ends the rest. *about_Fathom* lists the ids. A script that matched `UnknownObject` from `Get-SnmpMibNode` or `Resolve-SnmpName`
+  now matches `SnmpUnknownObject`, as every read writes.
+
+- **Mistakes that were taken in silence are refused** (beta round 3): a rule whose level or key is misspelt, an agent's `WriteUsers` naming
+  a user nobody declares, a `Discover` source with a space in it, a timeout of zero or less, a sink's `Buffer` below 1, a
+  scope path that names no scope, and a `.snmprec` recording that says one object twice. An INI export refuses a name INI would change.
+
+- **Text from a device cannot reverse the line it is shown in.** `SnmpText.Escape` shows Unicode's direction overrides as escapes too
+  (`\u202E`), as it does control characters.
+
+- **More of the module fits the pipeline and the Tab key** (beta round 3). Names complete for every noun, and from `-Context` when it is given;
+  a sample or a node pipes into `Get-SnmpMibNode` and `Resolve-SnmpName`; a rule's warning comes from the `Watch-SnmpValue -First`
+  that saw the sample; and `ConvertTo-Xml` works on a configuration that has an agent. `NeighborsAsync` on a channel names its target.
+
 - **History and alerts keep every reading of a burst** (beta round 3). Each reader of the plane held 1,024 samples, and one
   tick of a 200-port switch's `ifTable` is 4,200, so the store kept about 40% of them and rules missed alerts. A reader now
   holds up to 1,048,576, using memory only for what waits. A host that stops, or whose configuration changes, gives each

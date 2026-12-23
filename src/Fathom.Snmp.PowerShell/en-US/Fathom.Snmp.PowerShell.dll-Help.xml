@@ -2274,7 +2274,7 @@ Add-SnmpUser: the context already has a user 'ops'; Set-SnmpUser changes it, Rem
 
 It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
-A passphrase is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
+A passphrase shorter than the eight octets RFC 3414 §11.2 asks for is refused (`PassphraseTooShort`). It is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
 The lab the examples below run against is described in about_Fathom.</maml:para>
     </maml:description>
@@ -2541,7 +2541,7 @@ ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth None</dev:code>
 - An environment file (`.env`): one `Fathom__…=value` line per key, as `docker run --env-file` and systemd's EnvironmentFile take them and a host's environment-variable provider reads them. A shell reads the variables, not the file.
 - A key-per-file directory (`-Format KeyPerFile`): one file per key, named `Fathom__…`, as Docker and Kubernetes mount secrets. The directory must be new or empty.
 
-Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key. It writes nothing to the pipeline.
+Keys the configuration does not set are left out, and an existing file is overwritten. A value of more than one line cannot be written as INI or an environment file, and is refused naming its key; so is a name INI does not give back (one that begins or ends with a space, holds `=`, or begins with `;`, `#`, `/` or `[`). It writes nothing to the pipeline.
 
 Every credential the SDK marks as a secret (a community, a v3 user's passphrases and keys, an agent's community per network — the network kept, its community withheld) is written as `***` unless -IncludeSecret is given: a file gets committed, pasted into a ticket and attached to an email, so the safe form is the default, and a file written that way describes the configuration rather than working as one. -IncludeSecret writes the credentials as they are, so the file reads back into the same tree.
 
@@ -2918,7 +2918,8 @@ what it answered to -Path in snmpsim's `.snmprec` format: one variable a line, `
 BER type number, an `x` after it when the value is hex. A recording is a fixture: Import-SnmpSnapshot reads it back as
 the variables it holds, and `fathom serve` answers as the device did, as do snmpsim and LibreNMS's test suite, which
 keep their devices in the same format. The walk shows its progress; -WhatIf says what would be recorded and walks
-nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded.
+nothing. Like Export-Csv, it writes the file and nothing to the pipeline; -Verbose says how many objects it recorded. A folder that
+does not exist is an error (`PathNotFound`) before the device is asked anything.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -4739,7 +4740,7 @@ core-2</maml:para>
     <maml:description>
       <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable` and emits one object per entry: Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …). An entry does not say which device it came from; when several devices are piped in, add that yourself (Example 2).
 
-Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address, not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
+Beside a name in the context, the read takes the configuration's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -4808,7 +4809,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Community</maml:name>
         <maml:description>
-          <maml:para>The community string for a device given by address (`public` when not given). Beside a name in the context the configuration's community is used.</maml:para>
+          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -4848,7 +4849,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
         <maml:name>Timeout</maml:name>
         <maml:description>
-          <maml:para>How long one exchange may take, for a device given by address: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context the configuration's timeout is used.</maml:para>
+          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
         <dev:type>
@@ -4858,7 +4859,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -4868,7 +4869,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
-          <maml:para>The protocol version for a device given by address: `V1`, `V2c` or `V3`; v2c when not given. A `Version` column in piped rows binds to it.</maml:para>
+          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
         <dev:type>
@@ -5002,7 +5003,7 @@ core-2 10.40.0.9 001A2B000009            1</maml:para>
 
 Without -Target it asks every target of the context's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
 
--Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know is a terminating error; a named device that does not answer writes a non-terminating error, so a piped list of names carries on past it.
+-Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -5499,6 +5500,22 @@ at all, which is why the MIB is browsed by name and by module rather than naviga
           <maml:para>A descriptor or a dotted OID.</maml:para>
         </maml:description>
       </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpVariableSample</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A sample a read returned: the object it is of.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.MibNode</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A node.</maml:para>
+        </maml:description>
+      </command:inputType>
     </command:inputTypes>
     <command:returnValues>
       <command:returnValue>
@@ -5969,7 +5986,7 @@ SysUpTime : 3.04:05:06</maml:para>
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the context has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the context and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
-Beside a name in the context, the read goes through that target's node with the configuration's words: -Community, -Timeout, -Version and -User take effect for an address (and for a neighbour reached by its management address), not for a name. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
+Beside a name in the context, the read takes the configuration's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -6038,7 +6055,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Community</maml:name>
         <maml:description>
-          <maml:para>The community string for a device given by address, or reached through a neighbour's management address (`public` when not given). Beside a name in the context the configuration's community is used.</maml:para>
+          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6078,7 +6095,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
         <maml:name>Timeout</maml:name>
         <maml:description>
-          <maml:para>How long one exchange may take, for a device given by address or reached through a neighbour's management address: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context the configuration's timeout is used.</maml:para>
+          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
         <dev:type>
@@ -6088,7 +6105,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
         <maml:name>User</maml:name>
         <maml:description>
-          <maml:para>For SNMPv3, for a device given by address: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
+          <maml:para>For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -6098,7 +6115,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Version</maml:name>
         <maml:description>
-          <maml:para>The protocol version for a device given by address: `V1`, `V2c` or `V3`; v2c when not given. A `Version` column in piped rows binds to it.</maml:para>
+          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
         <dev:type>
@@ -6216,10 +6233,10 @@ core-1             sysName.0                    core-1</maml:para>
         </maml:introduction>
         <dev:code>Get-SnmpNeighbor -Target 127.0.0.1:1162 | Format-List -Property Local, SystemName, PortId</dev:code>
         <dev:remarks>
-          <maml:para>Local      : device:Gi1/0/24
+          <maml:para>Local      : 127.0.0.1:1162:Gi1/0/24
 SystemName : core-1
 PortId     : Gi1/0/1</maml:para>
-          <maml:para>Read through an address, the local port is named `device`, since only a target of the context has a name to give it.</maml:para>
+          <maml:para>Read through an address, the local port is named by that address, since only a target of the context has a name to give it.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -7177,7 +7194,7 @@ SysContact : noc@example.net</maml:para>
       <command:noun>SnmpMib</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context is realised again from it, with its environments, targets and everything else the configuration says, so what the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the context is realised once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+      <maml:para>Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context takes it in place, as it takes any change: its file is still followed, its receivers and polls run on, and with -Context it is that context the import changes and not the session's. What the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the modules are read once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
 
 Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.&lt;MODULE&gt;.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key; the configuration gains the MIB file's path, never the assembly's, and the assembly is found from it. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import. A definition the parser cannot read (an OID assignment not written ::= { parent n }) means the file does not compile, said at its line; what compiles but deserves a look (a string closed where the author forgot to, a module it imports that no file defines) is a warning at the file and line.
 
@@ -7185,7 +7202,7 @@ The caches: CurrentUser is `~/.local/share/fathom-snmp/mibs` on Linux, `~/Librar
 
 Security: Fathom loads a compiled MIB assembly only from its own caches, found from a MIB file the configuration names — never by scanning a folder, and never from elsewhere: an assembly compiled on another machine or by another account is refused — and only when its manifest verifies under the scope's public key, the assembly hashes to what the manifest signed, and the MIB sources hash to what they were; the bytes loaded are the bytes checked. MIB text is data: every string from a module is written as a C# literal by Roslyn's own formatter, and the compiled assembly is audited before it is signed, so one that reaches for the file system, a process, the network, reflection by name or emit, or native code is refused. This protects against a planted, swapped or tampered DLL and against anyone who can write the cache but does not hold the scope's private key. It cannot protect against code already running as the same user, which can use that user's key. The how-to on typed MIBs says how each key is kept.
 
-Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import realises the context again, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the context stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a configuration that cannot start with it; either way the context stays as it was. Importing the same path twice writes it once.
+Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import changes the configuration, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the context stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a configuration that cannot start with it; either way the context stays as it was. Importing the same path twice writes it once.
 
 A module the standard corpus already holds — Net-SNMP's own `share/snmp/mibs` restates SNMPv2-SMI, RFC1213-MIB, IP-MIB and the rest — can be imported over it without loss: a node keeps the facts of the module it was built from, and every module that defines it names it, so `SNMPv2-SMI::enterprises` and `RFC1155-SMI::enterprises`, `RFC1213-MIB::ipForwarding` and `IP-MIB::ipForwarding` all resolve. In a directory, one file that does not parse is skipped and the rest import.
 
@@ -7319,7 +7336,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>PassThru</maml:name>
         <maml:description>
-          <maml:para>Write MibNode objects after the import, rather than staying quiet: every node the realised MIB holds that the MIB before it did not hold as the same object. That is the new module's nodes and also those of every module imported earlier from a file, which are read again; the compiled-in standard set is not repeated. `Group-Object -Property Module` tells them apart.</maml:para>
+          <maml:para>Write MibNode objects after the import, rather than staying quiet: every node the MIB holds then that the MIB before it did not hold as the same object. That is the new module's nodes and also those of every module imported earlier from a file, which are read again; the compiled-in standard set is not repeated. `Group-Object -Property Module` tells them apart.</maml:para>
         </maml:description>
         <dev:type>
           <maml:name>SwitchParameter</maml:name>
@@ -7381,7 +7398,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
     </command:returnValues>
     <maml:alertSet>
       <maml:alert>
-        <maml:para>The file's text is compiled when the context is realised from the configuration with the path added, so a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.</maml:para>
+        <maml:para>The file's text is compiled when the configuration takes its path, and again when a path it already has is imported again, so an edited module is read afresh; a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.</maml:para>
       </maml:alert>
     </maml:alertSet>
     <command:examples>
@@ -7509,7 +7526,7 @@ Import-SnmpMib -Path ./vendor-mibs -PassThru | Group-Object -Property Module -No
 ----- ----
     7 ACME-FAN-MIB
     3 ACME-PSU-MIB</maml:para>
-          <maml:para>A directory imported with -PassThru: the three nodes of ACME-PSU-MIB, and the seven of ACME-FAN-MIB again, because a module imported earlier from a file is read again when the context is realised.</maml:para>
+          <maml:para>A directory imported with -PassThru: the three nodes of ACME-PSU-MIB, and the seven of ACME-FAN-MIB again, because a module imported earlier from a file is read again with every import.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -7622,7 +7639,7 @@ the variables by OID, named through the context's MIB, read by name with `Get[T]
 by Export-SnmpSnapshot, by `fathom snapshot`, by snmpsim's `snmprec` or kept in LibreNMS's test data reads the same
 way. A path that does not exist is a non-terminating error (`PathNotFound`) naming it; a line that is not
 `OID|TAG|VALUE`, or names one of snmpsim's variation modules (whose values move, where a recording here is a still
-picture), is a non-terminating error (`RecordingNotReadable`) naming the line. To answer as the recorded device,
+picture), or records an object an earlier line already did, is a non-terminating error (`RecordingNotReadable`) naming the line. To answer as the recorded device,
 serve the file with `fathom serve`.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
@@ -8363,6 +8380,22 @@ Names pipe in. A name no loaded MIB defines is an error record naming it, so a l
         </dev:type>
         <maml:description>
           <maml:para>A name or a dotted OID.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.SnmpVariableSample</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A sample a read returned: the object it is of.</maml:para>
+        </maml:description>
+      </command:inputType>
+      <command:inputType>
+        <dev:type>
+          <maml:name>Fathom.MibNode</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>A node.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>

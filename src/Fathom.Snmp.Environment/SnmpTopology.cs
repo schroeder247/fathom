@@ -68,7 +68,7 @@ public static class SnmpTopology
     public static async ValueTask<IReadOnlyList<SnmpNeighbor>> NeighborsAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(device);
-        string target = device is IFathomTargetNode node ? node.Target.Name : "device";
+        string target = device switch { IFathomTargetNode node => node.Target.Name, ISnmpChannel channel => channel.Target.Name, _ => "device" };
 
         IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.GetAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
         if (remote.Count == 0) return [];
