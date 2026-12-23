@@ -1185,7 +1185,7 @@ core-1</maml:para>
       <command:noun>FathomSink</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Add-FathomSink puts a sink in the config: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level, which reaches the shell's streams.
+      <maml:para>Add-FathomSink puts a sink in the config: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers three kinds. `log` makes each sample a log record at the sink's Level, which reaches the shell's streams. `file` writes each as a line of JSON to its Path, where `{date}` is the day. `webhook` posts each alert the watches' -Rules raise and clear to its Url.
 
 A sink the config already has is an error: Set-FathomSink changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
@@ -1268,7 +1268,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Kind</maml:name>
         <maml:description>
-          <maml:para>The kind of destination, by the name the host registered it under (`log` in the PowerShell module). Required for a new sink.</maml:para>
+          <maml:para>The kind of destination, by the name the host registered it under (`log`, `file` and `webhook` in the PowerShell module). Required for a new sink.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -1288,7 +1288,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Settings</maml:name>
         <maml:description>
-          <maml:para>The kind's own words, as a hashtable; every value is written as text.</maml:para>
+          <maml:para>The kind's own words, as a hashtable; every value is written as text. `@{ Url = 'secret://vault/chat-webhook' }` for a webhook, `@{ Path = 'history-{date}.jsonl' }` for a file.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>
@@ -1459,7 +1459,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the config's text; a sample that matches is logged at that level.</maml:para>
+          <maml:para>Rules on the samples: `@{ When = { $_.Value -eq 'down' }; Level = 'Warning'; Message = 'port is down' }`, When a scriptblock or the config's text, logged at that level. It is said once when it becomes true of an object, and once when it is over; `For = '5m'` waits until it has been true that long, and `Repeat = '1h'` says it again while it lasts.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -9920,7 +9920,7 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
 
 -Watch reads one of the config's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the config stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Text compares as the shell compares it: -eq, -ne, -like and -in ignore case, and -ceq, -cne, -clike and -cin tell case apart. Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
-While it waits for the next sample, Watch-SnmpValue writes what the config logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the config's Logging section filters out is not written; about_Fathom (WHAT THE CONFIG LOGS) has the whole mapping.
+While it waits for the next sample, Watch-SnmpValue writes what the config logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that becomes true is a warning record, and another when it is over, a `log` sink's sample at Information an information record, a poll that failed a warning. What the config's Logging section filters out is not written; about_Fathom (WHAT THE CONFIG LOGS) has the whole mapping.
 
 A config that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: -Variables on Add- or Set-FathomEnvironment, Add- or Set-FathomScope, or Add- or Set-SnmpTarget, or `Variables:` in the file.
 
@@ -10088,7 +10088,7 @@ $samples = Watch-SnmpValue -Watch ports -Where { $_.Target -eq 'core-1' } -First
 $fired[0].Message</dev:code>
         <dev:remarks>
           <maml:para>port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-18T21:58:39.7214734+00:00</maml:para>
-          <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
+          <maml:para>A rule on a watch, read through that watch. core-1's port 2 is down, so the rule says so at the first sample, and not again in this session while it stays down (`Repeat = '0s'` on the rule says it at every sample); it is a warning of Watch-SnmpValue, and at the prompt it shows as WARNING: beside the samples. Here it is collected with -WarningVariable instead: the rule's message, then where the sample came from, the object, the value and when.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -12840,7 +12840,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Rules</maml:name>
         <maml:description>
-          <maml:para>Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; a sample that matches is logged at that level. Given, it is the whole list.</maml:para>
+          <maml:para>Rules on the samples: `@{ When = 'Value == 2'; Level = 'Warning'; Message = 'port is down' }`; what it says is logged at that level. It is said once when it becomes true of an object, and once when it is over; `For = '5m'` waits until it has been true that long, and `Repeat = '1h'` says it again while it lasts. Given, it is the whole list.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable[]</command:parameterValue>
         <dev:type>
@@ -14144,7 +14144,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
         <maml:name>Kind</maml:name>
         <maml:description>
-          <maml:para>The kind of destination, by the name the host registered it under (`log` in the PowerShell module). Not given: left as it was.</maml:para>
+          <maml:para>The kind of destination, by the name the host registered it under (`log`, `file` and `webhook` in the PowerShell module). Not given: left as it was.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -14164,7 +14164,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Settings</maml:name>
         <maml:description>
-          <maml:para>The kind's own words, as a hashtable; every value is written as text. Given, they are the whole set.</maml:para>
+          <maml:para>The kind's own words, as a hashtable; every value is written as text. `@{ Url = 'secret://vault/chat-webhook' }` for a webhook, `@{ Path = 'history-{date}.jsonl' }` for a file. Given, they are the whole set.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Hashtable</command:parameterValue>
         <dev:type>

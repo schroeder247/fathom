@@ -13,18 +13,19 @@ public static class FathomDuration
 {
     /// <summary>The duration a value written with a unit means, or <see langword="null"/> when it is not one.</summary>
     /// <param name="text">The value as written.</param>
+    /// <param name="orZero">Whether <c>0s</c> is one too: where no wait at all is a thing to say, and not a mistyped cadence.</param>
     /// <remarks>
     /// Only the suffixed forms and the binder's own <c>hh:mm:ss</c>: a bare number is a count as readily as a
     /// duration, and guessing which would make <c>Retries: 30</c> and <c>Interval: 30</c> the same kind of thing.
     /// </remarks>
-    public static TimeSpan? TryParse(string? text)
+    public static TimeSpan? TryParse(string? text, bool orZero = false)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         text = text.Trim();
         // `ms` before `s`: a timeout under a second is written `500ms`, and read as `500m` + `s` it was refused.
         int unit = text.EndsWith("ms", StringComparison.Ordinal) ? 2 : 1;
         if (text.Length > unit && char.IsDigit(text[0]) && text[^1] is 's' or 'm' or 'h' or 'd'
-            && double.TryParse(text[..^unit], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && value > 0)
+            && double.TryParse(text[..^unit], NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && (value > 0 || (orZero && value == 0)))
         {
             return unit == 2 ? TimeSpan.FromMilliseconds(value) : text[^1] switch
             {
@@ -37,7 +38,7 @@ public static class FathomDuration
 
         // The binder's own text is hh:mm:ss, with its colons. TimeSpan.Parse also takes a bare "5", as five days:
         // the reading no operator means, and the one the remark above rules out.
-        return text.Contains(':', StringComparison.Ordinal) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan parsed) && parsed > TimeSpan.Zero
+        return text.Contains(':', StringComparison.Ordinal) && TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out TimeSpan parsed) && (parsed > TimeSpan.Zero || (orZero && parsed == TimeSpan.Zero))
             ? parsed
             : null;
     }

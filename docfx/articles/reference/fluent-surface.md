@@ -110,7 +110,7 @@ the same as a lambda, which only code can hold.
 | --- | --- |
 | `Where(predicate)` · `Where(text)` | `Where` — which samples, a predicate over the sample; it polls nothing |
 | `WithSinks(names...)` | `Sinks` — the sinks it feeds |
-| `Rule(when, level, message)` | `Rules` — a predicate over a sample, a level, a message |
+| `Rule(when, level, message, held, repeat)` | `Rules` — a predicate over a sample, a level, a message; how long it must hold, how often to say it again |
 
 | Verb on `FathomConfig` (the root) | Writes |
 | --- | --- |

@@ -29,6 +29,7 @@ internal sealed class FathomHostedConfiguration(
     private SnmpIdentifyOptions? _identified;
     private Feeding? _feeding;
     private readonly List<Task> _sinks = [];
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, FathomAlerting> _alerting = new(StringComparer.OrdinalIgnoreCase);
     private int _disposed;
     private Task _ending = Task.CompletedTask;                                           // every feeding ended and not yet finished
     private readonly CancellationTokenSource _patience = new();                          // cancelled when the host will wait no longer
@@ -97,7 +98,7 @@ internal sealed class FathomHostedConfiguration(
         // Everything the config asks for is made before anything running is stopped: a changed config
         // that names a kind nobody registered, or a Where that does not parse, is refused whole -- at start
         // as the failure it is, later as a logged refusal that leaves the sinks fed as they were.
-        List<(string Name, FathomSinkKind Kind, IFathomSink Sink, IAsyncEnumerable<SnmpVariableSample> Samples, string Where)> made = [];
+        List<(string Name, FathomSinkKind Kind, Func<CancellationToken, Task> Run, string Where)> made = [];
         var next = new Feeding();
         if (_plane is { } fed)
         {
@@ -113,10 +114,27 @@ internal sealed class FathomHostedConfiguration(
                     FathomWatch[] feeding = [.. watches.Where(watch => watch.Sinks.Contains(name, StringComparer.OrdinalIgnoreCase))];
                     if (feeding.Length == 0) continue;
                     IAsyncEnumerable<SnmpVariableSample> samples = fed.Buffered(sinkOptions.Buffer ?? FathomMonitor.Buffer, next.Finishing).Where(sample => feeding.Any(watch => watch.Admits(sample)));
-                    try { if (sinkOptions.Where is { Length: > 0 } where) samples = samples.Where(where); }
-                    catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
+                    samples = Admitted(samples, name, sinkOptions);
                     string from = $" from {string.Join(", ", feeding.Select(watch => watch.Name))}";
-                    made.Add((name, kind, kind.Create(plane, name, Opened(name, sinkOptions, secrets)), samples, sinkOptions.Where is { Length: > 0 } ? $"{from} where {sinkOptions.Where}" : from));
+                    IFathomSink sink = kind.Create(plane, name, Opened(name, sinkOptions, secrets));
+                    // Counted as it is handed over: the sink reads the stream, so what passed is what it took.
+                    Func<CancellationToken, Task> run = token => sink.RunAsync(samples.Select(sample => { metrics.Handed(name); return sample; }), token);
+                    if (sink is IFathomAlertSink alerted)
+                    {
+                        // One that takes alerts takes what the rules of its watches say, and not every sample. What has been
+                        // raised is kept by the sink's name, so a changed config does not send it all again.
+                        FathomLogRule[] rules = [.. feeding.SelectMany(watch => watch.Rules)];
+                        if (rules.Length == 0) throw new InvalidOperationException($"Fathom:Sinks:{name}: a {kind.Kind} sink takes alerts, and no watch that feeds it ({string.Join(", ", feeding.Select(watch => watch.Name))}) has Rules to raise one");
+                        IAsyncEnumerable<SnmpVariableSample> judged = Admitted(fed.Buffered(sinkOptions.Buffer ?? FathomMonitor.Buffer, next.Finishing), name, sinkOptions);
+                        FathomAlerting alerting = _alerting.GetOrAdd(name, static _ => new FathomAlerting());
+                        run = token =>
+                        {
+                            alerting.Follow(rules);
+                            return alerted.RunAsync(alerting.JudgeAsync(judged, token).Select(alert => { metrics.Handed(name); return alert; }), token);
+                        };
+                    }
+
+                    made.Add((name, kind, run, sinkOptions.Where is { Length: > 0 } ? $"{from} where {sinkOptions.Where}" : from));
                 }
             }
             catch (InvalidOperationException refused) when (!starting)
@@ -137,15 +155,13 @@ internal sealed class FathomHostedConfiguration(
         using System.Threading.Lock.Scope gate = _feedingGate.EnterScope();
         _feeding = next;
         CancellationToken token = next.Stopping;
-        foreach ((string name, FathomSinkKind kind, IFathomSink sink, IAsyncEnumerable<SnmpVariableSample> samples, string where) in made)
+        foreach ((string name, FathomSinkKind kind, Func<CancellationToken, Task> run, string where) in made)
         {
             FathomLog.SinkStarted(log, name, kind.Kind, where);
-            // Counted as it is handed over: the sink reads the stream, so what passed is what it took.
-            IAsyncEnumerable<SnmpVariableSample> handed = samples.Select(sample => { metrics.Handed(name); return sample; });
             _sinks.Add(Task.Run(async () =>
             {
                 using FathomTelemetry.Detached _ = FathomTelemetry.Detach();                    // a sink outlives the reload that fed it
-                try { await sink.RunAsync(handed, token).ConfigureAwait(false); }
+                try { await run(token).ConfigureAwait(false); }
                 // Stopped only when this token says so: a sink's own deadline (an HttpClient timeout is a
                 // TaskCanceledException) is that sink failing, and is said, not taken for a stop.
                 catch (OperationCanceledException) when (token.IsCancellationRequested) { /* stopped */ }
@@ -158,6 +174,14 @@ internal sealed class FathomHostedConfiguration(
 #pragma warning restore CA1031
             }, CancellationToken.None));
         }
+    }
+
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
+    [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
+    private static IAsyncEnumerable<SnmpVariableSample> Admitted(IAsyncEnumerable<SnmpVariableSample> samples, string name, FathomSinkOptions sink)
+    {
+        try { return sink.Where is { Length: > 0 } where ? samples.Where(where) : samples; }
+        catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
     }
 
     // The sink's options with the settings that refer to a secret read, for the sink alone; the config keeps the reference.

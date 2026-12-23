@@ -116,8 +116,10 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "For": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "Level": { "enum": ["Trace", "Debug", "Information", "Warning", "Error", "Critical", "None"] },
         "Message": { "type": "string" },
+        "Repeat": { "type": "string", "pattern": "^(0|\\d+(\\.\\d+)?(ms|s|m|h|d)|(\\d+\\.)?\\d{1,2}:\\d{2}(:\\d{2}(\\.\\d+)?)?)$" },
         "When": { "type": "string" }
       }
     },

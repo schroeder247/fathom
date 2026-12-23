@@ -24,7 +24,7 @@ Watch-SnmpValue reads the config's plane: the one observation of everything the 
 
 -Watch reads one of the config's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the config stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Text compares as the shell compares it: -eq, -ne, -like and -in ignore case, and -ceq, -cne, -clike and -cin tell case apart. Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
-While it waits for the next sample, Watch-SnmpValue writes what the config logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that matches is a warning record, a `log` sink's sample at Information an information record, a poll that failed a warning. What the config's Logging section filters out is not written; about_Fathom (WHAT THE CONFIG LOGS) has the whole mapping.
+While it waits for the next sample, Watch-SnmpValue writes what the config logs to its own streams as it arrives: a watch's rule (`Rules = @( @{ When = ...; Level = 'Warning'; Message = ... } )`) that becomes true is a warning record, and another when it is over, a `log` sink's sample at Information an information record, a poll that failed a warning. What the config's Logging section filters out is not written; about_Fathom (WHAT THE CONFIG LOGS) has the whole mapping.
 
 A config that pulls nothing has no plane, and Watch-SnmpValue says so. Give a level a variable first: -Variables on Add- or Set-FathomEnvironment, Add- or Set-FathomScope, or Add- or Set-SnmpTarget, or `Variables:` in the file.
 
@@ -86,7 +86,7 @@ $fired[0].Message
 port 2 is down: lab/dc-a/core-1 ifOperStatus.2 = 2 at 2026-12-23T14:23:05.3928299+00:00
 ```
 
-A rule on a watch, read through that watch. core-1's port 2 is down, so the rule fires on each of its samples, and each firing is a warning of Watch-SnmpValue; at the prompt it shows as WARNING: beside the samples. Here the warnings are collected with -WarningVariable instead, and the first is shown: the rule's message, then where the sample came from, the object, the value and when.
+A rule on a watch, read through that watch. core-1's port 2 is down, so the rule says so at the first sample, and not again in this session while it stays down (`Repeat = '0s'` on the rule says it at every sample); it is a warning of Watch-SnmpValue, and at the prompt it shows as WARNING: beside the samples. Here it is collected with -WarningVariable instead: the rule's message, then where the sample came from, the object, the value and when.
 
 ### EXAMPLE 5
 ```powershell

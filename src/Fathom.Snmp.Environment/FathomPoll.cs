@@ -204,8 +204,10 @@ internal sealed class FathomPoll : IAsyncDisposable
         activity?.SetTag(FathomTelemetryNames.TagNode, _node).SetTag(FathomTelemetryNames.TagTick, tick);
         try
         {
-            await foreach (SnmpVariableSample sample in _source.GetAsync(_plan.Objects, stop).ConfigureAwait(false))
+            await foreach (SnmpVariableSample read in _source.GetAsync(_plan.Objects, stop).ConfigureAwait(false))
             {
+                // A counter says how fast it went up since the poll before, here where the one before is held once.
+                SnmpVariableSample sample = Latest.TryGetValue(read.Object, out SnmpVariableSample? before) ? FathomAnalysis.Rated(read, before) : read;
                 Latest[sample.Object] = sample;                                          // true even with no reader
                 foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(sample);   // lock-free; .Keys locks and copies
             }

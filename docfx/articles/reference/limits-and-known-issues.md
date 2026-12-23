@@ -18,8 +18,8 @@ design to it. What it does do against each RFC is [RFC conformance](rfc-conforma
 | Area | What is missing |
 | --- | --- |
 | A daemon | no prebuilt service ships: you host `AddFathom()` yourself, or run `fathom watch` ([Deploy Fathom](../how-to/deploy.md)) |
-| Alert delivery | no email, chat or paging: a matched rule is a log record ([Alert on a condition](../how-to/alert-on-a-condition.md)) |
-| Sinks | `log`, `store` and `spikes` are the kinds that ship; anything else is a sink you write |
+| Alert delivery | an alert is a log record and an HTTP post ([Alert on a condition](../how-to/alert-on-a-condition.md)); no email, no escalation, no acknowledging, and what is raised is not remembered over a restart |
+| Sinks | `log`, `file`, `webhook`, `store` and `spikes` are the kinds that ship; anything else is a sink you write |
 | High availability | no clustering or leader election: two processes on one config both poll every device |
 | `usmUserTable` | key change works; cloning a user, creating a row and reading the table do not |
 | The VACM MIB | access control is enforced, but the `vacm*` tables are not served to managers |
