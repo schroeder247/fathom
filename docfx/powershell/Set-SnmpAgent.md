@@ -30,7 +30,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 $agent = Add-SnmpAgent -Name replay -Bind 127.0.0.1:0 -Serves ./core-1.snmprec
 Set-SnmpValue -Target $agent.EndPoint.ToString() -Object sysLocation -Value 'bench' -Confirm:$false -ErrorAction SilentlyContinue -ErrorVariable denied
 $denied.Exception.Message
@@ -81,7 +81,7 @@ Accept wildcard characters: False
 ```
 
 ### -Serves
-What it serves: a recording in snmpsim's `.snmprec` format, as Export-SnmpSnapshot writes one, or a variable set saved as JSON. A relative path is taken from the current location and kept whole.
+What it serves: a recording in snmpsim's `.snmprec` format, as Export-SnmpRecording writes one, or a variable set saved as JSON. A relative path is taken from the current location and kept whole.
 
 ```yaml
 Type: String

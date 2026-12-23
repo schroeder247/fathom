@@ -286,7 +286,7 @@ A receiver never blocks the socket: notifications are parked in a `Channel<T>` b
 reader, and `FathomStreamPolicy` says how big it is and what happens when it is full — see
 [Scale, buffer and back-pressure](scale-and-buffering.md#1-choose-a-stream-policy).
 
-From a shell, `fathom trap` sends one and `fathom traps` prints what a receiver hears: see
+From a shell, `fathom trap send` sends one and `fathom trap listen` prints what a receiver hears: see
 [Use the CLI](cli.md#send-and-receive-traps).
 
 ## Next steps

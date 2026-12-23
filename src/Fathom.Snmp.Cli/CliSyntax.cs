@@ -217,17 +217,17 @@ internal sealed class CliSyntax
 
     public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
 
-    public Argument<string?> ExportTarget { get; } = new("target") { Description = "An address to walk, or with a config a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> TemplateTarget { get; } = new("target") { Description = "An address to walk, or with a config a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
 
-    public Argument<string?> ExportSubtree { get; } = new("subtree") { Description = "For a device: the subtree to walk (default: mib-2).", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> TemplateSubtree { get; } = new("subtree") { Description = "For a device: the subtree to walk (default: mib-2).", Arity = ArgumentArity.ZeroOrOne };
 
-    public Argument<string?> SnapshotSubtree { get; } = new("subtree") { Description = "The subtree to record (default: everything beneath internet, 1.3.6.1).", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> RecordSubtree { get; } = new("subtree") { Description = "The subtree to record (default: everything beneath internet, 1.3.6.1).", Arity = ArgumentArity.ZeroOrOne };
 
     public Option<string?> WatchName { get; } = new("--watch") { Description = "One of the config's watches, by name: only the samples its Where lets through (Watch-SnmpValue -Watch).", HelpName = "name" };
 
-    public Option<string?> SnapshotOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
+    public Option<string?> RecordOut { get; } = new("--out") { Description = "The .snmprec file to write; standard output when omitted." };
 
-    public Argument<string> Recording { get; } = new("recording") { Description = "A .snmprec file: fathom snapshot's, snmpsim's or LibreNMS's." };
+    public Argument<string> Recording { get; } = new("recording") { Description = "A .snmprec file: fathom record's, snmpsim's or LibreNMS's." };
 
     public Option<string> Listen { get; } = new("--listen") { Description = "Where to answer, address:port.", DefaultValueFactory = _ => "127.0.0.1:1161" };
 
@@ -371,16 +371,16 @@ internal sealed class CliSyntax
             "fathom watch --watch core-ifs --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
             "fathom watch 'Object.Name == \"ifOperStatus\"' --config fathom.yaml");
-        Command export = Define("export", "A monitoring template: from what a device implements, or from what the config says of a scope (Export-SnmpTemplate).", verbs.ExportAsync,
-            [ExportTarget, ExportSubtree], [Format, TemplateName, .. reach, Config, Mibs],
-            "fathom export 10.0.0.1 > template.yaml",
-            "fathom export 10.0.0.1 --format prometheus --template-name edge",
-            "fathom export acme --config fathom.yaml --template-name Acme");
+        Command template = Define("template", "A monitoring template: from what a device implements, or from what the config says of a scope (Export-SnmpTemplate).", verbs.TemplateAsync,
+            [TemplateTarget, TemplateSubtree], [Format, TemplateName, .. reach, Config, Mibs],
+            "fathom template 10.0.0.1 > template.yaml",
+            "fathom template 10.0.0.1 --format prometheus --template-name edge",
+            "fathom template acme --config fathom.yaml --template-name Acme");
 
-        Command snapshot = Define("snapshot", "Record what a device answers, as a .snmprec file that fathom serve, snmpsim or LibreNMS plays back.", verbs.SnapshotAsync,
-            [Target, SnapshotSubtree], [SnapshotOut, .. reach, Config, Mibs],
-            "fathom snapshot 10.0.0.1 --out edge-1.snmprec",
-            "fathom snapshot 10.0.0.1 1.3.6.1.2.1.2 > interfaces.snmprec");
+        Command record = Define("record", "Record what a device answers, as a .snmprec file that fathom serve, snmpsim or LibreNMS plays back.", verbs.RecordAsync,
+            [Target, RecordSubtree], [RecordOut, .. reach, Config, Mibs],
+            "fathom record 10.0.0.1 --out edge-1.snmprec",
+            "fathom record 10.0.0.1 1.3.6.1.2.1.2 > interfaces.snmprec");
         Command serve = Define("serve", "Answer as a recorded device until Ctrl-C: a .snmprec file served over SNMP, for tests and demos -- on a port, as an AgentX master snmpd's subagents register with, or as a subagent of a running snmpd.", verbs.ServeAsync,
             [Recording], [Listen, ServeCommunity, AgentXMaster, SubagentOf, SubagentSubtree],
             "fathom serve edge-1.snmprec",
@@ -388,18 +388,21 @@ internal sealed class CliSyntax
             "fathom serve edge-1.snmprec --agentx-master tcp:127.0.0.1:7705",
             "fathom serve ups.snmprec --subagent-of unix:/var/agentx/master --subtree 1.3.6.1.2.1.33");
 
-        Command trap = Define("trap", "Send a trap, or with --inform an acknowledged inform, to a manager: the notification by its MIB name, its payload typed by the MIB (Send-SnmpTrap).", verbs.TrapAsync,
+        Command send = Define("send", "Send a trap, or with --inform an acknowledged inform, to a manager: the notification by its MIB name, its payload typed by the MIB (Send-SnmpTrap).", verbs.TrapSendAsync,
             [Manager, Notification, Payload], [Inform, ValueType, .. reach, Config, Mibs],
-            "fathom trap 10.0.0.5 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down",
-            "fathom trap 10.0.0.5:1162 coldStart --community lab",
-            "fathom trap nms-1 linkUp ifIndex.2 2 --inform --config fathom.yaml",
-            "fathom trap 10.0.0.5 1.3.6.1.4.1.9999.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --user ops --auth-protocol SHA-256");
-        Command traps = Define("traps", "Print every trap and inform a receiver hears, acknowledging each inform, until Ctrl-C or --first have arrived (Receive-SnmpTrap).", verbs.TrapsAsync,
+            "fathom trap send 10.0.0.5 linkDown ifIndex.2 2 ifAdminStatus.2 up ifOperStatus.2 down",
+            "fathom trap send 10.0.0.5:1162 coldStart --community lab",
+            "fathom trap send nms-1 linkUp ifIndex.2 2 --inform --config fathom.yaml",
+            "fathom trap send 10.0.0.5 1.3.6.1.4.1.9999.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --user ops --auth-protocol SHA-256");
+        Command listen = Define("listen", "Print every trap and inform a receiver hears, acknowledging each inform, until Ctrl-C or --first have arrived (Receive-SnmpTrap).", verbs.TrapListenAsync,
             [Receiver], [TrapListen, First, Config, Mibs, Output],
-            "sudo fathom traps",
-            "fathom traps --listen 0.0.0.0:1162 --output jsonl | jq .notification",
-            "fathom traps --listen 127.0.0.1:1162 --first 1",
-            "fathom traps nms --config fathom.yaml");
+            "sudo fathom trap listen",
+            "fathom trap listen --listen 0.0.0.0:1162 --output jsonl | jq .notification",
+            "fathom trap listen --listen 127.0.0.1:1162 --first 1",
+            "fathom trap listen nms --config fathom.yaml");
+
+        Command trap = new("trap", "Send a trap or an inform to a manager, or be the manager and listen for them.") { send, listen };
+        Examples[trap] = ["fathom trap send 10.0.0.5 linkDown ifIndex.2 2", "fathom trap listen --listen 0.0.0.0:1162"];
 
         Command show = Define("show", "The config in force: every key with the source that supplied it, or one target's settled words with where each came from (Get-FathomConfig).", verbs.ConfigShowAsync,
             [], [ShowTarget, Config, Mibs, Output],
@@ -448,23 +451,23 @@ internal sealed class CliSyntax
 
         foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
-        export.Validators.Add(result =>
+        template.Validators.Add(result =>
         {
-            if (result.GetValue(ExportTarget) is null && Configured(result) is null)
-                result.AddError("export needs a target to walk, or a config to export from: fathom export <target>, or --config fathom.yaml");
+            if (result.GetValue(TemplateTarget) is null && Configured(result) is null)
+                result.AddError("template needs a target to walk, or a config to write one from: fathom template <target>, or --config fathom.yaml");
         });
         // A watch never ends, and the two formats that are written whole -- one array, one aligned table -- are
         // written when their last record is known: never, for a stream.
-        foreach (Command stream in new[] { watch, traps })
+        foreach (Command stream in new[] { watch, listen })
         {
             stream.Validators.Add(result =>
             {
                 if (Read(result, Output) is CliOutputFormat.Json or CliOutputFormat.Table && Read(result, First) is null)
-                    result.AddError($"{stream.Name} is a stream with no last record, which --output json (one array) and table (aligned to the widest row) wait for: use --output jsonl, csv or text, or end it with --first");
+                    result.AddError($"{Usage(stream)[7..]} is a stream with no last record, which --output json (one array) and table (aligned to the widest row) wait for: use --output jsonl, csv or text, or end it with --first");
             });
         }
 
-        foreach (Command reaching in new[] { get, walk, table, set, probe, export, snapshot, trap })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, template, record, send })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets })
             words.Validators.Add(NoOptions);
@@ -493,9 +496,12 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, trap, traps, export, snapshot, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, trap, template, record, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
+            Removed("traps", "traps is not a command; use fathom trap listen"),
+            Removed("export", "export is not a command; use fathom template"),
+            Removed("snapshot", "snapshot is not a command; use fathom record"),
             Removed("translate", "translate is not a command; use fathom resolve"),
         };
         Examples[Root] =

@@ -316,11 +316,11 @@ internal static class SnmpPaths
 /// read with these words".
 /// </summary>
 /// <example>
-///   <code>Get-FathomInForce -Target core-1</code>
+///   <code>Get-FathomAssignment -Target core-1</code>
 /// </example>
-[Cmdlet(VerbsCommon.Get, "FathomInForce")]
+[Cmdlet(VerbsCommon.Get, "FathomAssignment")]
 [OutputType(typeof(FathomInForce))]
-public sealed class GetFathomInForceCommand : FathomCmdlet
+public sealed class GetFathomAssignmentCommand : FathomCmdlet
 {
     /// <summary>The devices, by name in the config; wildcards match; every device when omitted.</summary>
     [Parameter(Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]

@@ -1369,6 +1369,15 @@ The maintainer, 2026-12-23: "I think we just name it config everywhere or contex
 - **One default folder**, `FathomConfigFile.UserFolder`: the CLI and the module had one each, which nobody would find.
 - **No alias.** Alpha: the old names are gone, and the change log has the table.
 
+### 5.9ar A command is named for what it does (general II.4; amends 5.9aq)
+
+The maintainer, 2026-12-23, asked that "our commands make sense for domain and workflow", and took the eight changes proposed.
+A pair that differs by an `s` and does opposite things (`trap`, `traps`) is one command with two verbs. A command is named for
+what comes out: `template`, not `export`; `record`, beside `serve`, which plays it. A cmdlet's noun is a noun:
+`IdentitySchedule` and `Assignment`, not `Identify` and `InForce`; the SDK's types and the `Identify:` section keep their names. And
+`Set-` changes what it is given: `Set-SnmpIdentify` replaced its section whole, so it was the one `Set-` that forgot.
+`Removed(...)` answers three of the old command line names with the new one: a sentence, not an alias.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

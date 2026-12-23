@@ -77,6 +77,9 @@ public sealed class RemovedSpellingTests
 
     [Theory]
     [InlineData("getnext", "getnext is not a command; use fathom get --next")]
+    [InlineData("traps", "traps is not a command; use fathom trap listen")]
+    [InlineData("export", "export is not a command; use fathom template")]
+    [InlineData("snapshot", "snapshot is not a command; use fathom record")]
     [InlineData("bulkget", "bulkget is not a command; use fathom walk --page-size")]
     [InlineData("translate", "translate is not a command; use fathom resolve")]
     public async Task A_removed_command_is_refused_naming_its_replacement(string command, string expected)

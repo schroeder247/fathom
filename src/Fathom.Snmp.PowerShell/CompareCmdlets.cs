@@ -17,7 +17,7 @@ namespace Fathom.PowerShell;
 /// devices built alike, row by row at the same index. A side that holds several devices is compared device by device,
 /// each target with the same target on the other side, and every row says which (beta PS-002: folded into one instant,
 /// one device's value stood for another's and the drift reported was false). A side may be a walk's samples or a recorded
-/// <see cref="SnmpVariableSet"/> (<c>Import-SnmpSnapshot</c>). The values are the operator's, as <c>Value</c> shows
+/// <see cref="SnmpVariableSet"/> (<c>Import-SnmpRecording</c>). The values are the operator's, as <c>Value</c> shows
 /// them on a sample: labels for enumerations, numbers for counters.
 /// </remarks>
 /// <example>
@@ -148,7 +148,7 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
                     break;
                 default:
                     WriteError(new ErrorRecord(
-                        new PSArgumentException($"'{item}' is a {item.BaseObject.GetType().Name}; Compare-SnmpValue compares samples (Get-SnmpValue, Invoke-SnmpWalk) or a recording (Import-SnmpSnapshot)"),
+                        new PSArgumentException($"'{item}' is a {item.BaseObject.GetType().Name}; Compare-SnmpValue compares samples (Get-SnmpValue, Invoke-SnmpWalk) or a recording (Import-SnmpRecording)"),
                         "NotSnmpValues", ErrorCategory.InvalidArgument, item));
                     break;
             }

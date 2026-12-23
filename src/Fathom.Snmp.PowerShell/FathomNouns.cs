@@ -1569,7 +1569,7 @@ public abstract class SnmpAgentCmdlet : FathomConfigCmdlet
     [Parameter]
     public string? Bind { get; set; }
 
-    /// <summary>What it serves: a recording (<c>.snmprec</c>, as <c>Export-SnmpSnapshot</c> writes one) or a saved variable set (<c>.json</c>).</summary>
+    /// <summary>What it serves: a recording (<c>.snmprec</c>, as <c>Export-SnmpRecording</c> writes one) or a saved variable set (<c>.json</c>).</summary>
     [Parameter]
     public string? Serves { get; set; }
 
@@ -1742,10 +1742,10 @@ public sealed class RemoveSnmpAgentCommand : FathomNounCmdlet
 
 // ── identify ────────────────────────────────────────────────────────────────────────────────────────
 
-/// <summary><b>When the tree asks its devices what they are:</b> at start, on a period, that many hops out.</summary>
-[Cmdlet(VerbsCommon.Set, "SnmpIdentify")]
+/// <summary><b>When the tree asks its devices what they are:</b> at start, on a period, that many hops out. A word not given keeps what the config says; <c>-Every $null</c> takes the period out.</summary>
+[Cmdlet(VerbsCommon.Set, "SnmpIdentitySchedule")]
 [OutputType(typeof(SnmpIdentifyOptions))]
-public sealed class SetSnmpIdentifyCommand : FathomConfigCmdlet
+public sealed class SetSnmpIdentityScheduleCommand : FathomConfigCmdlet
 {
     /// <summary>How often to ask again.</summary>
     [Parameter]
@@ -1755,12 +1755,14 @@ public sealed class SetSnmpIdentifyCommand : FathomConfigCmdlet
     /// <summary>How many cables out to follow: 1 to 16.</summary>
     [Parameter]
     [ValidateRange(1, 16)]
-    public int Hops { get; set; } = 1;
+    public int? Hops { get; set; }
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        Written.Identify = new SnmpIdentifyOptions { Every = Every, Hops = Hops };
-        Result("Identify", now => now.Identify is { } held ? Item(held, "Fathom.SnmpIdentify") : null);
+        SnmpIdentifyOptions schedule = Written.Identify ??= new SnmpIdentifyOptions();
+        if (MyInvocation.BoundParameters.ContainsKey(nameof(Every))) schedule.Every = Every;
+        if (Hops is { } hops) schedule.Hops = hops;
+        Result("Identify", now => now.Identify is { } held ? Item(held, "Fathom.SnmpIdentitySchedule") : null);
     }
 }

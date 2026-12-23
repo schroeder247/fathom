@@ -226,8 +226,8 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     [Theory]
-    [InlineData("Set-SnmpIdentify -Hops 0")]
-    [InlineData("Set-SnmpIdentify -Hops 17")]
+    [InlineData("Set-SnmpIdentitySchedule -Hops 0")]
+    [InlineData("Set-SnmpIdentitySchedule -Hops 17")]
     [InlineData("Find-SnmpDevice -Hops 0")]
     [InlineData("Find-SnmpDevice -Hops 17")]
     public void Hops_outside_1_to_16_is_refused_at_binding(string script)
@@ -794,9 +794,20 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("'1d'", 86_400)]
     public void An_interval_written_with_its_unit_binds_as_that_unit(string written, int seconds)
     {
-        var identify = (SnmpIdentifyOptions)Assert.Single(Run($"$side = New-FathomConfig; Set-SnmpIdentify -Config $side -Every {written}")).BaseObject;
+        var identify = (SnmpIdentifyOptions)Assert.Single(Run($"$side = New-FathomConfig; Set-SnmpIdentitySchedule -Config $side -Every {written}")).BaseObject;
 
         Assert.Equal(TimeSpan.FromSeconds(seconds), identify.Every);
+    }
+
+    /// <summary>A schedule changes by the word given, as every <c>Set-</c> does: <c>-Hops</c> alone dropped the period, and nothing said so.</summary>
+    [Fact]
+    public void An_identity_schedule_keeps_the_words_it_is_not_given()
+    {
+        var schedule = (SnmpIdentifyOptions)Run("$side = New-FathomConfig; Set-SnmpIdentitySchedule -Config $side -Every 1h -Hops 2 | Out-Null; Set-SnmpIdentitySchedule -Config $side -Hops 3").Single().BaseObject;
+        Assert.Equal((TimeSpan.FromHours(1), 3), (schedule.Every, schedule.Hops));
+
+        schedule = (SnmpIdentifyOptions)Run("Set-SnmpIdentitySchedule -Config $side -Every $null").Single().BaseObject;
+        Assert.Equal((null, 3), (schedule.Every, schedule.Hops));
     }
 
     /// <summary>A numeric literal whose suffix is no unit of time (<c>2l</c> is the long 2) is refused, never read as seconds by guess.</summary>
@@ -805,7 +816,7 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("Set-SnmpIdentify -Config (New-FathomConfig) -Every 2l");
+        shell.AddScript("Set-SnmpIdentitySchedule -Config (New-FathomConfig) -Every 2l");
 
         Assert.Empty(shell.Invoke());
         Assert.Contains("'2l' is not an interval", Assert.Single(shell.Streams.Error).Exception.Message, StringComparison.Ordinal);
