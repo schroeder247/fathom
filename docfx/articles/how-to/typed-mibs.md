@@ -6,11 +6,11 @@ generator or by hand. This page is both, and how a vendor module joins the corpu
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `core`, `mib`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `core`, `mib`.
 
 - **Minimum:** `SnmpMib.Default` — the corpus, the generated types and a hand-written binding all work with
   no device and no container.
-- **Fits into:** `GetTableAsync<TRow>` on any `ISnmpQueryable`, the configuration's `Mibs:` section, and the
+- **Fits into:** `GetTableAsync<TRow>` on any `ISnmpQueryable`, the config's `Mibs:` section, and the
   corpus following its files (§6).
 
 ## 1. Explore the corpus
@@ -191,13 +191,13 @@ way — see [Walk a subtree and read tables](walk-and-tables.md#4-read-typed-row
 
 ## 5. Import vendor MIB text
 
-A module nobody compiled arrives as text, a file or a directory, and joins the corpus through the configuration:
+A module nobody compiled arrives as text, a file or a directory, and joins the corpus through the config:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: typed-mibs-import-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithMibs(mibs =>
     {
         mibs.Directories.Add("/etc/fathom/mibs");
@@ -250,16 +250,16 @@ Warning: ACME-FANS-MIB: acmeFanState: SYNTAX 'AcmeFanState' is neither a base ty
 
 ## 5a. Compile vendor MIB text into types, at run time
 
-The same emitter the build runs is in `Fathom.Snmp.Mib.Runtime`: register it and the configuration's MIB text is compiled
-into types when the context starts, cached, and loaded like a built-in module — `MibTypes` (in the container) then
+The same emitter the build runs is in `Fathom.Snmp.Mib.Runtime`: register it and the config's MIB text is compiled
+into types when the host starts, cached, and loaded like a built-in module — `MibTypes` (in the container) then
 knows the module, and the PowerShell module's `Get-SnmpTable`, `Get-SnmpModule` and group reads hand its types back.
-The configuration names the MIB text:
+The config names the MIB text:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: typed-mibs-compile-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithMibs(mibs => mibs.Modules.Add("/etc/fathom/mibs/ACME-FANS-MIB.mib"));
 ```
 
@@ -274,12 +274,12 @@ Fathom:
 
 ---
 
-and the context over it, with the compiler registered:
+and the host over it, with the compiler registered:
 
 <!-- snippet: typed-mibs-compile-at-run-time -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
-MibTypes types = context.Services.GetRequiredService<MibTypes>();
+await using FathomHost fathom = FathomHost.From(config, services => services.AddSnmpMibCompiler());
+MibTypes types = fathom.Services.GetRequiredService<MibTypes>();
 MibModuleTypes fans = types["ACME-FANS-MIB"];          // the class Fathom.Mibs.AcmeFansMib, its tables and its Snapshot
 ```
 
@@ -289,7 +289,7 @@ generate, compile, sign — through `IProgress<MibCompileProgress>`; `Import-Snm
 
 **What a MIB imports.** A vendor's MIBs come as a set: the objects hang under the vendor's SMI module and are typed by
 its TC module. A module the SDK ships, or the base SMI, needs nothing; any other module named in `IMPORTS` is looked
-for among the files beside the one being compiled (a context passes every file its `Mibs` names instead), read, and
+for among the files beside the one being compiled (a host passes every file its `Mibs` names instead), read, and
 followed for its own imports. Only the file's own modules become classes; a column typed by a convention from
 another file becomes that convention's enum. Every file a module was taken from is hashed into the manifest, so
 editing it recompiles the module too. When definitions hang under a module no file defines, the compile fails
@@ -298,7 +298,7 @@ naming the module and where it looked.
 **The cache.** One entry per MIB file: `Fathom.Mibs.<MODULE>.dll`, `manifest.json` (the modules, the SHA-256 of each
 source file and of the assembly, the Fathom and emitter versions) and `manifest.sig`. A changed source, another
 Fathom or another emitter makes the entry stale: it is compiled again, never loaded. A later process, or a hosted
-service reading the same configuration — with or without the compiler — loads a current entry in milliseconds.
+service reading the same config — with or without the compiler — loads a current entry in milliseconds.
 
 | Scope | Where | Private key |
 | --- | --- | --- |
@@ -315,8 +315,8 @@ does not carry it.
 
 ### Security
 
-What the loader does, every time: it finds an entry only from a MIB file the configuration names — a
-configuration never names an assembly, and no folder is scanned for DLLs; it verifies the manifest's ECDSA P-256 signature under
+What the loader does, every time: it finds an entry only from a MIB file the config names — a
+config never names an assembly, and no folder is scanned for DLLs; it verifies the manifest's ECDSA P-256 signature under
 the scope's public key (`signing.pub`, world-readable); it recomputes the assembly's SHA-256 and every source's,
 and loads the bytes it hashed, so a file swapped after the check is never the one run. Any mismatch is refused,
 logged (event 2012), and recompiled where it can be. Before signing, the compiler audits the assembly's metadata:
@@ -342,7 +342,7 @@ can use the user's key exactly as Fathom does.
 An instance — you on this machine, or this machine for all its users — runs only the MIB code it compiled itself.
 The signing key is made on the first compile, never leaves its cache, and there is no setting that names another:
 an assembly compiled anywhere else (another machine, another account, a CI job) is refused, and the refusal
-(event 2012) says what to do instead: name its `.mib` file. A configuration has no word for an assembly at all.
+(event 2012) says what to do instead: name its `.mib` file. A config has no word for an assembly at all.
 
 So what you ship to many hosts is the MIB text, which is data. Each host compiles it for itself the first time it
 starts — a new container or a replaced machine does the same, with no step of yours — and keeps the result until the
@@ -351,7 +351,7 @@ text changes. A host that must not carry the compiler takes its MIBs at build ti
 
 ### Following changes
 
-`MibTypes` follows the section as the name corpus does (`MibTypesSource`): a module added to a running context, a MIB
+`MibTypes` follows the section as the name corpus does (`MibTypesSource`): a module added to a running host, a MIB
 file edited under `Follow`, or a change to `Compile` composes the set again — compiling what
 became stale — and swaps it in whole (event 2016). The previous set's load contexts unload once nothing holds their
 types; a value already read keeps working. A set that cannot be composed leaves the working one in place (event 2017).

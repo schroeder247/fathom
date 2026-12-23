@@ -23,11 +23,11 @@
     # Named one by one rather than with a wildcard: an exported surface a module cannot enumerate is one
     # nobody can review, and Get-Command against a wildcard has to load the assembly to answer.
     CmdletsToExport   = @(
-        'Set-FathomContext',
-        'Get-FathomContext',
-        'New-FathomContext',
-        'Save-FathomContext',
-        'Get-FathomConfiguration',
+        'Set-FathomConfig',
+        'Get-FathomConfig',
+        'New-FathomConfig',
+        'Save-FathomConfig',
+        'Test-FathomConfig',
         'Get-FathomEnvironment',
         'Get-FathomInForce',
         'Add-FathomEnvironment',
@@ -62,7 +62,7 @@
         'Set-FathomSecretStore',
         'Remove-FathomSecretStore',
         'Set-SnmpIdentify',
-        'Export-FathomConfiguration',
+        'Export-FathomConfig',
         'Get-SnmpIdentity',
         'Get-SnmpNeighbor',
         'Get-SnmpLink',

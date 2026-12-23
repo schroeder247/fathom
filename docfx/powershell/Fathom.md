@@ -7,31 +7,31 @@ Locale: en-US
 
 # Fathom Module
 ## Description
-The Fathom module is the PowerShell surface of the Fathom SNMP SDK: cmdlets that hold a **context**, build the **configuration** it is made from, read, walk, tabulate, write and probe devices, explore the network a device describes, watch values as they are polled, explore the MIB, and export what a device implements as a monitoring template. Every cmdlet emits the SDK's own objects rather than text, so `Where-Object`, `Sort-Object`, `Export-Csv` and `Format-Table` work on SNMP data with nothing in between.
+The Fathom module is the PowerShell surface of the Fathom SNMP SDK: cmdlets that hold and build a **config**, read, walk, tabulate, write and probe devices, explore the network a device describes, watch values as they are polled, explore the MIB, and export what a device implements as a monitoring template. Every cmdlet emits the SDK's own objects rather than text, so `Where-Object`, `Sort-Object`, `Export-Csv` and `Format-Table` work on SNMP data with nothing in between.
 
-The rules every cmdlet shares — the one context a runspace holds, which target a call addresses, how a failure is reported, how secrets are handled, how an interval binds, and the lab every example runs against — are written once in [about_Fathom](about_Fathom.md); each cmdlet page below documents only that cmdlet. Every example on these pages is run by the build against that lab. For task-sized recipes, see the [PowerShell cookbook](../articles/powershell/cookbook.md).
+The rules every cmdlet shares — the one config a runspace holds, which target a call addresses, how a failure is reported, how secrets are handled, how an interval binds, and the lab every example runs against — are written once in [about_Fathom](about_Fathom.md); each cmdlet page below documents only that cmdlet. Every example on these pages is run by the build against that lab. For task-sized recipes, see the [PowerShell cookbook](../articles/powershell/cookbook.md).
 
-## The context
-### [Set-FathomContext](Set-FathomContext.md)
-Make a context the runspace's: one read from a file, or one piped in.
+## The config
+### [Set-FathomConfig](Set-FathomConfig.md)
+Make a config the runspace's: one read from a file, or one piped in.
 
-### [Get-FathomContext](Get-FathomContext.md)
-The runspace's context: its environments, plane, status, channels, receivers, senders, agents and MIB, and the configuration itself.
+### [Get-FathomConfig](Get-FathomConfig.md)
+The session's config, live: the tree it made, every key in force with its source, or one target's settled words with where each came from.
 
-### [New-FathomContext](New-FathomContext.md)
-A context beside the session's, read from a file or empty, for any cmdlet's -Context.
+### [New-FathomConfig](New-FathomConfig.md)
+A config beside the session's, read from a file or empty, for any cmdlet's -Config.
 
-### [Save-FathomContext](Save-FathomContext.md)
-Write the context's configuration, and everything written in place, to its file.
+### [Save-FathomConfig](Save-FathomConfig.md)
+Write the session's config, and everything written in place, to its file.
 
-### [Get-FathomConfiguration](Get-FathomConfiguration.md)
-The configuration as written, every key in force with the source that supplied it, or one target's settled words with where each came from.
+### [Test-FathomConfig](Test-FathomConfig.md)
+Whether a config file would load: true or false, with what is wrong and where.
 
 ### [Get-FathomInForce](Get-FathomInForce.md)
 List what is in force at a device, and the level that put it there.
 
-## The configuration, a noun at a time
-Each section of the configuration has its noun and four verbs; each writes the context in place.
+## The config, a noun at a time
+Each section of the config has its noun and four verbs; each writes the config in place.
 
 ### [Get-FathomEnvironment](Get-FathomEnvironment.md)
 List an environment: an address space, and the words everything in it inherits.
@@ -82,16 +82,16 @@ Change an SNMPv3 user, every secret held as a secure string.
 Take out an SNMPv3 user, every secret held as a secure string.
 
 ### [Get-FathomWatch](Get-FathomWatch.md)
-List a watch: a named subscription to what the context pulls.
+List a watch: a named subscription to what it pulls.
 
 ### [Add-FathomWatch](Add-FathomWatch.md)
-Put in a watch: a named subscription to what the context pulls.
+Put in a watch: a named subscription to what it pulls.
 
 ### [Set-FathomWatch](Set-FathomWatch.md)
-Change a watch: a named subscription to what the context pulls.
+Change a watch: a named subscription to what it pulls.
 
 ### [Remove-FathomWatch](Remove-FathomWatch.md)
-Take out a watch: a named subscription to what the context pulls.
+Take out a watch: a named subscription to what it pulls.
 
 ### [Get-FathomPolicy](Get-FathomPolicy.md)
 List a policy: a condition over the device and its effect, in force where a level assigns it.
@@ -118,34 +118,34 @@ Change a sink: where the samples the watches feed it go.
 Take out a sink: where the samples the watches feed it go.
 
 ### [Get-FathomSecretStore](Get-FathomSecretStore.md)
-List a secret store: where the secrets the configuration refers to are kept.
+List a secret store: where the secrets the config refers to are kept.
 
 ### [Add-FathomSecretStore](Add-FathomSecretStore.md)
-Put in a secret store: where the secrets the configuration refers to are kept.
+Put in a secret store: where the secrets the config refers to are kept.
 
 ### [Set-FathomSecretStore](Set-FathomSecretStore.md)
-Change a secret store: where the secrets the configuration refers to are kept.
+Change a secret store: where the secrets the config refers to are kept.
 
 ### [Remove-FathomSecretStore](Remove-FathomSecretStore.md)
-Take out a secret store: where the secrets the configuration refers to are kept.
+Take out a secret store: where the secrets the config refers to are kept.
 
 ### [Get-SnmpAgent](Get-SnmpAgent.md)
-The agents the context serves, and where each answers.
+The agents the config serves, and where each answers.
 
 ### [Add-SnmpAgent](Add-SnmpAgent.md)
-Put an agent in the context: it serves from then on.
+Put an agent in the config: it serves from then on.
 
 ### [Set-SnmpAgent](Set-SnmpAgent.md)
 Change an agent: the words given, over what it said.
 
 ### [Remove-SnmpAgent](Remove-SnmpAgent.md)
-Take an agent out of the context: its socket closes.
+Take an agent out of the config: its socket closes.
 
 ### [Set-SnmpIdentify](Set-SnmpIdentify.md)
 Say when the tree asks its devices what they are: at start, on a period, and how many cables out.
 
-### [Export-FathomConfiguration](Export-FathomConfiguration.md)
-Write a configuration to a JSON or YAML file, without its secrets unless asked.
+### [Export-FathomConfig](Export-FathomConfig.md)
+Write a config to a JSON or YAML file, without its secrets unless asked.
 
 ## Read and write
 ### [Get-SnmpValue](Get-SnmpValue.md)
@@ -155,7 +155,7 @@ Read one or more objects from a device in one GET, by MIB name or by OID.
 Walk a subtree of a device, one sample per object.
 
 ### [Get-SnmpTable](Get-SnmpTable.md)
-Read a conceptual table as rows: its compiled records when the context knows the table as a type, else the SDK's generic rows.
+Read a conceptual table as rows: its compiled records when the config knows the table as a type, else the SDK's generic rows.
 
 ### [Get-SnmpModule](Get-SnmpModule.md)
 Read a whole MIB module from a device into its compiled object, its tables keyed by their typed INDEX.
@@ -171,7 +171,7 @@ What differs between two reads: one device across time, or two devices built ali
 
 ## Explore the network
 ### [Get-SnmpIdentity](Get-SnmpIdentity.md)
-What a device says it is — its sysObjectID, vendor and the modules it implements — or what every device in the context says.
+What a device says it is — its sysObjectID, vendor and the modules it implements — or what every device in the config says.
 
 ### [Get-SnmpNeighbor](Get-SnmpNeighbor.md)
 Who is on each port of a device, over LLDP, and how they are reached.
@@ -187,7 +187,7 @@ Follow the cables: identify every device, and make its neighbours targets, that 
 
 ## Watch and listen
 ### [Watch-SnmpValue](Watch-SnmpValue.md)
-The data plane, live: every sample the configuration's watches produce, filtered, until you stop it.
+The data plane, live: every sample the config's watches produce, filtered, until you stop it.
 
 ### [Receive-SnmpTrap](Receive-SnmpTrap.md)
 The traps and informs a receiver hears, as they arrive, until you stop it.
@@ -203,7 +203,7 @@ What the MIB says about one object, or every node beneath a branch.
 A name to its OID, or an OID to the name it means.
 
 ### [Import-SnmpMib](Import-SnmpMib.md)
-Add MIB modules to the context from a file or a directory, so their names resolve and complete.
+Add MIB modules to the config from a file or a directory, so their names resolve and complete.
 
 ## Credentials and templates
 ### [ConvertTo-SnmpUsmKey](ConvertTo-SnmpUsmKey.md)

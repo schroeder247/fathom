@@ -7,20 +7,20 @@ using Microsoft.Extensions.Configuration;
 namespace Fathom;
 
 /// <summary>
-/// <b>A key the configuration has no word for, said by its path.</b> The binder's strict switch refuses a typo, but names
+/// <b>A key the config has no word for, said by its path.</b> The binder's strict switch refuses a typo, but names
 /// only the type it was binding and the stray word -- "not found on the instance of Fathom.SnmpVariableOptions:
-/// 'Objcets'" -- so in an estate of a hundred variables nobody can tell which (beta CFG-001, PS-013). The configuration's
-/// generated JSON contract is its shape (<see cref="FathomConfigurationJson"/>), so the section is walked against it and
+/// 'Objcets'" -- so in an estate of a hundred variables nobody can tell which (beta CFG-001, PS-013). The config's
+/// generated JSON contract is its shape (<see cref="FathomConfigJson"/>), so the section is walked against it and
 /// every stray key is said at once, by its full path, with the word it most likely meant, or where that word is said
 /// when it belongs to another level.
 /// </summary>
-internal static class FathomConfigurationKeys
+internal static class FathomConfigKeys
 {
     /// <summary>Bind strictly; a stray key is refused naming every stray key by its path.</summary>
     /// <param name="section">The section to bind.</param>
     /// <param name="options">What it binds into.</param>
-    /// <exception cref="InvalidOperationException">A key the configuration has no word for.</exception>
-    public static void Bind(IConfiguration section, FathomConfiguration options)
+    /// <exception cref="InvalidOperationException">A key the config has no word for.</exception>
+    public static void Bind(IConfiguration section, FathomConfig options)
     {
         try
         {
@@ -45,20 +45,20 @@ internal static class FathomConfigurationKeys
     /// key does.</item>
     /// </list>
     /// </summary>
-    /// <param name="section">The configuration's section, whole.</param>
+    /// <param name="section">The config's section, whole.</param>
     /// <exception cref="InvalidOperationException">Something is said in a shape that nothing reads, each named by its key.</exception>
     public static void Refuse(IConfiguration section)
     {
         var refused = new List<string>();
         // What each key is, by its path: a section is enumerated before what is in it, so a key's owner is always here
         // first. A key not in it is another part's section, or is beneath one already refused.
-        var shapes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase) { [string.Empty] = typeof(FathomConfiguration) };
+        var shapes = new Dictionary<string, Type>(StringComparer.OrdinalIgnoreCase) { [string.Empty] = typeof(FathomConfig) };
         if (section is IConfigurationSection whole && Valued(whole) is { } valued) refused.Add(valued);
 
         foreach ((string key, string? value) in section.AsEnumerable(makePathsRelative: section is IConfigurationSection))
         {
-            if (FathomSecretReference.Is(value) && !FathomConfiguration.IsSecretKey(key) && !IsSetting(key))
-                refused.Add($"{FathomConfiguration.Section}:{key} is not a secret, so it cannot refer to one ({value}); a reference stands where a community, a v3 passphrase or a key does");
+            if (FathomSecretReference.Is(value) && !FathomConfig.IsSecretKey(key) && !IsSetting(key))
+                refused.Add($"{FathomConfig.Section}:{key} is not a secret, so it cannot refer to one ({value}); a reference stands where a community, a v3 passphrase or a key does");
             else if (key.Length > 0 && Misshapen(key, value, shapes) is { } misshapen)
                 refused.Add(misshapen);
         }
@@ -79,7 +79,7 @@ internal static class FathomConfigurationKeys
         if (info.Kind == JsonTypeInfoKind.None)
         {
             shapes.Remove(parent);                                           // said once, however much is beneath it
-            return $"{FathomConfiguration.Section}:{parent} is one value, and here it has '{ConfigurationPath.GetSectionKey(key)}' beneath it; say the value itself";
+            return $"{FathomConfig.Section}:{parent} is one value, and here it has '{ConfigurationPath.GetSectionKey(key)}' beneath it; say the value itself";
         }
 
         Type? type = info.Kind == JsonTypeInfoKind.Object
@@ -92,10 +92,10 @@ internal static class FathomConfigurationKeys
 
         return Info(type)?.Kind switch
         {
-            JsonTypeInfoKind.Object when Written(type) is { } words => $"{FathomConfiguration.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it, as {{ {words} }}",
-            JsonTypeInfoKind.Object => $"{FathomConfiguration.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it",
-            JsonTypeInfoKind.Enumerable => $"{FathomConfiguration.Section}:{key} is a list, and here it is the value '{value}'; say it as a list, [ {value} ]",
-            JsonTypeInfoKind.Dictionary => $"{FathomConfiguration.Section}:{key} is a section of named items, and here it is the value '{value}'; each goes beneath it by its name",
+            JsonTypeInfoKind.Object when Written(type) is { } words => $"{FathomConfig.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it, as {{ {words} }}",
+            JsonTypeInfoKind.Object => $"{FathomConfig.Section}:{key} is {Noun(type)}, and here it is the value '{value}'; its words go beneath it",
+            JsonTypeInfoKind.Enumerable => $"{FathomConfig.Section}:{key} is a list, and here it is the value '{value}'; say it as a list, [ {value} ]",
+            JsonTypeInfoKind.Dictionary => $"{FathomConfig.Section}:{key} is a section of named items, and here it is the value '{value}'; each goes beneath it by its name",
             _ => null,
         };
     }
@@ -111,13 +111,13 @@ internal static class FathomConfigurationKeys
             && settings.Equals("Settings", StringComparison.OrdinalIgnoreCase)
             && (section.Equals("Sinks", StringComparison.OrdinalIgnoreCase) || section.Equals("Secrets", StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>Every key under <paramref name="section"/> the configuration has no word for, each said by its path.</summary>
-    /// <param name="section">The configuration's section.</param>
+    /// <summary>Every key under <paramref name="section"/> the config has no word for, each said by its path.</summary>
+    /// <param name="section">The config's section.</param>
     public static List<string> Unknown(IConfiguration section)
     {
         ArgumentNullException.ThrowIfNull(section);
         var found = new List<string>();
-        JsonTypeInfo root = Info(typeof(FathomConfiguration))!;
+        JsonTypeInfo root = Info(typeof(FathomConfig))!;
         Dictionary<string, string> said = Places(root);
         foreach (IConfigurationSection child in section.GetChildren()) Walk(child, root, said, found);
         return found;
@@ -166,7 +166,7 @@ internal static class FathomConfigurationKeys
     {
         var places = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<Type>();
-        var queue = new Queue<(JsonTypeInfo Info, string Path)>([(root, FathomConfiguration.Section)]);
+        var queue = new Queue<(JsonTypeInfo Info, string Path)>([(root, FathomConfig.Section)]);
         while (queue.TryDequeue(out var next))
         {
             if (!seen.Add(next.Info.Type)) continue;
@@ -193,7 +193,7 @@ internal static class FathomConfigurationKeys
     {
         try
         {
-            return FathomConfiguration.DataOptions.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
+            return FathomConfig.DataOptions.GetTypeInfo(Nullable.GetUnderlyingType(type) ?? type);
         }
         catch (Exception unknown) when (unknown is NotSupportedException or InvalidOperationException or JsonException)
         {
@@ -201,13 +201,13 @@ internal static class FathomConfigurationKeys
         }
     }
 
-    // FathomEnvironmentOptions -> an environment; SnmpVariableOptions -> a variable: the word the configuration uses.
+    // FathomEnvironmentOptions -> an environment; SnmpVariableOptions -> a variable: the word the config uses.
     private static string Noun(Type type)
     {
         string name = type.Name;
         foreach (string prefix in (string[])["Fathom", "Snmp"]) if (name.StartsWith(prefix, StringComparison.Ordinal) && name.Length > prefix.Length) name = name[prefix.Length..];
         if (name.EndsWith("Options", StringComparison.Ordinal)) name = name[..^"Options".Length];
-        if (name.Length == 0 || type == typeof(FathomConfiguration)) return "the configuration";
+        if (name.Length == 0 || type == typeof(FathomConfig)) return "the config";
         string word = string.Concat(name.Select((letter, at) => char.IsUpper(letter) ? $"{(at == 0 ? "" : " ")}{char.ToLowerInvariant(letter)}" : letter.ToString()));
         return $"{("aeiou".Contains(word[0], StringComparison.Ordinal) ? "an" : "a")} {word}";
     }

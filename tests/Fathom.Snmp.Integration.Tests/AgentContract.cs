@@ -32,10 +32,10 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task The_agents_read_as_one_environment()
     {
         RequireEstate();
-        using FathomContext context = FathomContext.From(estate.Configuration());
+        using FathomHost fathom = FathomHost.From(estate.Configuration());
 
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
-        await foreach (SnmpVariableSample sample in context.Environments.GetAsync([context.Mib.Reference("sysName.0")]))
+        await foreach (SnmpVariableSample sample in fathom.Environments.GetAsync([fathom.Mib.Reference("sysName.0")]))
             names[sample.Target!] = sample.Value.As<string>();
 
         foreach ((string target, string name) in names) output.WriteLine($"{target}: {name}");
@@ -47,19 +47,19 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task A_v3_agent_answers_an_authPriv_read_and_refuses_the_wrong_passphrase()
     {
         RequireEstate();
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .AddUser(estate.V3User, AuthProtocol.HmacSha1, estate.V3Auth, PrivProtocol.Aes128, estate.V3Priv)
             .AddUser("impostor", AuthProtocol.HmacSha1, "not-the-passphrase", PrivProtocol.Aes128, estate.V3Priv)
             .Environment("v3", v3 => v3
                 .Target("secure", estate.Agents[0], t => { t.Version = SnmpVersion.V3; t.User = estate.V3User; })
                 .Target("impostor", estate.Agents[0], t => { t.Version = SnmpVersion.V3; t.User = "impostor"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(1); c.Retries = 0; }); }));
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        SnmpVariableSet read = await context.Channels.Create(context.Environments.Targets["secure"].Target).GetVariablesAsync(["sysName.0", "sysContact.0"]);
+        SnmpVariableSet read = await fathom.Channels.Create(fathom.Environments.Targets["secure"].Target).GetVariablesAsync(["sysName.0", "sysContact.0"]);
         output.WriteLine($"v3 authPriv: {read.Get<string>("sysName.0")} / {read.Get<string>("sysContact.0")}");
         Assert.NotEmpty(read.Get<string>("sysName.0"));
 
-        await Assert.ThrowsAnyAsync<SnmpException>(async () => await context.Channels.Create(context.Environments.Targets["impostor"].Target).GetVariablesAsync(["sysName.0"]));
+        await Assert.ThrowsAnyAsync<SnmpException>(async () => await fathom.Channels.Create(fathom.Environments.Targets["impostor"].Target).GetVariablesAsync(["sysName.0"]));
     }
 
     /// <summary>The other protocols a real estate still speaks: MD5 with DES, and SHA-256 with AES.</summary>
@@ -67,19 +67,19 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task A_legacy_v3_agent_answers_md5_des_and_sha256_aes()
     {
         RequireEstate();
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .AddUser("legacy", AuthProtocol.HmacMd5, "LegacyAuth2026!", PrivProtocol.Des, "LegacyPriv2026!")
             .AddUser("sha256user", AuthProtocol.HmacSha256, "Sha256Auth2026!", PrivProtocol.Aes128, "Sha256Priv2026!")
             .Environment("legacy", legacy => legacy
                 .Target("md5-des", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "legacy"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(10); c.Retries = 1; }); })
                 .Target("sha256-aes", estate.LegacyAgent, t => { t.Version = SnmpVersion.V3; t.User = "sha256user"; t.WithChannel(c => { c.Timeout = TimeSpan.FromSeconds(10); c.Retries = 1; }); }));
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        SnmpTargetProbe legacy = await SnmpProbe.ProbeAsync(context.Environments.Targets["md5-des"].Target, context.Channels);
+        SnmpTargetProbe legacy = await SnmpProbe.ProbeAsync(fathom.Environments.Targets["md5-des"].Target, fathom.Channels);
         Assert.True(legacy.Answers, legacy.Error);
         Assert.Equal("lab-legacy-md5", legacy.SysName);
 
-        SnmpTargetProbe sha256 = await SnmpProbe.ProbeAsync(context.Environments.Targets["sha256-aes"].Target, context.Channels);
+        SnmpTargetProbe sha256 = await SnmpProbe.ProbeAsync(fathom.Environments.Targets["sha256-aes"].Target, fathom.Channels);
         Assert.True(sha256.Answers, sha256.Error);
         Assert.Equal("lab-legacy-md5", sha256.SysName);
         output.WriteLine($"md5/des {legacy.RoundTrip?.TotalMilliseconds:0}ms, sha256/aes {sha256.RoundTrip?.TotalMilliseconds:0}ms");
@@ -89,12 +89,12 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task A_walk_of_ifTable_shapes_as_a_table()
     {
         RequireEstate();
-        using FathomContext context = FathomContext.From(estate.Configuration());
-        await using ISnmpChannel channel = context.Channels.Create(context.Environments.Targets["agent-01"].Target);
+        using FathomHost fathom = FathomHost.From(estate.Configuration());
+        await using ISnmpChannel channel = fathom.Channels.Create(fathom.Environments.Targets["agent-01"].Target);
 
         var walk = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in channel.WalkAsync(context.Mib.Reference("ifTable"))) walk.Add(sample);
-        SnmpTable table = SnmpTable.Shape(context.Mib, "ifTable", walk);
+        await foreach (SnmpVariableSample sample in channel.WalkAsync(fathom.Mib.Reference("ifTable"))) walk.Add(sample);
+        SnmpTable table = SnmpTable.Shape(fathom.Mib, "ifTable", walk);
 
         output.WriteLine($"ifTable: {table.Count} row(s), {walk.Count} cell(s)");
         Assert.True(table.Count >= 1, "an agent has at least a loopback interface");
@@ -105,9 +105,9 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task A_probe_says_the_agent_answers()
     {
         RequireEstate();
-        using FathomContext context = FathomContext.From(estate.Configuration());
+        using FathomHost fathom = FathomHost.From(estate.Configuration());
 
-        SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(context.Environments.Targets["agent-02"].Target, context.Channels);
+        SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(fathom.Environments.Targets["agent-02"].Target, fathom.Channels);
 
         output.WriteLine(probe.ToString());
         Assert.True(probe.Answers, probe.Error);
@@ -119,18 +119,18 @@ public abstract class AgentContract(IAgentEstate estate, ITestOutputHelper outpu
     public async Task The_agents_polled_as_a_service_report_every_agent_answering()
     {
         RequireEstate();
-        FathomConfiguration configuration = estate.Configuration(TimeSpan.FromSeconds(2), stagger: TimeSpan.FromSeconds(1))
+        FathomConfig configuration = estate.Configuration(TimeSpan.FromSeconds(2), stagger: TimeSpan.FromSeconds(1))
             .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("sysName.0")));
-        using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
+        using FathomHost fathom = FathomHost.From(configuration);
+        await fathom.StartAsync();
 
         long started = Stopwatch.GetTimestamp();
-        Assert.True(await Eventually.TrueAsync(() => context.Status.Ticks >= 2 * estate.Agents.Count), context.Status.ToString());
-        output.WriteLine($"{context.Status} after {Stopwatch.GetElapsedTime(started).TotalSeconds:0.0}s");
-        Assert.Equal(estate.Agents.Count, context.Status.Answering);
-        Assert.Equal(0, context.Status.Failures);
-        Assert.Equal(0, context.Status.Broken);
-        await context.StopAsync();
+        Assert.True(await Eventually.TrueAsync(() => fathom.Status.Ticks >= 2 * estate.Agents.Count), fathom.Status.ToString());
+        output.WriteLine($"{fathom.Status} after {Stopwatch.GetElapsedTime(started).TotalSeconds:0.0}s");
+        Assert.Equal(estate.Agents.Count, fathom.Status.Answering);
+        Assert.Equal(0, fathom.Status.Failures);
+        Assert.Equal(0, fathom.Status.Broken);
+        await fathom.StopAsync();
     }
 }
 

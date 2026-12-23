@@ -112,10 +112,10 @@ public sealed class TracingTests
         using ActivityListener listener = Listening(stopped);
         await using ISnmpListener device = SnmpVariableSet.From(
             [new Varbind(Oid.Parse("1.3.6.1.2.1.1.2.0"), SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.4.1.9.1.1"))), new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"))], SnmpMib.Default).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("traced", lab => lab.Target("core-1", device.EndPoint.ToString()!)));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("traced", lab => lab.Target("core-1", device.EndPoint.ToString()!)));
 
         using Activity caller = Callers.StartActivity("identify")!;
-        await context.Environments.IdentifyAsync();
+        await fathom.Environments.IdentifyAsync();
 
         Activity identify = await SpanAsync(stopped, a => a.OperationName == FathomTelemetryNames.SpanIdentify && a.ParentSpanId == caller.SpanId);
         Assert.Equal(1, identify.GetTagItem(FathomTelemetryNames.TagTargets));

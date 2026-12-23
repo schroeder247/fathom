@@ -30,7 +30,7 @@ internal static class RunAsAService
     }
 
     [ConfigurationExample("run-as-a-service-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         #region run-as-a-service-configuration
@@ -42,6 +42,6 @@ internal static class RunAsAService
                 .Scope("lab", lab => lab.Target("sim-1", "127.0.0.1:18171", sim => sim.WithCommunity("public")))));
         #endregion
         using ServiceProvider provider = builder.Services.BuildServiceProvider();
-        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return provider.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 }

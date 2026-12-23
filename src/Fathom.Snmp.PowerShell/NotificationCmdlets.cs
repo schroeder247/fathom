@@ -12,7 +12,7 @@ namespace Fathom.PowerShell;
 /// pipeline, until you stop it, <c>-First</c> have arrived or <c>-Timeout</c> has passed.
 /// </summary>
 /// <remarks>
-/// The receiver is the context's (its <c>Receivers</c> section), opened on first use and kept: this reads it and
+/// The receiver is the config's (its <c>Receivers</c> section), opened on first use and kept: this reads it and
 /// lets it go, so the socket — and whatever arrives while nothing reads, up to its <c>Buffer</c> — outlives the
 /// command, and the next <c>Receive-SnmpTrap</c> starts with the backlog. A receiver has one reader at a time.
 /// </remarks>
@@ -20,7 +20,7 @@ namespace Fathom.PowerShell;
 [OutputType(typeof(SnmpNotification))]
 public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
 {
-    /// <summary>The receiver, by its name in the context; the only one the context declares when omitted.</summary>
+    /// <summary>The receiver, by its name in the config; the only one the config declares when omitted.</summary>
     [Parameter(Position = 0)]
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Receiver { get; set; }
@@ -38,15 +38,15 @@ public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
-        string name = Receiver ?? Declared(context);
+        FathomHost fathom = Session;
+        string name = Receiver ?? Declared(fathom);
         ISnmpNotificationReceiver receiver;
         IAsyncEnumerator<SnmpNotification> reading;
         using CancellationTokenSource listening = Timeout is { } timeout ? new(timeout, TimeProvider.System) : new();
         using var stopping = CancellationTokenSource.CreateLinkedTokenSource(PipelineStopToken, listening.Token);
         try
         {
-            receiver = context.Receivers.Create(name);
+            receiver = fathom.Receivers.Create(name);
             reading = receiver.GetAsyncEnumerator(stopping.Token);
         }
         catch (InvalidOperationException refused)
@@ -56,24 +56,24 @@ public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
             return;
         }
 
-        SnmpPipelineStream.Write(this, context, reading, First, $"Receiving on {name} ({receiver.EndPoint})", "notification(s)",
+        SnmpPipelineStream.Write(this, fathom, reading, First, $"Receiving on {name} ({receiver.EndPoint})", "notification(s)",
             notification => $"{notification.Kind} from {notification.Source?.Address}: {SnmpNotificationView.Notification(notification)}",
             stopping.Token);
         if (receiver.DroppedCount > 0)
             WriteWarning($"{name} has dropped {receiver.DroppedCount:N0} notification(s) its buffer could not hold since it opened");
     }
 
-    // The receiver a bare Receive-SnmpTrap means: the one the context declares, or a question back.
-    private static string Declared(FathomContext context)
+    // The receiver a bare Receive-SnmpTrap means: the one the config declares, or a question back.
+    private static string Declared(FathomHost fathom)
     {
-        ICollection<string> names = context.Options.Receivers.Keys;
+        ICollection<string> names = fathom.Options.Receivers.Keys;
         return names.Count switch
         {
             1 => names.Single(),
             0 => throw new PSInvalidOperationException(
-                "the context declares no receiver: give it one ($ctx['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the configuration) before receiving"),
+                "the config declares no receiver: give it one ($config['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the config) before receiving"),
             _ => throw new PSArgumentException(
-                $"the context declares {names.Count} receivers ({string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase))}): say which with -Receiver"),
+                $"the config declares {names.Count} receivers ({string.Join(", ", names.Order(StringComparer.OrdinalIgnoreCase))}): say which with -Receiver"),
         };
     }
 }
@@ -106,13 +106,13 @@ public static class SnmpNotificationView
     }
 
     // As SnmpSampleView: the session's MIB, or the built-in one where there is no runspace.
-    private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomContexts.Current(runspace).Mib : SnmpMib.Default;
+    private static SnmpMib Mib => Runspace.DefaultRunspace is { } runspace ? FathomHosts.Current(runspace).Mib : SnmpMib.Default;
 }
 
 /// <summary>
 /// <b>Send a trap, or an inform, to a manager.</b> The notification by its MIB name (<c>linkDown</c>), its payload as
-/// a hashtable of names and values typed by their MIB definitions, sent through the context's sender for the
-/// manager: a name in the context, an address, or the endpoint a receiver listens on.
+/// a hashtable of names and values typed by their MIB definitions, sent through the config's sender for the
+/// manager: a name in the config, an address, or the endpoint a receiver listens on.
 /// </summary>
 /// <remarks>
 /// A trap is sent once and not answered. <c>-Inform</c> asks the manager to acknowledge it, retransmitting up to the

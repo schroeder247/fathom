@@ -1353,6 +1353,22 @@ a poll wait -- and its buffer was sized for a trickle, while polls arrive a tabl
 - **Finishing is not cancelling.** A sink or the rules, stopped by a reload or by the host, are handed what had arrived
   before their stream ends; the host's shutdown timeout is the bound, and cancellation what follows it.
 
+### 5.9aq One word: config (general II.4; amends 5.9i, 5.9ak)
+
+The maintainer, 2026-12-23: "I think we just name it config everywhere or context everywhere?" It was both, and
+"configuration" besides: `Set-FathomContext` took the file `Get-FathomConfiguration` printed and `--config` named.
+
+- **Config, not context.** RFC 3411 §3.3.1 owns "context": a collection of management information an engine serves, and a field
+  in every scoped PDU. A `-Context` on `Get-SnmpValue` reads as that field to anyone who knows SNMPv3. The word now means only
+  that; the older entries here keep the name they were written with, and `FathomContext` in them is today's `FathomHost`.
+- **In C#, two types, because they are two things.** `FathomConfig` is the options graph; `FathomHost` is the running thing made
+  from it, and it is an `IHost`. In PowerShell one noun covers both, as `Get-FathomConfig` returns the live one and its `Options`
+  the words: `Get-FathomContext` and `Get-FathomConfiguration` were one question with two names.
+- **`IConfiguration` is the framework's word** and stays where the framework's interface is meant: `Fathom.Snmp.Configuration`
+  (the providers), a parameter that takes one, and prose about a host's own configuration.
+- **One default folder**, `FathomConfigFile.UserFolder`: the CLI and the module had one each, which nobody would find.
+- **No alias.** Alpha: the old names are gone, and the change log has the table.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

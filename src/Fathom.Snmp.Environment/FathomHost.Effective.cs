@@ -10,13 +10,13 @@ using Microsoft.Extensions.FileProviders;
 
 namespace Fathom;
 
-/// <summary>One key of the configuration in force: its value, and the source that supplied it.</summary>
+/// <summary>One key of the config in force: its value, and the source that supplied it.</summary>
 /// <param name="Key">The key, relative to the <c>Fathom</c> section, sections joined by <c>:</c>.</param>
 /// <param name="Value">The value in force; a secret as the host's redactor renders it, <c>***</c> by default.</param>
 /// <param name="Source">
 /// Who said it: <c>file &lt;path&gt;</c>, <c>environment variables</c>, <c>command line</c>, <c>memory</c>,
-/// <c>set in place</c> (a write to the running context — <c>Set-FathomContext</c>, <c>context.Set</c>),
-/// <c>code</c> (the graph, dictionary or hashtable the context was made from), or <c>default</c> (nobody said it;
+/// <c>set in place</c> (a write to the running host — <c>Set-FathomConfig</c>, <c>fathom.Set</c>),
+/// <c>code</c> (the graph, dictionary or hashtable the host was made from), or <c>default</c> (nobody said it;
 /// the graph holds it).
 /// </param>
 public sealed record FathomEffectiveValue(string Key, string? Value, string Source);
@@ -31,16 +31,16 @@ public sealed record FathomEffectiveValue(string Key, string? Value, string Sour
 /// </param>
 public sealed record FathomEffectiveSetting(string Setting, string? Value, string Origin);
 
-public sealed partial class FathomContext
+public sealed partial class FathomHost
 {
-    // The root a context was made from when it held a Fathom section: its providers name a key's source.
+    // The root a host was made from when it held a Fathom section: its providers name a key's source.
     private IConfigurationRoot? _origin;
 
-    // The sections parts beyond the core claimed in this context's services: a write is validated with them in force.
+    // The sections parts beyond the core claimed in this host's services: a write is validated with them in force.
     private string[] _claimed = [];
 
     /// <summary>
-    /// <b>The configuration in force, every key with the source that supplied it.</b> The keys the providers
+    /// <b>The config in force, every key with the source that supplied it.</b> The keys the providers
     /// hold — a file, environment variables over it, a write made in place over both — each named by the provider
     /// that wins it (the last to hold it, the framework's own precedence), and beside them every value the bound
     /// graph holds that nobody said, named <c>default</c>. A secret, by its <c>[Secret]</c> classification, is
@@ -50,10 +50,10 @@ public sealed partial class FathomContext
     /// The providers' own enumeration, not a re-reading of the files: <see cref="IConfigurationProvider.TryGet"/>
     /// in reverse order is how <see cref="ConfigurationRoot"/> itself resolves a key, and how
     /// <see cref="ConfigurationRootExtensions.GetDebugView(IConfigurationRoot)"/> attributes one. The debug view
-    /// itself is a text rendering of one root; this descends through the context's base layer into the root a file
+    /// itself is a text rendering of one root; this descends through the host's base layer into the root a file
     /// and the environment were built into, which the view cannot see.
     /// </remarks>
-    public IReadOnlyList<FathomEffectiveValue> GetEffectiveConfiguration()
+    public IReadOnlyList<FathomEffectiveValue> GetEffectiveConfig()
     {
         Microsoft.Extensions.Compliance.Redaction.Redactor? redactor = Redactor;
         var values = new SortedDictionary<string, FathomEffectiveValue>(StringComparer.OrdinalIgnoreCase);
@@ -65,7 +65,7 @@ public sealed partial class FathomContext
         }
 
         // What the graph holds that no provider said: the defaults the options types carry.
-        foreach ((string key, string? value) in Flatten(FathomConfiguration.ToDictionary(Configuration), null))
+        foreach ((string key, string? value) in Flatten(FathomConfig.ToDictionary(Configuration), null))
             if (value is not null && !values.ContainsKey(key))
                 values[key] = new FathomEffectiveValue(key, Shown(key, value, redactor), "default");
 
@@ -73,18 +73,18 @@ public sealed partial class FathomContext
     }
 
     /// <summary>
-    /// <b>The configuration to save into the file it follows</b>: what that file says, with the keys written in place over
-    /// it, and nothing another source supplies. A context laid over a file by environment variables, a credentials directory
+    /// <b>The config to save into the file it follows</b>: what that file says, with the keys written in place over
+    /// it, and nothing another source supplies. A host laid over a file by environment variables, a credentials directory
     /// or an <c>X.Production.yaml</c> has those keys in force and not in its file, most often because they are secrets that
-    /// were to be kept out of it (beta PSX-003). A context that follows nothing is its own source, and saves whole.
+    /// were to be kept out of it (beta PSX-003). A host that follows nothing is its own source, and saves whole.
     /// </summary>
     /// <param name="elsewhere">
     /// The keys in force that are left out because another source supplies them, each with that source and its value, a
     /// secret as the host's redactor renders it. A key the file says too, and another source wins, is not among them: the
     /// file keeps its own.
     /// </param>
-    /// <returns>The configuration, its secrets withheld from a view as <see cref="Options"/> withholds them and carried by <see cref="FathomConfiguration.ToDictionary"/>.</returns>
-    public FathomConfiguration GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)
+    /// <returns>The config, its secrets withheld from a view as <see cref="Options"/> withholds them and carried by <see cref="FathomConfig.ToDictionary"/>.</returns>
+    public FathomConfig GetConfigToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)
     {
         elsewhere = [];
         if (_origin is not { } origin || Followed(origin) is not { } file) return Options;
@@ -96,7 +96,7 @@ public sealed partial class FathomContext
         foreach ((string key, string? value) in _configuration.AsEnumerable(makePathsRelative: true))
         {
             if (value is null) continue;
-            string full = ConfigurationPath.Combine(FathomConfiguration.Section, key);
+            string full = ConfigurationPath.Combine(FathomConfig.Section, key);
             string? said = null;
             bool layered = over.LastOrDefault(provider => provider.TryGet(full, out said)) is not null;
             bool own = file.TryGet(full, out string? here);
@@ -111,14 +111,14 @@ public sealed partial class FathomContext
 
         elsewhere = left;
         // Bound and not validated: without what the other sources supply it may not stand alone, and is not meant to.
-        var configuration = new FathomConfiguration();
-        FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(new ConfigurationBuilder().AddInMemoryCollection(saved).Build(), _claimed), configuration);
-        return FathomConfiguration.ToRedactedView(configuration, Redactor);
+        var configuration = new FathomConfig();
+        FathomConfigKeys.Bind(FathomClaimedSection.Unclaimed(new ConfigurationBuilder().AddInMemoryCollection(saved).Build(), _claimed), configuration);
+        return FathomConfig.ToRedactedView(configuration, Redactor);
 
         // The file a person named: the first of the files, the later ones being laid over it; else the first source to say anything.
         static IConfigurationProvider? Followed(IConfigurationRoot origin)
             => origin.Providers.OfType<FileConfigurationProvider>().FirstOrDefault()
-                ?? origin.Providers.FirstOrDefault(provider => provider.GetChildKeys([], FathomConfiguration.Section).Any());
+                ?? origin.Providers.FirstOrDefault(provider => provider.GetChildKeys([], FathomConfig.Section).Any());
     }
 
     /// <summary>
@@ -127,7 +127,7 @@ public sealed partial class FathomContext
     /// origins through the cascade, a policy says which words it set, and a watch says why it is in force.
     /// </summary>
     /// <param name="target">The target's name (<c>core-1</c>, or a discovered target's address) or its path (<c>lab/dc-a/core-1</c>).</param>
-    /// <exception cref="KeyNotFoundException">No target the configuration declares or discovery found has that name; the message lists the ones there are.</exception>
+    /// <exception cref="KeyNotFoundException">No target the config declares or discovery found has that name; the message lists the ones there are.</exception>
     public IReadOnlyList<FathomEffectiveSetting> GetEffectiveSettings(string target)
     {
         ArgumentException.ThrowIfNullOrEmpty(target);
@@ -145,7 +145,7 @@ public sealed partial class FathomContext
         }
         if (settled is null)
             throw new KeyNotFoundException(all.Count == 0
-                ? $"no target named '{target}': the configuration declares none"
+                ? $"no target named '{target}': the config declares none"
                 : $"no target named '{target}'; there are {string.Join(", ", all.Select(one => one.Path))}");
 
         Microsoft.Extensions.Compliance.Redaction.Redactor? redactor = Redactor;
@@ -231,7 +231,7 @@ public sealed partial class FathomContext
 
     // A secret, by its classification, as the redactor renders it; anything else as it stands.
     private static string Shown(string key, string value, Microsoft.Extensions.Compliance.Redaction.Redactor? redactor)
-        => FathomConfiguration.IsSecretKey(key) ? FathomConfiguration.Mask(value, redactor) : value;
+        => FathomConfig.IsSecretKey(key) ? FathomConfig.Mask(value, redactor) : value;
 
     // The provider that wins a key, the framework's precedence: the last one that holds it.
     private string SourceOf(string key)
@@ -242,7 +242,7 @@ public sealed partial class FathomContext
             if (!providers[i].TryGet(key, out _)) continue;
             return providers[i] switch
             {
-                FathomConfigurationProvider writable when ReferenceEquals(writable, _writable) => _base is null ? "code" : "set in place",
+                FathomConfigProvider writable when ReferenceEquals(writable, _writable) => _base is null ? "code" : "set in place",
                 FathomLayeredProvider => BaseSourceOf(key),
                 IConfigurationProvider other => Named(other),
             };
@@ -251,15 +251,15 @@ public sealed partial class FathomContext
         return "default";
     }
 
-    // Beneath the base layer: the root a file and the environment were built into, when the context was given it.
+    // Beneath the base layer: the root a file and the environment were built into, when the host was given it.
     private string BaseSourceOf(string key)
     {
-        if (_origin is null) return "base configuration";
-        string full = ConfigurationPath.Combine(FathomConfiguration.Section, key);
+        if (_origin is null) return "base config";
+        string full = ConfigurationPath.Combine(FathomConfig.Section, key);
         IConfigurationProvider[] providers = [.. _origin.Providers];
         for (int i = providers.Length - 1; i >= 0; i--)
             if (providers[i].TryGet(full, out _)) return Named(providers[i]);
-        return "base configuration";
+        return "base config";
     }
 
     // A provider named the way an operator would say where a value lives.
@@ -269,7 +269,7 @@ public sealed partial class FathomContext
         EnvironmentVariablesConfigurationProvider => "environment variables",
         CommandLineConfigurationProvider => "command line",
         MemoryConfigurationProvider => "memory",
-        FathomConfigurationProvider => "code",
+        FathomConfigProvider => "code",
         _ => provider.ToString() ?? provider.GetType().Name,
     };
 
@@ -278,7 +278,7 @@ public sealed partial class FathomContext
             ? Path.Combine(physical.Root, relative)
             : source.Path ?? "(unnamed)";
 
-    // A tree of dictionaries and lists as configuration keys, the way every provider stores one.
+    // A tree of dictionaries and lists as config keys, the way every provider stores one.
     private static IEnumerable<(string Key, string? Value)> Flatten(object? node, string? prefix)
     {
         switch (node)

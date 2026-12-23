@@ -66,7 +66,7 @@ public static class FathomTelemetryNames
     public const string DiscoveryDuration = "fathom.discovery.duration";
 
     /// <summary>How long taking a changed configuration took, in seconds, by error type when it was refused (a histogram).</summary>
-    public const string ConfigurationReloadDuration = "fathom.configuration.reload.duration";
+    public const string ConfigReloadDuration = "fathom.config.reload.duration";
 
     /// <summary>How long reading and resolving a set of MIB modules took, in seconds (a histogram).</summary>
     public const string MibImportDuration = "fathom.mib.import.duration";
@@ -108,7 +108,7 @@ public static class FathomTelemetryNames
     public const string SpanDiscovery = "fathom.discovery";
 
     /// <summary>Taking, or refusing, a changed configuration.</summary>
-    public const string SpanConfigurationReload = "fathom.configuration.reload";
+    public const string SpanConfigReload = "fathom.config.reload";
 
     /// <summary>Reading and resolving a set of MIB modules.</summary>
     public const string SpanMibImport = "fathom.mib.import";

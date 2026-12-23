@@ -16,7 +16,7 @@ Run it (about ten seconds; it prints `TOUR-DONE` at the end):
 dotnet run --project samples/Tour
 ```
 
-How it starts — the tree the configuration describes:
+How it starts — the tree the config describes:
 
 ```text
 == The tree the configuration describes

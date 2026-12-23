@@ -47,9 +47,9 @@ public sealed class MibShapeTests
             Cell("1.3.6.1.2.1.2.2.1.2.7", SnmpValue.OctetString("uplink"u8.ToArray())),
             Cell("1.3.6.1.2.1.2.2.1.4.7", SnmpValue.Integer(9000)),
         ], SnmpMib.Default).Serve();
-        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("sw", agent.EndPoint.ToString())));
+        using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("sw", agent.EndPoint.ToString())));
 
-        Port port = Assert.Single(await context.Environments.Targets["sw"].GetAsync(Port.Definition));
+        Port port = Assert.Single(await fathom.Environments.Targets["sw"].GetAsync(Port.Definition));
 
         Assert.Equal(7, port.IfIndex);                                                             // decoded from the arcs: §7.7
         Assert.Equal("uplink", port.Label);                                                        // [MibName] maps it to ifDescr

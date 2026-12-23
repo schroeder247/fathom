@@ -14,9 +14,9 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>Every <c>Warning</c> and <c>Error</c> the configuration plane can log, driven and asserted by its id.</b>
+/// <b>Every <c>Warning</c> and <c>Error</c> the config plane can log, driven and asserted by its id.</b>
 /// The sibling of <see cref="FailurePathLogTests"/>: where that one drives datagrams, this one drives the
-/// composed tree — a read that fails mid-stream, a device that will not identify, a configuration that will not
+/// composed tree — a read that fails mid-stream, a device that will not identify, a config that will not
 /// recompose, a corpus that will not reload, a name that will not resolve, a sink that throws.
 /// </summary>
 /// <remarks>
@@ -93,7 +93,7 @@ public sealed class ConfigurationFailurePathLogTests
     }
 
     /// <summary>
-    /// <b>1009.</b> A configuration that will not compose leaves the tree exactly as it was, and says so with the
+    /// <b>1009.</b> A config that will not compose leaves the tree exactly as it was, and says so with the
     /// node's name and the reason — a live reconfiguration must never be able to empty a running tree.
     /// </summary>
     [Fact]
@@ -104,7 +104,7 @@ public sealed class ConfigurationFailurePathLogTests
         string[] before = [.. lab.Targets.Select(target => target.Name)];
 
         // Pulls an object no module defines, which is what composition refuses.
-        var refused = new FathomConfiguration()
+        var refused = new FathomConfig()
             .Environment("lab", environment => environment.Target("core-1", "10.0.0.1"));
         refused.Environments["lab"].Variable("noSuchObjectAnywhere");                         // a name the MIB cannot resolve
         lab.Reconcile(refused);
@@ -121,7 +121,7 @@ public sealed class ConfigurationFailurePathLogTests
     public void A_corpus_that_will_not_reload_is_logged_and_the_one_that_imported_stands()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        var options = new Monitor(new FathomConfiguration
+        var options = new Monitor(new FathomConfig
         {
             Mibs = new SnmpMibOptions(),                          // the default corpus, which always folds
         });
@@ -130,7 +130,7 @@ public sealed class ConfigurationFailurePathLogTests
         SnmpMib imported = source.Current;                       // the fold that must succeed
         int generation = source.Generation;
 
-        options.Set(new FathomConfiguration
+        options.Set(new FathomConfig
         {
             Mibs = new SnmpMibOptions { Directories = { Path.Combine(Path.GetTempPath(), $"fathom-absent-{Guid.NewGuid():N}") } },
         });
@@ -141,7 +141,7 @@ public sealed class ConfigurationFailurePathLogTests
     }
 
     /// <summary>
-    /// <b>1014, from a refused graph.</b> A configuration its validation refuses throws from
+    /// <b>1014, from a refused graph.</b> A config its validation refuses throws from
     /// <see cref="Microsoft.Extensions.Options.IOptionsMonitor{TOptions}.CurrentValue"/>, and the corpus rebuilds on a
     /// timer's thread when a followed MIB file changes -- where an exception ends the process. A graph that will not
     /// read is a corpus that will not import: said, and the one that did stands.
@@ -150,47 +150,47 @@ public sealed class ConfigurationFailurePathLogTests
     public void A_corpus_whose_graph_is_refused_is_logged_and_the_one_that_imported_stands()
     {
         (FakeLogCollector log, ILoggerFactory loggers) = Logging();
-        var options = new Monitor(new FathomConfiguration { Mibs = new SnmpMibOptions() });
+        var options = new Monitor(new FathomConfig { Mibs = new SnmpMibOptions() });
         using var source = new SnmpMibSource(options, loggers);
         SnmpMib imported = source.Current;
 
         options.Refuse(
-            new FathomConfiguration { Mibs = new SnmpMibOptions { Directories = { "vendor" } } },
-            new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(FathomConfiguration), ["Environments:lab:Timeout: no unit"]));
+            new FathomConfig { Mibs = new SnmpMibOptions { Directories = { "vendor" } } },
+            new Microsoft.Extensions.Options.OptionsValidationException(string.Empty, typeof(FathomConfig), ["Environments:lab:Timeout: no unit"]));
 
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1014 && r.Exception is Microsoft.Extensions.Options.OptionsValidationException);
         Assert.Same(imported, source.Current);
     }
 
     /// <summary>An options monitor a test can change, which is what a reload is to everything downstream of it.</summary>
-    private sealed class Monitor(FathomConfiguration initial) : Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>
+    private sealed class Monitor(FathomConfig initial) : Microsoft.Extensions.Options.IOptionsMonitor<FathomConfig>
     {
-        private readonly List<Action<FathomConfiguration, string?>> _listeners = [];
+        private readonly List<Action<FathomConfig, string?>> _listeners = [];
 
         private Exception? _refused;
-        private FathomConfiguration _current = initial;
+        private FathomConfig _current = initial;
 
-        public FathomConfiguration CurrentValue => _refused is { } refused ? throw refused : _current;
+        public FathomConfig CurrentValue => _refused is { } refused ? throw refused : _current;
 
-        public FathomConfiguration Get(string? name) => CurrentValue;
+        public FathomConfig Get(string? name) => CurrentValue;
 
-        public IDisposable OnChange(Action<FathomConfiguration, string?> listener)
+        public IDisposable OnChange(Action<FathomConfig, string?> listener)
         {
             _listeners.Add(listener);
             return new Unsubscribe(() => _listeners.Remove(listener));
         }
 
-        public void Set(FathomConfiguration next)
+        public void Set(FathomConfig next)
         {
             (_current, _refused) = (next, null);
-            foreach (Action<FathomConfiguration, string?> listener in _listeners.ToArray()) listener(next, null);
+            foreach (Action<FathomConfig, string?> listener in _listeners.ToArray()) listener(next, null);
         }
 
         // A graph the validation refuses: the change is announced, and reading the value throws, as OptionsMonitor's does.
-        public void Refuse(FathomConfiguration next, Exception why)
+        public void Refuse(FathomConfig next, Exception why)
         {
             _refused = why;
-            foreach (Action<FathomConfiguration, string?> listener in _listeners.ToArray()) listener(next, null);
+            foreach (Action<FathomConfig, string?> listener in _listeners.ToArray()) listener(next, null);
         }
 
         private sealed class Unsubscribe(Action stop) : IDisposable
@@ -210,14 +210,14 @@ public sealed class ConfigurationFailurePathLogTests
         ServiceProvider services = new ServiceCollection()
             .AddServiceDiscoveryCore(discovery => discovery.AllowAllSchemes = true)
             .AddSingleton<IServiceEndpointProviderFactory, Unresolvable>()
-            .Configure<FathomConfiguration>(configuration => configuration
+            .Configure<FathomConfig>(configuration => configuration
                 .Environment("lab", environment => environment.Target("core-1", "core-1.invalid")))
             .BuildServiceProvider();
         await using (services)
         {
             using var discovery = new FathomDiscovery(
                 services.GetRequiredService<ServiceEndpointResolver>(),
-                services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
+                services.GetRequiredService<IOptionsMonitor<FathomConfig>>(),
                 loggers);
 
             await discovery.RefreshAsync(CancellationToken.None);
@@ -252,18 +252,18 @@ public sealed class ConfigurationFailurePathLogTests
         }
     }
 
-    /// <summary>A configuration whose first read waits to be released, and whose changes the test raises.</summary>
-    private sealed class HeldOptions : IOptionsMonitor<FathomConfiguration>, IDisposable
+    /// <summary>A config whose first read waits to be released, and whose changes the test raises.</summary>
+    private sealed class HeldOptions : IOptionsMonitor<FathomConfig>, IDisposable
     {
         private readonly ManualResetEventSlim _released = new();
-        private readonly List<Action<FathomConfiguration, string?>> _listeners = [];
+        private readonly List<Action<FathomConfig, string?>> _listeners = [];
         private int _reads;
 
         public TaskCompletionSource Reading { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public int Reads => Volatile.Read(ref _reads);
 
-        public FathomConfiguration CurrentValue
+        public FathomConfig CurrentValue
         {
             get
             {
@@ -273,13 +273,13 @@ public sealed class ConfigurationFailurePathLogTests
                     _released.Wait(TimeSpan.FromSeconds(10));
                 }
 
-                return new FathomConfiguration();
+                return new FathomConfig();
             }
         }
 
-        public FathomConfiguration Get(string? name) => CurrentValue;
+        public FathomConfig Get(string? name) => CurrentValue;
 
-        public IDisposable? OnChange(Action<FathomConfiguration, string?> listener)
+        public IDisposable? OnChange(Action<FathomConfig, string?> listener)
         {
             _listeners.Add(listener);
             return null;
@@ -287,7 +287,7 @@ public sealed class ConfigurationFailurePathLogTests
 
         public void Change()
         {
-            foreach (Action<FathomConfiguration, string?> listener in _listeners) listener(new FathomConfiguration(), Options.DefaultName);
+            foreach (Action<FathomConfig, string?> listener in _listeners) listener(new FathomConfig(), Options.DefaultName);
         }
 
         public void Release() => _released.Set();
@@ -321,8 +321,8 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_sink_that_throws_is_logged_by_name_and_the_plane_carries_on()
     {
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("breaking"))
@@ -332,13 +332,13 @@ public sealed class ConfigurationFailurePathLogTests
                 services.AddFakeLogging();
                 services.AddFathomSink<BreakingSink>();
             });
-        var log = context.Services.GetRequiredService<FakeLogCollector>();
+        var log = fathom.Services.GetRequiredService<FakeLogCollector>();
 
-        await context.StartAsync();
+        await fathom.StartAsync();
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1024)));
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1024 && r.Exception is InvalidOperationException);
-        Assert.NotNull(context.Plane);                                  // the plane is not the sink's to end
+        Assert.NotNull(fathom.Plane);                                  // the plane is not the sink's to end
     }
 
     /// <summary>
@@ -350,8 +350,8 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_sink_whose_own_deadline_passes_has_failed_and_is_said()
     {
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("webhook"))
@@ -361,16 +361,16 @@ public sealed class ConfigurationFailurePathLogTests
                 services.AddFakeLogging();
                 services.AddFathomSink<TimingOutSink>();
             });
-        var log = context.Services.GetRequiredService<FakeLogCollector>();
+        var log = fathom.Services.GetRequiredService<FakeLogCollector>();
 
-        await context.StartAsync();
+        await fathom.StartAsync();
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1024)));
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1024 && r.Exception is TaskCanceledException);
     }
 
     /// <summary>
-    /// <b>1026.</b> A changed configuration whose sinks will not compose is refused whole and said; the sinks that
+    /// <b>1026.</b> A changed config whose sinks will not compose is refused whole and said; the sinks that
     /// were running keep running. At start the same refusal is thrown — a host must not come up half-configured
     /// — so this is stated over a live write, which is the only way the refusal is survivable.
     /// </summary>
@@ -378,19 +378,19 @@ public sealed class ConfigurationFailurePathLogTests
     public async Task A_changed_configuration_whose_sinks_will_not_compose_is_logged_and_the_running_sinks_stand()
     {
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("names"))
                 .Sink("names", s => s.WithKind("log")),
             services => services.AddFakeLogging());
-        var log = context.Services.GetRequiredService<FakeLogCollector>();
+        var log = fathom.Services.GetRequiredService<FakeLogCollector>();
 
-        await context.StartAsync();
+        await fathom.StartAsync();
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1025)));     // the sink that started
 
-        context.Set("Sinks:names:Kind", "warehouse");                             // a kind nobody registered
+        fathom.Set("Sinks:names:Kind", "warehouse");                             // a kind nobody registered
 
         Assert.True(await Until(() => log.GetSnapshot().Any(r => r.Id.Id == 1026)));
         Assert.Contains(log.GetSnapshot(), r => r.Id.Id == 1026 && r.Exception is InvalidOperationException);

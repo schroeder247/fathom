@@ -6,8 +6,8 @@ Prometheus `snmp_exporter` module. A variable set exports the same way.
 
 ## Prerequisites
 
-A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
-configuration and context blocks, which make `context` and `environment`. The exporters are a project of their own:
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
+config and host blocks, which make `fathom` and `environment`. The exporters are a project of their own:
 
 ```bash
 dotnet add reference ../fathom/src/Fathom.Snmp.Templates/Fathom.Snmp.Templates.csproj
@@ -17,7 +17,7 @@ An exporter reads a plan or a set, and names it from the MIB:
 
 <!-- snippet: tutorial-export-a-template-start -->
 ```csharp
-SnmpMib mib = context.Mib;
+SnmpMib mib = fathom.Mib;
 IFathomTargetNode core = environment.Targets["core-1"];
 ```
 

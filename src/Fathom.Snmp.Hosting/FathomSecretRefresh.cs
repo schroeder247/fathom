@@ -10,10 +10,10 @@ using Microsoft.Extensions.Primitives;
 namespace Fathom;
 
 /// <summary>
-/// A secret that changed in its store changes the configuration as an edit to the file does: the options are made again,
+/// A secret that changed in its store changes the config as an edit to the file does: the options are made again,
 /// and everything following them compares what it was made from, the secret included, and makes again what differs.
 /// </summary>
-internal sealed class FathomSecretChanges : IOptionsChangeTokenSource<FathomConfiguration>
+internal sealed class FathomSecretChanges : IOptionsChangeTokenSource<FathomConfig>
 {
     private ConfigurationReloadToken _token = new();
 
@@ -33,9 +33,9 @@ internal sealed class FathomSecretChanges : IOptionsChangeTokenSource<FathomConf
 /// last read, said once (1052) and shown by the health check until its store answers again (1053).
 /// </summary>
 internal sealed class FathomSecretRefresh(
-    IOptionsMonitor<FathomConfiguration> options,
+    IOptionsMonitor<FathomConfig> options,
     FathomSecretStores stores,
-    IEnumerable<IOptionsChangeTokenSource<FathomConfiguration>> changes,
+    IEnumerable<IOptionsChangeTokenSource<FathomConfig>> changes,
     TimeProvider clock,
     ILoggerFactory? loggers = null) : BackgroundService
 {
@@ -48,7 +48,7 @@ internal sealed class FathomSecretRefresh(
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        // One pending "the configuration changed" is as good as many.
+        // One pending "the config changed" is as good as many.
         var changed = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
         using IDisposable? following = options.OnChange(_ => changed.Writer.TryWrite(true));
         var due = new Dictionary<FathomSecretStores.Opened, DateTimeOffset>();
@@ -65,8 +65,8 @@ internal sealed class FathomSecretRefresh(
     // Refresh the stores that are due, forget those no longer declared, and say how long until the next is.
     private TimeSpan? Pass(Dictionary<FathomSecretStores.Opened, DateTimeOffset> due)
     {
-        FathomConfiguration configuration;
-        // A changed configuration that does not bind or validate is said (1027) by what follows it; the next change is
+        FathomConfig configuration;
+        // A changed config that does not bind or validate is said (1027) by what follows it; the next change is
         // waited for. A value the binder cannot convert ('banana' for an interval) throws InvalidOperationException, not
         // OptionsValidationException, and must not end the host either.
         try { configuration = options.CurrentValue; }

@@ -26,15 +26,15 @@ internal static class ScaleAndBuffering
     }
 
     [ConfigurationExample("scale-and-buffering-bound-the-wire")]
-    public static FathomConfiguration BoundTheWire()
+    public static FathomConfig BoundTheWire()
     {
         #region scale-and-buffering-bound-the-wire
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .WithInFlight(2)
                 .WithRate(20)
                 .WithDeadline(TimeSpan.FromSeconds(10)));
         #endregion
-        return configuration;
+        return config;
     }
 }

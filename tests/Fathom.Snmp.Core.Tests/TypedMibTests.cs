@@ -17,8 +17,8 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed class TypedMibTests
 {
-    private static FathomConfiguration Reaching(string name, System.Net.IPEndPoint endpoint)
-        => new FathomConfiguration().Environment("lab", lab => lab.Target(name, endpoint.ToString()));
+    private static FathomConfig Reaching(string name, System.Net.IPEndPoint endpoint)
+        => new FathomConfig().Environment("lab", lab => lab.Target(name, endpoint.ToString()));
 
     /// <summary>The standard modules ship typed: no declaration, no file, no corpus load — the class is there.</summary>
     [Fact]
@@ -90,9 +90,9 @@ public sealed class TypedMibTests
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.12"), SnmpValue.OctetString("Gi1/0/12"u8.ToArray())),
             new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.10.12"), SnmpValue.Gauge32(900)),            // the wrong syntax for this column
         ], SnmpMib.Default).Serve();
-        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("sw-1", agent.EndPoint));
 
-        IReadOnlyDictionary<int, IfMib.IfEntry> table = await context.Environments["lab"].Targets["sw-1"].GetAsync(IfMib.IfTable);
+        IReadOnlyDictionary<int, IfMib.IfEntry> table = await fathom.Environments["lab"].Targets["sw-1"].GetAsync(IfMib.IfTable);
 
         Assert.Equal([7, 12], table.Keys);
         Assert.Equal(new Counter32(500), table[7].IfInOctets);
@@ -124,8 +124,8 @@ public sealed class TypedMibTests
             new() { Index = Oid.Parse("12"), IfIndex = 12, IfDescr = "Gi1/0/12" },
         ];
         await using ISnmpListener agent = SnmpVariableSet.From(ports).Serve();
-        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
-        IFathomTargetNode device = context.Environments["lab"].Targets["sw-1"];
+        await using FathomHost fathom = FathomHost.From(Reaching("sw-1", agent.EndPoint));
+        IFathomTargetNode device = fathom.Environments["lab"].Targets["sw-1"];
 
         IReadOnlyDictionary<int, IfMib.IfEntry> table = await device.GetAsync(IfMib.IfTable);
         IfMib.Snapshot snapshot = await device.GetAsync<IfMib.Snapshot>();
@@ -148,8 +148,8 @@ public sealed class TypedMibTests
             new() { Index = Oid.Parse("2"), IfIndex = 2, IfDescr = "Gi1/0/2", IfSpeed = 1_000_000_000, IfPhysAddress = PhysicalAddress.Parse("AA-BB-CC-DD-EE-02"), IfAdminStatus = IfMib.IfAdminStatusValue.Up, IfOperStatus = IfMib.IfOperStatusValue.Down, IfInOctets = new Counter32(0) },
         ];
         await using ISnmpListener agent = SnmpVariableSet.From(ports).Serve();
-        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
-        IFathomTargetNode device = context.Environments["lab"].Targets["sw-1"];
+        await using FathomHost fathom = FathomHost.From(Reaching("sw-1", agent.EndPoint));
+        IFathomTargetNode device = fathom.Environments["lab"].Targets["sw-1"];
 
         IReadOnlyDictionary<int, IfMib.IfEntry> read = await device.GetAsync(IfMib.IfTable);
 
@@ -176,8 +176,8 @@ public sealed class TypedMibTests
             SysServices = 72,
         };
         await using ISnmpListener agent = SnmpVariableSet.From(system).Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
-        IFathomTargetNode device = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
+        IFathomTargetNode device = fathom.Environments["lab"].Targets["core-1"];
 
         SnmpV2Mib.SystemGroup read = await device.GetAsync(SnmpV2Mib.System);
 
@@ -207,9 +207,9 @@ public sealed class TypedMibTests
         };
         SnmpVariableSet served = SnmpVariableSet.From(local);
         await using ISnmpListener agent = served.Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
 
-        LldpMib.LldpLocalSystemDataGroup read = await context.Environments["lab"].Targets["core-1"].GetAsync(LldpMib.LldpLocalSystemData);
+        LldpMib.LldpLocalSystemDataGroup read = await fathom.Environments["lab"].Targets["core-1"].GetAsync(LldpMib.LldpLocalSystemData);
 
         Assert.True(typeof(LldpMib.LldpSystemCapabilitiesMap).IsDefined(typeof(FlagsAttribute), inherit: false));
         Assert.Equal([0x28], served["lldpLocSysCapSupported.0"].AsBytes().ToArray());

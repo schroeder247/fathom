@@ -7,7 +7,7 @@ them back as the same `SnmpVariableSample` records everything above the environm
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites), its `configuration` given a
-variable (§1) so `context.Plane` exists, plus the `Fathom.Snmp.Store` package, an EF Core provider
+variable (§1) so `fathom.Plane` exists, plus the `Fathom.Snmp.Store` package, an EF Core provider
 (`Microsoft.EntityFrameworkCore.Sqlite` here), `using Microsoft.EntityFrameworkCore;`,
 `using Microsoft.Extensions.DependencyInjection;` and `using System.Net;`.
 
@@ -17,13 +17,13 @@ variable (§1) so `context.Plane` exists, plus the `Fathom.Snmp.Store` package, 
 
 ## 1. Create the store
 
-The configuration says what is collected — here port 1's octets, twice a second — in code or in the file:
+The config says what is collected — here port 1's octets, twice a second — in code or in the file:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: durability-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Variable("ifInOctets.1", octets => octets.WithInterval(TimeSpan.FromMilliseconds(500)))
         .Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
@@ -46,17 +46,17 @@ Fathom:
 
 ---
 
-The store is a service in the context's container. `AddFathomStore` registers it over a database, which is code, and
+The store is a service in the host's container. `AddFathomStore` registers it over a database, which is code, and
 claims `Fathom:Store` for its own words, so they can come from the file as well as from the delegate, which runs over
-what the file said. A file's `Fathom` section goes to `FathomContext.From(section, services => ...)` the same way:
+what the file said. A file's `Fathom` section goes to `FathomHost.From(section, services => ...)` the same way:
 
 <!-- snippet: durability-create -->
 ```csharp
-FathomContext context = FathomContext.From(configuration, services => services.AddFathomStore(
+FathomHost fathom = FathomHost.From(config, services => services.AddFathomStore(
     database => database.UseSqlite("Data Source=fathom.db"),
     store => { store.BatchSize = 500; store.Retention = TimeSpan.FromDays(30); }));
 
-FathomSampleStore store = context.Services.GetRequiredService<FathomSampleStore>();
+FathomSampleStore store = fathom.Services.GetRequiredService<FathomSampleStore>();
 await store.EnsureCreatedAsync();
 ```
 
@@ -71,7 +71,7 @@ stops it; what was taken by then is flushed, never lost to the cancellation.
 <!-- snippet: durability-keep -->
 ```csharp
 using var stop = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-await store.WriteAsync(context.Plane!, stop.Token);
+await store.WriteAsync(fathom.Plane!, stop.Token);
 Console.WriteLine($"{store.Written} samples kept");
 ```
 
@@ -84,7 +84,7 @@ Output:
 Every `BatchSize` samples is one `SaveChanges`, and so is every `FlushInterval` (10 seconds by default) with
 a partial batch waiting — a slow plane's samples reach the database in seconds, not when a hundred have
 gathered. Each flush sweeps rows older than `Retention`, so retention needs no timer of its own. As a sink in
-the configuration, `Settings: { BatchSize: 500, FlushInterval: 30s }` overrides both for that sink; a value that is
+the config, `Settings: { BatchSize: 500, FlushInterval: 30s }` overrides both for that sink; a value that is
 not a positive count or duration is refused at start, naming its key.
 
 ## 3. Read the history
@@ -95,7 +95,7 @@ the database as SQL; the MIB deserializes each row into a named sample.
 <!-- snippet: durability-read -->
 ```csharp
 DateTimeOffset since = DateTimeOffset.UtcNow.AddHours(-1);
-await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1" && row.At > since, context.Mib))
+await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1" && row.At > since, fathom.Mib))
     Console.WriteLine($"{sample.At:HH:mm:ss} {sample.Target} {sample}");
 ```
 
@@ -115,11 +115,11 @@ A twin fed from the store is yesterday's device, and a plane over the read is ye
 
 <!-- snippet: durability-as-a-device -->
 ```csharp
-await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, context.Mib);
-await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1", context.Mib))
+await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161") }, fathom.Mib);
+await foreach (SnmpVariableSample sample in store.ReadAsync(row => row.Target == "core-1", fathom.Mib))
     await twin.WriteAsync(sample);
 
-await using FathomDataPlane replay = FathomDataPlane.Over(store.ReadAsync(mib: context.Mib).Paced());
+await using FathomDataPlane replay = FathomDataPlane.Over(store.ReadAsync(mib: fathom.Mib).Paced());
 ```
 
 `Paced()` releases each sample at the moment its `At` says, so a detector written against the live plane runs

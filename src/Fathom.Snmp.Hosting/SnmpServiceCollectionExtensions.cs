@@ -14,38 +14,38 @@ namespace Fathom;
 
 /// <summary>
 /// <b>Add SNMP: the devices, without the tree.</b> Everything a process that talks to devices stands on is registered as
-/// what it actually is — one engine with its sockets, one MIB corpus, one configuration graph for the process — and every
+/// what it actually is — one engine with its sockets, one MIB corpus, one config graph for the process — and every
 /// device the graph declares is a keyed channel, and a keyed module client once its module is added. The environment
 /// (<c>AddFathom</c>) is the layer above, registered on top of this one.
 /// </summary>
 /// <remarks>
-/// Every verb writes the one <see cref="FathomConfiguration"/> graph, which is what makes the fluent face
+/// Every verb writes the one <see cref="FathomConfig"/> graph, which is what makes the fluent face
 /// and the file face the same face. The <c>FA1001</c> analyzer refuses to compile a composition verb that
 /// does not.
 /// </remarks>
 public static class SnmpServiceCollectionExtensions
 {
     /// <summary>
-    /// <b>Compose the credential that reads encrypted secrets.</b> A configuration may carry an <c>enc.v1.</c>
+    /// <b>Compose the credential that reads encrypted secrets.</b> A config may carry an <c>enc.v1.</c>
     /// token in place of a community string or a USM passphrase; this composes the passphrase that opens it.
     /// </summary>
     /// <remarks>
     /// <para>
     /// The passphrase arrives as a <em>delegate</em>, not a string, and deliberately: it is the one value that
-    /// must never be written into the configuration, because it is what the configuration's own secrets are encrypted
+    /// must never be written into the config, because it is what the config's own secrets are encrypted
     /// against. Resolving it from the provider is what lets it come from a systemd credential, an environment
     /// variable, a kernel keyring or a prompt — the places a passphrase belongs. (The SDK's own FA1001
-    /// analyzer enforces this: a verb taking a bare string that never reaches <c>FathomConfiguration</c> is
+    /// analyzer enforces this: a verb taking a bare string that never reaches <c>FathomConfig</c> is
     /// composing something a file cannot say.)
     /// </para>
     /// <para>
     /// Without this verb the SDK composes <see cref="UncomposedSecretProtector"/>, which refuses every token
-    /// and names this one. A secret that cannot be read is then a configuration error reported at
+    /// and names this one. A secret that cannot be read is then a config error reported at
     /// composition, never a ciphertext quietly put on the wire as if it were the value (<b>C5</b>).
     /// </para>
     /// </remarks>
     /// <param name="services">The container.</param>
-    /// <param name="passphrase">Resolves the passphrase the export used, asked once, when the first encrypted secret is met. It is asked while the configuration is being checked, so it must not itself need the options or a logger.</param>
+    /// <param name="passphrase">Resolves the passphrase the export used, asked once, when the first encrypted secret is met. It is asked while the config is being checked, so it must not itself need the options or a logger.</param>
     /// <returns>The container, for chaining.</returns>
     public static IServiceCollection AddFathomSecretProtection(this IServiceCollection services, Func<IServiceProvider, string> passphrase)
     {
@@ -58,37 +58,37 @@ public static class SnmpServiceCollectionExtensions
         return services.AddSingleton<IFathomSecretProtector>(provider => new FathomSecretProtector(passphrase(provider)));
     }
 
-    // The graph bound to a section of configuration: the file writes the same graph a verb writes.
+    // The graph bound to a section of config: the file writes the same graph a verb writes.
     internal static void Bound(IServiceCollection services, IConfiguration section)
     {
         // Never ambiguous: Fathom is not a key of the graph, so a root that holds it was refused as a typo before.
-        if (section is IConfigurationRoot root && root.GetSection(FathomConfiguration.Section) is { } fathom && fathom.Exists())
+        if (section is IConfigurationRoot root && root.GetSection(FathomConfig.Section) is { } fathom && fathom.Exists())
             section = fathom;
 
         // The file writes the same graph a verb writes -- one shape, so there is no projection between two
         // of them to forget. Strict: a key the graph does not have is refused naming it.
         // A section another part of Fathom claimed (AddFathomSection) is that part's to bind; the core binds the rest.
-        services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, section));
-        services.AddOptions<FathomConfiguration>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
+        services.AddSingleton<IOptionsChangeTokenSource<FathomConfig>>(new ConfigurationChangeTokenSource<FathomConfig>(Options.DefaultName, section));
+        services.AddOptions<FathomConfig>().Configure<IEnumerable<FathomClaimedSection>>((graph, claimed) =>
         {
-            FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph);
-            FathomConfigurationKeys.Refuse(section);
+            FathomConfigKeys.Bind(FathomClaimedSection.Unclaimed(section, claimed.Select(claim => claim.Name)), graph);
+            FathomConfigKeys.Refuse(section);
         });
-        // The configuration itself, by its name, so every node the tree composes holds its own live section --
+        // The config itself, by its name, so every node the tree composes holds its own live section --
         // and [FromKeyedServices("Fathom")] IConfiguration injects it. The section named here is the one, also when a
         // verb before this call left the host's own under the name.
-        services.Replace(ServiceDescriptor.KeyedSingleton(FathomConfiguration.Section, section));
+        services.Replace(ServiceDescriptor.KeyedSingleton(FathomConfig.Section, section));
 
     }
 
     /// <summary>
-    /// <b>Add SNMP, bound to a section of configuration</b> — the devices without the tree: what
+    /// <b>Add SNMP, bound to a section of config</b> — the devices without the tree: what
     /// <see cref="AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib}?)"/> adds, with the graph read from
     /// <paramref name="section"/> as <c>AddFathom</c> reads it.
     /// </summary>
     /// <param name="services">The collection.</param>
-    /// <param name="section">The configuration: a <c>Fathom</c> section, or a root that holds one.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="section">The config: a <c>Fathom</c> section, or a root that holds one.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     /// <returns>The builder, for the clients and channel defaults it takes.</returns>
     public static ISnmpBuilder AddSnmp(this IServiceCollection services, IConfiguration section, Func<SnmpMib, SnmpMib>? mib = null)
     {
@@ -104,9 +104,9 @@ public static class SnmpServiceCollectionExtensions
     /// </summary>
     /// <param name="services">The collection.</param>
     /// <param name="configuration">The chain.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     /// <returns>The builder, for the clients and channel defaults it takes.</returns>
-    public static ISnmpBuilder AddSnmp(this IServiceCollection services, Action<FathomConfiguration> configuration, Func<SnmpMib, SnmpMib>? mib = null)
+    public static ISnmpBuilder AddSnmp(this IServiceCollection services, Action<FathomConfig> configuration, Func<SnmpMib, SnmpMib>? mib = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -117,16 +117,16 @@ public static class SnmpServiceCollectionExtensions
 
     /// <summary>
     /// <b>Add SNMP</b>: the process's <see cref="SnmpEngine"/> (its sockets, engine ID, v3 engine cache and each target's
-    /// pipeline), the channel factory, the MIB corpus and the configuration graph, and every device the configuration
+    /// pipeline), the channel factory, the MIB corpus and the config graph, and every device the config
     /// declares as a keyed channel and, with <see cref="SnmpBuilderExtensions.AddClient{TClient}(ISnmpBuilder)"/>, a keyed
     /// module client. No tree, no plane, no polling: what an application that only talks to devices needs, as
     /// <c>AddHttpClient</c> is to a web stack. <c>AddFathom</c> adds the
-    /// environment on top. In a host the host's own configuration is the configuration, under its
-    /// <see cref="FathomConfiguration.Section"/>; without one, the graph is what the fluent verbs write in code.
+    /// environment on top. In a host, Fathom reads the host's own configuration, its
+    /// <see cref="FathomConfig.Section"/>; without one, the graph is what the fluent verbs write in code.
     /// </summary>
     /// <remarks>Dispose the container with <c>await using</c>, as <c>AddFathom</c> says.</remarks>
     /// <param name="services">The collection.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     /// <returns>The builder, for the clients and channel defaults it takes.</returns>
     public static ISnmpBuilder AddSnmp(
         this IServiceCollection services, Func<SnmpMib, SnmpMib>? mib = null)
@@ -142,20 +142,20 @@ public static class SnmpServiceCollectionExtensions
         services.AddSingleton<SnmpAdded>();
 
         // The library-author pattern: bind from the container's IConfiguration and register the change token source, so
-        // consumers get IOptionsMonitor. The configuration is asked for when the options are made, not looked for among
-        // the registrations now: AddSnmp() before the host's configuration is registered binds it all the same, and
+        // consumers get IOptionsMonitor. The config is asked for when the options are made, not looked for among
+        // the registrations now: AddSnmp() before the host's config is registered binds it all the same, and
         // whether the Fathom section is read no longer depends on the order of two calls (design review DI-08). A
         // section bound explicitly registered its own source, and is the one read.
-        if (!services.Any(static descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfiguration>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
+        if (!services.Any(static descriptor => descriptor.ServiceType == typeof(IOptionsChangeTokenSource<FathomConfig>) && descriptor.ImplementationType != typeof(FathomSecretChanges)))
         {
-            services.AddSingleton<IOptionsChangeTokenSource<FathomConfiguration>>(provider =>
-                new ConfigurationChangeTokenSource<FathomConfiguration>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
-            services.AddOptions<FathomConfiguration>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
+            services.AddSingleton<IOptionsChangeTokenSource<FathomConfig>>(provider =>
+                new ConfigurationChangeTokenSource<FathomConfig>(Options.DefaultName, provider.GetRequiredService<IConfiguration>()));
+            services.AddOptions<FathomConfig>().Configure<IConfiguration, IEnumerable<FathomClaimedSection>>((graph, root, claimed) =>
             {
-                FathomConfigurationKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfiguration.Section), claimed.Select(claim => claim.Name)), graph);
-                FathomConfigurationKeys.Refuse(root.GetSection(FathomConfiguration.Section));
+                FathomConfigKeys.Bind(FathomClaimedSection.Unclaimed(root.GetSection(FathomConfig.Section), claimed.Select(claim => claim.Name)), graph);
+                FathomConfigKeys.Refuse(root.GetSection(FathomConfig.Section));
             });
-            services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfiguration.Section));
+            services.TryAddKeyedSingleton<IConfiguration>(FathomConfig.Section, (provider, _) => provider.GetRequiredService<IConfiguration>().GetSection(FathomConfig.Section));
         }
 
 
@@ -180,23 +180,23 @@ public static class SnmpServiceCollectionExtensions
         services.TryAddSingleton(provider =>
         {
             var metrics = new FathomMetrics(provider.GetService<System.Diagnostics.Metrics.IMeterFactory>());
-            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            IOptionsMonitor<FathomConfig> options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
             // Telemetry:PerDevice, now and after every change; a change that does not validate never arrives here.
-            void Take(FathomConfiguration next) => metrics.PerDevice = next.Telemetry?.PerDevice ?? false;
+            void Take(FathomConfig next) => metrics.PerDevice = next.Telemetry?.PerDevice ?? false;
             Take(options.CurrentValue);
             options.OnChange(Take);
             return metrics;
         });
         // Discovered targets: the framework's resolver with its providers in order -- the Services: section of
-        // configuration, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
-        // follows what the configuration names.
+        // config, then a bare hostname through DNS A/AAAA, then pass-through -- and the discovery that
+        // follows what the config names.
         //
         // No DNS SRV provider, by decision (2026-12-01): it was the only source that asked an estate to publish
         // records of its own (_snmp._udp.<service>.<suffix>) -- a convention of service meshes, where the
         // platform writes those records, rather than of network estates, where nobody does. Every other source
         // names what it reaches without anything to author: the Services: section is a list, a hostname is a
         // name already in DNS, a network in CIDR notation is a sweep.
-        // A container with no configuration of its own gets an empty one, so the providers that read the Services:
+        // A container with no config of its own gets an empty one, so the providers that read the Services:
         // section can be built (the framework's takes IConfiguration from the container and nowhere else), and the
         // binding above reads nothing from it. A host's own, registered before or after, is the one resolved.
         services.TryAddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -221,7 +221,7 @@ public static class SnmpServiceCollectionExtensions
         // stop a host whose targets are all addresses (FathomDiscovery's internal constructor says more).
         services.TryAddSingleton(provider => new FathomDiscovery(
             provider.GetRequiredService<Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver>,
-            provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(),
+            provider.GetRequiredService<IOptionsMonitor<FathomConfig>>(),
             provider.GetService<ILoggerFactory>(),
             provider.GetService<System.Diagnostics.Metrics.IMeterFactory>()));
         // The limits a target's words set, shared by every channel to it.
@@ -231,18 +231,18 @@ public static class SnmpServiceCollectionExtensions
         // The exchange is a singleton because that is the whole point of it: one socket set demultiplexed by
         // request id, so a thousand targets do not cost a thousand sockets. Registering it per target would
         // undo the substrate.
-        // Sized by what code registered, else by the configuration's Exchange words, else by its defaults. Sized
+        // Sized by what code registered, else by the config's Exchange words, else by its defaults. Sized
         // once: sockets are opened at construction, so the substrate is not re-sized live.
         services.TryAddSingleton<ISnmpExchange>(provider =>
         {
             var exchange = new UdpSnmpExchange(
-                provider.GetService<SnmpExchangeOptions>() ?? provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Exchange,
+                provider.GetService<SnmpExchangeOptions>() ?? provider.GetRequiredService<IOptions<FathomConfig>>().Value.Exchange,
                 provider.GetRequiredService<ISnmpCodec>(),
                 provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)),
                 provider.GetService<TimeProvider>());
             return exchange;
         });
-        // The configuration's logging blocks become filter rules on the host's logging, live-reloaded with the options.
+        // The config's logging blocks become filter rules on the host's logging, live-reloaded with the options.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<LoggerFilterOptions>, FathomLoggingFilters>());
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<LoggerFilterOptions>, FathomOptionsFollowing<LoggerFilterOptions>>());
         // -- and its Buffer words become rules on the host's log buffer, when the host adds one.
@@ -252,11 +252,11 @@ public static class SnmpServiceCollectionExtensions
         // One engine cache for the process: USM engine state is per (endpoint, user) and discovering it
         // is a round trip, so it must outlive the channels that use it.
         services.TryAddSingleton(provider => new UsmEngineCache(provider.GetService<TimeProvider>()));
-        // The users the configuration declares are the default store, so an agent serves the Security section's
+        // The users the config declares are the default store, so an agent serves the Security section's
         // users in v3 without a second registration. A host that keeps them elsewhere (a directory, a keyring)
         // registers its own store, which wins.
         services.TryAddSingleton<IUsmUserStore>(provider => new SnmpGraphUsmUserStore(
-            provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>(), provider.GetRequiredService<FathomSecretReader>()));
+            provider.GetRequiredService<IOptionsMonitor<FathomConfig>>(), provider.GetRequiredService<FathomSecretReader>()));
         // What the taxonomy marks Secret is erased from a log the moment a host enables redaction; a host
         // that maps the classification itself, later, wins.
         services.AddRedaction(redaction => redaction.SetRedactor<ErasingRedactor>(FathomTaxonomy.Secret));
@@ -272,16 +272,16 @@ public static class SnmpServiceCollectionExtensions
             provider.GetService<FathomMetrics>(),
             provider.GetService<FathomRateLimits>(),
             () => provider.GetService<Polly.ResiliencePipelineBuilder>() ?? new Polly.ResiliencePipelineBuilder()));
-        // What makes the configuration: the last one that validated stays in force when a change does not (event
+        // What makes the config: the last one that validated stays in force when a change does not (event
         // 1027), so every reader of the options monitor -- injected channels and clients first -- keeps working.
         services.TryAddSingleton<FathomOptionsFactory>();
-        services.TryAddSingleton<IOptionsFactory<FathomConfiguration>>(provider => provider.GetRequiredService<FathomOptionsFactory>());
+        services.TryAddSingleton<IOptionsFactory<FathomConfig>>(provider => provider.GetRequiredService<FathomOptionsFactory>());
         services.TryAddSingleton<ISnmpChannelFactory, SnmpChannelFactory>();
         services.TryAddSingleton<ISnmpNotificationReceiverFactory, SnmpNotificationReceiverFactory>();
         services.TryAddSingleton<ISnmpAgentHostFactory, SnmpAgentHostFactory>();
 
 
-        // Named things are keyed services, one registration answering any key from the live configuration.
+        // Named things are keyed services, one registration answering any key from the live config.
         // [FromKeyedServices("core-1")] ISnmpChannel is the device that name means -- a profile, a target in the tree when
         // there is one, or a target the graph declares -- as a view that follows it: one per name, owning nothing, so the
         // container keeps no disposable per resolution and a reload that recomposes the device is followed. An unknown
@@ -289,11 +289,11 @@ public static class SnmpServiceCollectionExtensions
         services.TryAddSingleton<FathomNamedChannels>();
         services.TryAddKeyedSingleton<ISnmpChannel>(KeyedService.AnyKey, (provider, key) => FathomNamedChannel.Following(provider, key));
         // An agent's listener and a receiver by name are views too, for the same reason: the factory closes and opens the
-        // real one as the configuration changes, and a singleton that held the first would be a closed one after a reload.
+        // real one as the config changes, and a singleton that held the first would be a closed one after a reload.
         services.TryAddKeyedSingleton<ISnmpListener>(KeyedService.AnyKey, (provider, key) => FathomNamedListener.Following(provider.GetRequiredService<ISnmpAgentHostFactory>(), Named(key)));
         services.TryAddKeyedSingleton<ISnmpNotificationReceiver>(KeyedService.AnyKey, (provider, key) => FathomNamedReceiver.Following(provider.GetRequiredService<ISnmpNotificationReceiverFactory>(), Named(key)));
 
-        // What the configuration declares runs with the host: the agents bind and the receivers open when it starts.
+        // What the config declares runs with the host: the agents bind and the receivers open when it starts.
         services.AddHostedService<SnmpHostedConfiguration>();
         // Secrets are read again on their store's cadence, from the host's start.
         services.AddHostedService<FathomSecretRefresh>();
@@ -306,9 +306,9 @@ public static class SnmpServiceCollectionExtensions
 
     private sealed class SnmpGraphAdded;
 
-    // A keyed service's key, as the name in the configuration it means.
+    // A keyed service's key, as the name in the config it means.
     internal static string Named(object? key) => key as string
-        ?? throw new InvalidOperationException($"a keyed SNMP service is keyed by its name in the configuration; '{key}' is not a name");
+        ?? throw new InvalidOperationException($"a keyed SNMP service is keyed by its name in the config; '{key}' is not a name");
 
 
     // Every DNS server of every adapter that is up, as Windows itself lists them, without the deprecated site-local
@@ -328,7 +328,7 @@ public static class SnmpServiceCollectionExtensions
     /// the validators the framework generates from them, which the graph's walker calls at every section it
     /// visits; nothing here validates by reflection, so the rules hold in a trimmed or native AOT binary as written.
     /// </summary>
-    private static OptionsBuilder<FathomConfiguration> Validated(OptionsBuilder<FathomConfiguration> options)
+    private static OptionsBuilder<FathomConfig> Validated(OptionsBuilder<FathomConfig> options)
         => options.ValidateOnStart();
 
 
@@ -344,22 +344,22 @@ public static class SnmpServiceCollectionExtensions
         if (!services.Any(static descriptor => descriptor.ServiceType == typeof(SnmpGraphAdded)))
         {
             services.AddSingleton<SnmpGraphAdded>();
-            Validated(services.AddOptions<FathomConfiguration>());
+            Validated(services.AddOptions<FathomConfig>());
         }
 
         // The top-level targets join the default environment once every Configure has written the graph, so every reader
         // of environments -- the validator first -- finds them there.
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfiguration>, FathomTargetsFolded>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IPostConfigureOptions<FathomConfig>, FathomTargetsFolded>());
         // The secret-protection boundary always has an occupant, so the subsystem is never dark: by default it
         // is the protector that can read nothing and says so (C5). AddFathomSecretProtection replaces it. The one
         // reader of the graph's secrets sits over whichever it is, and the validator reads through it, so a token
-        // nothing can open is a fault of the configuration, reported with every other.
+        // nothing can open is a fault of the config, reported with every other.
         services.TryAddSingleton<IFathomSecretProtector>(UncomposedSecretProtector.Instance);
         services.TryAddSingleton<FathomSecretStores>();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<FathomConfiguration>, FathomSecretChanges>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IOptionsChangeTokenSource<FathomConfig>, FathomSecretChanges>());
         services.TryAddSingleton(provider => new FathomSecretReader(provider.GetRequiredService<IFathomSecretProtector>, provider.GetRequiredService<FathomSecretStores>()));
         services.TryAddEnumerable(ServiceDescriptor
-            .Singleton<IValidateOptions<FathomConfiguration>, FathomEnvironmentGraphValidator>(
+            .Singleton<IValidateOptions<FathomConfig>, FathomEnvironmentGraphValidator>(
                 provider => new FathomEnvironmentGraphValidator(provider.GetRequiredService<FathomSecretReader>())));
         return services;
     }
@@ -369,7 +369,7 @@ public static class SnmpServiceCollectionExtensions
     /// </summary>
     /// <remarks>
     /// Applied first-registered-outermost, so registration reads top-down along the request's path. A
-    /// decorator is a function and a configuration cannot carry one, which is why this verb takes code.
+    /// decorator is a function and a config cannot carry one, which is why this verb takes code.
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="decorate">What to wrap each channel in.</param>
@@ -380,7 +380,7 @@ public static class SnmpServiceCollectionExtensions
         ArgumentNullException.ThrowIfNull(decorate);
 
         services.AddSnmp();                                                                 // first, so what code says is said after the file
-        services.Configure<FathomConfiguration>(options => options.ChannelDecorators.Add(decorate));
+        services.Configure<FathomConfig>(options => options.ChannelDecorators.Add(decorate));
         return services;
     }
 
@@ -408,9 +408,9 @@ public static class SnmpServiceCollectionExtensions
 
     /// <summary>Register a named agent this process serves.</summary>
     /// <remarks>
-    /// The <paramref name="agent"/> is a delegate because what it serves can be richer than a configuration
+    /// The <paramref name="agent"/> is a delegate because what it serves can be richer than a config
     /// carries — a live twin, a decorated handler, an implementation of your own. A saved variable set needs
-    /// no code: the configuration's <c>Agents:&lt;name&gt;:Serves</c> names the file.
+    /// no code: the config's <c>Agents:&lt;name&gt;:Serves</c> names the file.
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="name">What to call it.</param>
@@ -432,7 +432,7 @@ public static class SnmpServiceCollectionExtensions
         // so it is reported here -- not as one agent silently replacing the other at start.
         FathomRegisteredNames.In(services).Claim("agent", name, agent);
         services.AddSnmp();                                                                 // first, so what code says is said after the file
-        services.Configure<FathomConfiguration>(options =>
+        services.Configure<FathomConfig>(options =>
         {
             if (!options.Agents.TryGetValue(name, out SnmpAgentOptions? declared))
                 options.Agents[name] = declared = new SnmpAgentOptions();
@@ -465,7 +465,7 @@ public static class SnmpServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrEmpty(address);
 
         services.AddSnmp();                                                                 // first, so what code says is said after the file
-        services.Configure<FathomConfiguration>(options => options.Target(name, address, configure));
+        services.Configure<FathomConfig>(options => options.Target(name, address, configure));
         return new SnmpTargetBuilder(name, services);
     }
 
@@ -473,8 +473,8 @@ public static class SnmpServiceCollectionExtensions
     /// <b>A module's client, injected by a device's name</b> — keyed DI, which Microsoft now advises over typed clients,
     /// and SNMP's own case, where many devices implement one module: after <c>services.AddSnmpClient&lt;AcmeFanMib.Client&gt;()</c>,
     /// <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the client of the device that name means — a target the
-    /// configuration declares, the tree's own when there is a tree. The container's MIB learns the module, so a
-    /// configuration, the plane and the shell name its objects too. The same as <c>services.AddSnmp().AddClient&lt;T&gt;()</c>.
+    /// config declares, the tree's own when there is a tree. The container's MIB learns the module, so a
+    /// config, the plane and the shell name its objects too. The same as <c>services.AddSnmp().AddClient&lt;T&gt;()</c>.
     /// </summary>
     /// <remarks>
     /// A client is a view over the keyed channel of its name, one per name for the container's life: it owns nothing, and
@@ -495,7 +495,7 @@ public static class SnmpServiceCollectionExtensions
     /// device written to the top-level <c>Targets</c> (<see cref="AddSnmpTarget"/>), injected as
     /// <c>[FromKeyedServices("bench")] AcmeFanMib.Client</c>; the only device declared with its client is
     /// also injected by the client's type alone, and a name known at run time is <c>factory.Create&lt;AcmeFanMib.Client&gt;("bench")</c>.
-    /// A device the configuration already declares needs only <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
+    /// A device the config already declares needs only <see cref="AddSnmpClient{TClient}(IServiceCollection)"/>.
     /// </summary>
     /// <typeparam name="TClient">The generated client: <c>AcmeFanMib.Client</c>.</typeparam>
     /// <param name="services">The collection.</param>
@@ -534,7 +534,7 @@ public static class SnmpServiceCollectionExtensions
         ArgumentException.ThrowIfNullOrEmpty(name);
 
         services.AddSnmp();                                                                 // first, so what code says is said after the file
-        services.Configure<FathomConfiguration>(options =>
+        services.Configure<FathomConfig>(options =>
         {
             if (!options.Receivers.TryGetValue(name, out SnmpReceiverOptions? receiver))
                 options.Receivers[name] = receiver = new SnmpReceiverOptions();
@@ -553,7 +553,7 @@ public static class SnmpServiceCollectionExtensions
 /// A registration that is always present is what keeps <see cref="IFathomSecretProtector"/> from being a type
 /// the SDK declares and never resolves (<b>C5</b>, <b>G4</b>). The alternative — registering nothing until an
 /// operator composes a passphrase — is what left the subsystem dark: the interface had two implementations
-/// and no use as a type, so an <c>enc.v1.</c> token in a configuration was carried through composition and put on
+/// and no use as a type, so an <c>enc.v1.</c> token in a config was carried through composition and put on
 /// the wire as if it were the community itself.
 /// </remarks>
 internal sealed class UncomposedSecretProtector : IFathomSecretProtector
@@ -571,7 +571,7 @@ internal sealed class UncomposedSecretProtector : IFathomSecretProtector
 }
 
 /// <summary>The top-level <c>Targets</c>, folded into the default environment after the graph is written.</summary>
-internal sealed class FathomTargetsFolded : IPostConfigureOptions<FathomConfiguration>
+internal sealed class FathomTargetsFolded : IPostConfigureOptions<FathomConfig>
 {
-    public void PostConfigure(string? name, FathomConfiguration options) => FathomConfiguration.Fold(options);
+    public void PostConfigure(string? name, FathomConfig options) => FathomConfig.Fold(options);
 }

@@ -56,7 +56,7 @@ public sealed class ConfigurationSecretTests
     }
 
     /// <summary>
-    /// <b>C1.</b> <c>GET /snmp/configuration</c> is an anonymous read of the running configuration. Whatever it
+    /// <b>C1.</b> <c>GET /snmp/config</c> is an anonymous read of the running configuration. Whatever it
     /// is useful for, it must not be a way to collect the credentials for every device in the estate.
     /// </summary>
     [Fact]
@@ -66,7 +66,7 @@ public sealed class ConfigurationSecretTests
         (WebApplication app, HttpClient client) = await HostAsync(agent);
         await using (app)
         {
-            string configuration = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            string configuration = await client.GetStringAsync(new Uri("/snmp/config", UriKind.Relative));
 
             Assert.DoesNotContain(Community, configuration, StringComparison.Ordinal);
             Assert.DoesNotContain(AuthPassword, configuration, StringComparison.Ordinal);
@@ -76,23 +76,23 @@ public sealed class ConfigurationSecretTests
 
     /// <summary>
     /// <b>C1.</b> The rule belongs to the serialiser, not to the route — every caller of
-    /// <see cref="FathomConfiguration.ToJson"/> is a way out of the process. Stating it here as well as at the
+    /// <see cref="FathomConfig.ToJson"/> is a way out of the process. Stating it here as well as at the
     /// endpoint is deliberate: a fix applied only to the route would leave the CLI's configuration export, the
-    /// PowerShell <c>Export-FathomConfiguration</c> and any future caller still leaking.
+    /// PowerShell <c>Export-FathomConfig</c> and any future caller still leaking.
     /// </summary>
     [Fact]
     public void The_configuration_serialiser_redacts_what_the_taxonomy_classifies()
     {
-        var configuration = new FathomConfiguration()
+        var configuration = new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1:161", t => t.WithCommunity(Community)));
 
-        string json = FathomConfiguration.ToRedactedJson(configuration);
+        string json = FathomConfig.ToRedactedJson(configuration);
 
         Assert.DoesNotContain(Community, json, StringComparison.Ordinal);
 
         // The raw face still carries it, and must: composition, rebinding and round-trip equality all read
         // this form, and a configuration that cannot be rebound is not the same configuration. The rule is that a
         // secret never leaves the *process*, not that it never appears in memory.
-        Assert.Contains(Community, FathomConfiguration.ToJson(configuration), StringComparison.Ordinal);
+        Assert.Contains(Community, FathomConfig.ToJson(configuration), StringComparison.Ordinal);
     }
 }

@@ -404,9 +404,9 @@ public class SmiImportTests
         Assert.Contains("line 2", error.ToString(), StringComparison.Ordinal);
     }
 
-    /// <summary>A module file the configuration names that is not a MIB stops the context, naming it -- the import does not quietly add nothing.</summary>
+    /// <summary>A module file the config names that is not a MIB stops the host, naming it -- the import does not quietly add nothing.</summary>
     [Fact]
-    public void A_module_file_the_configuration_names_that_is_not_a_mib_stops_the_context()
+    public void A_module_file_the_configuration_names_that_is_not_a_mib_stops_the_host()
     {
         string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-garbage-").FullName, "GARBAGE-MIB.mib");
         File.WriteAllText(path, "this is not a mib ::= {");
@@ -414,8 +414,8 @@ public class SmiImportTests
         {
             Exception refused = Assert.ThrowsAny<Exception>(() =>
             {
-                using FathomContext context = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(path)));
-                _ = context.Mib;
+                using FathomHost fathom = FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Modules.Add(path)));
+                _ = fathom.Mib;
             });
 
             Assert.Contains("GARBAGE-MIB.mib", Messages(refused), StringComparison.Ordinal);

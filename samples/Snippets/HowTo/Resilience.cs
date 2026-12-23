@@ -30,10 +30,10 @@ internal static class Resilience
     }
 
     [ConfigurationExample("resilience-cascade")]
-    public static FathomConfiguration Cascade()
+    public static FathomConfig Cascade()
     {
         #region resilience-cascade
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig config = new FathomConfig().Environment("lab", lab => lab
             .WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1).WithDeadline(TimeSpan.FromSeconds(6))
             .WithBreaker(breaker => { breaker.FailureRatio = 0.5; breaker.BreakDuration = TimeSpan.FromSeconds(30); })
             .WithInFlight(2)
@@ -41,7 +41,7 @@ internal static class Resilience
                 .Target("core-1", "10.0.0.1")
                 .Target("core-2", "10.0.0.2", target => target.WithChannel(channel => channel.WithRetries(0)))));
         #endregion
-        return configuration;
+        return config;
     }
 
     public static async Task CatchAnOpenCircuitAsync(ISnmpChannel channel)

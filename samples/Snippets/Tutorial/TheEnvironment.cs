@@ -12,10 +12,10 @@ namespace Snippets.Tutorial;
 internal static class TheEnvironment
 {
     [ConfigurationExample("tutorial-the-environment-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         #region tutorial-the-environment-configuration
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig config = new FathomConfig().Environment("lab", lab => lab
             .WithInterval(TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1).WithStagger(TimeSpan.FromSeconds(4))
             .Scope("dc-a", scope => scope.WithInterval(TimeSpan.FromSeconds(5)).WithStagger(TimeSpan.FromSeconds(2))
                 .Variable("system")
@@ -25,14 +25,14 @@ internal static class TheEnvironment
             .Scope("dc-b", scope => scope
                 .Target("edge-1", "127.0.0.1:17163", t => t.WithCommunity("public").Variable("system"))));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task ContextAsync(FathomConfiguration configuration, Func<FathomEnvironment, Task> steps)
+    public static async Task ContextAsync(FathomConfig config, Func<FathomEnvironment, Task> steps)
     {
-        #region tutorial-the-environment-context
-        await using FathomContext context = FathomContext.From(configuration);
-        FathomEnvironment environment = context.Environments["lab"];
+        #region tutorial-the-environment-host
+        await using FathomHost fathom = FathomHost.From(config);
+        FathomEnvironment environment = fathom.Environments["lab"];
         #endregion
         await steps(environment);
     }
@@ -69,12 +69,12 @@ internal static class TheEnvironment
         #endregion
     }
 
-    // The region builds a container; the pair is the configuration that container holds. Run off the caller's
-    // synchronization context, since the region awaits.
+    // The region builds a container; the pair is the config that container holds. Run off the caller's
+    // synchronization host, since the region awaits.
     [ConfigurationExample("tutorial-the-environment-container")]
-    public static FathomConfiguration Container() => Task.Run(ContainerAsync).GetAwaiter().GetResult();
+    public static FathomConfig Container() => Task.Run(ContainerAsync).GetAwaiter().GetResult();
 
-    private static async Task<FathomConfiguration> ContainerAsync()
+    private static async Task<FathomConfig> ContainerAsync()
     {
         #region tutorial-the-environment-container
         await using ServiceProvider provider = new ServiceCollection()
@@ -85,6 +85,6 @@ internal static class TheEnvironment
             .BuildServiceProvider();
         FathomEnvironment contained = provider.GetRequiredService<FathomEnvironments>()["lab"];
         #endregion
-        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return provider.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 }

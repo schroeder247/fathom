@@ -57,10 +57,10 @@ internal static class Watch
     }
 
     [ConfigurationExample("tutorial-watch-rules")]
-    public static FathomConfiguration Rules()
+    public static FathomConfig Rules()
     {
         #region tutorial-watch-rules
-        FathomConfiguration watched = new FathomConfiguration()
+        FathomConfig watched = new FathomConfig()
             .Environment("lab", lab => lab.WithCommunity("public")
                 .Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500)))   // port 1: this rule is about one row
                 .Scope("dc-b", dc => dc.Target("edge-1", "127.0.0.1:17163")))
@@ -70,10 +70,10 @@ internal static class Watch
         return watched;
     }
 
-    public static async Task StartAsync(FathomConfiguration watched)
+    public static async Task StartAsync(FathomConfig watched)
     {
         #region tutorial-watch-start
-        await using FathomContext watching = FathomContext.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
+        await using FathomHost watching = FathomHost.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
         await watching.StartAsync();                 // the polls begin, and the rules with them
         await Task.Delay(TimeSpan.FromSeconds(1));   // a service runs until it is stopped; this program, for a second
         #endregion

@@ -17,14 +17,14 @@ Change a scope's words, leaving the ones not given as they are.
 ```
 Set-FathomScope [-Environment] <String> [-Path] <String> [-Community <String>] [-Version <SnmpVersion>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
  [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>]
- [-Discover <String>] [-Networks <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Discover <String>] [-Networks <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-FathomScope says the words given on a scope the context has, over what it said; a word not given is left as it was, and a list given is the scope's whole list. A scope the context does not have is an error.
+Set-FathomScope says the words given on a scope the config has, over what it said; a word not given is left as it was, and a list given is the scope's whole list. A scope the config does not have is an error.
 
-Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,7 +33,7 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Set-FathomScope -Environment lab -Path dc-a -Timeout 1s | Out-Null
-(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries
+(Get-FathomConfig).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries
 ```
 
 ```Output
@@ -48,7 +48,7 @@ Both targets in dc-a now wait a second; their retries are still the environment'
 ### EXAMPLE 2
 ```powershell
 Get-FathomScope -Environment lab -Path dc-a | Set-FathomScope -Variables sysUpTime | Out-Null
-Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
+Get-FathomConfig -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
@@ -241,17 +241,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -267,7 +267,7 @@ Environment and Path, by property name.
 ## OUTPUTS
 
 ### Fathom.FathomScopeOptions
-The scope as the context holds it.
+The scope as the config holds it.
 
 ## RELATED LINKS
 

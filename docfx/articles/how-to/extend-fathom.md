@@ -6,7 +6,7 @@ mechanism, use it — an extension is a minimal adapter over a built-in interfac
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `channel`, `mib`, plus a
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `channel`, `mib`, plus a
 `services` collection and `using Microsoft.Extensions.DependencyInjection.Extensions;` for `Replace`.
 
 - **Minimum:** a service registered before `AddFathom()` — one interface, one registration.
@@ -21,7 +21,7 @@ The Setup block from [Compose a request](compose-a-request.md#prerequisites): `c
 | `ISnmpQueryable` | stand in for a device under a node: a twin, a fake | the channel |
 | `ISnmpAgent` | serve something that is not an `SnmpVariableSet` | `SnmpAgent` |
 | `SnmpMib` | add or replace the corpus: `AddSnmpMib(mib => ...)` | the embedded standard modules |
-| `IUsmUserStore` | source v3 credentials | inline, the configuration, a directory, a keyring |
+| `IUsmUserStore` | source v3 credentials | inline, the config, a directory, a keyring |
 | `IFathomSampleSink` | keep samples somewhere else | a twin; `FathomSampleStore` |
 | `IRequestIdSource` / `ISaltSource` | determinism in tests, capture-friendly numbering | random |
 | `TimeProvider` | virtual time | `TimeProvider.System` |
@@ -78,7 +78,7 @@ function that builds the container's one.
 services.AddSnmpMib(mib => mib.With(MibDirectoryLoader.Load("./vendor-mibs", mib)));
 ```
 
-A function is code; a directory is configuration. `AddMibDirectory(path)` writes the configuration's `Mibs:`
+A function is code; a directory is config. `AddMibDirectory(path)` writes the config's `Mibs:`
 section, the same words a file says, and the corpus follows the directory — a module written there re-imports it:
 
 # [C#](#tab/csharp)
@@ -123,7 +123,7 @@ Inside a `BackgroundService`, its `ExecuteAsync(stoppingToken)` feeds it the pla
 
 <!-- snippet: extend-fathom-feed-sink -->
 ```csharp
-await new ConsoleSink().WriteAsync(context.Plane!, stoppingToken);
+await new ConsoleSink().WriteAsync(fathom.Plane!, stoppingToken);
 ```
 
 The [durable store](durability.md) is the same verb over a database.
@@ -158,7 +158,7 @@ Zabbix exporter also exports an `FathomPollPlan`, with its interval — see
 ## 5. Serve from your own source
 
 Implement `ISnmpAgent` and register it with `AddSnmpAgent("name", provider => new MyAgent(...))` — see
-[Serve an agent](serve-an-agent.md#4-serve-from-the-configuration). A user store is one method — see
+[Serve an agent](serve-an-agent.md#4-serve-from-the-config). A user store is one method — see
 [Manage credentials at scale](credentials-at-scale.md#4-write-your-own-store).
 
 ## 6. Build a graph of your own

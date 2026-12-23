@@ -12,11 +12,11 @@ namespace Snippets.Tutorial;
 // docfx/articles/tutorial/07-serve-and-proxy.md: a snapshot served, the plane served as twins, history replayed, notifications.
 internal static class ServeAndProxy
 {
-    public static async Task StartAsync(FathomContext context, FathomEnvironment environment, Func<IFathomTargetNode, ISnmpChannelFactory, FathomDataPlane, Task> steps)
+    public static async Task StartAsync(FathomHost fathom, FathomEnvironment environment, Func<IFathomTargetNode, ISnmpChannelFactory, FathomDataPlane, Task> steps)
     {
         #region tutorial-serve-and-proxy-start
         IFathomTargetNode core = environment.Targets["core-1"];
-        ISnmpChannelFactory factory = context.Channels;
+        ISnmpChannelFactory factory = fathom.Channels;
         await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
         #endregion
         await steps(core, factory, plane);
@@ -34,10 +34,10 @@ internal static class ServeAndProxy
     }
 
     [ConfigurationExample("tutorial-serve-and-proxy-agent")]
-    public static FathomConfiguration Agent()
+    public static FathomConfig Agent()
     {
         #region tutorial-serve-and-proxy-agent
-        FathomConfiguration agents = new FathomConfiguration()
+        FathomConfig agents = new FathomConfig()
             .Agent("sim", sim => sim
                 .WithBind("0.0.0.0:161")
                 .WithCommunity("public")
@@ -75,11 +75,11 @@ internal static class ServeAndProxy
         #endregion
     }
 
-    public static async Task TrapsAndInformsAsync(FathomContext context)
+    public static async Task TrapsAndInformsAsync(FathomHost fathom)
     {
         #region tutorial-serve-and-proxy-traps
         await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-        ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+        ISnmpNotificationSender sender = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
         await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown

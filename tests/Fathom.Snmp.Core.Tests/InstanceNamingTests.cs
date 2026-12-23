@@ -215,20 +215,20 @@ public sealed class InstanceNamingTests
         }
     }
 
-    /// <summary>The documentation's own watch, end to end: names in the configuration, values on the plane.</summary>
+    /// <summary>The documentation's own watch, end to end: names in the config, values on the plane.</summary>
     [Fact]
     public async Task A_configured_watch_of_bare_names_polls_their_values()
     {
         await using ISnmpListener agent = Served().Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
             .Environment("lab", e => e.Variable("sysName", v => v.WithObjects("ifDescr", "ifTable").WithInterval(TimeSpan.FromSeconds(1)))));
-        await context.StartAsync(TestContext.Current.CancellationToken);
+        await fathom.StartAsync(TestContext.Current.CancellationToken);
 
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         patience.CancelAfter(TimeSpan.FromSeconds(30));
         var seen = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in context.Plane!.WithCancellation(patience.Token))
+        await foreach (SnmpVariableSample sample in fathom.Plane!.WithCancellation(patience.Token))
         {
             seen.Add(sample);
             if (seen.Any(s => s.Object.Name == "sysName.0") && seen.Any(s => s.Object.Name == "ifDescr.2") && seen.Any(s => s.Object.Name == "ifOperStatus.2")) break;

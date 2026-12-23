@@ -50,7 +50,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     /// whole environment can. Resolution is idempotent and the check for it is a cheap scan, so the topmost
     /// node does the work and the rest pass through.
     /// </param>
-    /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config this node was composed from, live; empty when built in code.</param>
     public FathomContainer(
         string name,
         IReadOnlyList<IFathomNode> children,
@@ -67,7 +67,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         Configuration = configuration ?? None.GetSection(name);
     }
 
-    // What a node built in code, from no configuration, holds: a section with nothing in it.
+    // What a node built in code, from no config, holds: a section with nothing in it.
     private static readonly IConfigurationRoot None = new ConfigurationBuilder().Build();
 
     /// <inheritdoc/>
@@ -88,7 +88,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     // What this node itself was composed with, whatever has taken its place since: what its end closes.
     private IReadOnlyList<IFathomNode> Own => _children;
 
-    // ── a node a changed configuration composed again ───────────────────────────────────────────────
+    // ── a node a changed config composed again ───────────────────────────────────────────────
 
     private FathomEnvironments? _recomposed;
     private volatile Found? _standing;
@@ -97,17 +97,17 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     private sealed record Found(int Composition, FathomContainer? Node);
 
     /// <summary>
-    /// A changed configuration composed this node again, or dropped it: whoever still holds it is answered by the node
+    /// A changed config composed this node again, or dropped it: whoever still holds it is answered by the node
     /// that stands at its place now. It used to answer for itself, so a device moved to another address went on being read,
     /// and written, at the old one (beta BRK-011).
     /// </summary>
-    /// <param name="root">The root that follows the configuration, which knows what stands there.</param>
+    /// <param name="root">The root that follows the config, which knows what stands there.</param>
     internal void Recomposed(FathomEnvironments root) => _recomposed = root;
 
     /// <summary>Whether this node has been composed again, or dropped, since it was handed out.</summary>
     private protected bool IsRecomposed => _recomposed is not null;
 
-    /// <summary>The node that is this one now: itself while it stands, the one composed in its place after a change, <see langword="null"/> when the configuration no longer has it.</summary>
+    /// <summary>The node that is this one now: itself while it stands, the one composed in its place after a change, <see langword="null"/> when the config no longer has it.</summary>
     internal FathomContainer? Standing
     {
         get
@@ -121,9 +121,9 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
     }
 
     /// <summary>The node that is this one now, to be asked something.</summary>
-    /// <exception cref="InvalidOperationException">The configuration no longer has it.</exception>
+    /// <exception cref="InvalidOperationException">The config no longer has it.</exception>
     private protected FathomContainer Now => Standing ?? throw new InvalidOperationException(
-        $"the configuration no longer has '{(_place.IndexOf('/', StringComparison.Ordinal) is var root and >= 0 ? _place[(root + 1)..] : Name)}': it was removed or renamed since this was taken from the tree");
+        $"the config no longer has '{(_place.IndexOf('/', StringComparison.Ordinal) is var root and >= 0 ? _place[(root + 1)..] : Name)}': it was removed or renamed since this was taken from the tree");
 
     /// <inheritdoc/>
     public FathomPollOverrides? PollOverrides { get; private protected set; }
@@ -137,7 +137,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         if (_mib is not null) plan = plan with { Objects = _mib.Resolve(plan.Objects) };
         if (plan.IsDeclared)
         {
-            // What the configuration polls is the root's to route: it knows the cadence and the slot every level above
+            // What the config polls is the root's to route: it knows the cadence and the slot every level above
             // gave each device, so what is watched here is the poll already running and not a second one beside it.
             if (Root is { } root) return root.Watch(plan, Beneath);
             // A view of a rooted tree (Where) asks each of its own, and what comes back is stamped to the root already.
@@ -148,7 +148,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         FathomPollPlan mine = plan.With(PollOverrides);
 
         // Spreading happens HERE and can happen nowhere else: this is the only point that knows both the
-        // width its configuration asked for and how many children there are to divide it among. A stagger
+        // width its config asked for and how many children there are to divide it among. A stagger
         // applied lower down would give every sibling the same offset, which spreads nothing.
         // Stamped on the way back up, exactly as Gather stamps the query path. Both directions carry the
         // same samples to the same readers, so both owe the same provenance.
@@ -158,13 +158,13 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
             .StampedBy(Name, _tier);
     }
 
-    // A view (Where) points at the nodes it was made of, and a device the configuration has since dropped is not of it now.
+    // A view (Where) points at the nodes it was made of, and a device the config has since dropped is not of it now.
     private static bool Stands(IFathomNode node) => node is not FathomContainer { Standing: null };
 
-    /// <summary>Whether a configuration composed this node, by a file or by <c>AddFathom(f =&gt; ...)</c>: its variables say what is polled.</summary>
+    /// <summary>Whether a config composed this node, by a file or by <c>AddFathom(f =&gt; ...)</c>: its variables say what is polled.</summary>
     internal bool IsComposed => (Root ?? this as FathomEnvironments)?.Recomposer is not null;
 
-    /// <summary>The root this node was composed under, which routes what the configuration polls; <see langword="null"/> for a node used by itself.</summary>
+    /// <summary>The root this node was composed under, which routes what the config polls; <see langword="null"/> for a node used by itself.</summary>
     internal FathomEnvironments? Root { get; private set; }
 
     /// <summary>Whether a declared watch of this node is its root's to route: under one, or a view of nodes that are.</summary>
@@ -199,7 +199,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         }
     }
 
-    /// <summary>Put other children beneath this node: what a changed configuration composed. The node keeps its name, tier and words.</summary>
+    /// <summary>Put other children beneath this node: what a changed config composed. The node keeps its name, tier and words.</summary>
     /// <param name="children">What it holds now.</param>
     /// <param name="mib">The corpus it answers in now; unchanged when <see langword="null"/>.</param>
     private protected void Replace(IReadOnlyList<IFathomNode> children, SnmpMib? mib = null)
@@ -275,7 +275,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         if (plan.Stagger <= TimeSpan.Zero || count <= 1) return plan;
 
         // Deterministic: the nth child always takes the nth slot, so a restart lands on the same spread and
-        // two runs of one configuration behave alike. The width is consumed here, not passed further down.
+        // two runs of one config behave alike. The width is consumed here, not passed further down.
         return plan with
         {
             Offset = plan.Offset + (plan.Stagger * index / count),
@@ -449,7 +449,7 @@ public class FathomContainer : IFathomNode, IMibNaming, ISnmpFanOut
         foreach (SnmpObjectReference @object in asked) yield return SnmpVariableSample.FromFailure(@object, failure, at) with { AnsweredBy = target?.Target };
     }
 
-    // How many devices one read asks at a time: what the configuration's exchange has slots for, and every one when nothing says.
+    // How many devices one read asks at a time: what the config's exchange has slots for, and every one when nothing says.
     // A view (Where) has no root of its own, and is as wide as the tree its devices are in.
     private int Width => (Root ?? this as FathomEnvironments ?? Leaves(true, static (_, v) => v, [], static _ => true).Select(leaf => (leaf.Node as FathomContainer)?.Root).FirstOrDefault())
         is { LastOptions: { } options }

@@ -76,16 +76,16 @@ public sealed class GetSnmpMibNodeCommand : FathomCmdlet
 /// <summary>
 /// Add MIB modules to the session, from a file or a directory — as names, and compiled into types. Each file is
 /// compiled by the same emitter the SDK's build uses into a signed assembly in the scope's cache (parse, generate,
-/// compile, sign — reported as progress), and the import is then words in the configuration: <c>Mibs.Modules</c> or
-/// <c>Mibs.Directories</c> gains the path, and the context follows it in place — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
-/// the next session, or a service reading the same configuration, loads the cached assembly without compiling.
+/// compile, sign — reported as progress), and the import is then words in the config: <c>Mibs.Modules</c> or
+/// <c>Mibs.Directories</c> gains the path, and the config follows it in place — so Get-SnmpTable, Get-SnmpModule and group reads hand back the module's own types, and
+/// the next session, or a service reading the same config, loads the cached assembly without compiling.
 /// </summary>
 /// <example>
 ///   <code>Get-ChildItem ./mibs -Filter *.mib | Import-SnmpMib</code>
 /// </example>
 [Cmdlet(VerbsData.Import, "SnmpMib", SupportsShouldProcess = true, DefaultParameterSetName = "Path")]
 [OutputType(typeof(MibNode))]
-public sealed class ImportSnmpMibCommand : FathomConfigurationCmdlet
+public sealed class ImportSnmpMibCommand : FathomConfigCmdlet
 {
     private const string Activity = "Importing MIB modules";
 
@@ -129,7 +129,7 @@ public sealed class ImportSnmpMibCommand : FathomConfigurationCmdlet
     }
 
     /// <summary>
-    /// The configuration with more words, written in place as every noun's is: the context stays the object it was, with
+    /// The config with more words, written in place as every noun's is: the config stays the object it was, with
     /// its file, its polls and what waits in its receivers, and its corpus, types and tree follow. The words are sets of
     /// paths: the same file imported twice is one word, collapsed by Distinct, and its text is read again.
     /// </summary>
@@ -153,9 +153,9 @@ public sealed class ImportSnmpMibCommand : FathomConfigurationCmdlet
         if (PassThru) foreach (MibNode node in Mib.Except(_before)) WriteObject(node);
     }
 
-    // A corpus that would not fold leaves the one before in place, and the reason in the context's log.
-    private protected override Exception? Unrunnable(FathomConfiguration now)
-        => ReferenceEquals(Mib, _before) ? new InvalidDataException("the modules compiled, and the context could not import them; the warning above says why") : null;
+    // A corpus that would not fold leaves the one before in place, and the reason in the config's log.
+    private protected override Exception? Unrunnable(FathomConfig now)
+        => ReferenceEquals(Mib, _before) ? new InvalidDataException("the modules compiled, and the config could not import them; the warning above says why") : null;
 
     // The paths this record names: -LiteralPath as written, -Path with its wildcards expanded. A path that is not
     // there is the shell's own error, and the next one still imports (M7).
@@ -197,7 +197,7 @@ public sealed class ImportSnmpMibCommand : FathomConfigurationCmdlet
         MibAssemblyScope scope = Scope;
 
         // Compiled off the pipeline thread with its stages as progress: a module that does not compile is a designed
-        // error naming it, and the session keeps the context it had.
+        // error naming it, and the session keeps the config it had.
         var compiled = new List<string>();
         var refused = new List<MibCompileException>();
         var said = new List<(string File, SmiDiagnostic Diagnostic)>();

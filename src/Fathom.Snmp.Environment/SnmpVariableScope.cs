@@ -36,7 +36,7 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
     /// <param name="overrides">This branch's word on a plan passing through, or <see langword="null"/>.</param>
     /// <param name="clock">The clock this branch polls by when it is observed directly; the system clock by default.</param>
     /// <param name="mib">What a name resolves against when this branch is asked directly; <see langword="null"/> for positions only.</param>
-    /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config this node was composed from, live; empty when built in code.</param>
     /// <param name="enforced">The cadence a policy assigned to this branch enforces, over the plan's own; <see langword="null"/> for none.</param>
     public SnmpVariableScope(
         SnmpObjectReference branch,
@@ -105,7 +105,7 @@ public sealed class SnmpVariableScope : ISnmpVariableScope
         ArgumentNullException.ThrowIfNull(plan);
         if (plan.IsDeclared)
         {
-            // What the configuration polls is the target's, and a poll of several objects may read more than this branch covers.
+            // What the config polls is the target's, and a poll of several objects may read more than this branch covers.
             IReadOnlyList<SnmpObjectReference> asked = plan.Objects.Count == 0 ? [Branch] : Mine(_mib?.Resolve(plan.Objects) ?? plan.Objects);
             return asked.Count == 0 || Owner is null ? FathomMonitor.Empty : Owner.Watch(plan with { Objects = asked }).Within(Branch.Covers);
         }

@@ -58,12 +58,12 @@ passed Fathom.Integration.Tests.ZabbixLabTests.A_plan_exported_to_zabbix_polls_t
 
 ## What the test does
 
-**The environment.** Six agents become one context, and one read returns six names — the
+**The environment.** Six agents become one host, and one read returns six names — the
 [Cookbook](../cookbook.md)'s recipe 4 against real containers. A sweep of the network
-(`Discover: 10.99.7.96/27`) finds exactly those six, and `context.Status.Answering` says so.
+(`Discover: 10.99.7.96/27`) finds exactly those six, and `fathom.Status.Answering` says so.
 
 **The plan and its export.** A plan of `sysUpTime.0`, `sysName.0` and `ifTable` every thirty seconds,
-exported with its interval (`mib` is the context's, from the Setup block of [Compose a request](compose-a-request.md#prerequisites)):
+exported with its interval (`mib` is the host's, from the Setup block of [Compose a request](compose-a-request.md#prerequisites)):
 
 <!-- snippet: verify-in-zabbix-export-the-plan -->
 ```csharp
@@ -71,13 +71,13 @@ var plan = new FathomPollPlan([mib.Reference("sysUpTime"), mib.Reference("sysNam
 string yaml = new ZabbixTemplateExporter("Fathom lab round-trip", "Templates/Fathom lab").Export(plan, mib);
 ```
 
-**Into Zabbix.** Through the API, exactly what an administrator clicks through: `configuration.import`
+**Into Zabbix.** Through the API, exactly what an administrator clicks through: `config.import`
 with the YAML (creating the template group, the template, its items and its discovery rule),
 `host.massadd` to link the template to the host, then `task.create` ("execute now") on the items and the
 rule to shorten the wait. The test waits until discovery has created the per-row `ifTable` items and every
 item has a value.
 
-**Fathom's reading.** The same agent, through a channel from the context: `GetVariablesAsync` for the two scalars
+**Fathom's reading.** The same agent, through a channel from the host: `GetVariablesAsync` for the two scalars
 and `WalkAsync` shaped by `SnmpTable.Shape` for the table.
 
 **The comparison.** For every Zabbix item whose key Fathom exported (`sysName`, `ifDescr[2]`, ...) the key

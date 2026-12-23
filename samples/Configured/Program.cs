@@ -20,47 +20,47 @@ await using ISnmpListener stray1 = Serve("stray-1", 18164, interfaces: 1);
 string file = Path.Combine(AppContext.BaseDirectory, "environment.live.yaml");
 File.Copy(Path.Combine(AppContext.BaseDirectory, "environment.yaml"), file, overwrite: true);
 
-Layer("1. The configuration");
+Layer("1. The config");
 await foreach (string line in File.ReadLinesAsync(file).Where(l => l.Length > 0 && !l.TrimStart().StartsWith('#')).Take(24))
     Print(line);
 Print("...");
 
 Layer("2. IConfiguration: the YAML became the flat Section:Key map every provider speaks (reload on change)");
-IConfiguration configuration = new ConfigurationBuilder()
+IConfiguration config = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
     .AddYamlFile(Path.GetFileName(file), optional: false, reloadOnChange: true)
     .Build();
-IConfigurationSection fathom = configuration.GetSection("Fathom");
+IConfigurationSection fathom = config.GetSection("Fathom");
 foreach ((string key, string? value) in fathom.AsEnumerable(makePathsRelative: true).Where(p => p.Value is not null).OrderBy(p => p.Key, StringComparer.Ordinal).Take(28))
     Print($"{key} = {(key.Contains("Password", StringComparison.Ordinal) ? "********" : value)}");
 Print($"... {fathom.AsEnumerable(makePathsRelative: true).Count(p => p.Value is not null)} keys in all");
 
-Layer("3. The options graph: Bind validates the whole configuration before anything starts");
-FathomConfiguration options = FathomConfiguration.Bind(fathom);
+Layer("3. The options graph: Bind validates the whole config before anything starts");
+FathomConfig options = FathomConfig.Bind(fathom);
 FathomEnvironmentOptions lab = options.Environments["lab"];
 Print($"environment 'lab': Interval={lab.Interval} Timeout={lab.Timeout} Retries={lab.Retries} Stagger={lab.Stagger}");
-foreach (FathomConfigurationSection section in FathomConfigurationSections.InOrder)          // generated from [OptionsSection], in composition order
+foreach (FathomConfigSection section in FathomConfigSections.InOrder)          // generated from [OptionsSection], in composition order
 {
-    string key = FathomConfigurationSections.Key(section);
+    string key = FathomConfigSections.Key(section);
     string shape = section switch
     {
-        FathomConfigurationSection.Security => $"{options.Security?.Users.Count ?? 0} user(s): {string.Join(", ", options.Security?.Users.Select(u => $"{u.Name} ({u.Auth}/{u.Priv})") ?? [])}",
-        FathomConfigurationSection.Mibs => $"{options.Mibs?.Directories.Count ?? 0} director(ies), {options.Mibs?.Modules.Count ?? 0} module(s)",
-        FathomConfigurationSection.Policies => $"{options.Policies.Count}: {string.Join(", ", options.Policies.Select(p => $"{p.Key} ({p.Value.Effect})"))}",
-        FathomConfigurationSection.Environments => $"{options.Environments.Count}: {string.Join(", ", options.Environments.Select(e => $"{e.Key} ({e.Value.Scopes.Count} scope(s))"))}",
-        FathomConfigurationSection.Targets => $"{options.Targets.Count}: {string.Join(", ", options.Targets.Keys)}",
-        FathomConfigurationSection.Receivers => $"{options.Receivers.Count}: {string.Join(", ", options.Receivers.Select(r => $"{r.Key} @ {r.Value.Bind}, buffer {r.Value.Buffer} {r.Value.WhenFull}"))}",
-        FathomConfigurationSection.Agents => $"{options.Agents.Count}: {string.Join(", ", options.Agents.Select(a => $"{a.Key} @ {a.Value.Bind}"))}",
-        FathomConfigurationSection.Watches => $"{options.Watches.Count}: {string.Join(", ", options.Watches.Select(w => $"{w.Key} (where {w.Value.Where ?? "every sample"}, {w.Value.Rules.Count} rule(s))"))}",
+        FathomConfigSection.Security => $"{options.Security?.Users.Count ?? 0} user(s): {string.Join(", ", options.Security?.Users.Select(u => $"{u.Name} ({u.Auth}/{u.Priv})") ?? [])}",
+        FathomConfigSection.Mibs => $"{options.Mibs?.Directories.Count ?? 0} director(ies), {options.Mibs?.Modules.Count ?? 0} module(s)",
+        FathomConfigSection.Policies => $"{options.Policies.Count}: {string.Join(", ", options.Policies.Select(p => $"{p.Key} ({p.Value.Effect})"))}",
+        FathomConfigSection.Environments => $"{options.Environments.Count}: {string.Join(", ", options.Environments.Select(e => $"{e.Key} ({e.Value.Scopes.Count} scope(s))"))}",
+        FathomConfigSection.Targets => $"{options.Targets.Count}: {string.Join(", ", options.Targets.Keys)}",
+        FathomConfigSection.Receivers => $"{options.Receivers.Count}: {string.Join(", ", options.Receivers.Select(r => $"{r.Key} @ {r.Value.Bind}, buffer {r.Value.Buffer} {r.Value.WhenFull}"))}",
+        FathomConfigSection.Agents => $"{options.Agents.Count}: {string.Join(", ", options.Agents.Select(a => $"{a.Key} @ {a.Value.Bind}"))}",
+        FathomConfigSection.Watches => $"{options.Watches.Count}: {string.Join(", ", options.Watches.Select(w => $"{w.Key} (where {w.Value.Where ?? "every sample"}, {w.Value.Rules.Count} rule(s))"))}",
         _ => "?",
     };
-    Print($"{key,-10} ({FathomConfigurationSections.OptionsType(section).Name,-26}) {shape}");
+    Print($"{key,-10} ({FathomConfigSections.OptionsType(section).Name,-26}) {shape}");
 }
 
 Layer("4. A typo stops the deployment, with the path to it");
 try
 {
-    FathomConfiguration.Bind(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    FathomConfig.Bind(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     {
         ["Scopes:east:Targets:not:Address"] = "not an address at all",
         ["Scopes:east:Targets:not:Variables:0:Interval"] = "00:00:05",   // and no Objects
@@ -71,7 +71,7 @@ catch (InvalidOperationException invalid)
     foreach (string line in invalid.Message.Split('\n')) Print(line);
 }
 
-Layer("5. The host is the context: its own configuration is the configuration, AddFathom() binds it, and what the configuration declares starts with the host");
+Layer("5. The application's host is the Fathom host: AddFathom() binds its own Fathom section, and what the config declares starts with the host");
 HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings { DisableDefaults = true });
 builder.Configuration.SetBasePath(AppContext.BaseDirectory).AddYamlFile(Path.GetFileName(file), optional: false, reloadOnChange: true);   // watched: a save reaches the tree
 // Secrets as files: a directory where each file is one key, the way Docker and Kubernetes mount secrets and
@@ -91,7 +91,7 @@ IServiceProvider services = host.Services;
 
 FathomEnvironments environment = services.GetRequiredService<FathomEnvironments>();
 Walk(environment, depth: 0);
-Print($"core-1's own section of the configuration: Address = {environment.Targets["core-1"].Configuration["Address"]}, Interval = {environment.Targets["core-1"].Configuration["Interval"] ?? "(inherited)"}");
+Print($"core-1's own section of the config: Address = {environment.Targets["core-1"].Configuration["Address"]}, Interval = {environment.Targets["core-1"].Configuration["Interval"] ?? "(inherited)"}");
 
 Layer("5b. The logging policy, as the filter rules the framework applies: a level at a node is a rule on the categories under its path");
 foreach (LoggerFilterRule rule in services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value.Rules.Where(r => r.CategoryName?.StartsWith("Fathom.", StringComparison.Ordinal) == true).OrderBy(r => r.CategoryName).ThenBy(r => r.ProviderName))
@@ -131,7 +131,7 @@ SnmpVariableSet viaName = await labCore1.GetVariablesAsync(["sysName"]);
 Print($"lab-core-1 -> {labCore1.Target.EndPoint}, timeout {labCore1.Target.Timeout.TotalSeconds}s, community {labCore1.Target.Community} (redacted on its own): sysName.0 = {viaName.Get<string>("sysName")}");
 Print($"the secret file overrode the YAML's placeholder: {services.GetRequiredService<IConfiguration>()["Fathom:Targets:lab-core-1:Community"] == "public"} (the read above answered only because it did)");
 
-Layer("9. The receiver the configuration declares, opened when the host started, resolved by its name");
+Layer("9. The receiver the config declares, opened when the host started, resolved by its name");
 ISnmpNotificationReceiver traps = services.GetRequiredKeyedService<ISnmpNotificationReceiver>("traps");
 Print($"traps bound at {traps.EndPoint}");
 ISnmpNotificationSender toManager = new ServiceCollection().AddSnmpNotificationSender().BuildServiceProvider()
@@ -143,7 +143,7 @@ await foreach (SnmpNotification trap in traps)
     break;
 }
 
-Layer("10. The agent the configuration declares, bound when the host started, resolved by its name as a keyed service");
+Layer("10. The agent the config declares, bound when the host started, resolved by its name as a keyed service");
 ISnmpListener sim = services.GetRequiredKeyedService<ISnmpListener>("sim");
 ISnmpChannel toSim = services.GetRequiredService<ISnmpChannelFactory>().Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
 Print($"sim bound at {sim.EndPoint}: sysName.0 = {(await toSim.GetVariablesAsync(["sysName"])).Get<string>("sysName")}");
@@ -156,7 +156,7 @@ await foreach (SnmpVariableSample sample in watched.Where(s => s.Target != "vaul
     Print($"{sample.Environment}/{sample.Scope}/{sample.Target} {sample}");
 
 Layer("12. Reload: edit the file, and the tree follows — the options re-bind, and the environment composes itself again, keeping what did not change");
-IOptionsMonitor<FathomConfiguration> monitorOptions = services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+IOptionsMonitor<FathomConfig> monitorOptions = services.GetRequiredService<IOptionsMonitor<FathomConfig>>();
 FathomEnvironments following = services.GetRequiredService<FathomEnvironments>();
 Print($"before: Fathom:Environments:lab:Interval = {monitorOptions.CurrentValue.Environments["lab"].Interval}; the tree's word: {following["lab"].PollOverrides?.Interval}");
 var changed = new TaskCompletionSource<TimeSpan?>();
@@ -195,7 +195,7 @@ static void Walk(IFathomNode node, int depth)
             Print($"{pad}target {t.Name}: {t.EndPoint} {t.Version} timeout {t.Timeout.TotalSeconds}s retries {t.Retries}{(t.User is { } u ? $" user {u.UserName}" : "")}{word}");
             break;
         case IFathomScope scope:
-            Print($"{pad}{(depth == 0 ? "context" : depth == 1 ? "environment" : "scope")} {scope.Name}{word}");
+            Print($"{pad}{(depth == 0 ? "host" : depth == 1 ? "environment" : "scope")} {scope.Name}{word}");
             break;
         case ISnmpVariableScope branch:
             Print($"{pad}branch {branch.Branch.Name} ({branch.Branch.Oid}){word}");

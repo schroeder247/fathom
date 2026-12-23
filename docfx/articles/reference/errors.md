@@ -33,7 +33,7 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
   `GetSubtreeAsync` and `GetVariablesAsync` give the failed target a set whose `Failure` says why, and a typed read of every
   target -- `GetAsync`, `GetTableAsync`, a module's `GetAsync<TSnapshot>` -- leaves it out. A module's read asks
   it once, not once a table. A text filter that reads the value never matches a failure.
-- **A configuration that will not compose** is logged (event 1009) and the tree stays as it was. A configuration that
+- **A config that will not compose** is logged (event 1009) and the tree stays as it was. A config that
   will not *bind* throws `OptionsValidationException` at start, naming the key.
 - **A dropped notification** is a count (`ISnmpNotificationReceiver.DroppedCount`) under a bounded receiver
   policy, never an exception on the receiving loop.

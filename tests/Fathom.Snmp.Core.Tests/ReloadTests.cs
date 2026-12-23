@@ -9,7 +9,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The tree follows its configuration.</b> The configuration is a dictionary held by its own provider; the test
+/// <b>The tree follows its config.</b> The config is a dictionary held by its own provider; the test
 /// edits the dictionary and calls the framework's own <c>Reload()</c> — the path a saved file takes — and
 /// the tree composes itself again, keeping what did not change. A reader enumerating the monitor the
 /// environment handed out is never restarted: it sees the new cadence, the new target's samples, and no
@@ -88,7 +88,7 @@ public sealed class ReloadTests
         private Lab(Dictionary<string, object?> configuration)
         {
             Configuration = configuration;
-            Root = new ConfigurationBuilder().Add(new FathomConfigurationSource(configuration)).Build();
+            Root = new ConfigurationBuilder().Add(new FathomConfigSource(configuration)).Build();
             Environment = FathomEnvironments.Build(Root, channels: target => Wires.GetOrAdd(target.Name, _ => new Wire()), clock: Clock);
             Monitor = Environment.Watch(new FathomPollPlan(["sysUpTime.0"], TimeSpan.FromMinutes(1)));
             _reading = Task.Run(async () =>
@@ -124,7 +124,7 @@ public sealed class ReloadTests
     {
         await using Lab lab = await Lab.StartAsync(Configuration(Target("core-1", "10.0.0.1")));
         lab.Clock.Advance(TimeSpan.FromSeconds(10));
-        Assert.True(await Until(() => lab.Reads("core-1") == 1), "the configuration's ten-second interval should tick once");
+        Assert.True(await Until(() => lab.Reads("core-1") == 1), "the config's ten-second interval should tick once");
 
         Lab_(lab.Configuration)["Interval"] = "00:00:05";
         lab.Root.Reload();
@@ -205,7 +205,7 @@ public sealed class ReloadTests
         ["Set"] = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Community"] = community },
     };
 
-    /// <summary>A policy written into a running configuration shapes every target it selects, wherever they sit, and the polls carry on.</summary>
+    /// <summary>A policy written into a running config shapes every target it selects, wherever they sit, and the polls carry on.</summary>
     [Fact]
     public async Task A_policy_added_to_a_running_configuration_shapes_the_targets_it_selects()
     {
@@ -242,7 +242,7 @@ public sealed class ReloadTests
         Policies(lab.Configuration).Clear();
         Lab_(lab.Configuration).Remove("Policies");
         lab.Root.Reload();
-        Assert.Equal("public", lab.Environment.Targets["core-1"].Target.Community.Reveal());        // the configuration's own word again
+        Assert.Equal("public", lab.Environment.Targets["core-1"].Target.Community.Reveal());        // the config's own word again
         Assert.True(lab.Reading);
     }
 
@@ -288,16 +288,16 @@ public sealed class ReloadTests
         Assert.True(lab.Reading);
     }
 
-    /// <summary>The same through the context: a write is a reload, and the tree the context holds follows.</summary>
+    /// <summary>The same through the host: a write is a reload, and the tree the host holds follows.</summary>
     [Fact]
-    public async Task A_write_to_the_context_reaches_its_tree()
+    public async Task A_write_to_the_host_reaches_its_tree()
     {
-        await using FathomContext context = FathomContext.From(Configuration(Target("core-1", "10.0.0.1")));
-        Assert.Single(context.Environments.Targets);
+        await using FathomHost fathom = FathomHost.From(Configuration(Target("core-1", "10.0.0.1")));
+        Assert.Single(fathom.Environments.Targets);
 
-        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2", Target("core-2", "10.0.0.2").Value);
+        fathom.Set("Environments:lab:Scopes:dc-a:Targets:core-2", Target("core-2", "10.0.0.2").Value);
 
-        Assert.Equal(["core-1", "core-2"], context.Environments.Targets.Select(target => target.Name));
-        Assert.Equal("10.0.0.2", context.Environments.Targets["core-2"].Target.ResolvedEndPoint.Address.ToString());
+        Assert.Equal(["core-1", "core-2"], fathom.Environments.Targets.Select(target => target.Name));
+        Assert.Equal("10.0.0.2", fathom.Environments.Targets["core-2"].Target.ResolvedEndPoint.Address.ToString());
     }
 }

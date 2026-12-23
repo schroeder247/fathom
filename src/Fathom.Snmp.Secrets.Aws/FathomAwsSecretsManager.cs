@@ -22,7 +22,7 @@ namespace Fathom;
 /// </summary>
 public static class FathomAwsSecretsManagerServiceCollectionExtensions
 {
-    /// <summary>The kind a configuration names.</summary>
+    /// <summary>The kind a config names.</summary>
     public const string Kind = "aws-secrets-manager";
 
     /// <summary>

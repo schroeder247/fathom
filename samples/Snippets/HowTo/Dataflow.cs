@@ -8,10 +8,10 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/dataflow.md: the plane at the head of async LINQ, Channels and TPL Dataflow.
 internal static class Dataflow
 {
-    public static async Task<FathomDataPlane> HeadAsync(FathomContext context)
+    public static async Task<FathomDataPlane> HeadAsync(FathomHost fathom)
     {
         #region dataflow-head
-        FathomDataPlane plane = context.Plane!;
+        FathomDataPlane plane = fathom.Plane!;
 
         await foreach (SnmpVariableSample sample in plane
             .Where(sample => sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))

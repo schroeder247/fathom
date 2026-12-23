@@ -21,7 +21,7 @@ public sealed class SecretRegistrationTests
             .Where(property => property.GetCustomAttribute<SecretAttribute>(inherit: true) is { } mark && mark.Position == position)
             .Select(property => char.ToLowerInvariant(property.Name[0]) + property.Name[1..]);
 
-    public static TheoryData<string> Assemblies => [.. new[] { typeof(FathomSecrets), typeof(SnmpEngine), typeof(FathomConfiguration) }.Select(type => type.Assembly.GetName().Name!)];
+    public static TheoryData<string> Assemblies => [.. new[] { typeof(FathomSecrets), typeof(SnmpEngine), typeof(FathomConfig) }.Select(type => type.Assembly.GetName().Name!)];
 
     private static Assembly Named(string name) => AppDomain.CurrentDomain.GetAssemblies().Single(assembly => assembly.GetName().Name == name);
 
@@ -29,7 +29,7 @@ public sealed class SecretRegistrationTests
     [MemberData(nameof(Assemblies))]
     public void Every_marked_value_of_an_sdk_assembly_is_a_registered_key(string assembly)
     {
-        _ = new FathomConfiguration();                                                // the graph's type registers its marks
+        _ = new FathomConfig();                                                // the graph's type registers its marks
 
         string[] scanned = [.. Scanned(Named(assembly), SecretPosition.Value).Distinct()];
 
@@ -41,7 +41,7 @@ public sealed class SecretRegistrationTests
     [MemberData(nameof(Assemblies))]
     public void Every_marked_map_of_an_sdk_assembly_is_a_registered_keyed_secret(string assembly)
     {
-        _ = new FathomConfiguration();
+        _ = new FathomConfig();
 
         Assert.All(Scanned(Named(assembly), SecretPosition.Key).Distinct(), key => Assert.True(FathomSecrets.IsKeyedSecret(key), $"{key} is a marked map in {assembly} and no named model registers it"));
     }

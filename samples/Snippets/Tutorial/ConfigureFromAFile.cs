@@ -8,14 +8,14 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Snippets.Tutorial;
 
-// docfx/articles/tutorial/06-configure-from-a-file.md: the configuration of step 2, the same words in a file.
+// docfx/articles/tutorial/06-configure-from-a-file.md: the config of step 2, the same words in a file.
 internal static class ConfigureFromAFile
 {
     [ConfigurationExample("tutorial-configure-from-a-file-the-file")]
-    public static FathomConfiguration TheFile()
+    public static FathomConfig TheFile()
     {
         #region tutorial-configure-from-a-file-the-file
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .Variable("sysUpTime", counters => counters.WithObjects("ifInOctets.1").WithInterval(TimeSpan.FromSeconds(1)))
                 .WithInterval(TimeSpan.FromSeconds(10))         // the environment's word
@@ -34,17 +34,17 @@ internal static class ConfigureFromAFile
                 .Scope("dc-b", dc => dc
                     .Target("edge-1", "127.0.0.1:17163", edge1 => edge1.WithCommunity("public").Variable("system"))));
         #endregion
-        return configuration;
+        return config;
     }
 
     [ConfigurationExample("tutorial-configure-from-a-file-discovery")]
-    public static FathomConfiguration Discovery()
+    public static FathomConfig Discovery()
     {
         #region tutorial-configure-from-a-file-discovery
-        FathomConfiguration discovered = new FathomConfiguration()
+        FathomConfig discovered = new FathomConfig()
             .Environment("lab", lab => lab
                 .Scope("switches", switches => switches
-                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in configuration
+                    .Discover("snmp://switches", service => service.WithCommunity("public")))   // Services:switches:snmp: [ ... ] in config
                 .Scope("campus", campus => campus
                     .Discover("10.20.0.0/24", sweep => sweep.WithCommunity("public"))));        // a sweep: a target per host address
         #endregion
@@ -56,7 +56,7 @@ internal static class ConfigureFromAFile
         #region tutorial-configure-from-a-file-bind-it
         IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
 
-        await using FathomContext context = FathomContext.From(file);   // a context over its Fathom section
+        await using FathomHost fathom = FathomHost.From(file);   // a host over its Fathom section
         // or, in a container:
         await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
         FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];

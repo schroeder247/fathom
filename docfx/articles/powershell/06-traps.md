@@ -2,23 +2,23 @@
 # 6. Traps and informs
 
 A **notification** is what a device sends unasked: a **trap**, fire and forget, or an **inform**, which the
-manager acknowledges. The configuration's `Receivers` section binds a **receiver** — a stream of notifications
+manager acknowledges. The config's `Receivers` section binds a **receiver** — a stream of notifications
 on a socket — and `Receive-SnmpTrap` reads it onto the pipeline. `Send-SnmpTrap` sends one, through the
-context's senders, the way a device or a script that raises its own alarms would.
+config's senders, the way a device or a script that raises its own alarms would.
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`.
 - The lab's switches send no notifications, so this step sends its own, as core-1 would.
 
 ## Declare a receiver
 
 ```powershell
-$ctx = Get-FathomContext
-$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
-$ctx['Receivers:traps:Buffer'] = 256
-$receiver = $ctx.Receivers.Create('traps')
+$config = Get-FathomConfig
+$config['Receivers:traps:Bind'] = '127.0.0.1:0'
+$config['Receivers:traps:Buffer'] = 256
+$receiver = $config.Receivers.Create('traps')
 $receiver.EndPoint.Address.ToString()
 ```
 
@@ -26,15 +26,15 @@ $receiver.EndPoint.Address.ToString()
 127.0.0.1
 ```
 
-A section with no cmdlet of its own is written through the context by its key path, in place. `Bind` is where it listens: port 0 takes any free port, and a real manager binds 162, which needs
+A section with no cmdlet of its own is written through the config by its key path, in place. `Bind` is where it listens: port 0 takes any free port, and a real manager binds 162, which needs
 privileges. `Buffer` is how many notifications it holds for a reader that has not caught up, and `WhenFull`
 what it does beyond that. `Create` opens the socket on first use and hands the same receiver back each time.
 
-In a file the receiver is the `Receivers` section, beside the lab's environment; the context's configuration,
+In a file the receiver is the `Receivers` section, beside the lab's environment; the session's config,
 written out, says so:
 
 ```powershell
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+(Get-FathomConfig).Options | Export-FathomConfig -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -104,10 +104,10 @@ Each notification is one `SnmpNotification`: `Source` (who sent it), `Kind` (`Tr
 `TrapOid` (its identity), `Uptime` (the sender's `sysUpTime.0`), `Varbinds` (the payload, the preamble stripped) and
 `Community`. In the shell it also has `Notification`, the identity as the MIB names it, and `Payload`, the varbinds
 as the screen shows them (control characters escaped: anybody can send a trap), so `Where-Object -Property Notification -EQ -Value linkDown` keeps the link-downs.
-`-Receiver` can be left out when the context declares one receiver; at the prompt a notification is a row of
+`-Receiver` can be left out when the config declares one receiver; at the prompt a notification is a row of
 `Kind`, `Source`, `Notification`, `Uptime` and `Payload`.
 
-The receiver belongs to the context, not the command: what arrives while nothing reads waits in its buffer
+The receiver belongs to the config, not the command: what arrives while nothing reads waits in its buffer
 (`Buffer`, 256 here) for the next `Receive-SnmpTrap`, and `DroppedCount` counts what the buffer could not hold —
 never a silent loss and never a stalled socket; the cmdlet warns when it is not zero. A receiver has one reader at
 a time. A notification is also the list of its varbinds, so a script that writes one out of a `ForEach-Object`
@@ -124,15 +124,15 @@ Point a real device's trap destination at the receiver's address and port — ne
 
 ## Clean up
 
-The receiver, its socket included, belongs to the context; a new configuration replaces the context and closes
+The receiver, its socket included, belongs to the config; a new config replaces it and closes
 it:
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 ```
 
 ## Next steps
 
 - [7. Explore the MIB](07-explore-the-mib.md)
-- Reference: [Receive-SnmpTrap](../../powershell/Receive-SnmpTrap.md), [Set-FathomContext](../../powershell/Set-FathomContext.md); the `Receivers` section: [Configuration file](../reference/config-file.md)
+- Reference: [Receive-SnmpTrap](../../powershell/Receive-SnmpTrap.md), [Set-FathomConfig](../../powershell/Set-FathomConfig.md); the `Receivers` section: [Config file](../reference/config-file.md)
 - The same in C#: [Traps and informs](../how-to/traps-and-informs.md)

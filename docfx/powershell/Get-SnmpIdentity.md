@@ -10,27 +10,27 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-What a device says it is, or what every device in the context says: its sysObjectID, the enterprise, the modules it implements.
+What a device says it is, or what every device in the config says: its sysObjectID, the enterprise, the modules it implements.
 
 ## SYNTAX
 
 ### All (Default)
 ```
-Get-SnmpIdentity [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpIdentity [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ### One
 ```
-Get-SnmpIdentity [[-Target] <string>] [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpIdentity [[-Target] <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Get-SnmpIdentity asks a device what it is — `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target, Model, Vendor and Enterprise (what the MIB makes of the sysObjectID), Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
 
-Without -Target it asks every target of the context's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
+Without -Target it asks every target of the config's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
 
--Target is a target's name in the context, not an address: identity is something the tree remembers about its own targets. A name the context does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
+-Target is a target's name in the config, not an address: identity is something the tree remembers about its own targets. A name the config does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -76,11 +76,11 @@ One device's modules as plain strings, ready for `-contains 'LLDP-MIB'`.
 
 ### EXAMPLE 3
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 Get-SnmpIdentity -Target core-1 | Out-Null
-(Get-FathomContext).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
+(Get-FathomConfig).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
 Get-SnmpIdentity | Out-Null
-(Get-FathomContext).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
+(Get-FathomConfig).Environments.Targets['core-1'].Target | Format-List -Property Name, Vendor, Model, Identity
 ```
 
 ```Output
@@ -96,7 +96,7 @@ Model    : linux
 Identity : linux (netSnmp): IF-MIB, IP-MIB, LLDP-MIB
 ```
 
-In a fresh context, asking one device leaves its target as declared; asking them all writes what each said onto its target.
+In a fresh config, asking one device leaves its target as declared; asking them all writes what each said onto its target.
 
 ### EXAMPLE 4
 ```powershell
@@ -114,7 +114,7 @@ Names piped in are asked one at a time, in the order they arrive.
 
 ### EXAMPLE 5
 ```powershell
-(Get-FathomContext).Environments.Targets.Target | Get-SnmpIdentity | Format-Table -Property Target, Description, ObjectId
+(Get-FathomConfig).Environments.Targets.Target | Get-SnmpIdentity | Format-Table -Property Target, Description, ObjectId
 ```
 
 ```Output
@@ -124,7 +124,7 @@ core-1 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10
 core-2 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10
 ```
 
-The context's SnmpTarget objects bind to -Target by their Name property.
+The config's SnmpTarget objects bind to -Target by their Name property.
 
 ### EXAMPLE 6
 ```powershell
@@ -132,15 +132,15 @@ Get-SnmpIdentity -Target 127.0.0.1:1161
 ```
 
 ```Output
-Get-SnmpIdentity: '127.0.0.1:1161' is not a target in the context
+Get-SnmpIdentity: '127.0.0.1:1161' is not a target in the config
 ```
 
-An address is not a name in the context, so it is refused even though a lab switch answers there.
+An address is not a name in the config, so it is refused even though a lab switch answers there.
 
 ## PARAMETERS
 
 ### -Target
-The device to ask, by its name in the context (`core-1`); every target of the context when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here; an address is not accepted.
+The device to ask, by its name in the config (`core-1`); every target of the config when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here; an address is not accepted.
 
 ```yaml
 Type: String
@@ -154,17 +154,17 @@ Accept pipeline input: True (ByPropertyName, ByValue)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -175,7 +175,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## INPUTS
 
 ### System.String
-A target's name in the context.
+A target's name in the config.
 
 ## OUTPUTS
 
@@ -184,7 +184,7 @@ One per device, with the type name Fathom.SnmpIdentityView: Target, Model, Vendo
 
 ## NOTES
 
-The SDK's side is `context.Environments.IdentifyAsync()` (every device, and the tree composes again) and `node.IdentifyAsync(mib)` (one device), which return an SnmpDeviceIdentity. A target node piped in binds its Target property, an SnmpTarget, as text, which does not name it; pipe the targets themselves (`(Get-FathomContext).Environments.Targets.Target`) or their names.
+The SDK's side is `$config.Environments.IdentifyAsync()` (every device, and the tree composes again) and `node.IdentifyAsync(mib)` (one device), which return an SnmpDeviceIdentity. A target node piped in binds its Target property, an SnmpTarget, as text, which does not name it; pipe the targets themselves (`(Get-FathomConfig).Environments.Targets.Target`) or their names.
 
 ## RELATED LINKS
 
@@ -192,6 +192,6 @@ The SDK's side is `context.Environments.IdentifyAsync()` (every device, and the 
 
 [Get-SnmpNeighbor](Get-SnmpNeighbor.md)
 
-[Get-FathomContext](Get-FathomContext.md)
+[Get-FathomConfig](Get-FathomConfig.md)
 
 [about_Fathom](about_Fathom.md)

@@ -28,15 +28,15 @@ internal static class Analysis
     }
 
     [ConfigurationExample("analysis-sinks-configuration")]
-    public static FathomConfiguration SinksConfiguration()
+    public static FathomConfig SinksConfiguration()
     {
         #region analysis-sinks-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Watch("interfaces", interfaces => interfaces.WithSinks("history", "odd"))   // what feeds them
             .Sink("history", history => history.WithKind("store").Where("Object.Name.StartsWith(\"if\")"))
             .Sink("odd", odd => odd.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("Rates", true).WithSetting("Level", "Warning"));
         #endregion
-        return configuration;
+        return config;
     }
 
     public static void Sinks(HostApplicationBuilder builder)

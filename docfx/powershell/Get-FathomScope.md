@@ -10,17 +10,17 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The scopes the context holds.
+The scopes the config holds.
 
 ## SYNTAX
 
 ```
-Get-FathomScope [[-Environment] <String>] [[-Path] <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+Get-FathomScope [[-Environment] <String>] [[-Path] <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-FathomScope lists the scopes the context holds, at every depth, as the context now has them: each with its Name, its Environment, its Path from the environment and its Context. Pipe one into Set-FathomScope or Remove-FathomScope.
+Get-FathomScope lists the scopes the config holds, at every depth, as the config now has them: each with its Name, its Environment, its Path from the environment and its Config. Pipe one into Set-FathomScope or Remove-FathomScope.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -85,17 +85,17 @@ Accept pipeline input: False
 Accept wildcard characters: True
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

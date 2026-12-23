@@ -5,17 +5,17 @@ is still open, and what was weighed and declined, with the reason. It changes as
 
 ## Built since the first alpha
 
-- **The environment tree.** One configuration graph, composed into environments, scopes, targets and variable branches;
+- **The environment tree.** One config graph, composed into environments, scopes, targets and variable branches;
   scopes named by path (`lab/east/rack-3`); policies that select by name, tag, network or what a device implements;
   named resilience pipelines that scopes and targets reference.
 - **MIBs as interfaces.** RFC 2580 groups and compliances become C# interfaces; a target answers
   `Implements<T>` and `TryAs<T>` from its `sysORTable` and from the reads it already makes, and refinements tell a
   poll what a device does not implement.
-- **The agent's write path.** RowStatus, StorageType and TestAndIncr; VACM by context, security model and level, with
+- **The agent's write path.** RowStatus, StorageType and TestAndIncr; VACM by host, security model and level, with
   view masks and the notify view.
 - **Transports.** TCP (RFC 3430), TLS (RFC 6353, commands and notifications, with the TLSTM counters and certificate
   tables), DTLS in the optional `Fathom.Snmp.Dtls` package, and context engine ID discovery (RFC 5343).
-- **Notification configuration.** SNMP-TARGET-MIB and SNMP-NOTIFICATION-MIB tables, served read-only or writable.
+- **Notification config.** SNMP-TARGET-MIB and SNMP-NOTIFICATION-MIB tables, served read-only or writable.
 - **USM.** Key change (RFC 3414 §5) and HMAC-SHA-224 (RFC 7860).
 
 ## Open
@@ -38,7 +38,7 @@ Something missing from this list? Open an [issue](https://github.com/schroeder24
 | `HybridCache` for the USM engine cache | declined; `MemoryCache` with a sliding expiry instead | the entries are key material and must not be serialized; the cache needed eviction, not a second tier |
 | `[OptionsValidator]` on the whole graph | declined for the recursive scope type; generated for the leaves | the generator emits a static walk and refuses a circular type; the walk is hand-written, the leaves are generated |
 | A Fathom-shaped `IAsyncEnumerable` of measurements | declined | no exporter reads one; the BCL's `MeterListener` and `ActivityListener` are the in-process stream when one is wanted |
-| Named options per configuration name (profiles, agents, receivers) | declined | each name needs a change-token source at build time, and the configuration's names are not known then |
+| Named options per config name (profiles, agents, receivers) | declined | each name needs a change-token source at build time, and the config's names are not known then |
 | A log scope per exchange | declined | the activity is what the framework's loggers attach; the category path already names the node |
 | `ExceptionSummarization` for `error.type` | declined | the tag is SNMP's own word where there is one (`FathomErrorType`) and the exception type otherwise, per the OpenTelemetry convention; the summarizer's providers know HTTP and sockets, not SNMP |
 | `ReceiveMessageFromAsync` to fix the multi-homed reply | declined | .NET can read the address a datagram arrived on but cannot choose the address a reply leaves from; the socket has to be the address |

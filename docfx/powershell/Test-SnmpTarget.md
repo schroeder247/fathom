@@ -16,14 +16,14 @@ Is it there, and is it an agent: a ping, then one read.
 
 ```
 Test-SnmpTarget [-Target] <Object> [-ThrottleLimit <int>] [-Community <string>] [-Timeout <timespan>] [-Retries <int>]
- [-Version <SnmpVersion>] [-User <string>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Version <SnmpVersion>] [-User <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Test-SnmpTarget answers the first two questions about a device: a ping for the host (Reachable, PingRoundTrip), then one read of `sysName.0` through the context's channel factory for the agent (Answers, RoundTrip, SysName, UpTime). It emits one SnmpTargetProbe per target and never fails: a device that does not answer is the answer, carried in Answers = False and Error, so a probe over many targets reports each and keeps going. A device that answers sysUpTime with something that is no time has UpTime empty and the reason in Error.
+Test-SnmpTarget answers the first two questions about a device: a ping for the host (Reachable, PingRoundTrip), then one read of `sysName.0` through the config's channel factory for the agent (Answers, RoundTrip, SysName, UpTime). It emits one SnmpTargetProbe per target and never fails: a device that does not answer is the answer, carried in Answers = False and Error, so a probe over many targets reports each and keeps going. A device that answers sysUpTime with something that is no time has UpTime empty and the reason in Error.
 
-The read speaks exactly as the context would — the same resolution, the same words, the same sockets — so a probe that answers means the context's polls will. Several targets piped in are probed side by side, at most -ThrottleLimit at once, and each probe names its Target, so sort when the order matters.
+The read speaks exactly as the config would — the same resolution, the same words, the same sockets — so a probe that answers means the config's polls will. Several targets piped in are probed side by side, at most -ThrottleLimit at once, and each probe names its Target, so sort when the order matters.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -76,7 +76,7 @@ A host that is up with nothing listening: the probe says so and does not fail.
 
 ### EXAMPLE 4
 ```powershell
-(Get-FathomContext).Environments | Test-SnmpTarget | Sort-Object -Property Target | Format-Table -Property Target, Reachable, Answers, SysName, Error
+(Get-FathomConfig).Environments | Test-SnmpTarget | Sort-Object -Property Target | Format-Table -Property Target, Reachable, Answers, SysName, Error
 ```
 
 ```Output
@@ -86,7 +86,7 @@ core-1      True    True core-1
 core-2      True    True core-2
 ```
 
-Every target of the context, one line each, probed side by side and sorted by name.
+Every target of the config, one line each, probed side by side and sorted by name.
 
 ### EXAMPLE 5
 ```powershell
@@ -99,7 +99,7 @@ Answers : False
 Error   : '127.0.0.1:1161' did not answer within 2s (2 attempts of 1s)
 ```
 
-A wrong community is answered with silence, as the standard requires, so it reads like a dead agent; -Community and -Timeout beside a name override the configuration for this probe only.
+A wrong community is answered with silence, as the standard requires, so it reads like a dead agent; -Community and -Timeout beside a name override the config for this probe only.
 
 ### EXAMPLE 6
 ```powershell
@@ -118,7 +118,7 @@ Rows of a spreadsheet, each named by its Name column and reached at its Address:
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -133,7 +133,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -148,7 +148,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this probe.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this probe.
 
 ```yaml
 Type: String
@@ -163,7 +163,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call.
 
 ```yaml
 Type: TimeSpan
@@ -178,7 +178,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -193,7 +193,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.
 
 ```yaml
 Type: String
@@ -222,17 +222,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -249,7 +249,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A node of the context's tree.
+A node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour another device heard: the device at the other end of the cable.
@@ -267,6 +267,6 @@ The SDK's side is `SnmpProbe.ProbeAsync(target, factory)`, which returns the sam
 
 [Get-SnmpValue](Get-SnmpValue.md)
 
-[Get-FathomContext](Get-FathomContext.md)
+[Get-FathomConfig](Get-FathomConfig.md)
 
 [about_Fathom](about_Fathom.md)

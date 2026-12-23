@@ -11,7 +11,7 @@ namespace Fathom;
 /// <b>YAML into the flat <c>Section:Key</c> map, JSON-compliant.</b> Every JSON document is a YAML 1.2 document, and
 /// read here it gives the map the JSON provider gives: a mapping is an object, a sequence an array indexed from
 /// <c>0</c>, an empty mapping a key whose value is <see langword="null"/> and an empty sequence a key whose value is
-/// empty, a key said twice — in any case, as the configuration's keys are — refused. A plain scalar resolves by the
+/// empty, a key said twice — in any case, as the config's keys are — refused. A plain scalar resolves by the
 /// YAML 1.2 core schema, the one JSON's types are the subset of: <c>null</c>, <c>~</c> or nothing is null, as JSON's
 /// <c>null</c> is; <c>true</c> and <c>false</c> in any of the schema's spellings are <c>True</c> and <c>False</c>,
 /// as the JSON provider writes JSON's; everything else is its text — so YAML 1.1's <c>on</c>, <c>yes</c>, <c>0123</c>
@@ -59,7 +59,7 @@ internal static class YamlConfigurationParser
         switch (yaml.Documents.FirstOrDefault()?.RootNode)
         {
             case null:
-                break;                                                              // an empty file: no configuration
+                break;                                                              // an empty file: no config
             case YamlMappingNode root:
                 Mapping(root, path: null, data, walk);
                 break;
@@ -112,7 +112,7 @@ internal static class YamlConfigurationParser
             if (++_read > AliasBudget + (100L * _seen.Count))
                 throw new FormatException(
                     $"The YAML reads as more than {_read} nodes from {_seen.Count} it writes (at '{path}', line {node.Start.Line}): "
-                    + "its aliases repeat nodes past what a configuration says; write the repeated part out, or anchor less");
+                    + "its aliases repeat nodes past what a config says; write the repeated part out, or anchor less");
         }
     }
 
@@ -151,7 +151,7 @@ internal static class YamlConfigurationParser
         foreach ((YamlNode key, YamlNode value) in mapping.Children)
         {
             if (key is not YamlScalarNode { Value: { } name })
-                throw new FormatException($"A key under '{path ?? "the top level"}' is a {Kind(key)}; a configuration key is text.");
+                throw new FormatException($"A key under '{path ?? "the top level"}' is a {Kind(key)}; a config key is text.");
             Node(value, path is null ? name : ConfigurationPath.Combine(path, name), data, walk);
         }
 

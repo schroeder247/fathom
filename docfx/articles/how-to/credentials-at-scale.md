@@ -1,17 +1,17 @@
 # Manage credentials at scale
 
 A community string or a v3 passphrase is written once, in one place, and named everywhere else. The place is
-the configuration's `Security:` section for a manager, and an `IUsmUserStore` for an agent's engine; both keep
+the config's `Security:` section for a manager, and an `IUsmUserStore` for an agent's engine; both keep
 secrets out of source, out of logs and out of the environment block.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`; `values`, the
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`; `values`, the
 `SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set); and `identity`, the
 agent's `SnmpEngineIdentity` from [Use SNMPv3 §3](snmpv3.md#3-persist-the-engine-identity).
 
 - **Minimum:** an `IUsmUserStore` handed to `new UsmEngine(identity, store)`.
-- **Fits into:** the configuration's `Security: Users:` (which is itself a store, §2), the service's key-per-file
+- **Fits into:** the config's `Security: Users:` (which is itself a store, §2), the service's key-per-file
   secrets, and systemd credentials — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
 
 ## 1. Say a community once
@@ -23,7 +23,7 @@ exception says its own — the nearest word wins:
 
 <!-- snippet: credentials-at-scale-community -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .WithCommunity("ops")                                               // said once, for everything beneath
         .Scope("dc-a", dc => dc
@@ -60,7 +60,7 @@ Fathom:
 | Store | Made by | Reads from |
 | --- | --- | --- |
 | inline | `UsmUsers.Inline(b => b.AddUser("ops", u => u.WithAuth(...).WithPriv(...)))` | code |
-| the configuration | `SnmpGraphUsmUserStore` | `Security: Users:`, live under reload |
+| the config | `SnmpGraphUsmUserStore` | `Security: Users:`, live under reload |
 | a directory | `UsmUsers.FromDirectory("/etc/fathom/users", prefix: "usm.")` | one file per user |
 | systemd credentials | `UsmUsers.FromSystemdCredentials()` | `$CREDENTIALS_DIRECTORY`, decrypted for this unit only |
 | the kernel keyring | `UsmUsers.FromKeyring()` | Linux keyrings, never on disk |
@@ -91,7 +91,7 @@ request: it re-reads after the TTL, so a rotated file is picked up without a res
 
 ## 3. Rotate without a restart
 
-For a manager, the configuration is the store: change a passphrase in the file the host watches, and the
+For a manager, the config is the store: change a passphrase in the file the host watches, and the
 environment composes itself again with the new user; channels minted after that carry it. For an agent, a
 cached directory or keyring store re-reads on its TTL. Neither path restarts a socket.
 

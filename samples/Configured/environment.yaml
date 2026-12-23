@@ -124,5 +124,5 @@ Fathom:
           Level: Warning
           Message: a busy port
 
-  Logging:                        # logging policy is a word at a level, like Interval: this is context-wide
+  Logging:                        # logging policy is a word at a level, like Interval: this is host-wide
     Level: Information

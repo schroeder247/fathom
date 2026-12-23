@@ -11,15 +11,15 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// One configuration, four forms — a fluent chain, YAML, JSON, a hashtable — and the proof that they are one and
+/// One config, four forms — a fluent chain, YAML, JSON, a hashtable — and the proof that they are one and
 /// the same: each binds to the options graph, and the graph exports to one dictionary. The dictionary is the
 /// pivot: what a file parses to, what a PowerShell hashtable is, what the binder reads.
 /// </summary>
-public class FathomConfigurationTests
+public class FathomConfigTests
 {
-    // ── the configuration, fluently: every section the graph has, every level speaking ────────────────
+    // ── the config, fluently: every section the graph has, every level speaking ────────────────
 
-    private static FathomConfiguration Fluent() => new FathomConfiguration()
+    private static FathomConfig Fluent() => new FathomConfig()
         .WithLogging(log => log.WithLevel(LogLevel.Information))
         .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase")
         .Policy("core-ro", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.Community = "public"))
@@ -211,34 +211,34 @@ public class FathomConfigurationTests
         return new ConfigurationBuilder().SetBasePath(Path.GetDirectoryName(path)!).AddYamlFile(Path.GetFileName(path)).Build().GetSection("Fathom");
     }
 
-    private static IConfigurationSection JsonForm(FathomConfiguration from)
+    private static IConfigurationSection JsonForm(FathomConfig from)
         => new ConfigurationBuilder()
-            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{ \"Fathom\": " + FathomConfiguration.ToJson(from) + " }")))
+            .AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes("{ \"Fathom\": " + FathomConfig.ToJson(from) + " }")))
             .Build().GetSection("Fathom");
 
-    private static JsonNode Canonical(FathomConfiguration configuration) => JsonNode.Parse(FathomConfiguration.ToJson(configuration))!;
+    private static JsonNode Canonical(FathomConfig configuration) => JsonNode.Parse(FathomConfig.ToJson(configuration))!;
 
     [Fact]
     public void A_configuration_written_fluently_in_yaml_in_json_and_as_a_hashtable_is_one_configuration()
     {
-        FathomConfiguration fluent = Fluent();
-        FathomConfiguration yaml = FathomConfiguration.Bind(YamlForm());
-        FathomConfiguration json = FathomConfiguration.Bind(JsonForm(fluent));
-        FathomConfiguration hashtable = FathomConfiguration.Bind(HashtableForm());
+        FathomConfig fluent = Fluent();
+        FathomConfig yaml = FathomConfig.Bind(YamlForm());
+        FathomConfig json = FathomConfig.Bind(JsonForm(fluent));
+        FathomConfig hashtable = FathomConfig.Bind(HashtableForm());
 
         JsonNode expected = Canonical(fluent);
-        Assert.True(JsonNode.DeepEquals(expected, Canonical(yaml)), "YAML differs:\n" + FathomConfiguration.ToJson(yaml));
-        Assert.True(JsonNode.DeepEquals(expected, Canonical(json)), "JSON differs:\n" + FathomConfiguration.ToJson(json));
-        Assert.True(JsonNode.DeepEquals(expected, Canonical(hashtable)), "hashtable differs:\n" + FathomConfiguration.ToJson(hashtable));
+        Assert.True(JsonNode.DeepEquals(expected, Canonical(yaml)), "YAML differs:\n" + FathomConfig.ToJson(yaml));
+        Assert.True(JsonNode.DeepEquals(expected, Canonical(json)), "JSON differs:\n" + FathomConfig.ToJson(json));
+        Assert.True(JsonNode.DeepEquals(expected, Canonical(hashtable)), "hashtable differs:\n" + FathomConfig.ToJson(hashtable));
     }
 
     [Fact]
     public void The_dictionary_is_the_pivot_and_round_trips()
     {
-        FathomConfiguration fluent = Fluent();
+        FathomConfig fluent = Fluent();
 
-        IReadOnlyDictionary<string, object?> dictionary = FathomConfiguration.ToDictionary(fluent);
-        FathomConfiguration back = FathomConfiguration.Bind((IDictionary)dictionary);
+        IReadOnlyDictionary<string, object?> dictionary = FathomConfig.ToDictionary(fluent);
+        FathomConfig back = FathomConfig.Bind((IDictionary)dictionary);
 
         Assert.True(JsonNode.DeepEquals(Canonical(fluent), Canonical(back)));
         Assert.Equal(3, ((IDictionary)((IDictionary)((IDictionary)dictionary["Environments"]!)["lab"]!)["Scopes"]!).Count);
@@ -246,14 +246,14 @@ public class FathomConfigurationTests
     }
 
     [Fact]
-    public async Task A_context_realises_the_configuration_whichever_form_it_arrives_in()
+    public async Task A_host_realises_the_configuration_whichever_form_it_arrives_in()
     {
-        await using FathomContext fromFluent = FathomContext.From(Fluent());
-        await using FathomContext fromHashtable = FathomContext.From(HashtableForm());
+        await using FathomHost fromFluent = FathomHost.From(Fluent());
+        await using FathomHost fromHashtable = FathomHost.From(HashtableForm());
 
-        foreach (FathomContext context in new[] { fromFluent, fromHashtable })
+        foreach (FathomHost fathom in new[] { fromFluent, fromHashtable })
         {
-            FathomEnvironment lab = context.Environments["lab"];
+            FathomEnvironment lab = fathom.Environments["lab"];
             Assert.Equal("lab", lab.Name);
             Assert.Equal(["dc-a", "secure", "west"], lab.Scopes.Select(s => s.Name).Order());
             Assert.Equal("core-2", lab.Targets["core-2"].Target.Name);
@@ -262,66 +262,66 @@ public class FathomConfigurationTests
             Assert.Equal(3, lab.Targets["core-2"].Variables.Count);
             Assert.Contains(lab.Targets["edge-1"].Pulls, pull => pull.Name == "sysUpTime.0");          // declared at west, so pulled there alone
             Assert.DoesNotContain(lab.Targets["core-1"].Pulls, pull => pull.Name == "sysUpTime.0");
-            Assert.NotNull(context.Plane);
-            Assert.Equal("127.0.0.1", context.Channels.Create("lab-core-1").Target.ResolvedEndPoint.Address.ToString());
+            Assert.NotNull(fathom.Plane);
+            Assert.Equal("127.0.0.1", fathom.Channels.Create("lab-core-1").Target.ResolvedEndPoint.Address.ToString());
         }
     }
 
     [Fact]
-    public void A_context_refuses_a_configuration_with_a_typo_before_anything_starts()
+    public void A_host_refuses_a_configuration_with_a_typo_before_anything_starts()
     {
-        FathomConfiguration broken = new FathomConfiguration().Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "not an address at all")));
+        FathomConfig broken = new FathomConfig().Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "not an address at all")));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(broken));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomHost.From(broken));
         Assert.Contains("not an address", refused.Message, StringComparison.Ordinal);
     }
 
-    // ── the context is writable ────────────────────────────────────────────────────────────────────
+    // ── the host is writable ────────────────────────────────────────────────────────────────────
 
-    /// <summary>A write goes into the configuration, re-binds the options, and raises the reload token.</summary>
+    /// <summary>A write goes into the config, re-binds the options, and raises the reload token.</summary>
     [Fact]
-    public async Task A_write_to_the_context_re_binds_its_options_and_raises_its_token()
+    public async Task A_write_to_the_host_re_binds_its_options_and_raises_its_token()
     {
-        await using FathomContext context = FathomContext.From(Fluent());
+        await using FathomHost fathom = FathomHost.From(Fluent());
         bool raised = false;
-        context.GetReloadToken().RegisterChangeCallback(_ => raised = true, null);
+        fathom.GetReloadToken().RegisterChangeCallback(_ => raised = true, null);
 
-        context.Set("Environments:lab:Interval", TimeSpan.FromSeconds(30));
+        fathom.Set("Environments:lab:Interval", TimeSpan.FromSeconds(30));
 
         Assert.True(raised);
-        Assert.Equal("00:00:30", context["Environments:lab:Interval"]);
-        Assert.Equal(TimeSpan.FromSeconds(30), context.Options.Environments["lab"].Interval);
+        Assert.Equal("00:00:30", fathom["Environments:lab:Interval"]);
+        Assert.Equal(TimeSpan.FromSeconds(30), fathom.Options.Environments["lab"].Interval);
     }
 
     /// <summary>A whole section written as a dictionary replaces that section and nothing else.</summary>
     [Fact]
     public async Task A_section_written_as_a_dictionary_replaces_that_section()
     {
-        await using FathomContext context = FathomContext.From(Fluent());
-        string name = context.Environments["lab"].Name;
+        await using FathomHost fathom = FathomHost.From(Fluent());
+        string name = fathom.Environments["lab"].Name;
 
-        context.Set("Watches", new Dictionary<string, object?> { ["counters"] = new Dictionary<string, object?> { ["Where"] = "Object.Name == \"sysUpTime.0\"" } });
+        fathom.Set("Watches", new Dictionary<string, object?> { ["counters"] = new Dictionary<string, object?> { ["Where"] = "Object.Name == \"sysUpTime.0\"" } });
 
-        Assert.Equal("Object.Name == \"sysUpTime.0\"", context.Options.Watches["counters"].Where);
-        Assert.Empty(context.Options.Watches["counters"].Rules);
-        Assert.Equal(name, context.Environments["lab"].Name);
-        Assert.Null(context["Watches:counters:Rules:0:When"]);
+        Assert.Equal("Object.Name == \"sysUpTime.0\"", fathom.Options.Watches["counters"].Where);
+        Assert.Empty(fathom.Options.Watches["counters"].Rules);
+        Assert.Equal(name, fathom.Environments["lab"].Name);
+        Assert.Null(fathom["Watches:counters:Rules:0:When"]);
     }
 
-    /// <summary>A refused write — a typo, a bad value — throws naming it and leaves the configuration exactly as it was.</summary>
+    /// <summary>A refused write — a typo, a bad value — throws naming it and leaves the config exactly as it was.</summary>
     [Fact]
     public async Task A_refused_write_changes_nothing()
     {
-        await using FathomContext context = FathomContext.From(Fluent());
-        string before = FathomConfiguration.ToJson(context.Options);
+        await using FathomHost fathom = FathomHost.From(Fluent());
+        string before = FathomConfig.ToJson(fathom.Options);
         bool raised = false;
-        context.GetReloadToken().RegisterChangeCallback(_ => raised = true, null);
+        fathom.GetReloadToken().RegisterChangeCallback(_ => raised = true, null);
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => context.Set("Watches:counters:Objcets", "sysUpTime.0"));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => fathom.Set("Watches:counters:Objcets", "sysUpTime.0"));
 
         Assert.Contains("Objcets", refused.Message, StringComparison.Ordinal);
-        Assert.Null(context["Watches:counters:Objcets"]);
-        Assert.Equal(before, FathomConfiguration.ToJson(context.Options));
+        Assert.Null(fathom["Watches:counters:Objcets"]);
+        Assert.Equal(before, FathomConfig.ToJson(fathom.Options));
         Assert.False(raised);
     }
 
@@ -339,37 +339,37 @@ public class FathomConfigurationTests
             ["Fathom:Environments:lab:Scopes:hq:Variables:0:Objects:0"] = "sysName",
             ["Fathom:Environments:lab:Scopes:nyc:Variables:0:Objcets:0"] = "sysName",
             ["Fathom:Environments:lab:Watches:0:Objects:0"] = "sysName",
-        }).Build().GetSection(FathomConfiguration.Section);
+        }).Build().GetSection(FathomConfig.Section);
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(section));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(section));
 
         Assert.Contains("Fathom:Environments:lab:Scopes:nyc:Variables:0:Objcets: 'Objcets' is not a word of a variable; did you mean 'Objects'?", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Fathom:Environments:lab:Watches: 'Watches' is not a word of an environment; 'Watches' is said at Fathom:Watches, not here", refused.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("ErrorOnUnknownConfiguration", refused.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>What holds an options monitor follows a write: a target written into the configuration can be minted at once.</summary>
+    /// <summary>What holds an options monitor follows a write: a target written into the config can be minted at once.</summary>
     [Fact]
     public async Task A_write_reaches_what_follows_the_configuration()
     {
-        await using FathomContext context = FathomContext.From(Fluent());
-        Assert.Throws<InvalidOperationException>(() => context.Channels.Create("spare"));
+        await using FathomHost fathom = FathomHost.From(Fluent());
+        Assert.Throws<InvalidOperationException>(() => fathom.Channels.Create("spare"));
 
-        context.Set("Targets:spare", new Dictionary<string, object?> { ["Address"] = "10.0.0.99", ["Community"] = "private" });
+        fathom.Set("Targets:spare", new Dictionary<string, object?> { ["Address"] = "10.0.0.99", ["Community"] = "private" });
 
-        Assert.Equal("10.0.0.99", context.Channels.Create("spare").Target.ResolvedEndPoint.Address.ToString());
+        Assert.Equal("10.0.0.99", fathom.Channels.Create("spare").Target.ResolvedEndPoint.Address.ToString());
     }
 
-    /// <summary>A context built from a file is as writable as one built from a hashtable: its own layer shadows the file's key.</summary>
+    /// <summary>A host built from a file is as writable as one built from a hashtable: its own layer shadows the file's key.</summary>
     [Fact]
-    public async Task A_context_built_from_a_file_is_writable()
+    public async Task A_host_built_from_a_file_is_writable()
     {
-        await using FathomContext context = FathomContext.From(JsonForm(Fluent()));
+        await using FathomHost fathom = FathomHost.From(JsonForm(Fluent()));
 
-        context.Set("Environments:lab:Interval", "00:00:09");
+        fathom.Set("Environments:lab:Interval", "00:00:09");
 
-        Assert.Equal(TimeSpan.FromSeconds(9), context.Options.Environments["lab"].Interval);
-        Assert.Equal("lab", context.Environments["lab"].Name);
+        Assert.Equal(TimeSpan.FromSeconds(9), fathom.Options.Environments["lab"].Interval);
+        Assert.Equal("lab", fathom.Environments["lab"].Name);
     }
 
     // ── a section written in place: replaced, never merged item by item ────────────────────────────
@@ -399,18 +399,18 @@ public class FathomConfigurationTests
     };
 
     /// <summary>
-    /// <b>A section written over a configuration replaces it.</b> The configuration a hashtable is was the base and the
+    /// <b>A section written over a config replaces it.</b> The config a hashtable is was the base and the
     /// write a layer over it, so the framework merged the two key by key — and a list's keys are its indices,
     /// so user <c>c</c> took user <c>a</c>'s keys and <c>b</c> survived. Credentials attached to the wrong user.
     /// </summary>
     [Fact]
     public async Task A_section_written_over_a_configuration_replaces_it_and_carries_nothing_of_the_old_items()
     {
-        await using FathomContext context = FathomContext.From(FathomConfiguration.ToConfiguration(TwoUsers()));
+        await using FathomHost fathom = FathomHost.From(FathomConfig.ToConfiguration(TwoUsers()));
 
-        context.Set("Security", OneUser());
+        fathom.Set("Security", OneUser());
 
-        SnmpUserOptions user = Assert.Single(context.Options.Security!.Users);
+        SnmpUserOptions user = Assert.Single(fathom.Options.Security!.Users);
         Assert.Equal("c", user.Name);
         Assert.Null(user.AuthKey);
         Assert.Null(user.PrivKey);
@@ -421,15 +421,15 @@ public class FathomConfigurationTests
     [Fact]
     public async Task Environments_written_over_a_configuration_replace_the_environments()
     {
-        IConfiguration configuration = FathomConfiguration.ToConfiguration((IDictionary)FathomConfiguration.ToDictionary(new FathomConfiguration()
+        IConfiguration configuration = FathomConfig.ToConfiguration((IDictionary)FathomConfig.ToDictionary(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2"))));
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomHost fathom = FathomHost.From(configuration);
 
-        context.Set("Environments", new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["edge-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.9" } } } });
-        Assert.Equal(["edge-1"], context.Environments.Targets.Select(node => node.Name));
+        fathom.Set("Environments", new Dictionary<string, object?> { ["lab"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["edge-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.9" } } } });
+        Assert.Equal(["edge-1"], fathom.Environments.Targets.Select(node => node.Name));
 
-        context.Set("Environments", new Dictionary<string, object?> { ["other"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["far-1"] = new Dictionary<string, object?> { ["Address"] = "10.9.0.1" } } } });
-        Assert.Equal(["far-1"], context.Environments.Targets.Select(node => node.Name));
+        fathom.Set("Environments", new Dictionary<string, object?> { ["other"] = new Dictionary<string, object?> { ["Targets"] = new Dictionary<string, object?> { ["far-1"] = new Dictionary<string, object?> { ["Address"] = "10.9.0.1" } } } });
+        Assert.Equal(["far-1"], fathom.Environments.Targets.Select(node => node.Name));
     }
 
     /// <summary>
@@ -442,16 +442,16 @@ public class FathomConfigurationTests
     {
         IConfiguration file = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(
             "{ \"Fathom\": " + System.Text.Json.JsonSerializer.Serialize(TwoUsers()) + " }"))).Build().GetSection("Fathom");
-        await using FathomContext context = FathomContext.From(file);
+        await using FathomHost fathom = FathomHost.From(file);
 
-        context.Set("Security", OneUser());
+        fathom.Set("Security", OneUser());
 
-        SnmpUserOptions user = Assert.Single(context.Options.Security!.Users);
+        SnmpUserOptions user = Assert.Single(fathom.Options.Security!.Users);
         Assert.Equal("c", user.Name);
         Assert.Null(user.AuthKey);
         Assert.Null(user.PrivKey);
-        Assert.Null(context["Security:Users:0:AuthKey"]);
-        Assert.Null(context["Security:Users:1:Name"]);
+        Assert.Null(fathom["Security:Users:0:AuthKey"]);
+        Assert.Null(fathom["Security:Users:1:Name"]);
     }
 
     /// <summary>
@@ -461,11 +461,11 @@ public class FathomConfigurationTests
     [Fact]
     public async Task A_key_written_into_one_item_of_a_followed_sources_list_edits_that_item()
     {
-        await using FathomContext context = FathomContext.From(JsonForm(Fluent()));
+        await using FathomHost fathom = FathomHost.From(JsonForm(Fluent()));
 
-        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2:Variables:1:Interval", "00:00:02");
+        fathom.Set("Environments:lab:Scopes:dc-a:Targets:core-2:Variables:1:Interval", "00:00:02");
 
-        IList<SnmpVariableOptions> variables = context.Options.Environments["lab"].Scopes["dc-a"].Targets["core-2"].Variables;
+        IList<SnmpVariableOptions> variables = fathom.Options.Environments["lab"].Scopes["dc-a"].Targets["core-2"].Variables;
         Assert.Equal(["system", "ifTable", "1.3.6.1.4.1"], variables.Select(variable => variable.Objects[0]));
         Assert.Equal(TimeSpan.FromSeconds(2), variables[1].Interval);
         Assert.Equal(["ifTable"], variables[1].Objects);
@@ -473,24 +473,24 @@ public class FathomConfigurationTests
 
     /// <summary>
     /// <b>A key removed over a followed source is gone, not shown through again.</b> The layer holds the removal, so
-    /// a target the file declares can be taken out of the context without editing the file, the way one written in
+    /// a target the file declares can be taken out of the host without editing the file, the way one written in
     /// place can.
     /// </summary>
     [Fact]
     public async Task A_key_removed_over_a_followed_source_hides_the_sources_key()
     {
-        await using FathomContext context = FathomContext.From(JsonForm(Fluent()));
+        await using FathomHost fathom = FathomHost.From(JsonForm(Fluent()));
 
-        context.Set("Environments:lab:Scopes:dc-a:Targets:core-2", null);
+        fathom.Set("Environments:lab:Scopes:dc-a:Targets:core-2", null);
 
-        Assert.Equal(["core-1"], context.Options.Environments["lab"].Scopes["dc-a"].Targets.Keys);
-        Assert.DoesNotContain(context.Environments.Targets, node => node.Name == "core-2");
-        Assert.True(context.IsModified);
+        Assert.Equal(["core-1"], fathom.Options.Environments["lab"].Scopes["dc-a"].Targets.Keys);
+        Assert.DoesNotContain(fathom.Environments.Targets, node => node.Name == "core-2");
+        Assert.True(fathom.IsModified);
     }
 
     /// <summary>
     /// <b>Reload drops what was written in place and reads the followed file again</b> — what a caller does after
-    /// saving those keys into the file, so the file is the whole configuration once more.
+    /// saving those keys into the file, so the file is the whole config once more.
     /// </summary>
     [Fact]
     public async Task Reload_reads_the_followed_file_again_and_drops_the_keys_written_over_it()
@@ -501,17 +501,17 @@ public class FathomConfigurationTests
             string file = Path.Combine(folder, "fathom.json");
             File.WriteAllText(file, """{ "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }""");
             IConfigurationRoot root = new ConfigurationBuilder().AddJsonFile(file, optional: false, reloadOnChange: false).Build();
-            await using FathomContext context = FathomContext.From(root);
-            Assert.False(context.IsModified);
+            await using FathomHost fathom = FathomHost.From(root);
+            Assert.False(fathom.IsModified);
 
-            context.Set("Environments:lab:Targets:core-2:Address", "10.0.0.2");
-            Assert.True(context.IsModified);
+            fathom.Set("Environments:lab:Targets:core-2:Address", "10.0.0.2");
+            Assert.True(fathom.IsModified);
             File.WriteAllText(file, """{ "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1" }, "core-3": { "Address": "10.0.0.3" } } } } } }""");
 
-            context.Reload();
+            fathom.Reload();
 
-            Assert.False(context.IsModified);
-            Assert.Equal(["core-1", "core-3"], context.Options.Environments["lab"].Targets.Keys);
+            Assert.False(fathom.IsModified);
+            Assert.Equal(["core-1", "core-3"], fathom.Options.Environments["lab"].Targets.Keys);
         }
         finally
         {
@@ -546,7 +546,7 @@ public class FathomConfigurationTests
             },
             ["Mibs"] = new Dictionary<string, object?> { ["Modules"] = Enumerable.Range(0, 12).Select(object? (n) => $"m{n}").ToList() },
         };
-        IConfiguration ours = FathomConfiguration.ToConfiguration(tree);
+        IConfiguration ours = FathomConfig.ToConfiguration(tree);
         IConfiguration framework = new ConfigurationBuilder().AddInMemoryCollection(ours.AsEnumerable().Where(pair => pair.Value is not null)).Build();
 
         Assert.Equal(Paths(framework), Paths(ours));

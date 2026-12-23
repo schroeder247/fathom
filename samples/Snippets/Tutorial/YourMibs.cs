@@ -22,23 +22,23 @@ internal static class YourMibs
     }
 
     [ConfigurationExample("tutorial-your-mibs-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         #region tutorial-your-mibs-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .WithMibs(mibs => mibs.Modules.Add("Mibs/ACME-FAN-MIB.mib"))
             .Environment("lab", lab => lab.WithCommunity("public").Target("core-1", "127.0.0.1:17161"));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task ReadByNameAsync(FathomConfiguration configuration)
+    public static async Task ReadByNameAsync(FathomConfig config)
     {
         #region tutorial-your-mibs-read-by-name
-        await using FathomContext context = FathomContext.From(configuration);
-        IFathomTargetNode core = context.Environments.Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(config);
+        IFathomTargetNode core = fathom.Environments.Targets["core-1"];
 
-        Console.WriteLine(context.Mib.Reference("acmeFanSpeed").Oid);
+        Console.WriteLine(fathom.Mib.Reference("acmeFanSpeed").Oid);
         await foreach (SnmpVariableSample fan in core.WalkAsync("acmeFanSpeed"))
             Console.WriteLine($"{fan.Object.Name} = {fan.Value}");
         #endregion
@@ -53,10 +53,10 @@ internal static class YourMibs
         #endregion
     }
 
-    public static async Task CompileAtRunTimeAsync(FathomConfiguration configuration)
+    public static async Task CompileAtRunTimeAsync(FathomConfig config)
     {
         #region tutorial-your-mibs-compile-at-run-time
-        await using FathomContext compiled = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+        await using FathomHost compiled = FathomHost.From(config, services => services.AddSnmpMibCompiler());
         #endregion
     }
 }

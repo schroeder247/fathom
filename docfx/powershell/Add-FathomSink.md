@@ -10,20 +10,20 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put a sink in the context: where the samples the watches feed it go.
+Put a sink in the config: where the samples the watches feed it go.
 
 ## SYNTAX
 
 ```
 Add-FathomSink [-Name] <String> [[-Kind] <String>] [-Where <String>] [-Buffer <Int32>]
- [-Settings <Hashtable>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Settings <Hashtable>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomSink puts a sink in the context: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level, which reaches the shell's streams.
+Add-FathomSink puts a sink in the config: a kind of destination the host registered, configured by that kind's own -Settings. A sink is fed only by the watches that name it; one no watch feeds is a warning, not an error. The PowerShell module's host registers `log`: each sample it takes is a log record at the sink's Level, which reaches the shell's streams.
 
-A sink the context already has is an error: Set-FathomSink changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A sink the config already has is an error: Set-FathomSink changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,7 +33,7 @@ The lab the examples below run against is described in about_Fathom.
 ```powershell
 Add-FathomSink -Name audit -Kind log -Settings @{ Level = 'Warning' } | Out-Null
 Add-FathomWatch -Name names -Where 'Object.Name == "sysName.0"' -Sinks audit | Out-Null
-Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
+Get-FathomConfig -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
@@ -124,17 +124,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -149,7 +149,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ### Fathom.FathomSinkOptions
-The sink as the context holds it, with its Name and Context.
+The sink as the config holds it, with its Name and Config.
 
 ## RELATED LINKS
 

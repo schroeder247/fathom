@@ -45,7 +45,7 @@ Four sources, all producing `MibNode` values that `With` folds into the corpus:
 2. **Imported in code.** `SmiImporter.Import(sources)` parses SMIv1 and SMIv2 text and returns a
    `MibImportResult`: the nodes and every `SmiDiagnostic` the parser raised. `MibDirectoryLoader.Load(directory)`
    does the same for a folder, resolving imports between its files.
-3. **Declared in the configuration.** The `Mibs:` section (`WithMibs(m => m.Directories.Add("/usr/share/snmp/mibs"))`,
+3. **Declared in the config.** The `Mibs:` section (`WithMibs(m => m.Directories.Add("/usr/share/snmp/mibs"))`,
    or `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` in DI) is read by `SnmpMibSource`, which holds the
    `Current` corpus and, when `Follow` is on, watches the directories and publishes a new generation when a
    file changes. The environment's `Mib` and every channel the factory mints follow it.

@@ -8,7 +8,7 @@ using Microsoft.Extensions.Primitives;
 namespace Fathom;
 
 /// <summary>
-/// <b>The modules known as types, following the configuration</b> -- what <see cref="SnmpMibSource"/> is for names.
+/// <b>The modules known as types, following the config</b> -- what <see cref="SnmpMibSource"/> is for names.
 /// <see cref="Current"/> is the <see cref="MibTypes"/> composed from the <c>Mibs</c> section as it is now; when the
 /// name corpus reloads (a MIB file edited, a directory added) or a word only types read changes (<c>Compile</c>), it is composed again -- compiling what became stale, with a compiler -- and
 /// swapped in whole, and the previous set's collectible load contexts are unloaded.
@@ -20,7 +20,7 @@ namespace Fathom;
 /// </remarks>
 public sealed class MibTypesSource : IDisposable
 {
-    private readonly IOptionsMonitor<FathomConfiguration> _options;
+    private readonly IOptionsMonitor<FathomConfig> _options;
     private readonly IMibAssemblyCompiler? _compiler;
     private readonly ILogger _logger;
     private readonly System.Threading.Lock _gate = new();
@@ -33,11 +33,11 @@ public sealed class MibTypesSource : IDisposable
     private bool _disposed;
 
     /// <summary>Follow <paramref name="options"/>' <c>Mibs</c> section, and <paramref name="names"/>' reloads.</summary>
-    /// <param name="options">The configuration.</param>
+    /// <param name="options">The config.</param>
     /// <param name="names">The name corpus, whose reloads mean the MIB text changed.</param>
     /// <param name="compiler">Compiles what is missing or stale, when the host has one.</param>
     /// <param name="loggers">Where the compositions are said.</param>
-    public MibTypesSource(IOptionsMonitor<FathomConfiguration> options, SnmpMibSource names, IMibAssemblyCompiler? compiler = null, ILoggerFactory? loggers = null)
+    public MibTypesSource(IOptionsMonitor<FathomConfig> options, SnmpMibSource names, IMibAssemblyCompiler? compiler = null, ILoggerFactory? loggers = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         ArgumentNullException.ThrowIfNull(names);
@@ -92,7 +92,7 @@ public sealed class MibTypesSource : IDisposable
         {
             if (_disposed) return;
             MibTypes next;
-            // Reading the section is inside the guard too: a reload into a configuration that does not validate throws
+            // Reading the section is inside the guard too: a reload into a config that does not validate throws
             // from CurrentValue, and that must leave the working set in place, not escape a change callback.
             try
             {
@@ -116,12 +116,12 @@ public sealed class MibTypesSource : IDisposable
         }
 
         if (_logger.IsEnabled(LogLevel.Information)) MibAssemblyLog.Recomposed(_logger, Generation, _current.Count);
-        previous?.Dispose();                                                               // the old contexts unload once nothing holds their types
+        previous?.Dispose();                                                               // the old hosts unload once nothing holds their types
         fired.Cancel();
         fired.Dispose();
     }
 
-    // The words that decide the set, as one string: a configuration change that touched none of them composes nothing.
+    // The words that decide the set, as one string: a config change that touched none of them composes nothing.
     private static string? Words(SnmpMibOptions? mibs)
         => mibs is null ? null : string.Join('\n', [.. mibs.Modules, "|", .. mibs.Searched(), "|", mibs.Compile.ToString()]);
 

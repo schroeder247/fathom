@@ -52,10 +52,10 @@ internal static class HandlersAndDecorators
         #endregion
     }
 
-    public static async Task NodeAsync(FathomContext context, ILoggerFactory loggers)
+    public static async Task NodeAsync(FathomHost fathom, ILoggerFactory loggers)
     {
         #region handlers-and-decorators-node
-        IFathomScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
+        IFathomScope logged = fathom.Environments.Logged(loggers.CreateLogger("reads"));
         await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName"])) { }
         #endregion
     }

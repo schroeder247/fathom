@@ -1,6 +1,6 @@
-# Serve the context over HTTP
+# Serve the host over HTTP
 
-`Fathom.Snmp.AspNetCore` mounts the context in an ASP.NET Core host as minimal API endpoints: the configuration, the
+`Fathom.Snmp.AspNetCore` mounts the Fathom host in an ASP.NET Core host as minimal API endpoints: the config, the
 tree, reads through it, identify and explore, and the data plane as server-sent events. Who may call them is
 ASP.NET Core's authorization, composed the way every endpoint is; this page wires it.
 
@@ -11,11 +11,11 @@ ASP.NET Core's authorization, composed the way every endpoint is; this page wire
 
 ## 1. Authorize the routes that reach devices
 
-Some routes send SNMP to a device or write the configuration: `GET /targets/{name}/get`,
-`GET /targets/{name}/table/{table}`, `POST /identify`, `POST /explore`, `PUT /configuration/{key}`. They require
-authorization **by default**: the policy the configuration's `Api: { AuthorizationPolicy }` names, or the host's
+Some routes send SNMP to a device or write the config: `GET /targets/{name}/get`,
+`GET /targets/{name}/table/{table}`, `POST /identify`, `POST /explore`, `PUT /config/{key}`. They require
+authorization **by default**: the policy the config's `Api: { AuthorizationPolicy }` names, or the host's
 default policy (an authenticated user) when it names none. An HTTP request that makes a switch answer — or
-makes the context walk LLDP across a network — is an operation, and an anonymous caller should not be able to
+makes the host walk LLDP across a network — is an operation, and an anonymous caller should not be able to
 start one because a host forgot a line.
 
 <!-- snippet: serve-over-http-authorize -->
@@ -30,7 +30,7 @@ app.MapFathom();
 app.Run();
 ```
 
-The policy is the configuration's `Api` word — said in code in place of the bare `AddFathom()`, or in the host's file:
+The policy is the config's `Api` word — said in code in place of the bare `AddFathom()`, or in the host's file:
 
 # [C#](#tab/csharp)
 
@@ -61,7 +61,7 @@ out below.
 
 ## 2. The reads are authorized too
 
-The other routes read what the context already holds: the configuration (always with its secrets redacted), the
+The other routes read what the host already holds: the config (always with its secrets redacted), the
 tree, the plane. They send nothing, but they are the estate's inventory and a live stream of its data, so they
 require the same authorization as the routes above. `MapFathom()` returns the `RouteGroupBuilder`, so the native
 conventions apply to the whole API at once, a further policy among them:
@@ -75,7 +75,7 @@ app.MapFathom().RequireAuthorization("snmp-readers");   // every route, on top o
 
 ## 3. A lab on loopback
 
-A lab bound to `127.0.0.1` may serve every route to anyone. The configuration says so; nothing else in the host
+A lab bound to `127.0.0.1` may serve every route to anyone. The config says so; nothing else in the host
 changes:
 
 # [C#](#tab/csharp)
@@ -95,18 +95,18 @@ Fathom:
 
 ---
 
-## 4. Write the configuration over HTTP
+## 4. Write the config over HTTP
 
-`PUT /configuration/{key}` writes the configuration when it says `Api: { Writable: true }`, through a context over the
-host. Compose the host with `builder.AddFathom()` in place of `builder.Services.AddFathom()`: the host's own `Fathom`
-section, with a writable layer over it, and `FathomContext.Over(app)`, the context over the host, as a service.
+`PUT /config/{key}` writes the config when it says `Api: { Writable: true }`, through a Fathom host over the
+application's. Compose the host with `builder.AddFathom()` in place of `builder.Services.AddFathom()`: the host's own `Fathom`
+section, with a writable layer over it, and `FathomHost.Over(app)`, the Fathom host over the application's, as a service.
 
 # [C#](#tab/csharp)
 
 <!-- snippet: serve-over-http-writable -->
 ```csharp
 builder.Configuration["Fathom:Api:Writable"] = "true";
-builder.AddFathom();                                // the host's Fathom section, written through the context over the host
+builder.AddFathom();                                // the host's Fathom section, written through the Fathom host over it
 ```
 
 # [fathom.yaml](#tab/yaml)
@@ -119,13 +119,13 @@ Fathom:
 
 ---
 
-A write is validated as the configuration would then stand: one that would not compose is `400` with the reason, and
-changes nothing. A write that would send a community the configuration holds to an address it does not go to now is
+A write is validated as the config would then stand: one that would not compose is `400` with the reason, and
+changes nothing. A write that would send a community the config holds to an address it does not go to now is
 `403`: SNMPv1 and v2c carry the community in clear text, so moving a device to an address of the caller's would hand it
 over. Say the device's own `Community` in the same write, as `{ "Address": "10.0.0.9", "Community": "…" }`, or make the
-change where the configuration is kept. The rule covers a new device that would inherit its scope's community, and a
+change where the config is kept. The rule covers a new device that would inherit its scope's community, and a
 `Discover`. The tree follows a write, and a list written replaces the host's list whole. A host composed with
-`builder.Services.AddFathom()` has no context to write through and answers `409`, naming the fix; with `Writable` unset,
+`builder.Services.AddFathom()` has no host to write through and answers `409`, naming the fix; with `Writable` unset,
 the route is `405`.
 
 ## 5. What a caller gets wrong
@@ -136,5 +136,5 @@ a target the tree does not hold is `404`. With `Api: { Plane: false }`, neither 
 
 ## Next steps
 
-- [Configuration reference: `Api`](../reference/config-file.md#api)
+- [Config reference: `Api`](../reference/config-file.md#api)
 - [Run as a service](run-as-a-service.md)

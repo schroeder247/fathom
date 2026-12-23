@@ -46,9 +46,9 @@ public interface IFathomNode : ISnmpQueryable, ISnmpWritable, IFathomPollable, I
     FathomPollOverrides? PollOverrides { get; }
 
     /// <summary>
-    /// This node's slice of the configuration, live: the section it was composed from, read as any configuration
+    /// This node's slice of the config, live: the section it was composed from, read as any config
     /// is (<c>node.Configuration["Interval"]</c>), typed on demand (<c>Get&lt;SnmpTargetOptions&gt;()</c>), and
-    /// carrying the configuration's reload token. A node built in code has an empty one.
+    /// carrying the config's reload token. A node built in code has an empty one.
     /// </summary>
     Microsoft.Extensions.Configuration.IConfiguration Configuration { get; }
 
@@ -173,7 +173,7 @@ public interface ISnmpVariableScope : IFathomNode
 }
 
 /// <summary>
-/// <b>The environment: the top of the tree.</b> What a configuration describes and what DI hands out — every
+/// <b>The environment: the top of the tree.</b> What a config describes and what DI hands out — every
 /// scope and target an operator watches, with the environment-wide defaults every plan starts from and the names
 /// it can be asked in.
 /// </summary>

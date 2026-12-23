@@ -116,8 +116,8 @@ public static class SnmpBuilderExtensions
 {
     /// <summary>
     /// <b>A module's client, injected by a device's name</b>: <c>[FromKeyedServices("fan-1")] AcmeFanMib.Client</c> is the
-    /// client of the device <c>fan-1</c> means — a target the configuration declares, the tree's own when there is a
-    /// tree. The container's MIB learns the module, so a configuration and the shell name its objects too.
+    /// client of the device <c>fan-1</c> means — a target the config declares, the tree's own when there is a
+    /// tree. The container's MIB learns the module, so a config and the shell name its objects too.
     /// </summary>
     /// <remarks>
     /// One client per name for the container's life, over the keyed channel of that name: a view that owns nothing and
@@ -164,7 +164,7 @@ public static class SnmpBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(decorate);
-        builder.Services.Configure<FathomConfiguration>(options => options.ChannelDecorators.Add(decorate));
+        builder.Services.Configure<FathomConfig>(options => options.ChannelDecorators.Add(decorate));
         return builder;
     }
 }
@@ -175,7 +175,7 @@ public static class SnmpAgentBuilderExtensions
     /// <summary>
     /// Wrap this agent in <paramref name="decorate"/> — the agent side of the channel's decorator rule
     /// (CONVENTIONS §1). Applied in registration order around what <c>AddSnmpAgent</c> supplied, inside the
-    /// configuration's community check, so a request is authenticated before any decorator sees it.
+    /// config's community check, so a request is authenticated before any decorator sees it.
     /// </summary>
     /// <param name="builder">The agent.</param>
     /// <param name="decorate">What to wrap it in, given the container.</param>
@@ -217,7 +217,7 @@ public static class SnmpAgentBuilderExtensions
 
     /// <summary>View-based access control for this agent, from a <see cref="Vacm"/> built elsewhere — a directory, a file.</summary>
     /// <param name="builder">The agent.</param>
-    /// <param name="vacm">Where the configuration comes from, given the container.</param>
+    /// <param name="vacm">Where the config comes from, given the container.</param>
     public static ISnmpAgentBuilder AddVacm(this ISnmpAgentBuilder builder, Func<IServiceProvider, Vacm> vacm)
     {
         ArgumentNullException.ThrowIfNull(vacm);
@@ -253,7 +253,7 @@ public static class SnmpAgentBuilderExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         string name = builder.Name;
-        builder.Services.Configure<FathomConfiguration>(options =>
+        builder.Services.Configure<FathomConfig>(options =>
         {
             if (!options.Agents.TryGetValue(name, out SnmpAgentOptions? agent))
                 options.Agents[name] = agent = new SnmpAgentOptions();
@@ -277,7 +277,7 @@ public static class SnmpTargetBuilderExtensions
         ArgumentNullException.ThrowIfNull(builder);
         ArgumentNullException.ThrowIfNull(decorate);
         string name = builder.Name;
-        builder.Services.Configure<FathomConfiguration>(options =>
+        builder.Services.Configure<FathomConfig>(options =>
         {
             if (!options.TargetDecorators.TryGetValue(name, out List<Func<IServiceProvider, ISnmpChannel, ISnmpChannel>>? mine))
                 options.TargetDecorators[name] = mine = [];

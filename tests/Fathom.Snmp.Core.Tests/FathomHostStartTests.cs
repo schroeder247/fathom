@@ -5,12 +5,12 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>A context that cannot start says why (M7).</b> The reason a configuration cannot run -- a module file that is
+/// <b>A host that cannot start says why (M7).</b> The reason a config cannot run -- a module file that is
 /// not there, a user nothing declares -- is the error the caller sees, never what stopping a host that never
-/// started says about itself. And a glob in <c>Mibs:Directories</c>, which the configuration reference
-/// configurations, imports what it matches.
+/// started says about itself. And a glob in <c>Mibs:Directories</c>, which the config reference
+/// configs, imports what it matches.
 /// </summary>
-public sealed class ContextStartTests : IDisposable
+public sealed class FathomHostStartTests : IDisposable
 {
     private readonly string _directory = Directory.CreateTempSubdirectory("fathom-start-").FullName;
 
@@ -26,10 +26,10 @@ public sealed class ContextStartTests : IDisposable
 
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
-    private static async Task<Exception> StartFailure(FathomConfiguration configuration)
+    private static async Task<Exception> StartFailure(FathomConfig configuration)
     {
-        await using FathomContext context = FathomContext.From(configuration);                          // a context that never started disposes quietly
-        return await Record.ExceptionAsync(() => context.StartAsync()) ?? throw new Xunit.Sdk.XunitException("the context started");
+        await using FathomHost fathom = FathomHost.From(configuration);                          // a host that never started disposes quietly
+        return await Record.ExceptionAsync(() => fathom.StartAsync()) ?? throw new Xunit.Sdk.XunitException("the host started");
     }
 
     [Fact]
@@ -38,7 +38,7 @@ public sealed class ContextStartTests : IDisposable
         string missing = Path.Combine(_directory, "nope.mib");
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
-            () => FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(missing))));
+            () => FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Modules.Add(missing))));
 
         Assert.Contains("Fathom:Mibs:Modules:0", refused.Message, StringComparison.Ordinal);
         Assert.Contains("nope.mib", refused.Message, StringComparison.Ordinal);
@@ -50,7 +50,7 @@ public sealed class ContextStartTests : IDisposable
         string missing = Path.Combine(_directory, "absent", "**", "*.mib");
 
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
-            () => FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Directories.Add(missing))));
+            () => FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Directories.Add(missing))));
 
         Assert.Contains("Fathom:Mibs:Directories:0", refused.Message, StringComparison.Ordinal);
     }
@@ -58,7 +58,7 @@ public sealed class ContextStartTests : IDisposable
     [Fact]
     public async Task A_user_nothing_declares_is_the_error_a_start_reports()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.WithUser("ghost").Target("core-1", "127.0.0.1"));
 
         Exception failure = await StartFailure(configuration);
@@ -68,11 +68,11 @@ public sealed class ContextStartTests : IDisposable
     }
 
     [Fact]
-    public async Task A_stopped_context_that_never_started_stops_quietly()
+    public async Task A_stopped_host_that_never_started_stops_quietly()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration());
+        await using FathomHost fathom = FathomHost.From(new FathomConfig());
 
-        await context.StopAsync();                                                                 // nothing started, nothing to stop
+        await fathom.StopAsync();                                                                 // nothing started, nothing to stop
     }
 
     [Theory]
@@ -85,9 +85,9 @@ public sealed class ContextStartTests : IDisposable
         await File.WriteAllTextAsync(Path.Combine(_directory, "vendor", "ALPHA-MIB.mib"), AlphaMib);
         string word = Path.Combine(_directory, glob);                                             // absolute: the root is plain, the tail a glob
 
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().WithMibs(mibs => { mibs.Directories.Add(word); mibs.Follow = false; }));
-        await context.StartAsync();
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().WithMibs(mibs => { mibs.Directories.Add(word); mibs.Follow = false; }));
+        await fathom.StartAsync();
 
-        Assert.True(context.Mib.TryResolve("alphaThing", out _), $"'{word}' imported nothing");
+        Assert.True(fathom.Mib.TryResolve("alphaThing", out _), $"'{word}' imported nothing");
     }
 }

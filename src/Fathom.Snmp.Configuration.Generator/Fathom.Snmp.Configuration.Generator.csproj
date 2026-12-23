@@ -5,7 +5,7 @@
     <TargetFramework>netstandard2.0</TargetFramework>
     <TargetFrameworks />
     <RootNamespace>Fathom.Configuration.Generator</RootNamespace>
-    <Description>Roslyn source generator + analyzer: [OptionsSection] types -&gt; the one FathomConfiguration graph, and the build rules that keep composition and configuration one thing.</Description>
+    <Description>Roslyn source generator + analyzer: [OptionsSection] types -&gt; the one FathomConfig graph, and the build rules that keep composition and config one thing.</Description>
     <IsRoslynComponent>true</IsRoslynComponent>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
     <Nullable>enable</Nullable>

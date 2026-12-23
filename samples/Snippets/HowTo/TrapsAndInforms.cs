@@ -12,11 +12,11 @@ namespace Snippets.HowTo;
 // docfx/articles/how-to/traps-and-informs.md: one builder to send, one stream to receive, v2c and v3.
 internal static class TrapsAndInforms
 {
-    public static async Task<(ISnmpNotificationSender Sender, Oid LinkDown)> TrapAsync(FathomContext context)
+    public static async Task<(ISnmpNotificationSender Sender, Oid LinkDown)> TrapAsync(FathomHost fathom)
     {
         #region traps-and-informs-trap
         await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-        ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+        ISnmpNotificationSender sender = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
         await sender.Trap(new IfMib.LinkDownNotification
@@ -36,25 +36,25 @@ internal static class TrapsAndInforms
     }
 
     [ConfigurationExample("traps-and-informs-receiver-configuration")]
-    public static FathomConfiguration ReceiverConfiguration()
+    public static FathomConfig ReceiverConfiguration()
     {
         #region traps-and-informs-receiver-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Receiver("traps", traps => traps.WithBind("0.0.0.0:162").WithBuffer(1000, BoundedChannelFullMode.DropOldest));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task ReceiversAsync(FathomContext context)
+    public static async Task ReceiversAsync(FathomHost fathom)
     {
         #region traps-and-informs-receivers
-        await using ISnmpNotificationReceiver traps = context.Receivers.Create("traps");
+        await using ISnmpNotificationReceiver traps = fathom.Receivers.Create("traps");
         await foreach (SnmpNotification notification in traps)
-            Console.WriteLine($"{notification.Kind} {context.Mib.Describe(notification.TrapOid)} from {notification.Source}");
+            Console.WriteLine($"{notification.Kind} {fathom.Mib.Describe(notification.TrapOid)} from {notification.Source}");
         #endregion
     }
 
-    public static async Task ConsumeAsync(ISnmpNotificationReceiver traps, FathomContext context)
+    public static async Task ConsumeAsync(ISnmpNotificationReceiver traps, FathomHost fathom)
     {
         #region traps-and-informs-consume
         await foreach (SnmpNotification notification in traps)
@@ -62,7 +62,7 @@ internal static class TrapsAndInforms
             if (notification.As(IfMib.LinkDown) is { } down)
                 Console.WriteLine($"port {down.IfIndex} on {notification.Source} went down at {notification.ReceivedAt:HH:mm:ss}");
             else
-                Console.WriteLine($"{context.Mib.Describe(notification.TrapOid)}: {string.Join(", ", notification.Select(v => $"{context.Mib.Describe(v.Oid)} = {v.Value}"))}");
+                Console.WriteLine($"{fathom.Mib.Describe(notification.TrapOid)}: {string.Join(", ", notification.Select(v => $"{fathom.Mib.Describe(v.Oid)} = {v.Value}"))}");
         }
         #endregion
     }
@@ -79,12 +79,12 @@ internal static class TrapsAndInforms
         return acknowledged;
     }
 
-    public static async Task EveryManagerAsync(FathomContext context, Oid linkDown)
+    public static async Task EveryManagerAsync(FathomHost fathom, Oid linkDown)
     {
         #region traps-and-informs-every-manager
         var primary = new SnmpTarget { Name = "nms-1", EndPoint = IPEndPoint.Parse("10.0.0.20:162") };
         var secondary = new SnmpTarget { Name = "nms-2", EndPoint = IPEndPoint.Parse("10.0.0.21:162") };
-        SnmpNotificationSenderCollection managers = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+        SnmpNotificationSenderCollection managers = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
             .CreateSenders([primary, secondary]);
 
         IReadOnlyList<(SnmpTarget Target, bool Ok)> results = await SnmpNotifications.Inform(linkDown).SendAsync(managers);
@@ -93,7 +93,7 @@ internal static class TrapsAndInforms
         #endregion
     }
 
-    public static async Task ByTagAsync(FathomContext context, Oid linkDown, SnmpTarget[] targets)
+    public static async Task ByTagAsync(FathomHost fathom, Oid linkDown, SnmpTarget[] targets)
     {
         #region traps-and-informs-by-tag
         var notify = new SnmpNotifyConfiguration()
@@ -102,13 +102,13 @@ internal static class TrapsAndInforms
             .AddFilter("links-only", f => f.Include("1.3.6.1.6.3.1.1.5.3").Include("1.3.6.1.6.3.1.1.5.4").Include("1.3.6.1.2.1.2"))
             .Filter("ops-pager", "links-only");
         SnmpNotificationSenderCollection senders = notify.Senders(
-            context.Services.GetRequiredService<ISnmpNotificationSenderFactory>(), targets);
+            fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>(), targets);
 
         await SnmpNotifications.Trap(linkDown).SendAsync(senders);
         #endregion
     }
 
-    public static async Task ServedAsync(FathomContext context, Oid linkDown, SnmpTarget[] targets)
+    public static async Task ServedAsync(FathomHost fathom, Oid linkDown, SnmpTarget[] targets)
     {
         #region traps-and-informs-served
         var agent = new SnmpAgent(SnmpVariableSet.Empty(), writeCommunity: "private");
@@ -118,11 +118,11 @@ internal static class TrapsAndInforms
 
         // Per notification: the senders the tables name as they stand.
         await SnmpNotifications.Trap(linkDown).SendAsync(
-            notify.Senders(context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()));
+            notify.Senders(fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>()));
         #endregion
     }
 
-    public static async Task V3Async(FathomContext context, Oid linkDown)
+    public static async Task V3Async(FathomHost fathom, Oid linkDown)
     {
         #region traps-and-informs-v3-receiver
         IUsmUserStore users = UsmUsers.Inline(u => u
@@ -137,7 +137,7 @@ internal static class TrapsAndInforms
             .WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234")
             .WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
 
-        ISnmpNotificationSender secure = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget
+        ISnmpNotificationSender secure = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget
         {
             Name = "manager",
             EndPoint = v3.EndPoint,
@@ -149,10 +149,10 @@ internal static class TrapsAndInforms
     }
 
     [ConfigurationExample("traps-and-informs-v3-configuration")]
-    public static FathomConfiguration V3Configuration()
+    public static FathomConfig V3Configuration()
     {
         #region traps-and-informs-v3-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
             .Receiver("traps", traps =>
             {
@@ -160,6 +160,6 @@ internal static class TrapsAndInforms
                 traps.EngineIdFile = "/var/lib/fathom/receiver.state";
             });
         #endregion
-        return configuration;
+        return config;
     }
 }

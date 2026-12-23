@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put a scope in the context: a site, a rack, a group of devices that share words.
+Put a scope in the config: a site, a rack, a group of devices that share words.
 
 ## SYNTAX
 
 ```
 Add-FathomScope [-Environment] <String> [-Path] <String> [-Community <String>] [-Version <SnmpVersion>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
  [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>]
- [-Discover <String>] [-Networks <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Discover <String>] [-Networks <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Add-FathomScope puts a scope in an environment, at the path -Path names, making the levels on the way. A scope says the same words an environment does, narrower: each one it says is in force for everything beneath it, and a word it does not say is inherited. -Discover names a service the scope discovers targets from.
 
-A scope the context already has is an error: Set-FathomScope changes it. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A scope the config already has is an error: Set-FathomScope changes it. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -55,7 +55,7 @@ A rack beneath the lab's data centre, with a timeout of its own; Get-FathomScope
 ```powershell
 Add-FathomScope -Environment lab -Path dc-b -Retries 3 | Out-Null
 Add-SnmpTarget -Name core-3 -Address 127.0.0.1:1161 -Environment lab -Scope dc-b | Out-Null
-(Get-FathomContext).Environments.Targets['core-3'].Target | Format-List -Property Name, Timeout, Retries
+(Get-FathomConfig).Environments.Targets['core-3'].Target | Format-List -Property Name, Timeout, Retries
 ```
 
 ```Output
@@ -69,7 +69,7 @@ A target in the new scope takes its retries and the environment's timeout.
 ### EXAMPLE 3
 ```powershell
 Add-FathomScope -Environment lab -Path edge -Discover 10.40.0.0/30 | Out-Null
-Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
+Get-FathomConfig -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
@@ -263,17 +263,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -289,7 +289,7 @@ Environment and Path, by property name.
 ## OUTPUTS
 
 ### Fathom.FathomScopeOptions
-The scope as the context holds it, with its Name, Environment, Path and Context.
+The scope as the config holds it, with its Name, Environment, Path and Config.
 
 ## RELATED LINKS
 

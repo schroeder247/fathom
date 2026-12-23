@@ -9,7 +9,7 @@ using Xunit;
 namespace Fathom.Tests;
 
 /// <summary>
-/// <b>An agent is a section of a running context.</b> Written in, it serves; changed, it is bound again on its new
+/// <b>An agent is a section of a running host.</b> Written in, it serves; changed, it is bound again on its new
 /// words; taken out, its socket closes. Its floor (<c>SecurityLevel</c>) refuses what arrives below it, and a
 /// recording is something it serves as it is.
 /// </summary>
@@ -52,30 +52,30 @@ public class AgentFollowingTests
     }
 
     [Fact]
-    public async Task An_agent_written_into_a_running_context_serves_a_recording_and_follows_its_words()
+    public async Task An_agent_written_into_a_running_host_serves_a_recording_and_follows_its_words()
     {
         string folder = Directory.CreateTempSubdirectory("fathom-agent-").FullName;
         try
         {
             string recording = Path.Combine(folder, "core-1.snmprec");
             System.SaveSnmprec(recording);
-            await using FathomContext context = FathomContext.From(new FathomConfiguration());
-            await context.StartAsync(TestContext.Current.CancellationToken);
+            await using FathomHost fathom = FathomHost.From(new FathomConfig());
+            await fathom.StartAsync(TestContext.Current.CancellationToken);
 
-            context.Set(new Dictionary<string, object?> { ["Agents:replay:Bind"] = "127.0.0.1:0", ["Agents:replay:Serves"] = recording });
-            ISnmpListener first = context.Agents.Create("replay");
+            fathom.Set(new Dictionary<string, object?> { ["Agents:replay:Bind"] = "127.0.0.1:0", ["Agents:replay:Serves"] = recording });
+            ISnmpListener first = fathom.Agents.Create("replay");
             Assert.Equal("recorded", await SysName(first, "public"));
 
             // A changed word is a new agent: bound again, the old socket closed, and the new community in force.
-            context.Set("Agents:replay:Community", "lab");
-            ISnmpListener second = context.Agents.Create("replay");
+            fathom.Set("Agents:replay:Community", "lab");
+            ISnmpListener second = fathom.Agents.Create("replay");
             Assert.NotSame(first, second);
             Assert.Equal("recorded", await SysName(second, "lab"));
             await Assert.ThrowsAsync<SnmpUnreachableException>(() => SysName(second, "public"));
 
-            // Taken out, it is gone from the context and its socket is closed.
-            context.Set("Agents:replay", null);
-            Assert.Throws<InvalidOperationException>(() => context.Agents.Create("replay"));
+            // Taken out, it is gone from the host and its socket is closed.
+            fathom.Set("Agents:replay", null);
+            Assert.Throws<InvalidOperationException>(() => fathom.Agents.Create("replay"));
             await Assert.ThrowsAsync<SnmpUnreachableException>(() => SysName(second, "lab"));
         }
         finally
@@ -84,7 +84,7 @@ public class AgentFollowingTests
         }
     }
 
-    /// <summary><b>1606.</b> An agent that cannot be bound is said by name, and the context and its other agents carry on.</summary>
+    /// <summary><b>1606.</b> An agent that cannot be bound is said by name, and the host and its other agents carry on.</summary>
     [Fact]
     public async Task An_agent_that_cannot_be_bound_is_logged_and_the_others_still_serve()
     {
@@ -95,11 +95,11 @@ public class AgentFollowingTests
             System.SaveSnmprec(recording);
             string broken = Path.Combine(folder, "broken.json");
             await File.WriteAllTextAsync(broken, "{ not a variable set", TestContext.Current.CancellationToken);
-            await using FathomContext context = FathomContext.From(new FathomConfiguration(), services => services.AddFakeLogging());
-            var log = context.Services.GetRequiredService<FakeLogCollector>();
-            await context.StartAsync(TestContext.Current.CancellationToken);
+            await using FathomHost fathom = FathomHost.From(new FathomConfig(), services => services.AddFakeLogging());
+            var log = fathom.Services.GetRequiredService<FakeLogCollector>();
+            await fathom.StartAsync(TestContext.Current.CancellationToken);
 
-            context.Set(new Dictionary<string, object?>
+            fathom.Set(new Dictionary<string, object?>
             {
                 ["Agents:good:Bind"] = "127.0.0.1:0",
                 ["Agents:good:Serves"] = recording,
@@ -108,7 +108,7 @@ public class AgentFollowingTests
             });
 
             Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1606 && record.Message.Contains("'lost'", StringComparison.Ordinal));
-            Assert.Equal("recorded", await SysName(context.Agents.Create("good"), "public"));
+            Assert.Equal("recorded", await SysName(fathom.Agents.Create("good"), "public"));
         }
         finally
         {

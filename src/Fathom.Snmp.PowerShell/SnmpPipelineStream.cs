@@ -12,7 +12,7 @@ namespace Fathom.PowerShell;
 /// against; a cmdlet writes from the pipeline thread only, so the stream is read there, one awaited move at a time.
 /// </summary>
 /// <remarks>
-/// While the next item is awaited, what the context logs goes out as it arrives (a rule at Warning is a warning
+/// While the next item is awaited, what the config logs goes out as it arrives (a rule at Warning is a warning
 /// record, a refused notification an error) — the wait is on both, and one wait on the log is kept across items,
 /// never one per item. The bar is a count, since a stream has no length: how many, and the last.
 /// </remarks>
@@ -23,17 +23,17 @@ internal static class SnmpPipelineStream
     /// fires or <paramref name="first"/> have gone; disposes the cursor and answers how many went.
     /// </summary>
     /// <param name="cmdlet">The cmdlet writing.</param>
-    /// <param name="context">The context whose log is relayed meanwhile.</param>
+    /// <param name="fathom">The config whose log is relayed meanwhile.</param>
     /// <param name="reading">The cursor; this disposes it.</param>
     /// <param name="first">Stop after this many; never when <see langword="null"/>.</param>
     /// <param name="activity">The progress bar's activity.</param>
     /// <param name="noun">What is counted, plural (<c>sample(s)</c>).</param>
     /// <param name="last">The last item, as the bar names it.</param>
     /// <param name="stopping">The pipeline's stop, and any limit of the cmdlet's own.</param>
-    public static int Write<T>(PSCmdlet cmdlet, FathomContext context, IAsyncEnumerator<T> reading, int? first,
+    public static int Write<T>(PSCmdlet cmdlet, FathomHost fathom, IAsyncEnumerator<T> reading, int? first,
         string activity, string noun, Func<T, string> last, CancellationToken stopping)
     {
-        PowerShellLoggerProvider? log = PowerShellLog.Of(context);
+        PowerShellLoggerProvider? log = PowerShellLog.Of(fathom);
         Task<bool>? logged = null;
         int written = 0;
         long since = TimeProvider.System.GetTimestamp();
@@ -46,13 +46,13 @@ internal static class SnmpPipelineStream
                 {
                     logged ??= log.Records.WaitToReadAsync(stopping).AsTask();
                     if (Task.WhenAny(next, logged).GetAwaiter().GetResult() == next) break;
-                    if (!logged.IsCompletedSuccessfully || !logged.Result) log = null;    // stopped, or the context ended: nothing more to wait for
+                    if (!logged.IsCompletedSuccessfully || !logged.Result) log = null;    // stopped, or the config ended: nothing more to wait for
                     logged = null;
-                    cmdlet.WriteLog(context);
+                    cmdlet.WriteLog(fathom);
                 }
 
                 if (!next.GetAwaiter().GetResult()) break;
-                cmdlet.WriteLog(context);
+                cmdlet.WriteLog(fathom);
                 T current = reading.Current;
                 // Whole: a notification is also the list of its varbinds, and is one object on the pipeline.
                 cmdlet.WriteObject(current, enumerateCollection: false);
@@ -74,20 +74,20 @@ internal static class SnmpPipelineStream
             reading.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
-        cmdlet.WriteLog(context);
-        if (written == first) Settle(cmdlet, context, log);
+        cmdlet.WriteLog(fathom);
+        if (written == first) Settle(cmdlet, fathom, log);
         return written;
     }
 
     // What the rules say of the last items is logged beside this stream, not in it, so when -First ends the command the
     // record may be a moment away: written by the next command, it was read as that command's (beta PSB-013).
-    private static void Settle(PSCmdlet cmdlet, FathomContext context, PowerShellLoggerProvider? log)
+    private static void Settle(PSCmdlet cmdlet, FathomHost fathom, PowerShellLoggerProvider? log)
     {
-        if (log is null || !context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Watches.Values.Any(watch => watch.Rules.Count > 0)) return;
+        if (log is null || !fathom.Services.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Watches.Values.Any(watch => watch.Rules.Count > 0)) return;
         using var moment = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), TimeProvider.System);
         try
         {
-            while (log.Records.WaitToReadAsync(moment.Token).AsTask().GetAwaiter().GetResult()) cmdlet.WriteLog(context);
+            while (log.Records.WaitToReadAsync(moment.Token).AsTask().GetAwaiter().GetResult()) cmdlet.WriteLog(fathom);
         }
         catch (OperationCanceledException) { /* the moment is over */ }
     }

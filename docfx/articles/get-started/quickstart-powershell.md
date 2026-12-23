@@ -35,12 +35,12 @@ Import-Module -Name ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.p
 
 ## 3. Point the session at the lab
 
-The session's **context** is the configuration it reads by. `lab.yaml` names the two switches;
-[Configuration files](../powershell/09-config-files.md) shows what it says, and the cmdlets that build the same
-context without a file:
+The session's **config** is what it reads by. `lab.yaml` names the two switches;
+[Config files](../powershell/09-config-files.md) shows what it says, and the cmdlets that build the same
+config without a file:
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 ```
 
 ## 4. Read a device
@@ -79,10 +79,10 @@ Gi1/0/2         Down 0
 
 ## 6. Ask every device at once
 
-The context's tree pipes into any device cmdlet. `Test-SnmpTarget` pings each device and asks it its name:
+The config's tree pipes into any device cmdlet. `Test-SnmpTarget` pings each device and asks it its name:
 
 ```powershell
-(Get-FathomContext).Environments | Test-SnmpTarget | Sort-Object -Property SysName | Format-Table -Property Target, Answers, SysName, UpTime
+(Get-FathomConfig).Environments | Test-SnmpTarget | Sort-Object -Property SysName | Format-Table -Property Target, Answers, SysName, UpTime
 ```
 
 ```Output
@@ -96,7 +96,7 @@ When you are done, press Ctrl+C in the lab's terminal.
 
 ## Next steps
 
-- [Fathom for PowerShell](../powershell/index.md) — the numbered path, from this lab to the configuration file.
+- [Fathom for PowerShell](../powershell/index.md) — the numbered path, from this lab to the config file.
 - [PowerShell cookbook](../powershell/cookbook.md) — one task per recipe, against the same lab.
 - [Cmdlet reference](../../powershell/Fathom.md) — every cmdlet and parameter.
 

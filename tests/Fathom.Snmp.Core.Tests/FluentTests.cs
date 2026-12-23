@@ -9,15 +9,15 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The fluent configuration, top to bottom, and where every word lands.</b> One expression writes the whole
-/// graph; the context composes it; each word is then read back from the thing that carries it -- the target
+/// <b>The fluent config, top to bottom, and where every word lands.</b> One expression writes the whole
+/// graph; the host composes it; each word is then read back from the thing that carries it -- the target
 /// record for the reach words, the node for the cadence, the branch for its own word, the profile for a minted
 /// channel, the host's logging for the levels, the plane for the rules. The same graph a YAML file binds to, so
 /// what holds here holds for a file.
 /// </summary>
 public sealed class FluentTests
 {
-    private static FathomConfiguration Configuration() => new FathomConfiguration()
+    private static FathomConfig Configuration() => new FathomConfig()
         .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase")
         .Environment("lab", lab => lab
             .WithInterval(TimeSpan.FromSeconds(2)).WithStagger(TimeSpan.FromSeconds(1))
@@ -43,8 +43,8 @@ public sealed class FluentTests
     [Fact]
     public void The_reach_words_cascade_and_the_nearest_wins()
     {
-        using FathomContext context = FathomContext.From(Configuration());
-        FathomEnvironments root = context.Environments;
+        using FathomHost fathom = FathomHost.From(Configuration());
+        FathomEnvironments root = fathom.Environments;
 
         SnmpTarget coreOne = root.Targets["core-1"].Target;                                         // says nothing: the environment's words
         FathomTargetResilience coreOneWords = root.Targets["core-1"].Resilience;
@@ -78,8 +78,8 @@ public sealed class FluentTests
     [Fact]
     public void The_cadence_lands_on_the_node_and_the_branch_keeps_its_own_word()
     {
-        using FathomContext context = FathomContext.From(Configuration());
-        FathomEnvironment lab = context.Environments["lab"];
+        using FathomHost fathom = FathomHost.From(Configuration());
+        FathomEnvironment lab = fathom.Environments["lab"];
 
         Assert.Equal(TimeSpan.FromSeconds(2), lab.PollOverrides!.Interval);
         Assert.Equal(TimeSpan.FromSeconds(1), lab.PollOverrides.Stagger);
@@ -93,11 +93,11 @@ public sealed class FluentTests
         Assert.Null(coreOne.Variables.Single(branch => branch.Branch.Name == "system").PollOverrides?.Interval);
 
         // A plan with no cadence of its own arriving at the ifTable branch takes the branch's word over dc-a's over the environment's.
-        FathomPollPlan plan = new FathomPollPlan([context.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5))
+        FathomPollPlan plan = new FathomPollPlan([fathom.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5))
             .With(lab.PollOverrides).With(lab.Scopes["dc-a"].PollOverrides).With(coreOne.PollOverrides);
         Assert.Equal(TimeSpan.FromSeconds(3), ifTable.Refine(plan).Interval);
         // A variable's own cadence passes every one of them untouched.
-        FathomPollPlan fixedPlan = new FathomPollPlan([context.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5)) { IntervalFixed = true };
+        FathomPollPlan fixedPlan = new FathomPollPlan([fathom.Mib.Reference("ifInOctets")], TimeSpan.FromMinutes(5)) { IntervalFixed = true };
         Assert.Equal(TimeSpan.FromMinutes(5), ifTable.Refine(fixedPlan.With(lab.PollOverrides).With(lab.Scopes["dc-a"].PollOverrides)).Interval);
     }
 
@@ -105,7 +105,7 @@ public sealed class FluentTests
     public void A_breaker_named_without_settings_is_still_a_breaker()
     {
         // The word alone means "a breaker, with the defaults" -- it must not depend on a configure delegate.
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithBreaker());
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.WithBreaker());
 
         Assert.NotNull(configuration.Environments["lab"].Breaker);
     }
@@ -113,19 +113,19 @@ public sealed class FluentTests
     [Fact]
     public void A_profile_is_minted_with_its_own_words_and_is_not_polled()
     {
-        using FathomContext context = FathomContext.From(Configuration());
+        using FathomHost fathom = FathomHost.From(Configuration());
 
-        SnmpTarget vault = context.Channels.Create("vault").Target;
+        SnmpTarget vault = fathom.Channels.Create("vault").Target;
         Assert.Equal("vault-ro", vault.Community.Reveal());
-        Assert.Equal(["vault"], context.Environments[FathomConfiguration.DefaultEnvironment].Targets.Select(target => target.Name));   // a top-level target is the default environment's
-        Assert.Equal(context.Channels.Create("vault").Target, context.Services.GetRequiredKeyedService<ISnmpChannel>("vault").Target);   // the keyed service is the same device
+        Assert.Equal(["vault"], fathom.Environments[FathomConfig.DefaultEnvironment].Targets.Select(target => target.Name));   // a top-level target is the default environment's
+        Assert.Equal(fathom.Channels.Create("vault").Target, fathom.Services.GetRequiredKeyedService<ISnmpChannel>("vault").Target);   // the keyed service is the same device
     }
 
     [Fact]
     public void Logging_words_become_the_hosts_filter_rules_by_category()
     {
-        using FathomContext context = FathomContext.From(Configuration());
-        LoggerFilterOptions filters = context.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value;
+        using FathomHost fathom = FathomHost.From(Configuration());
+        LoggerFilterOptions filters = fathom.Services.GetRequiredService<IOptions<LoggerFilterOptions>>().Value;
 
         Assert.Contains(filters.Rules, rule => rule.CategoryName == "Fathom.Reads.lab" && rule.LogLevel == LogLevel.Warning);
         Assert.Contains(filters.Rules, rule => rule.CategoryName == "Fathom.Wire.lab" && rule.LogLevel == LogLevel.Error);
@@ -135,26 +135,26 @@ public sealed class FluentTests
     [Fact]
     public void The_watch_and_its_rule_and_the_receiver_are_the_configurations()
     {
-        using FathomContext context = FathomContext.From(Configuration());
+        using FathomHost fathom = FathomHost.From(Configuration());
 
-        Assert.NotNull(context.Plane);                                                       // the configuration pulls, so there is a plane
-        FathomWatchOptions watch = context.Options.Watches["counters"];
-        SnmpVariableOptions counters = context.Options.Environments["lab"].Variables.Single(v => v.Objects[0] == "sysUpTime.0");
+        Assert.NotNull(fathom.Plane);                                                       // the config pulls, so there is a plane
+        FathomWatchOptions watch = fathom.Options.Watches["counters"];
+        SnmpVariableOptions counters = fathom.Options.Environments["lab"].Variables.Single(v => v.Objects[0] == "sysUpTime.0");
         Assert.Equal(["sysUpTime.0", "ifInOctets.1"], counters.Objects);
         Assert.Equal(TimeSpan.FromSeconds(1), counters.Interval);
         Assert.Equal("busy port", Assert.Single(watch.Rules).Message);
-        Assert.Equal(256, context.Options.Receivers["traps"].Buffer);
+        Assert.Equal(256, fathom.Options.Receivers["traps"].Buffer);
     }
 
     [Fact]
     public void The_fluent_configuration_and_the_file_are_one_graph()
     {
-        FathomConfiguration written = Configuration();
-        FathomConfiguration rebound = FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(written));
+        FathomConfig written = Configuration();
+        FathomConfig rebound = FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(written));
 
-        Assert.Equal(FathomConfiguration.ToJson(written), FathomConfiguration.ToJson(rebound));   // through a dictionary and back: nothing lost
+        Assert.Equal(FathomConfig.ToJson(written), FathomConfig.ToJson(rebound));   // through a dictionary and back: nothing lost
         Assert.Equal(
-            FathomConfiguration.Declared(written).Select(t => t.ToString()),
-            FathomConfiguration.Declared(rebound).Select(t => t.ToString()));
+            FathomConfig.Declared(written).Select(t => t.ToString()),
+            FathomConfig.Declared(rebound).Select(t => t.ToString()));
     }
 }

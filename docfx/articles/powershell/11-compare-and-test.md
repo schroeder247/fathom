@@ -6,8 +6,8 @@ is `Compare-SnmpValue`; the second is `Test-SnmpTarget`.
 
 ## Prerequisites
 
-- The lab is running and the session's context is the lab's configuration, as in
-  [step 9](09-config-files.md): `Set-FathomContext -Path ./samples/Lab/lab.yaml`.
+- The lab is running and the session's config is the lab's, as in
+  [step 9](09-config-files.md): `Set-FathomConfig -Path ./samples/Lab/lab.yaml`.
 - [Step 4](04-write-safely.md): `Set-SnmpValue` and `-Confirm:$false`.
 
 ## What changed
@@ -27,7 +27,7 @@ Name                         Reference                SideIndicator Difference
 sysLocation.0                dc-a, rack 4             <>            dc-a, rack 9
 ```
 
-Each side is folded into one instant through the context's MIB and the two are compared object by object, one
+Each side is folded into one instant through the config's MIB and the two are compared object by object, one
 row per difference. `<>` means both reads hold the object with different values; `<=` is an object only the
 reference holds (a row that went), `=>` one only the difference holds (an interface that appeared). Nothing
 printed means nothing changed.
@@ -56,7 +56,7 @@ ifOutOctets.2                0                        <>            524288
 
 The port names differ, as they should; so do the counters, and so does `ifOperStatus.2`: core-1's second
 port is down and core-2's is up. A counter that moved is a difference too. `-ExcludeCounter` leaves the
-`Counter32` and `Counter64` objects out, so what is left is configuration drift rather than traffic:
+`Counter32` and `Counter64` objects out, so what is left is config drift rather than traffic:
 
 ```powershell
 Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable) -ExcludeCounter
@@ -76,8 +76,8 @@ with the way it was when [Export-SnmpSnapshot](../../powershell/Export-SnmpSnaps
 ## Is it up?
 
 `Test-SnmpTarget` follows PowerShell's `Test-*` rule: a device that does not answer is the *answer*, not a
-failure of the command. It pings the host, then reads `sysName.0` from the agent through the context's own
-channel factory, so a target that answers here is one the context's polls will reach.
+failure of the command. It pings the host, then reads `sysName.0` from the agent through the config's own
+channel factory, so a target that answers here is one the config's polls will reach.
 
 ```powershell
 Test-SnmpTarget -Target core-2 | Format-List -Property Target, EndPoint, Reachable, Answers, SysName, UpTime
@@ -94,16 +94,16 @@ UpTime    : 3.04:05:06
 
 ## Sweep the tree
 
-Every target of the context, one line each, none of them a failure. The configuration here adds a third target
+Every target of the config, one line each, none of them a failure. The config here adds a third target
 where nothing listens:
 
 ```powershell
-New-FathomContext | Set-FathomContext
+New-FathomConfig | Set-FathomConfig
 Add-FathomEnvironment -Name lab -Community public -Timeout 1s -Retries 0 | Out-Null
 Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
 Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
 Add-SnmpTarget -Name edge-9 -Address 127.0.0.1:1 -Environment lab -Scope dc-a | Out-Null
-(Get-FathomContext).Environments | Test-SnmpTarget | Sort-Object -Property Target | Format-Table -Property Target, Reachable, Answers, SysName, Error
+(Get-FathomConfig).Environments | Test-SnmpTarget | Sort-Object -Property Target | Format-Table -Property Target, Reachable, Answers, SysName, Error
 ```
 
 ```Output
@@ -119,10 +119,10 @@ The probes run side by side and arrive in whatever order they finish, so the lis
 wrong passphrase is not: the agent reports the bad digest); the rest of
 `Test-SnmpTarget`'s forms are on [its reference page](../../powershell/Test-SnmpTarget.md).
 
-The configuration those cmdlets wrote, as a file says it:
+The config those cmdlets wrote, as a file says it:
 
 ```powershell
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+(Get-FathomConfig).Options | Export-FathomConfig -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -146,7 +146,7 @@ Fathom:
 
 ## Next steps
 
-- [12. Build a configuration in the shell](12-build-a-configuration.md): the configuration a verb at a time.
+- [12. Build a config in the shell](12-build-a-config.md): the config a verb at a time.
 - Reference: [Compare-SnmpValue](../../powershell/Compare-SnmpValue.md) ·
   [Test-SnmpTarget](../../powershell/Test-SnmpTarget.md) ·
   [Invoke-SnmpWalk](../../powershell/Invoke-SnmpWalk.md)

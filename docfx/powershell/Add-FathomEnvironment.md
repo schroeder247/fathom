@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put an environment in the context: an address space, and the words everything in it inherits.
+Put an environment in the config: an address space, and the words everything in it inherits.
 
 ## SYNTAX
 
 ```
 Add-FathomEnvironment [-Name] <String> [-Community <String>] [-Version <SnmpVersion>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
  [-Interval <TimeSpan>] [-Variables <Object[]>] [-Policies <String[]>] [-Bind <String>]
- [-Context <FathomContext>] [<CommonParameters>]
+ [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomEnvironment puts the environment `Environments:<Name>` in the context. The words it says (community, version, v3 user, timeout, retries, interval) are the environment's, and every scope and target in it inherits them unless a nearer level says otherwise. -Variables says what every target in it pulls, and -Policies assigns policies, by name, to everything in it.
+Add-FathomEnvironment puts the environment `Environments:<Name>` in the config. The words it says (community, version, v3 user, timeout, retries, interval) are the environment's, and every scope and target in it inherits them unless a nearer level says otherwise. -Variables says what every target in it pulls, and -Policies assigns policies, by name, to everything in it.
 
-An environment the context already has is an error: Set-FathomEnvironment changes it. A configuration has no empty sections, so an environment that says nothing yet is not held until it has words, scopes or targets, and the cmdlet warns so. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+An environment the config already has is an error: Set-FathomEnvironment changes it. A config has no empty sections, so an environment that says nothing yet is not held until it has words, scopes or targets, and the cmdlet warns so. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -33,7 +33,7 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Add-FathomEnvironment -Name staging -Community public -Timeout 3s | Format-List -Property Name, Timeout
-Get-FathomConfiguration -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
+Get-FathomConfig -Effective | Where-Object -Property Source -EQ 'set in place' | ForEach-Object -Process { '{0} = {1}' -f $_.Key, $_.Value }
 ```
 
 ```Output
@@ -66,7 +66,7 @@ $refused[0].Exception.Message
 ```
 
 ```Output
-the context already has an environment 'lab'; Set-FathomEnvironment changes it, Remove-FathomEnvironment takes it out
+the config already has an environment 'lab'; Set-FathomEnvironment changes it, Remove-FathomEnvironment takes it out
 ```
 
 The lab is there already, so Add refuses it and says which verb changes it.
@@ -223,17 +223,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -249,7 +249,7 @@ A name, by property name.
 ## OUTPUTS
 
 ### Fathom.FathomEnvironmentOptions
-The environment as the context holds it, with its Name and Context.
+The environment as the config holds it, with its Name and Config.
 
 ## RELATED LINKS
 

@@ -6,13 +6,13 @@
     StreamConfigurationProvider seams over YamlDotNet's document model, resolving plain scalars by the YAML 1.2
     core schema so a JSON document read as YAML gives exactly what the JSON provider gives. A separate package
     because a host that reads JSON should not carry a YAML parser. Then the one stack a configuration file is read
-    with (AddFathomConfiguration), so the CLI, the PowerShell module and a host lay the same sources in the same order,
+    with (AddFathomConfig), so the CLI, the PowerShell module and a host lay the same sources in the same order,
     the generic host's, and follow them as they change: there is one way to read a configuration, not one per face.
   -->
   <PropertyGroup>
     <RootNamespace>Fathom</RootNamespace>
     <AssemblyName>Fathom.Snmp.Configuration</AssemblyName>
-    <Description>Every source a Fathom configuration is read from: YAML as a Microsoft.Extensions.Configuration source, JSON-compliant (AddYamlFile, AddYamlStream), and AddFathomConfiguration, the one stack every face reads a file with — the file in any format, its environment's overlay, the environment's variables and a credentials directory, farthest to closest, followed as they change.</Description>
+    <Description>Every source a Fathom config is read from: YAML as a Microsoft.Extensions.Configuration source, JSON-compliant (AddYamlFile, AddYamlStream), and AddFathomConfig, the one stack every face reads a file with — the file in any format, its environment's overlay, the environment's variables and a credentials directory, farthest to closest, followed as they change.</Description>
   </PropertyGroup>
   <ItemGroup>
     <!-- Core for the section's name, said once. -->

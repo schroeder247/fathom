@@ -8,24 +8,24 @@ using Microsoft.Extensions.Configuration;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// The configuration as a file in any format .NET's configuration reads — YAML, JSON and INI by extension, an environment
+/// The config as a file in any format .NET's config reads — YAML, JSON and INI by extension, an environment
 /// file (<c>.env</c>: <c>Fathom__…=value</c>, as <c>docker run --env-file</c> and systemd's <c>EnvironmentFile</c> take it),
 /// or a key-per-file directory (<c>-Format KeyPerFile</c>, as Docker and Kubernetes mount secrets) — the session's own
-/// configuration when none is given. <b>Credentials are redacted unless you ask for them.</b>
+/// config when none is given. <b>Credentials are redacted unless you ask for them.</b>
 /// </summary>
 /// <remarks>
 /// A file is a thing that gets committed, pasted into a ticket and attached to an email, so the safe form is
 /// the one that composes and the round-trippable one is asked for by name (<c>-IncludeSecret</c>). This is
-/// the same rule the <c>/configuration</c> endpoint follows; defect id C1 named this cmdlet as "the same leak by
+/// the same rule the <c>/config</c> endpoint follows; defect id C1 named this cmdlet as "the same leak by
 /// another door", and for a while it still was.
 /// </remarks>
-[Cmdlet(VerbsData.Export, "FathomConfiguration", SupportsShouldProcess = true)]
-public sealed class ExportFathomConfigurationCommand : FathomCmdlet
+[Cmdlet(VerbsData.Export, "FathomConfig", SupportsShouldProcess = true)]
+public sealed class ExportFathomConfigCommand : FathomCmdlet
 {
-    /// <summary>The configuration to write — a hashtable is one; the session's own when none is given.</summary>
+    /// <summary>The config to write — a hashtable is one; the session's own when none is given.</summary>
     [Parameter(ValueFromPipeline = true)]
-    [FathomConfigurationTransformation]
-    public FathomConfiguration? Configuration { get; set; }
+    [FathomConfigTransformation]
+    public FathomConfig? InputObject { get; set; }
 
     /// <summary>The file, or for <c>-Format KeyPerFile</c> the directory.</summary>
     [Parameter(Mandatory = true, Position = 0)]
@@ -33,12 +33,12 @@ public sealed class ExportFathomConfigurationCommand : FathomCmdlet
 
     /// <summary>The format; by default the file's extension says it (<c>.yaml</c>, <c>.yml</c>, <c>.json</c>, <c>.ini</c>, <c>.env</c>).</summary>
     [Parameter]
-    public FathomConfigurationFormat? Format { get; set; }
+    public FathomConfigFormat? Format { get; set; }
 
     /// <summary>
-    /// Write the credentials as they are, so the file can be read back by <c>Set-FathomContext -Path</c> or
-    /// <c>New-FathomContext</c> and compose the same tree. Without it every secret is written as <c>***</c> and the file is a description
-    /// of the estate rather than a working configuration.
+    /// Write the credentials as they are, so the file can be read back by <c>Set-FathomConfig -Path</c> or
+    /// <c>New-FathomConfig</c> and compose the same tree. Without it every secret is written as <c>***</c> and the file is a description
+    /// of the estate rather than a working config.
     /// </summary>
     [Parameter]
     public SwitchParameter IncludeSecret { get; set; }
@@ -51,98 +51,28 @@ public sealed class ExportFathomConfigurationCommand : FathomCmdlet
     protected override void ProcessRecord()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
-        FathomConfiguration configuration = Configuration ?? Session.Options;
+        FathomConfig configuration = InputObject ?? Session.Options;
         if (NoClobber && File.Exists(path))
         {
             ThrowTerminatingError(new ErrorRecord(
-                new IOException($"'{path}' already exists, and -NoClobber says not to replace it"), "ConfigurationExists", ErrorCategory.ResourceExists, path));
+                new IOException($"'{path}' already exists, and -NoClobber says not to replace it"), "ConfigExists", ErrorCategory.ResourceExists, path));
             return;
         }
 
-        if (!ShouldProcess(path, IncludeSecret ? "Write the configuration, credentials included" : "Write the configuration, credentials redacted")) return;
+        if (!ShouldProcess(path, IncludeSecret ? "Write the config, credentials included" : "Write the config, credentials redacted")) return;
         try
         {
-            FathomConfigurationFiles.Write(configuration, path, Format ?? FathomConfigurationFiles.FormatOf(path), IncludeSecret.IsPresent);
+            FathomConfigFiles.Write(configuration, path, Format ?? FathomConfigFiles.FormatOf(path), IncludeSecret.IsPresent);
         }
         catch (Exception refused) when (refused is ArgumentException or IOException or FormatException)
         {
-            ThrowTerminatingError(new ErrorRecord(refused, "ConfigurationNotWritten", ErrorCategory.WriteError, path));
+            ThrowTerminatingError(new ErrorRecord(refused, "ConfigNotWritten", ErrorCategory.WriteError, path));
         }
     }
 }
 
-/// <summary>
-/// <b>The session's configuration — as written, or as in force with where each value came from.</b> Without a
-/// switch, the configuration the context was made from and written to since, its secrets withheld (the context's
-/// <c>Options</c>). With <c>-Effective</c>, every key in force with the source that supplied it — the file, the
-/// environment, a key set in place, a default. With <c>-Target</c>, one target's settled words, each with the level
-/// of the tree or the policy that settled it.
-/// </summary>
-/// <example>
-///   <code>Get-FathomConfiguration -Target core-1</code>
-/// </example>
-[Cmdlet(VerbsCommon.Get, "FathomConfiguration", DefaultParameterSetName = "Configuration")]
-[OutputType(typeof(FathomConfiguration), ParameterSetName = ["Configuration"])]
-[OutputType(typeof(FathomEffectiveValue), ParameterSetName = ["Effective"])]
-[OutputType(typeof(FathomEffectiveSetting), ParameterSetName = ["Target"])]
-[OutputType(typeof(System.Collections.Specialized.OrderedDictionary), ParameterSetName = ["Hashtable"])]
-public sealed class GetFathomConfigurationCommand : FathomCmdlet
-{
-    /// <summary>
-    /// The configuration as an ordered hashtable — the shape a person writes in the shell, so <c>ConvertTo-Json</c> and <c>ConvertFrom-Json -AsHashtable</c> carry it. Its secrets are <c>***</c>
-    /// unless <c>-IncludeSecret</c>.
-    /// </summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Hashtable")]
-    public SwitchParameter AsHashtable { get; set; }
-
-    /// <summary>With <c>-AsHashtable</c>, the credentials as they are, so the hashtable sets the same context again.</summary>
-    [Parameter(ParameterSetName = "Hashtable")]
-    public SwitchParameter IncludeSecret { get; set; }
-
-    /// <summary>Every key in force, with the source that supplied it.</summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Effective")]
-    [Parameter(ParameterSetName = "Target")]
-    public SwitchParameter Effective { get; set; }
-
-    /// <summary>One target's settled words, each with where it came from: a name in the context or its path.</summary>
-    [Parameter(Mandatory = true, ParameterSetName = "Target")]
-    [ArgumentCompleter(typeof(SnmpTargetCompleter))]
-    public string Target { get; set; } = string.Empty;
-
-    /// <inheritdoc/>
-    protected override void ProcessRecord()
-    {
-        FathomContext context = Session;
-        switch (ParameterSetName)
-        {
-            case "Target":
-                try
-                {
-                    WriteObject(context.GetEffectiveSettings(Target), enumerateCollection: true);
-                }
-                catch (KeyNotFoundException unknown)
-                {
-                    WriteError(new ErrorRecord(unknown, "TargetNotDeclared", ErrorCategory.ObjectNotFound, Target));
-                }
-
-                break;
-            case "Effective":
-                WriteObject(context.GetEffectiveConfiguration(), enumerateCollection: true);
-                break;
-            case "Hashtable":
-                WriteObject(FathomConfigurationFiles.Ordered(IncludeSecret
-                    ? FathomConfiguration.ToDictionary(context.Options)
-                    : FathomConfiguration.ToRedactedDictionary(context.Options)));
-                break;
-            default:
-                WriteObject(context.Options);
-                break;
-        }
-    }
-}
-
-/// <summary>The formats .NET's configuration reads, as <c>Export-FathomConfiguration</c> writes them.</summary>
-public enum FathomConfigurationFormat
+/// <summary>The formats .NET's config reads, as <c>Export-FathomConfig</c> writes them.</summary>
+public enum FathomConfigFormat
 {
     /// <summary>YAML (<c>.yaml</c>, <c>.yml</c>), read with <c>Fathom.Snmp.Configuration</c>.</summary>
     Yaml,
@@ -161,80 +91,80 @@ public enum FathomConfigurationFormat
 }
 
 /// <summary>
-/// Reading and writing the configuration as a file. Reading is the framework's own providers, one per format, with the
+/// Reading and writing the config as a file. Reading is the framework's own providers, one per format, with the
 /// environment over the file as a host has it; writing is the inverse of each, so what is written reads back the same.
 /// </summary>
-internal static class FathomConfigurationFiles
+internal static class FathomConfigFiles
 {
     private static readonly System.Text.Json.JsonSerializerOptions Indented = new() { WriteIndented = true };
 
     /// <summary>
-    /// The configuration in a file, read the one way every face reads one (<see cref="FathomConfigurationFile.Read"/>): the
+    /// The config in a file, read the one way every face reads one (<see cref="FathomConfigFile.Read"/>): the
     /// file in any format, its environment's overlay, the environment's variables and the credentials directory, followed
-    /// as they change. The root, so a context made from it names each key's source.
+    /// as they change. The root, so a config made from it names each key's source.
     /// </summary>
     /// <param name="path">The file, or the key-per-file directory.</param>
     /// <param name="reloadOnChange">Whether the files are followed as they are saved.</param>
-    public static IConfigurationRoot Read(string path, bool reloadOnChange = true) => FathomConfigurationFile.Read(path, reloadOnChange);
+    public static IConfigurationRoot Read(string path, bool reloadOnChange = true) => FathomConfigFile.Read(path, reloadOnChange);
 
     /// <summary>
-    /// JSON text, read by the framework's JSON provider: the configuration's own shape, or a whole file's with its
-    /// <c>Fathom</c> root, read as that section (<c>Fathom</c> is never a key of the configuration, so the two cannot be confused).
+    /// JSON text, read by the framework's JSON provider: the config's own shape, or a whole file's with its
+    /// <c>Fathom</c> root, read as that section (<c>Fathom</c> is never a key of the config, so the two cannot be confused).
     /// </summary>
     /// <param name="json">The text.</param>
     /// <exception cref="FormatException">The text is not JSON.</exception>
     public static IConfiguration FromJson(string json)
     {
         IConfigurationRoot root = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json))).Build();
-        return root.GetSection(FathomConfiguration.Section) is { } section && section.Exists() ? section : root;
+        return root.GetSection(FathomConfig.Section) is { } section && section.Exists() ? section : root;
     }
 
     /// <summary>The format a path's extension says; a path with none, or one no format has, is refused naming the formats.</summary>
     /// <param name="path">The file.</param>
-    public static FathomConfigurationFormat FormatOf(string path) => System.IO.Path.GetExtension(path).ToUpperInvariant() switch
+    public static FathomConfigFormat FormatOf(string path) => System.IO.Path.GetExtension(path).ToUpperInvariant() switch
     {
-        ".YAML" or ".YML" => FathomConfigurationFormat.Yaml,
-        ".JSON" => FathomConfigurationFormat.Json,
-        ".INI" => FathomConfigurationFormat.Ini,
-        ".ENV" => FathomConfigurationFormat.Environment,
+        ".YAML" or ".YML" => FathomConfigFormat.Yaml,
+        ".JSON" => FathomConfigFormat.Json,
+        ".INI" => FathomConfigFormat.Ini,
+        ".ENV" => FathomConfigFormat.Environment,
         _ => throw new ArgumentException(
             $"'{path}': the extension says no format; use .yaml, .yml, .json, .ini or .env, or say -Format (KeyPerFile for a directory)", nameof(path)),
     };
 
-    /// <summary>Write the configuration in a format, redacted unless the caller asked for the secrets.</summary>
-    /// <param name="configuration">The configuration.</param>
-    /// <param name="path">The file, or for <see cref="FathomConfigurationFormat.KeyPerFile"/> the directory.</param>
+    /// <summary>Write the config in a format, redacted unless the caller asked for the secrets.</summary>
+    /// <param name="configuration">The config.</param>
+    /// <param name="path">The file, or for <see cref="FathomConfigFormat.KeyPerFile"/> the directory.</param>
     /// <param name="format">The format.</param>
     /// <param name="includeSecret">Whether the credentials are written as they are.</param>
-    public static void Write(FathomConfiguration configuration, string path, FathomConfigurationFormat format, bool includeSecret)
+    public static void Write(FathomConfig configuration, string path, FathomConfigFormat format, bool includeSecret)
     {
         IReadOnlyDictionary<string, object?> said = includeSecret
-            ? FathomConfiguration.ToDictionary(configuration)
-            : FathomConfiguration.ToRedactedDictionary(configuration);
-        var whole = new Dictionary<string, object?> { [FathomConfiguration.Section] = said };
+            ? FathomConfig.ToDictionary(configuration)
+            : FathomConfig.ToRedactedDictionary(configuration);
+        var whole = new Dictionary<string, object?> { [FathomConfig.Section] = said };
         switch (format)
         {
-            case FathomConfigurationFormat.Yaml:
+            case FathomConfigFormat.Yaml:
                 WriteText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole), includeSecret);
                 break;
-            case FathomConfigurationFormat.Json:
+            case FathomConfigFormat.Json:
                 WriteText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented), includeSecret);
                 break;
-            case FathomConfigurationFormat.Ini:
+            case FathomConfigFormat.Ini:
                 WriteText(path, Ini(Keys(whole)), includeSecret);
                 break;
-            case FathomConfigurationFormat.Environment:
+            case FathomConfigFormat.Environment:
                 WriteText(path, string.Concat(Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}{Environment.NewLine}")), includeSecret);
                 break;
-            case FathomConfigurationFormat.KeyPerFile:
+            case FathomConfigFormat.KeyPerFile:
                 KeyPerFile(path, Keys(whole), includeSecret);
                 break;
             default:
-                throw new ArgumentOutOfRangeException(nameof(format), format, "not a format the configuration is written in");
+                throw new ArgumentOutOfRangeException(nameof(format), format, "not a format the config is written in");
         }
     }
 
-    /// <summary>The configuration's dictionary as the shell's own ordered hashtables and arrays.</summary>
+    /// <summary>The config's dictionary as the shell's own ordered hashtables and arrays.</summary>
     /// <param name="value">The dictionary, or any value in it.</param>
     public static object? Ordered(object? value)
     {
@@ -326,7 +256,7 @@ internal static class FathomConfigurationFiles
         {
             string name = string.Join("__", key.Path);
             if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
-                throw new ArgumentException($"{string.Join(':', key.Path)}: the key cannot be a file name; write this configuration as YAML, JSON or INI", nameof(keys));
+                throw new ArgumentException($"{string.Join(':', key.Path)}: the key cannot be a file name; write this config as YAML, JSON or INI", nameof(keys));
             WriteText(System.IO.Path.Combine(directory, name), key.Value, secret);
         }
     }
@@ -409,7 +339,7 @@ internal static class FathomVariableArgument
         var variable = new SnmpVariableOptions();
         try
         {
-            FathomConfiguration.ToConfiguration(keys).Bind(variable, binder => binder.ErrorOnUnknownConfiguration = true);
+            FathomConfig.ToConfiguration(keys).Bind(variable, binder => binder.ErrorOnUnknownConfiguration = true);
         }
         catch (InvalidOperationException refused)
         {

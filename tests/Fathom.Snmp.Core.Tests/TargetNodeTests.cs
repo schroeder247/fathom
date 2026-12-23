@@ -68,7 +68,7 @@ public sealed class TargetNodeTests
     private static SnmpTarget Target(string name) => new() { Name = name, EndPoint = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 161) };
 
     private static IConfigurationRoot Section(Dictionary<string, object?> configuration)
-        => new ConfigurationBuilder().Add(new FathomConfigurationSource(configuration)).Build();
+        => new ConfigurationBuilder().Add(new FathomConfigSource(configuration)).Build();
 
     private static Dictionary<string, object?> Lab(params string[] targets) => new(StringComparer.OrdinalIgnoreCase)
     {

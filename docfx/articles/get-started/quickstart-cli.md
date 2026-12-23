@@ -112,9 +112,9 @@ what if: set ifAdminStatus.2 = down on 127.0.0.1:1161
 
 `--yes` writes without asking, which a script needs.
 
-## 6. A configuration makes it a powerhouse
+## 6. A config makes it a powerhouse
 
-Hand the CLI the same configuration the SDK and PowerShell read, and a target is a name in it, a scope a path in it, and
+Hand the CLI the same config the SDK and PowerShell read, and a target is a name in it, a scope a path in it, and
 the commands that work over a tree exist:
 
 ```bash
@@ -127,7 +127,7 @@ fathom watch --config samples/Lab/watch.yaml                  # what the configu
 fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 
-A word is first a name in the configuration and then an address, so `fathom get 127.0.0.1:1162 sysName --config
+A word is first a name in the config and then an address, so `fathom get 127.0.0.1:1162 sysName --config
 samples/Lab/lab.yaml` still reads the device at that address.
 
 ## When something is wrong

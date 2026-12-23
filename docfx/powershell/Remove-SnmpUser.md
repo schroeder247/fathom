@@ -10,17 +10,17 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Take an SNMPv3 user out of the context.
+Take an SNMPv3 user out of the config.
 
 ## SYNTAX
 
 ```
-Remove-SnmpUser [-Name] <String> [-Context <FathomContext>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Remove-SnmpUser [-Name] <String> [-Config <FathomHost>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Remove-SnmpUser takes an SNMPv3 user out of the context. A name the context does not have is an error. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there.
+Remove-SnmpUser takes an SNMPv3 user out of the config. A name the config does not have is an error. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -58,17 +58,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

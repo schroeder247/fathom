@@ -8,7 +8,7 @@ method.
 ## Prerequisites
 
 The Setup block from [Compose a request](compose-a-request.md#prerequisites): `channel`, `factory`,
-`target`, `context`, `services` (an `IServiceCollection` with `AddFathom()`); for §4 `loggers`, an `ILoggerFactory`;
+`target`, `fathom`, `services` (an `IServiceCollection` with `AddFathom()`); for §4 `loggers`, an `ILoggerFactory`;
 for §5 `values`, the `SnmpVariableSet` an agent serves ([Serve an agent](serve-an-agent.md)).
 
 ## 1. Stack the built-in channel decorators
@@ -75,7 +75,7 @@ reach through a decorated environment is decorated too.
 
 <!-- snippet: handlers-and-decorators-node -->
 ```csharp
-IFathomScope logged = context.Environments.Logged(loggers.CreateLogger("reads"));
+IFathomScope logged = fathom.Environments.Logged(loggers.CreateLogger("reads"));
 await foreach (SnmpVariableSample _ in logged["core-1"].GetAsync(["sysName"])) { }
 ```
 
@@ -110,7 +110,7 @@ ISnmpAgent guarded = new SnmpNetworkCommunities(agent, new Dictionary<string, st
 ```
 
 Your own is the interface: implement `HandleAsync(SnmpMessage, SnmpRequestContext, CancellationToken)` and
-return `null` to answer nothing, which is what an agent does for a bad community. `context with
+return `null` to answer nothing, which is what an agent does for a bad community. `host with
 { PrincipalVetted = true }` tells the agent beneath that the principal has been accepted already.
 
 ## 6. Know the order
@@ -120,7 +120,7 @@ return `null` to answer nothing, which is what an agent does for a bad community
 | channel decorators | one target's requests and samples | `AddSnmpChannelDecorator`, or `.AsReadOnly()` on a channel |
 | the resilience pipeline | one target's datagrams: retransmit, breaker, deadline, limits | beneath every channel, from the target's words — [Add resilience](resilience.md) |
 | node decorators | a tier of the tree and everything navigated from it | `.Logged(...)` |
-| agent decorators | every request an agent receives | `.WithVacm(...)`, `SnmpNetworkCommunities`, or the configuration's `Communities:` |
+| agent decorators | every request an agent receives | `.WithVacm(...)`, `SnmpNetworkCommunities`, or the config's `Communities:` |
 
 ## Next steps
 

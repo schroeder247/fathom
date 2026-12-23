@@ -4,7 +4,7 @@
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `resolve` turns a name into an OID and back, and `export` writes a monitoring template, and `snapshot` and `serve` record a device and play it back.
-With a configuration, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
+With a config, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
@@ -13,7 +13,7 @@ because the standard modules are compiled in.
 - The repository built with the .NET SDK `global.json` pins.
 - Something to talk to. Every output on this page comes from the lab: `dotnet run --project samples/Lab` serves
   two switches, `core-1` on `127.0.0.1:1161` and `core-2` on `127.0.0.1:1162` (community `public`, which on the
-  lab also writes), and `samples/Lab/lab.yaml` is the configuration that names them. Against a real target,
+  lab also writes), and `samples/Lab/lab.yaml` is the config that names them. Against a real target,
   substitute its address.
 
 ## Install and run
@@ -45,7 +45,7 @@ fathom <command> <target> [arguments] [options]
 
 A target is `host`, `host:port` or an IPv6 literal in brackets (`[::1]:1161`); port 161 is the default, and a host
 name resolves — through the SDK's channel factory, the path `Get-SnmpValue` takes — before anything is sent. With
-`--config`, a word is first a target or a scope path in the configuration and then an address. Options go anywhere
+`--config`, a word is first a target or a scope path in the config and then an address. Options go anywhere
 after the command.
 
 Every command explains itself, with examples:
@@ -86,15 +86,15 @@ prints the tool's version.
 | `--timeout <duration>` | `5s` | how long one exchange may take: `2s`, `500ms`, `00:00:02`, or seconds — as the module binds `-Timeout` |
 | `--retries <n>` | `2` | how many times a request is sent again after the first |
 | `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
-| `--config <file>` | `FATHOM_CONFIG`, else `fathom.yaml` in the per-user configuration folder | the configuration (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
+| `--config <file>` | `FATHOM_CONFIG`, else `fathom.yaml` in the per-user config folder | the config (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
 | `--output text\|table\|json\|jsonl\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
 | `--verbose`, `--quiet` | neither | the wire log (each request, each retransmit; for `serve`, each request answered or declined) on stderr; or stderr kept to failures |
 | `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
-| `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the configuration does not declare the user |
+| `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the config does not declare the user |
 | `--engine-id <hex>` | discovered | the agent's engine ID, when known: the keys are localized to it and discovery is skipped |
 
-A word given on the command line wins over the environment, which wins over the configuration file — beside a
-target the configuration names, too. A command's own options — `get --next`, `walk --page-size`, `set --yes`,
+A word given on the command line wins over the environment, which wins over the config file — beside a
+target the config names, too. A command's own options — `get --next`, `walk --page-size`, `set --yes`,
 `--what-if` and `--type`, `export --format` and `--template-name` — are under that command below. A target of `-`
 reads targets from standard input, one a line, as one scope: `cut -f1 hosts.tsv | fathom get - sysName`.
 
@@ -383,7 +383,7 @@ zabbix_export:
 ```
 
 Verifying the Zabbix template against a real server is [Verify a template in Zabbix](verify-in-zabbix.md). A scope
-of a configuration exports as the configuration says — see [With a configuration](#with-a-configuration).
+of a config exports as the config says — see [With a config](#with-a-config).
 
 ## Output formats
 
@@ -437,7 +437,7 @@ diagnostics and the log go to stderr, so stdout always parses.
 
 ## SNMPv3
 
-`--user` names the user, and implies `--snmp-version 3`. A user the configuration's `Security` section declares is
+`--user` names the user, and implies `--snmp-version 3`. A user the config's `Security` section declares is
 used as declared — its protocols and passphrases come from there:
 
 ```text
@@ -462,9 +462,9 @@ request is sent without discovering it first. A request that cannot work is refu
 `--auth-protocol`, a passphrase shorter than RFC 3414 allows, and — with no terminal — a passphrase in neither
 variable, naming the variable.
 
-## With a configuration
+## With a config
 
-Hand the CLI the same configuration the SDK and PowerShell read, and a target is a name in it, a scope a path in it,
+Hand the CLI the same config the SDK and PowerShell read, and a target is a name in it, a scope a path in it,
 and the commands that work over a tree exist. Every line then names its target:
 
 ```text
@@ -491,8 +491,8 @@ core-2	sysName.0 = core-2
 ```
 
 `get`, `walk`, `table`, `set` and `probe` take a target's name or a scope's path (`*` is every target); a word the
-configuration does not name is tried as an address. A name two devices share is refused, and
-the error lists the paths to choose from (`acme/core-1`, `globex/core-1`). A named target is read with the configuration's words — its community,
+config does not name is tried as an address. A name two devices share is refused, and
+the error lists the paths to choose from (`acme/core-1`, `globex/core-1`). A named target is read with the config's words — its community,
 version, user and reach; the options on the command line describe an address.
 
 `identify` asks every target of a scope what it is and which modules it implements:
@@ -534,14 +534,14 @@ Output:
 core-1:Gi1/0/1	core-2:Gi1/0/24
 ```
 
-`watch` runs the configuration's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
+`watch` runs the config's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
 `--watch <name>` prints only what one of its `Watches:` lets through, and a predicate narrows either, in the plane's
-grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's configuration pulls nothing,
+grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's config pulls nothing,
 so there it says `watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)`.
 
-`export` of a scope writes what the configuration says of it: a host per target and, per variable pulled there, a Zabbix
+`export` of a scope writes what the config says of it: a host per target and, per variable pulled there, a Zabbix
 template (`<template-name> - <variable>`) carrying the watches' rules about its items as triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
-interface uses, never the configuration's secret. As Prometheus, one module with the same `lookups` the module's export
+interface uses, never the config's secret. As Prometheus, one module with the same `lookups` the module's export
 writes.
 
 ```text
@@ -635,7 +635,7 @@ of your own, are [Extend an agent with AgentX](agentx.md).
 
 `trap` is `Send-SnmpTrap`: the notification by its MIB name (or a dotted OID), then its payload as pairs of an
 object and a value, each value typed by the MIB as `set` types it. The manager is an address — port 162 unless it
-gives one — or, with a configuration, a target's name; the community, version and v3 user are the same options
+gives one — or, with a config, a target's name; the community, version and v3 user are the same options
 every read takes. A sent trap prints nothing:
 
 ```text
@@ -650,7 +650,7 @@ fathom: 127.0.0.1:1199 did not acknowledge the inform within 2 attempt(s) of 1s:
 ```
 
 `traps` is `Receive-SnmpTrap`: it prints every trap and inform it hears, acknowledging each inform, until Ctrl-C or
-until `--first` have arrived. With no configuration it listens on port 162 of every address, which takes root (or
+until `--first` have arrived. With no config it listens on port 162 of every address, which takes root (or
 `CAP_NET_BIND_SERVICE`) as it does for snmptrapd; `--listen` says where instead:
 
 ```text
@@ -667,14 +667,14 @@ fathom: receiving on traps at 127.0.0.1:1162 until Ctrl-C
 
 The first line is a note on stderr; the notifications are standard output. `--output jsonl` writes each one as an
 object as it arrives — `at`, `source`, `version`, `kind`, `notification`, `uptime` and `payload` — and a community
-is never written. With a configuration, `traps` reads the receiver its `Receivers:` declares (name it when there
+is never written. With a config, `traps` reads the receiver its `Receivers:` declares (name it when there
 are several): its buffer, and the v3 users its `Security:` section declares, as a host's receiver does. A v1 trap
 arrives as RFC 3584 translates it, its agent address and enterprise in the payload.
 
-## Read the configuration back
+## Read the config back
 
 `config show` prints every key in force and the source that supplied it — the file (by its full path), environment
-variables, or `default` for a value the configuration's types hold that nobody said. A secret is shown as `***`:
+variables, or `default` for a value the config's types hold that nobody said. A secret is shown as `***`:
 
 ```text
 fathom config show --config samples/Lab/lab.yaml
@@ -722,8 +722,8 @@ A target a `Discover` found — a sweep, a service, an exploration — is shown 
 the words its `Discover` block gives say `discovery <service>`, and the levels above it name themselves as they do
 for a declared row.
 
-`config validate` composes the configuration and says so — exit `0` — or exits `2` with what is wrong and the key it
-is at, the same words a context or a host refuses it with:
+`config validate` composes the config and says so — exit `0` — or exits `2` with what is wrong and the key it
+is at, the same words the SDK refuses it with:
 
 ```text
 fathom config validate --config samples/Lab/lab.yaml
@@ -735,7 +735,7 @@ Output:
 samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
 ```
 
-A configuration that refers to secrets ([`secret://store/path`](../reference/config-file.md#secrets)) is validated
+A config that refers to secrets ([`secret://store/path`](../reference/config-file.md#secrets)) is validated
 without reading them, so a build with no way into the vault can check the file. `--resolve` reads them too, and exits
 `2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds; a file
 that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
@@ -752,7 +752,7 @@ fathom describe acmeSerial --mibs ./vendor-mibs/ACME-MIB.txt
 ## Compile vendor MIBs into types
 
 `fathom mib import` compiles MIB text into a signed assembly of its types in your cache, as `Import-SnmpMib` does, so
-every later run — the CLI, the module, a service reading the same configuration — has the module as types. A file
+every later run — the CLI, the module, a service reading the same config — has the module as types. A file
 finds what it imports among the files beside it; a directory compiles every file in it, says each one that does not
 compile, and exits `1` if any did not:
 
@@ -790,15 +790,15 @@ and `--verbose` says each one.
 `--scope all-users` writes the machine's cache instead, which needs elevation. `mib list` shows what the caches hold
 and whether each entry still holds (`current`, `stale` when its MIB text changed, `refused` when it does not
 verify); `mib verify` exits `0` when every entry holds and `1` with each that does not; `mib remove ACME-FAN-MIB`
-deletes a module's entry, asking first on a terminal (`--yes`, `--what-if` as for `set`). A configuration whose
+deletes a module's entry, asking first on a terminal (`--yes`, `--what-if` as for `set`). A config whose
 `Mibs` names MIB text is compiled the same way when a command opens it.
 
 An assembly is never shipped: a machine runs only the MIB code it compiled itself, so what you give another machine
 is the MIB text ([typed MIBs](typed-mibs.md#only-what-was-compiled-here-runs)).
 
-## What a configuration logs
+## What a config logs
 
-Results go to stdout; the context's log goes to stderr, through .NET's console logging provider, one line a record.
+Results go to stdout; the host's log goes to stderr, through .NET's console logging provider, one line a record.
 So a watch's rule that matches, a policy's audit, a `log` sink and a poll that failed are lines an operator sees,
 and `fathom watch --config fathom.yaml > samples.tsv` keeps the samples file clean:
 
@@ -808,8 +808,8 @@ warn: Fathom.Rules.acme[1010] port is down: acme/hq/core-1 ifOperStatus.2 = 2 at
 
 What a command already reports as its own outcome — a read's wire, its span and the resilience pipeline's
 telemetry — is not said again, so a read that answers writes nothing to stderr, as the module's cmdlets do. The
-configuration's `Logging` section filters the rest — Information and up by default, `Logging: { Level: Warning }` for
-warnings only — and the context enables redaction, so a community or a passphrase a record carries as structured
+config's `Logging` section filters the rest — Information and up by default, `Logging: { Level: Warning }` for
+warnings only — and the host enables redaction, so a community or a passphrase a record carries as structured
 state is erased before it is written.
 
 ## Send telemetry to a collector
@@ -889,4 +889,4 @@ fathom completion pwsh >> $PROFILE
 
 - [Quickstart: the CLI](../get-started/quickstart-cli.md)
 - [Verify a template in Zabbix](verify-in-zabbix.md)
-- [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session context
+- [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session host

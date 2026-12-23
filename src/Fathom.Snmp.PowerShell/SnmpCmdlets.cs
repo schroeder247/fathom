@@ -8,15 +8,15 @@ using Microsoft.Extensions.DependencyInjection;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// What every cmdlet here needs: a device to talk to, and the session's context to talk through.
+/// What every cmdlet here needs: a device to talk to, and the session's config to talk through.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>Everything comes from the context.</b> The channel is minted by the context's factory over its one
-/// socket set — a socket set per invocation would run a busy host out of ports — with the context's MIB
+/// <b>Everything comes from the config.</b> The channel is minted by the config's factory over its one
+/// socket set — a socket set per invocation would run a busy host out of ports — with the config's MIB
 /// deserialising on reception and its logging policy applied, so a read from the shell is the same read the
-/// tree makes. Names resolve against the context's MIB; a target name resolves against the context's tree.
-/// The module holds no state of its own: what a session has, its context has.
+/// tree makes. Names resolve against the config's MIB; a target name resolves against the config's tree.
+/// The module holds no state of its own: what a session has, its config has.
 /// </para>
 /// <para>
 /// Every verb is named through the <c>Verbs*</c> constants rather than as a string, so an unapproved
@@ -32,9 +32,9 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 
     private IDisposable? _listening;
 
-    // The words said on the command line, bound before the first record: what overrides a device the context holds. A
-    // word bound from a piped row's property is that row's, and a row naming a device the context holds (Get-SnmpTarget's
-    // output) echoes its configuration, unset words and all (beta DOCS-001).
+    // The words said on the command line, bound before the first record: what overrides a device the config holds. A
+    // word bound from a piped row's property is that row's, and a row naming a device the config holds (Get-SnmpTarget's
+    // output) echoes its config, unset words and all (beta DOCS-001).
     private HashSet<string> _said = [];
 
     /// <summary>
@@ -73,11 +73,11 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     }
 
     /// <summary>
-    /// The device: a target's name in the context (<c>core-1</c>), an address (<c>host</c>, <c>host:port</c>,
+    /// The device: a target's name in the config (<c>core-1</c>), an address (<c>host</c>, <c>host:port</c>,
     /// <c>[::1]:161</c>), a <see cref="SnmpTarget"/>, a node of the tree, or a row with a <c>Target</c>,
     /// <c>Address</c>, <c>ComputerName</c>, <c>HostName</c>, <c>IPAddress</c>, <c>Host</c> or <c>Name</c>
     /// column — so the tree and a spreadsheet both pipe straight into a read:
-    /// <c>(Get-FathomContext).Environments | Get-SnmpValue sysName.0</c>,
+    /// <c>(Get-FathomConfig).Environments | Get-SnmpValue sysName.0</c>,
     /// <c>Import-Csv hosts.csv | Get-SnmpValue -Object sysName.0</c>.
     /// </summary>
     [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true, ParameterSetName = "Device")]
@@ -114,7 +114,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     public SnmpVersion? Version { get; set; }
 
     /// <summary>
-    /// For SNMPv3: a user the context declares (<c>Set-FathomContext</c> with a <c>Security</c> section), by
+    /// For SNMPv3: a user the config declares (<c>Set-FathomConfig</c> with a <c>Security</c> section), by
     /// name. Naming one implies <c>-Version V3</c>. Passphrases never travel as parameters.
     /// </summary>
     [Parameter(ValueFromPipelineByPropertyName = true)]
@@ -197,24 +197,24 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         _ => null,
     };
 
-    /// <summary>The modules the context knows as types: what a name's compiled shape is looked up in.</summary>
+    /// <summary>The modules the config knows as types: what a name's compiled shape is looked up in.</summary>
     protected internal MibTypes Types => Session.Types;
 
     /// <summary>The target this invocation addresses.</summary>
     protected SnmpTarget Device => Resolve(Target);
 
-    /// <summary>A channel to it, minted by the context.</summary>
+    /// <summary>A channel to it, minted by the config.</summary>
     protected ISnmpChannel Open() => Session.Channels.Create(Device);
 
-    // A device the context holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
-    // configuration says it is, with this call's words over it (Override). A node piped from a scope took the
-    // configuration's words alone, so -Timeout, -Retries and -Community applied to `-Target core-1` and not to
+    // A device the config holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
+    // config says it is, with this call's words over it (Override). A node piped from a scope took the
+    // config's words alone, so -Timeout, -Retries and -Community applied to `-Target core-1` and not to
     // `$scope | Get-SnmpValue`, the same device.
     private SnmpTarget Resolve(object target) => (target is PSObject wrapped ? wrapped.BaseObject : target) switch
     {
         SnmpTarget device => device,
         IFathomTargetNode node => Override(node.Target, held: true),
-        // A neighbour heard on LLDP: the device it names when that is in the context, else the address it is managed at.
+        // A neighbour heard on LLDP: the device it names when that is in the config, else the address it is managed at.
         SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Session.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target, held: true),
         SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
         {
@@ -224,7 +224,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             Timeout = Timeout,
         },
         SnmpNeighbor neighbor => throw new UnusableTargetException(
-            $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the context and reports no management address",
+            $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the config and reports no management address",
             "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
         string name when Held(name, null, null) is { } node => Override(node.Target, held: true),
         // An address as the shell's own accelerator writes one ([ipaddress]'10.0.0.5'), or as Resolve-DnsName and Dns answer:
@@ -254,18 +254,18 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     private static readonly string[] AddressColumns = ["Target", "Address", "ComputerName", "DNSHostName", "HostName", "IPAddress", "Host", "Name"];
 
     // A row's device: its address column, named by its Name column when it has both -- so a spreadsheet of
-    // names and addresses reads as names, and a row naming a device the context already knows is that device.
+    // names and addresses reads as names, and a row naming a device the config already knows is that device.
     private SnmpTarget FromRow(PSObject row)
     {
         string? Column(string name) => row.Properties[name]?.Value is { } value && value.ToString() is { Length: > 0 } text ? text.Trim() : null;
 
-        // A row naming a device the context holds is that device, whatever address it also carries: Get-SnmpTarget's
-        // rows carry both, and the device is the configuration's, its words and all (beta DOCS-001).
+        // A row naming a device the config holds is that device, whatever address it also carries: Get-SnmpTarget's
+        // rows carry both, and the device is the config's, its words and all (beta DOCS-001).
         // One that also says its environment, as those rows do, is that environment's, whatever else has the name.
         if (Column("Name") is { } held && Held(held, Column("Environment"), Column("Scope")) is { } known) return Override(known.Target, held: true);
         string address = AddressColumns.Select(Column).FirstOrDefault(value => value is not null)
             ?? throw new UnusableTargetException(
-                $"'{row}' names no device: give a name in the context, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
+                $"'{row}' names no device: give a name in the config, an address, a target, or an object with one of the properties {string.Join(", ", AddressColumns)}",
                 "NoTargetProperty", ErrorCategory.InvalidData, row);
         SnmpTarget target = Resolve(address);
         return Column("Name") is { } name && !string.Equals(name, address, StringComparison.Ordinal) && Held(address, null, null) is null
@@ -273,7 +273,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             : target;
     }
 
-    // The device the context holds by that name. A name several have is that item's refusal, saying where each is: the
+    // The device the config holds by that name. A name several have is that item's refusal, saying where each is: the
     // first of them would be another device's values as if right, and a write on a device nobody named.
     private IFathomTargetNode? Held(string name, string? environment, string? scope)
     {
@@ -283,11 +283,11 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             string[] places = [.. Session.Environments.Targets.OfType<FathomTargetNode>()
                 .Where(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase)).Select(node => node.Path.Replace('.', '/'))];
             throw new UnusableTargetException(
-                $"the context has {places.Length} targets named '{name}': give the path of the one you mean, {string.Join(" or ", places)}", "AmbiguousTarget", ErrorCategory.InvalidArgument, name, shared);
+                $"the config has {places.Length} targets named '{name}': give the path of the one you mean, {string.Join(" or ", places)}", "AmbiguousTarget", ErrorCategory.InvalidArgument, name, shared);
         }
     }
 
-    // An address is checked where it is given, so a name the context does not hold and no host answers to is
+    // An address is checked where it is given, so a name the config does not hold and no host answers to is
     // refused before anything is sent, as the name it most likely is -- not as a DNS failure at the first read.
     private static System.Net.EndPoint ParseAddress(string address)
     {
@@ -301,13 +301,13 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         {
             // The shell's own vocabulary for "there is nothing by that name": ObjectNotFound, an id a script can
             // match, and the name as the target object.
-            string message = $"no target named '{address}' in the context, and it is not an address: {bad.Message}";
+            string message = $"no target named '{address}' in the config, and it is not an address: {bad.Message}";
             throw new UnusableTargetException(message, "TargetNotFound", ErrorCategory.ObjectNotFound, address, bad);
         }
     }
 
-    // A named target is what the configuration says it is; a word given here beside the name is the operator's override
-    // of it. A device the context holds takes the command line's words only (held); an address takes a row's too.
+    // A named target is what the config says it is; a word given here beside the name is the operator's override
+    // of it. A device the config holds takes the command line's words only (held); an address takes a row's too.
     private SnmpTarget Override(SnmpTarget target, bool held = false)
     {
         bool Said(string word) => held ? _said.Contains(word) : MyInvocation.BoundParameters.ContainsKey(word);
@@ -320,13 +320,13 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
             IReadOnlyDictionary<string, UsmUser> users = Session.Services.GetRequiredService<IUsmUserStore>().GetUsers();   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))
                 throw FathomRefusals.Refused(
-                    $"'{user}' is not a user the context declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})",
+                    $"'{user}' is not a user the config declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})",
                     "UserNotDeclared", ErrorCategory.ObjectNotFound, user);
             target = target with { Version = SnmpVersion.V3, User = known };
         }
 
         if (target is { Version: SnmpVersion.V3, User: null })
-            throw FathomRefusals.Refused("-Version V3 needs a user: say one the context declares with -User (Add-SnmpUser declares it)", "UserRequired", ErrorCategory.InvalidArgument, target.Name);
+            throw FathomRefusals.Refused("-Version V3 needs a user: say one the config declares with -User (Add-SnmpUser declares it)", "UserRequired", ErrorCategory.InvalidArgument, target.Name);
 
         return target;
     }
@@ -534,7 +534,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         _ => "SnmpFailed",
     };
 
-    /// <summary>What to call the device in an error record, without asking the configuration to resolve it again.</summary>
+    /// <summary>What to call the device in an error record, without asking the config to resolve it again.</summary>
     private object TargetName
     {
         get
@@ -589,7 +589,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 
     /// <summary>
     /// How to read one device. Called once, on the pipeline thread, so it may capture what the runspace owns
-    /// (the context, its MIB); what it returns runs off that thread.
+    /// (the config, its MIB); what it returns runs off that thread.
     /// </summary>
     private protected abstract Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader();
 
@@ -734,7 +734,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 /// Read one or more objects from a device, by MIB name or by OID — one GET, or with <c>-Next</c> one GETNEXT,
 /// or with <c>-MaxRepetitions</c>/<c>-NonRepeaters</c> one GETBULK. A name means every instance it names: a scalar's
 /// its one instance, in the GET; a column's or a table's every row, walked. A name that is a group of scalars the
-/// context knows as a type (<c>system</c>) reads as that group's compiled record (<c>SnmpV2Mib+SystemGroup</c>).
+/// config knows as a type (<c>system</c>) reads as that group's compiled record (<c>SnmpV2Mib+SystemGroup</c>).
 /// </summary>
 /// <remarks>
 /// GETNEXT and GETBULK are parameters of the read verb rather than cmdlets of their own: each is one read of
@@ -797,7 +797,7 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
 
         int nonRepeaters = NonRepeaters, maxRepetitions = MaxRepetitions;
 
-        // A name that is a group of scalars the context knows as a type (system) reads as its record, with the one
+        // A name that is a group of scalars the config knows as a type (system) reads as its record, with the one
         // GET C#'s GetAsync(SnmpV2Mib.System) sends; GETNEXT and GETBULK name instances, never groups.
         MibTypes types = Types;
         MibObject[] groups = Next || bulk ? [] : [.. asked.Select(reference => types.TryGetGroup(reference.Oid, out MibObject? group) ? group : null).OfType<MibObject>()];
@@ -856,7 +856,7 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 }
 
 /// <summary>
-/// Read a conceptual table as rows. A table the context knows as a type (<see cref="MibTypes"/>: the modules
+/// Read a conceptual table as rows. A table the config knows as a type (<see cref="MibTypes"/>: the modules
 /// <c>Fathom.Mibs</c> ships and those imported and compiled) is its compiled records — <c>Fathom.Mibs.IfMib+IfEntry</c>,
 /// typed properties and enums, the same rows <c>GetAsync</c> answers in C#; any other table is the SDK's generic
 /// <see cref="SnmpRow"/>. Either way the shell's own verbs work on it — <c>Where-Object ifOperStatus -eq up</c>,
@@ -936,7 +936,7 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 /// </summary>
 /// <remarks>
 /// A module has no generic shape — a <see cref="SnmpVariableSet"/> of one subtree is what <c>Invoke-SnmpWalk</c> is
-/// for, and a module's objects are scattered across the tree rather than under one arc — so a module the context
+/// for, and a module's objects are scattered across the tree rather than under one arc — so a module the config
 /// does not know as a type is refused, saying whether the MIB knows it by name (import its file to compile it)
 /// or not at all.
 /// </remarks>
@@ -1073,7 +1073,7 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
     }
 }
 
-/// <summary>Is it there, and is it an agent? A ping, then one read through the context's channel factory.</summary>
+/// <summary>Is it there, and is it an agent? A ping, then one read through the config's channel factory.</summary>
 /// <example>
 ///   <code>Test-SnmpTarget core-1</code>
 ///   <code>Import-Csv hosts.csv | Test-SnmpTarget | Where-Object -Not Answers</code>

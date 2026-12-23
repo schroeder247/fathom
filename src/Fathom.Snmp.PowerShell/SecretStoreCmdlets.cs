@@ -11,7 +11,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>
 /// The <c>powershell</c> secret store kind: whatever vault <c>Get-Secret</c> reads (Microsoft.PowerShell.SecretManagement),
-/// so a session's own vaults, unlocked as they are, hold the secrets its configuration refers to. <c>Vault</c> names one;
+/// so a session's own vaults, unlocked as they are, hold the secrets its config refers to. <c>Vault</c> names one;
 /// the default vault is asked when it does not.
 /// </summary>
 internal static class PowerShellSecretStore
@@ -86,7 +86,7 @@ public sealed class SecretReferenceTransformationAttribute : ArgumentTransformat
 }
 
 /// <summary>The words a secret store says: its kind, the kind's own settings, how often it is read again and what may be read from it.</summary>
-public abstract class FathomSecretStoreCmdlet : FathomConfigurationCmdlet
+public abstract class FathomSecretStoreCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomSecretStoreCmdlet()
@@ -124,7 +124,7 @@ public abstract class FathomSecretStoreCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Secrets.TryGetValue(Name, out FathomSecretStoreOptions? store);
         if (!(Adding ? Absent(exists, "secret store", Name) : Present(exists, "secret store", Name))) return;
         if (store is null)
@@ -157,7 +157,7 @@ public abstract class FathomSecretStoreCmdlet : FathomConfigurationCmdlet
     }
 }
 
-/// <summary><b>Put a secret store in the context:</b> where the secrets the configuration refers to (<c>secret://name/path</c>) are kept.</summary>
+/// <summary><b>Put a secret store in the config:</b> where the secrets the config refers to (<c>secret://name/path</c>) are kept.</summary>
 /// <example>
 ///   <code>Add-FathomSecretStore -Name ops -Kind powershell -Settings @{ Vault = 'Network' }</code>
 /// </example>
@@ -176,7 +176,7 @@ public sealed class SetFathomSecretStoreCommand : FathomSecretStoreCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The secret stores the context names</b>: where secrets are, never what they are.</summary>
+/// <summary><b>The secret stores the config names</b>: where secrets are, never what they are.</summary>
 [Cmdlet(VerbsCommon.Get, "FathomSecretStore")]
 [OutputType(typeof(FathomSecretStoreOptions))]
 public sealed class GetFathomSecretStoreCommand : FathomNounCmdlet
@@ -191,12 +191,12 @@ public sealed class GetFathomSecretStoreCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Secrets.Keys, Name)) WriteObject(Item(options.Secrets[name], "Fathom.FathomSecretStore", ("Name", name)));
     }
 }
 
-/// <summary><b>Take a secret store out of the context.</b> One a secret still refers to is refused, naming the secret.</summary>
+/// <summary><b>Take a secret store out of the config.</b> One a secret still refers to is refused, naming the secret.</summary>
 [Cmdlet(VerbsCommon.Remove, "FathomSecretStore", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomSecretStoreCommand : FathomNounCmdlet
 {
@@ -208,7 +208,7 @@ public sealed class RemoveFathomSecretStoreCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Secrets.ContainsKey(Name), "secret store", Name)) return;
         if (!ShouldProcess(Name, "Remove the secret store")) return;
         configuration.Secrets.Remove(Name);

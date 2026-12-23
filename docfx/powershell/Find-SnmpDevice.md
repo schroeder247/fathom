@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Follow the cables: identify every device, and make each lldp:// seed's neighbours targets of the context, that many hops out.
+Follow the cables: identify every device, and make each lldp:// seed's neighbours targets of the config, that many hops out.
 
 ## SYNTAX
 
 ```
-Find-SnmpDevice [[-Hops] <int>] [-Context <FathomContext>] [<CommonParameters>]
+Find-SnmpDevice [[-Hops] <int>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Find-SnmpDevice explores the context's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose configuration says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
+Find-SnmpDevice explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
-A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the configuration binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A context whose configuration names no `lldp://` seed is only identified.
+A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
 
-The configuration can follow the cables on its own when the host starts (`Set-SnmpIdentify -Hops`, `Identify:` in the configuration); this cmdlet is the same exploration, on demand.
+The config can follow the cables on its own when the host starts (`Set-SnmpIdentify -Hops`, `Identify:` in the config); this cmdlet is the same exploration, on demand.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -33,14 +33,14 @@ Which target a call addresses, and the lab the examples below run against, are w
 ### EXAMPLE 1
 ```powershell
 Find-SnmpDevice
-(Get-FathomContext).Environments.Targets['core-1'].Target.Identity.ToString()
+(Get-FathomConfig).Environments.Targets['core-1'].Target.Identity.ToString()
 ```
 
 ```Output
 linux (netSnmp): IF-MIB, IP-MIB, LLDP-MIB
 ```
 
-The lab's configuration names no lldp:// seed, so nothing new is found, but every device has been identified.
+The lab's config names no lldp:// seed, so nothing new is found, but every device has been identified.
 
 ### EXAMPLE 2
 ```powershell
@@ -54,7 +54,7 @@ core-1
 core-2
 ```
 
-With core-1 as a seed, the neighbour it hears is core-2 — LLDP reports that system name — which the configuration already declares on its own port, so nothing new is found and the scope holds the two devices it did.
+With core-1 as a seed, the neighbour it hears is core-2 — LLDP reports that system name — which the config already declares on its own port, so nothing new is found and the scope holds the two devices it did.
 
 ### EXAMPLE 3
 ```powershell
@@ -96,17 +96,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -126,7 +126,7 @@ Each target the exploration added to the tree.
 
 ## NOTES
 
-The SDK's side is `context.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. A device that does not answer while being identified or read for neighbours is logged, not written as an error.
+The SDK's side is `$config.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. A device that does not answer while being identified or read for neighbours is logged, not written as an error.
 
 ## RELATED LINKS
 

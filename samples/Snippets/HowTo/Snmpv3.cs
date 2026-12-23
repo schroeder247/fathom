@@ -32,16 +32,16 @@ internal static class Snmpv3
     }
 
     [ConfigurationExample("snmpv3-configuration")]
-    public static FathomConfiguration Configuration()
+    public static FathomConfig Configuration()
     {
         #region snmpv3-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
             .Environment("lab", lab => lab
                 .Scope("secure", secure => secure
                     .Target("vault-1", "10.0.0.5", vault => vault.WithVersion(SnmpVersion.V3).WithUser("ops"))));
         #endregion
-        return configuration;
+        return config;
     }
 
     public static SnmpEngineIdentity EngineIdentity()

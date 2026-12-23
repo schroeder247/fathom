@@ -25,7 +25,7 @@ namespace Fathom;
 /// </remarks>
 public sealed class SnmpMibSource : IDisposable
 {
-    private readonly IOptionsMonitor<FathomConfiguration> _options;
+    private readonly IOptionsMonitor<FathomConfig> _options;
     private readonly ILogger _logger;
     private readonly TimeProvider _clock;
     private readonly System.Threading.Lock _gate = new();
@@ -43,7 +43,7 @@ public sealed class SnmpMibSource : IDisposable
     /// <param name="options">The graph; its <c>Mibs</c> words are what is folded.</param>
     /// <param name="loggers">Where imports are said; silent when <see langword="null"/>.</param>
     /// <param name="clock">The clock the settle runs on; the system clock by default.</param>
-    public SnmpMibSource(IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null, TimeProvider? clock = null)
+    public SnmpMibSource(IOptionsMonitor<FathomConfig> options, ILoggerFactory? loggers = null, TimeProvider? clock = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _logger = loggers?.CreateLogger("Fathom.Mib") ?? NullLogger.Instance;
@@ -78,10 +78,10 @@ public sealed class SnmpMibSource : IDisposable
     }
 
     /// <summary>
-    /// The corpus a configuration's words would fold to: the one that stands when they say the same, a new one when they
+    /// The corpus a config's words would fold to: the one that stands when they say the same, a new one when they
     /// say something else. One that would not import is the one that stands, as when the change is taken.
     /// </summary>
-    /// <param name="mibs">The configuration's <c>Mibs</c> words.</param>
+    /// <param name="mibs">The config's <c>Mibs</c> words.</param>
     internal SnmpMib For(SnmpMibOptions? mibs)
     {
         SnmpMib current = Current;
@@ -199,7 +199,7 @@ public sealed class SnmpMibSource : IDisposable
         foreach (string directory in mibs.Searched())
             mib = mib.With(MibDirectoryLoader.Load(directory, mib, _logger));
 
-        // A directory is a corpus, and one bad file in it is a diagnostic; a module the configuration names by itself
+        // A directory is a corpus, and one bad file in it is a diagnostic; a module the config names by itself
         // is what was asked for, so one that is not a MIB stops here, naming it, rather than importing nothing.
         foreach (string path in mibs.Modules)
             mib = mib.With(Named(path, SmiImporter.Import([(System.IO.Path.GetFileName(path), File.ReadAllText(path))], mib, _logger)));
@@ -213,7 +213,7 @@ public sealed class SnmpMibSource : IDisposable
         return mib;
     }
 
-    // The words that decide the fold, as one string, so a configuration change that touched none of them
+    // The words that decide the fold, as one string, so a config change that touched none of them
     // (a target added) does not import a corpus again.
     private static string? Words(SnmpMibOptions? mibs)
         => mibs is null ? null : string.Join('\n', [.. mibs.Searched(), "|", .. mibs.Modules, "|", .. mibs.Inline.Select(inline => $"{inline.Name}:{inline.Text.Length}"), "|", mibs.Follow.ToString(), mibs.Settle.ToString()]);

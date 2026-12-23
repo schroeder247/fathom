@@ -1,14 +1,14 @@
 # The fluent surface
 
 Fathom composes with chains, and every chain writes the same thing: the options graph
-(`FathomConfiguration`) that a file binds. A verb is *chainable* when it returns the type it was called
-on, so a configuration can be written top to bottom in one expression and handed to `FathomContext.From(...)` or
+(`FathomConfig`) that a file binds. A verb is *chainable* when it returns the type it was called
+on, so a config can be written top to bottom in one expression and handed to `FathomHost.From(...)` or
 bound by `AddFathom`. This page lists every chainable verb on the branch, with the type it extends and the key
-it writes; the source is `FathomConfigurationExtensions` in `Fathom.Snmp.Hosting`, and every identifier here exists there.
+it writes; the source is `FathomConfigExtensions` in `Fathom.Snmp.Hosting`, and every identifier here exists there.
 
-## The configuration
+## The config
 
-`new FathomConfiguration()` is the empty configuration. **The root is properties, one per concern** — the shape
+`new FathomConfig()` is the empty config. **The root is properties, one per concern** — the shape
 `HostApplicationBuilder` recommends — and beneath a property the chain descends the tree it describes: a noun
 (`Scope`, `Target`, `Variable`) descends, a verb binds to the noun it follows, and a verb is its key prefixed
 `With` (`WithInterval` writes `Interval`), so a reader of the YAML finds the C# and the reverse. The prefix is
@@ -72,9 +72,9 @@ the same as a lambda, which only code can hold.
 | `Add(name)` | the row | the handle, to descend from later: `var hq = acme.Scopes.Add("hq");` |
 | `Targets.Add(name, address)` | the target | the same, for a target |
 
-| Verb on `FathomConfiguration` | Writes | Meaning |
+| Verb on `FathomConfig` | Writes | Meaning |
 | --- | --- | --- |
-| `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole configuration |
+| `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole config |
 | `SecretStore(name, configure)` | `Secrets` | a store a secret may refer to (`secret://name/path`) — `WithKind`, `WithSetting`, `WithRefresh`, `WithAllowed` |
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
 | `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` · `WithTelemetry(configure)` | the section | the root's own sections |
@@ -87,7 +87,7 @@ the same as a lambda, which only code can hold.
 | `Scope(name, configure)` | `Scopes:{name}` — a scope beneath; the chain stays here, so a sibling follows |
 | `Target(name, address, configure)` | `Targets` |
 | `Variable(object, configure)` | `Variables` — what every target beneath pulls, added to what the levels above pull |
-| `Discover(service, configure)` | `Discover` — targets from a service: configuration's `Services:`, a hostname, a network |
+| `Discover(service, configure)` | `Discover` — targets from a service: config's `Services:`, a hostname, a network |
 | `Assign(names...)` · `Exempt(names...)` | `Policies` · `Exempt` — policies in force beneath, or lifted beneath |
 | `WithExchange(configure)` (an environment) | `Exchange` — its own sockets, `Bind` to the address that reaches it |
 
@@ -112,7 +112,7 @@ the same as a lambda, which only code can hold.
 | `WithSinks(names...)` | `Sinks` — the sinks it feeds |
 | `Rule(when, level, message)` | `Rules` — a predicate over a sample, a level, a message |
 
-| Verb on `FathomConfiguration` (the root) | Writes |
+| Verb on `FathomConfig` (the root) | Writes |
 | --- | --- |
 | `WithIdentify(every, hops)` | `Identify` — identify at start, again every so often, explore that many hops |
 
@@ -134,20 +134,20 @@ the same as a lambda, which only code can hold.
 
 The reach words cascade: `Community`, `User`, `Timeout`, `Retries`, `Breaker`, `Deadline`, `InFlight` and
 `Rate` at the environment reach every device beneath, a scope's word wins over the environment's, a device's
-own over its scope's. `FathomConfiguration.Declared(configuration)` shows the cascade's result as `SnmpTarget`
+own over its scope's. `FathomConfig.Declared(config)` shows the cascade's result as `SnmpTarget`
 records, exactly as the tree settles them — policies applied.
 
-## Realising a configuration
+## Realising a config
 
 | Verb | Returns | Meaning |
 | --- | --- | --- |
-| `FathomContext.From(configuration)` | `FathomContext` | the configuration realised in an embedded host: `Environments` (the root), `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`; `StartAsync`/`StopAsync` |
-| `FathomContext.From(IConfiguration)` / `From(IDictionary)` | `FathomContext` | the same, from a bound section or a hashtable |
-| `services.AddFathom()` | `IServiceCollection` | the host's own `Fathom` section is the configuration, followed as the host reloads it |
+| `FathomHost.From(config)` | `FathomHost` | the config realised in an embedded host: `Environments` (the root), `Plane`, `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`; `StartAsync`/`StopAsync` |
+| `FathomHost.From(IConfiguration)` / `From(IDictionary)` | `FathomHost` | the same, from a bound section or a hashtable |
+| `services.AddFathom()` | `IServiceCollection` | the host's own `Fathom` section is the config, followed as the host reloads it |
 | `services.AddFathom(section)` | `IServiceCollection` | a section given explicitly |
-| `FathomConfiguration.Bind(section)` / `Bind(dictionary)` | `FathomConfiguration` | the graph, validated |
+| `FathomConfig.Bind(section)` / `Bind(dictionary)` | `FathomConfig` | the graph, validated |
 | `FathomEnvironments.Build(section, mib, channels, ...)` | `FathomEnvironments` | the tree without a container: every environment, as one scope |
-| `FathomConfiguration.ToDictionary(configuration)` / `ToJson(configuration)` | a dictionary / JSON | the configuration as a hashtable, or as text |
+| `FathomConfig.ToDictionary(config)` / `ToJson(config)` | a dictionary / JSON | the config as a hashtable, or as text |
 
 ## Writing the graph from a container
 
@@ -155,14 +155,14 @@ The DI verbs write the same graph, so a verb and a file compose in either order.
 
 | Verb on `IServiceCollection` | Writes |
 | --- | --- |
-| `AddFathom()`, `AddFathom(section)`, `AddFathom(mib)` | the SDK, bound to a configuration |
-| `AddFathom(snmp => …)` | the one door for a configuration written in code: the same graph, layered onto whatever a file said |
+| `AddFathom()`, `AddFathom(section)`, `AddFathom(mib)` | the SDK, bound to a config |
+| `AddFathom(snmp => …)` | the one door for a config written in code: the same graph, layered onto whatever a file said |
 | `AddSnmpMib(configure)`, `AddMibDirectory(directory)`, `AddMibModuleFile(path)`, `AddMibModule(name, text)` | `Mibs` |
 | `AddSnmpChannelDecorator(decorate)` | a decorator applied to every channel the factory mints — what a file cannot carry |
 | `AddSnmpNotificationSender()` | the sender factory |
 | `AddSnmpAgent(name, agent, configure)` | `Agents:{name}`, with the agent code supplies |
 
-## Chains over what a configuration produced
+## Chains over what a config produced
 
 | Receiver | Chainable verbs | Read |
 | --- | --- | --- |

@@ -6,7 +6,7 @@ using Microsoft.Extensions.FileProviders;
 namespace Fathom;
 
 /// <summary>
-/// <b>A YAML file as a configuration source</b> — what <c>AddYamlFile</c> adds, as
+/// <b>A YAML file as a config source</b> — what <c>AddYamlFile</c> adds, as
 /// <c>JsonConfigurationSource</c> is what <c>AddJsonFile</c> adds. The framework's file seam does the finding,
 /// watching and reloading; the provider only reads the document.
 /// </summary>
@@ -32,7 +32,7 @@ public sealed class YamlConfigurationProvider(YamlConfigurationSource source) : 
     public override void Load(Stream stream) => Data = YamlConfigurationParser.Parse(stream);
 }
 
-/// <summary>A YAML stream as a configuration source — what <c>AddYamlStream</c> adds, as <c>AddJsonStream</c> adds JSON's.</summary>
+/// <summary>A YAML stream as a config source — what <c>AddYamlStream</c> adds, as <c>AddJsonStream</c> adds JSON's.</summary>
 public sealed class YamlStreamConfigurationSource : StreamConfigurationSource
 {
     /// <inheritdoc/>
@@ -64,14 +64,14 @@ public static class YamlConfigurationExtensions
     /// <summary>Add a YAML file, read once.</summary>
     /// <param name="builder">The builder.</param>
     /// <param name="path">The file, relative to the builder's base path or absolute.</param>
-    /// <param name="optional">Whether a missing file is no configuration rather than an error.</param>
+    /// <param name="optional">Whether a missing file is no config rather than an error.</param>
     public static IConfigurationBuilder AddYamlFile(this IConfigurationBuilder builder, string path, bool optional)
         => builder.AddYamlFile(provider: null, path, optional, reloadOnChange: false);
 
     /// <summary>Add a YAML file.</summary>
     /// <param name="builder">The builder.</param>
     /// <param name="path">The file, relative to the builder's base path or absolute.</param>
-    /// <param name="optional">Whether a missing file is no configuration rather than an error.</param>
+    /// <param name="optional">Whether a missing file is no config rather than an error.</param>
     /// <param name="reloadOnChange">Whether a change to the file reloads it, so what was bound from it follows.</param>
     public static IConfigurationBuilder AddYamlFile(this IConfigurationBuilder builder, string path, bool optional, bool reloadOnChange)
         => builder.AddYamlFile(provider: null, path, optional, reloadOnChange);
@@ -80,7 +80,7 @@ public static class YamlConfigurationExtensions
     /// <param name="builder">The builder.</param>
     /// <param name="provider">Where the file is found; the builder's, from its base path, when <see langword="null"/>.</param>
     /// <param name="path">The file, relative to the provider's root or absolute.</param>
-    /// <param name="optional">Whether a missing file is no configuration rather than an error.</param>
+    /// <param name="optional">Whether a missing file is no config rather than an error.</param>
     /// <param name="reloadOnChange">Whether a change to the file reloads it, so what was bound from it follows.</param>
     public static IConfigurationBuilder AddYamlFile(this IConfigurationBuilder builder, IFileProvider? provider, string path, bool optional, bool reloadOnChange)
     {
@@ -102,7 +102,7 @@ public static class YamlConfigurationExtensions
     public static IConfigurationBuilder AddYamlFile(this IConfigurationBuilder builder, Action<YamlConfigurationSource>? configureSource)
         => builder.Add(configureSource);
 
-    /// <summary>Add a YAML stream, read once when the configuration is built.</summary>
+    /// <summary>Add a YAML stream, read once when the config is built.</summary>
     /// <param name="builder">The builder.</param>
     /// <param name="stream">The YAML.</param>
     public static IConfigurationBuilder AddYamlStream(this IConfigurationBuilder builder, Stream stream)

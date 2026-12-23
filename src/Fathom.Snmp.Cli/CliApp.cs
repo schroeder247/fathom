@@ -41,9 +41,9 @@ internal sealed partial class CliApp
     /// <param name="output">Where results go.</param>
     /// <param name="error">Where diagnostics, questions and the log go.</param>
     /// <param name="terminal">Who can be asked; nobody when not given, as for a script.</param>
-    /// <param name="environment">The environment a passphrase, a community and the default configuration are read from; the process's when not given.</param>
+    /// <param name="environment">The environment a passphrase, a community and the default config are read from; the process's when not given.</param>
     /// <param name="signal">The signal that has been raised at the process, when one has: what an interrupted command's exit code says.</param>
-    /// <param name="userConfiguration">The folder the per-user configuration is looked for in; the platform's when not given.</param>
+    /// <param name="userConfiguration">The folder the per-user config is looked for in; the platform's when not given.</param>
     /// <param name="input">Where a list of targets is read from when a command's target is <c>-</c>; nothing when not given.</param>
     public CliApp(
         TextWriter output, TextWriter error, CliTerminal? terminal = null, Func<string, string?>? environment = null,
@@ -55,7 +55,7 @@ internal sealed partial class CliApp
         _terminal = terminal ?? CliTerminal.None;
         _environment = environment ?? Environment.GetEnvironmentVariable;
         _signal = signal ?? (static () => null);
-        _userConfiguration = userConfiguration ?? CliReach.UserConfigurationFolder;
+        _userConfiguration = userConfiguration ?? FathomConfigFile.UserFolder;
         _syntax = new CliSyntax(this);
     }
 

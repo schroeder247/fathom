@@ -26,9 +26,9 @@ string yaml = $"""
     """;
 
 using var file = new MemoryStream(Encoding.UTF8.GetBytes(yaml));
-await using FathomContext context = FathomContext.From(new ConfigurationBuilder().AddYamlStream(file).Build(),
+await using FathomHost fathom = FathomHost.From(new ConfigurationBuilder().AddYamlStream(file).Build(),
     services => services.AddSnmpMib(mib => mib.With(CompiledMibs.All)));                  // so the YAML can say acmeFanTable
-IFathomEnvironment lab = context.Environments["lab"];
+IFathomEnvironment lab = fathom.Environments["lab"];
 IFathomScope rack = lab["rack-4"];
 IFathomTargetNode fan = rack["fan-1"];
 await using var engine = new SnmpEngine();
@@ -54,12 +54,12 @@ Watched("client", await fan.GetClient<AcmeFanMib.Client>().Watch(AcmeFanMib.Acme
 Watched("target", await fan.Watch(AcmeFanMib.AcmeFanTable).FirstAsync());
 Watched("scope", await rack.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row.Target == "fan-2"));
 Watched("environment", await lab.Watch(AcmeFanMib.AcmeFanTable).FirstAsync(row => row.Target == "fan-2"));
-Console.WriteLine("package-smoke: every level watched what the configuration polls");
+Console.WriteLine("package-smoke: every level watched what the config polls");
 
 await using (var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0)))
 {
     using var patience = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-    ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
+    ISnmpNotificationSender sender = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>().Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
     await sender.Trap(new AcmeFanMib.AcmeFanFailedNotification { Index = Oid.Parse("1.1"), AcmeFanHealthy = AcmeFanMib.AcmeFanHealthyValue.Failing }).SendAsync();
     AcmeFanMib.AcmeFanFailedNotification failed = (await receiver.OfType(AcmeFanMib.AcmeFanFailed).FirstAsync(patience.Token)).Value;
     if (failed is not { AcmeFanHealthy: AcmeFanMib.AcmeFanHealthyValue.Failing }) throw new InvalidOperationException($"a trap arrived as {failed}");

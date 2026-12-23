@@ -68,7 +68,7 @@ public sealed class NetworkTests
         SnmpTarget target = Assert.Single(environment.Targets.Select(node => node.Target));
         Assert.IsType<DnsEndPoint>(target.EndPoint);                                       // the name is kept
         Assert.NotNull(target.Resolved);                                                   // and resolved before the tree composed
-        Assert.Contains("localhost", FathomDiscovery.Services(host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfiguration>>().Value));
+        Assert.Contains("localhost", FathomDiscovery.Services(host.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfig>>().Value));
         SnmpVariableSet read = await host.Services.GetRequiredService<ISnmpChannelFactory>().Create(target).GetVariablesAsync(["sysName.0"]);
         Assert.Equal("by-name", read.Get<string>("sysName.0"));
         await host.StopAsync();
@@ -128,10 +128,10 @@ public sealed class NetworkTests
     [Fact]
     public void The_rate_word_cascades_like_the_others()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithRate(20)
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.WithRate(20)
             .Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.Rate = 2))));
 
-        FathomTargetResilience[] words = [.. FathomConfiguration.Settled(configuration).Select(settled => settled.Resilience)];
+        FathomTargetResilience[] words = [.. FathomConfig.Settled(configuration).Select(settled => settled.Resilience)];
 
         Assert.Equal(20, words[0].Rate);
         Assert.Equal(2, words[1].Rate);

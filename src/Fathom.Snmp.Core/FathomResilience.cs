@@ -183,7 +183,7 @@ public static class FathomResilience
         ArgumentNullException.ThrowIfNull(declared);
         return [.. (resilience?.Pipelines ?? []).Select(name => declared.TryGetValue(name, out FathomResilienceOptions? pipeline)
             ? pipeline
-            : throw new InvalidOperationException($"target '{target.Name}' names resilience '{name}', which the configuration does not declare"))];
+            : throw new InvalidOperationException($"target '{target.Name}' names resilience '{name}', which the config does not declare"))];
     }
 
     /// <summary>

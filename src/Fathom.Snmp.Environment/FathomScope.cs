@@ -45,7 +45,7 @@ public class FathomScope : FathomContainer, IFathomScope
     /// <param name="tier">Which provenance field it stamps.</param>
     /// <param name="overrides">Its word on a plan passing through, or <see langword="null"/> for none.</param>
     /// <param name="mib">The names it can be asked in.</param>
-    /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config this node was composed from, live; empty when built in code.</param>
     public FathomScope(
         string name,
         IReadOnlyList<IFathomNode> children,
@@ -91,7 +91,7 @@ public class FathomScope : FathomContainer, IFathomScope
     /// <param name="children">What it holds.</param>
     /// <param name="overrides">Its word on a plan passing through.</param>
     /// <param name="mib">The names it can be asked in.</param>
-    /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config this node was composed from, live; empty when built in code.</param>
     public static FathomScope Of(
         string name,
         IReadOnlyList<IFathomNode> children,
@@ -225,7 +225,7 @@ public class FathomScope : FathomContainer, IFathomScope
 /// </summary>
 /// <remarks>
 /// <b>It owns the channel it is handed.</b> Disposing the node disposes its branches, which leave the shared
-/// channel alone, and then the channel, once. A node the configuration composed (<see cref="FathomEnvironments"/>)
+/// channel alone, and then the channel, once. A node the config composed (<see cref="FathomEnvironments"/>)
 /// belongs to the root instead: the root closes the node's channel when reconciliation drops the node and when the
 /// root itself is disposed, so a caller holding a node the tree handed out — <c>Targets["core-1"]</c>, or a
 /// container scope that resolved it by name and disposes what it resolved — cannot close a wire the tree still
@@ -246,7 +246,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// <param name="mib">The names it can be asked in.</param>
     /// <param name="loggers">Where the node logs its polls and rules, under its path; silent when <see langword="null"/>.</param>
     /// <param name="path">Where the node is in the tree, dotted, naming its categories; the target's name when <see langword="null"/>.</param>
-    /// <param name="configuration">The section of the configuration this node was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config this node was composed from, live; empty when built in code.</param>
     /// <param name="metrics">Where this node's polls measure themselves; the package's own meter when <see langword="null"/>.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "the branch becomes a child of this node, which disposes its children")]
@@ -293,7 +293,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
         _metrics = metrics;
     }
 
-    // This device as the configuration has it now; itself as it was, when the configuration no longer has it.
+    // This device as the config has it now; itself as it was, when the config no longer has it.
     private FathomTargetNode Here => IsRecomposed && Standing is FathomTargetNode now ? now : this;
 
     private readonly string _path;
@@ -309,8 +309,8 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
 
     private readonly ISnmpChannel? _wire;
 
-    /// <summary>The same, of the device as the configuration has it now: what a client that outlives a reload asks through.</summary>
-    /// <exception cref="InvalidOperationException">The configuration no longer has the device.</exception>
+    /// <summary>The same, of the device as the config has it now: what a client that outlives a reload asks through.</summary>
+    /// <exception cref="InvalidOperationException">The config no longer has the device.</exception>
     internal ISnmpChannel? WireNow => IsRecomposed ? ((FathomTargetNode)Now)._wire : _wire;
 
     /// <summary>The objects the device has answered for through this node's reads: what <see cref="MibConformances"/> infers groups from.</summary>
@@ -373,7 +373,7 @@ public sealed class FathomTargetNode : FathomScope, IFathomTargetNode, ISnmpTarg
     /// <summary>The breaker's state on this target's wire right now; <see cref="FathomCircuit.None"/> without a breaker word.</summary>
     public FathomCircuit Circuit => (Here._channel as IFathomCircuit)?.Circuit ?? FathomCircuit.None;
 
-    /// <summary>What composed this node — its place and its words — so a composition from a changed configuration can tell it is unchanged and keep it.</summary>
+    /// <summary>What composed this node — its place and its words — so a composition from a changed config can tell it is unchanged and keep it.</summary>
     internal string? CompositionKey { get; set; }
 
     // What composition settled, and what the plane has since seen: the observed policies armed here, and the

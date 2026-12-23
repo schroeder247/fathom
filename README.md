@@ -15,12 +15,12 @@ on the same engine.
 
 Your MIBs are your types: the standard ones ship compiled, and a vendor's `.mib` file
 [in your project](https://schroeder247.github.io/fathom/articles/get-started/install.html#compile-your-mibs) becomes C# classes. The same `GetAsync`, `SetAsync` and `Watch` take them on one device's channel, a site, or a whole environment
-described in one configuration. Manager and agent live in one
+described in one config. Manager and agent live in one
 engine, so every example runs on loopback with no hardware.
 
 > **Alpha: expect breaking changes.** Open source under the [Mozilla Public License 2.0](LICENSE), provided **as is**,
 > without warranty; **use it at your own risk.** Try it against a lab agent first: a write changes a device's live
-> configuration.
+> config.
 
 ## Requirements
 
@@ -45,7 +45,7 @@ after it in a second one:
 dotnet run --project samples/Lab
 ```
 
-The lab's configuration, [`samples/Lab/lab.yaml`](samples/Lab/lab.yaml), is the one file every face reads:
+The lab's config, [`samples/Lab/lab.yaml`](samples/Lab/lab.yaml), is the one file every face reads:
 
 <!-- configuration: readme-code-first -->
 ```yaml
@@ -71,14 +71,14 @@ Fathom:
 <!-- snippet: readme-from-the-file -->
 ```csharp
 IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
-await using FathomContext context = FathomContext.From(file);
+await using FathomHost fathom = FathomHost.From(file);
 
-IFathomTargetNode core1 = context.Environments.Targets["core-1"];
+IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];
 string name = await core1.GetAsync(SnmpV2Mib.SysName);                                  // SNMPv2-MIB's sysName: a string
 TimeSpan up = await core1.GetAsync(SnmpV2Mib.SysUpTime);
 Console.WriteLine($"{name} up {up}");
 
-foreach ((string device, var ports) in await context.Environments["lab"].GetAsync(IfMib.IfTable))   // the same verb, every device
+foreach ((string device, var ports) in await fathom.Environments["lab"].GetAsync(IfMib.IfTable))   // the same verb, every device
     Console.WriteLine($"{device}: {ports[1].IfDescr} is {ports[1].IfOperStatus}");
 ```
 
@@ -88,11 +88,11 @@ core-1: Gi1/0/1 is Up
 core-2: Gi1/0/24 is Up
 ```
 
-Or the same configuration in code, with no file; `FathomContext.From(configuration)` reads it the same way:
+Or the same config in code, with no file; `FathomHost.From(config)` reads it the same way:
 
 <!-- snippet: readme-code-first -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab.WithCommunity("public").WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1)
         .Scope("dc-a", site => site
             .Target("core-1", "127.0.0.1:1161")
@@ -107,7 +107,7 @@ Import-Module -Name Fathom.Snmp
 ```
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 Get-SnmpValue -Target core-1 -Object sysName, sysUpTime
 ```
 
@@ -143,11 +143,11 @@ what each alpha ships.
 | Component | What it does |
 | --- | --- |
 | **SDK parts** (`Fathom.Snmp.Core`, over `Asn` and `Wire`) | one SNMP engine per process (v1, v2c, v3 with USM, TLS and TCP), channels, the MIB corpus and typed module clients, resilience, telemetry, agents with VACM, and notification senders and receivers; no container needed |
-| **Hosting** (`Fathom.Snmp.Hosting`) | `AddSnmp`: the configuration, discovery, the channel factory, and every declared device as a keyed channel and module client |
-| **Environment** (`Fathom.Snmp.Environment`) | `AddFathom` and `FathomContext`: the environment tree, polls, the data plane, watches, sinks and the health check |
-| **PowerShell module** (`Fathom.Snmp.PowerShell`) | the cmdlets: one context per runspace, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget` and the rest |
+| **Hosting** (`Fathom.Snmp.Hosting`) | `AddSnmp`: the config, discovery, the channel factory, and every declared device as a keyed channel and module client |
+| **Environment** (`Fathom.Snmp.Environment`) | `AddFathom` and `FathomHost`: the environment tree, polls, the data plane, watches, sinks and the health check |
+| **PowerShell module** (`Fathom.Snmp.PowerShell`) | the cmdlets: one config per runspace, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget` and the rest |
 | **CLI** (`Fathom.Snmp.Cli`) | `fathom get`, `walk`, `table`, `set`, `probe`, `describe`, `watch` and more, each mirroring a cmdlet |
-| **Configuration** (`Fathom.Snmp.Configuration`) | `AddYamlFile`: `fathom.yaml` as a .NET configuration source |
+| **Config** (`Fathom.Snmp.Configuration`) | `AddYamlFile`: `fathom.yaml` as a .NET configuration source |
 | **MIBs as types** (`Fathom.Snmp.Mib.Generator`, `Fathom.Mibs`) | MIB modules compiled into C# types; the standard modules ship typed |
 | **Add-ons** | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `AspNetCore` (HTTP endpoints), `AgentX`, `Dtls`, `Analysis` (ML.NET) |
 

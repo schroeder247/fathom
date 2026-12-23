@@ -2,7 +2,7 @@
 
 The tree, its channels and its modules' clients are services. Declare the devices once — in `appsettings.json` or in
 code on the service collection — then inject the part of the tree a class needs: one device's typed client, its
-channel, its node, a site, or every device at once. A name in the configuration is the key every part is injected by,
+channel, its node, a site, or every device at once. A name in the config is the key every part is injected by,
 as `[FromKeyedServices("github")] HttpClient` is.
 
 ## Prerequisites
@@ -17,7 +17,7 @@ as `[FromKeyedServices("github")] HttpClient` is.
 
 ## 1. Declare the devices in appsettings.json
 
-The host's configuration is the configuration: a `Fathom` section beside the host's own.
+Fathom reads the host's own configuration: a `Fathom` section beside the host's own.
 
 ```json
 {
@@ -52,7 +52,7 @@ module's client injectable by the name of any device the section declares.
 
 ## 2. Or declare them in code
 
-The same tree, on the service collection. The verbs write the same configuration the file does, so code and a file
+The same tree, on the service collection. The verbs write the same config the file does, so code and a file
 layer — a file for the estate, code for what one deployment adds:
 
 <!-- snippet: inject-devices-in-code -->
@@ -91,7 +91,7 @@ public sealed class Inventory([FromKeyedServices("core-1")] ISnmpChannel core)
 }
 ```
 
-Its node in the tree — the device as the tree settled it (reach, policies, branches), to watch what the configuration polls:
+Its node in the tree — the device as the tree settled it (reach, policies, branches), to watch what the config polls:
 
 <!-- snippet: inject-devices-node -->
 ```csharp
@@ -180,4 +180,4 @@ to plain values before it is returned.
 
 - [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client) — the module client, by hand and from the tree.
 - [Composition](../concepts/composition.md) — what the container adds, and the same graph built by hand.
-- [Serve the context over HTTP](serve-over-http.md) — `MapFathom()` and its authorization.
+- [Serve the host over HTTP](serve-over-http.md) — `MapFathom()` and its authorization.

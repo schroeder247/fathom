@@ -7,14 +7,14 @@ using Microsoft.Extensions.Logging;
 namespace Fathom;
 
 /// <summary>
-/// <b>The configuration, written in C#.</b> The same options graph a YAML or JSON file binds to and a PowerShell
+/// <b>The config, written in C#.</b> The same options graph a YAML or JSON file binds to and a PowerShell
 /// hashtable casts to, built as a chain that descends the tree it describes — because they are one and the
-/// same thing, and the proof is <see cref="FathomConfiguration.ToDictionary"/> giving the same dictionary for all
+/// same thing, and the proof is <see cref="FathomConfig.ToDictionary"/> giving the same dictionary for all
 /// four.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The root is properties; beneath a property, the chain is a path.</b> Each concern of the context is a
+/// <b>The root is properties; beneath a property, the chain is a path.</b> Each concern of the host is a
 /// property of the root — <c>snmp.Environments</c>, <c>snmp.Watches</c>, <c>snmp.Policies</c>,
 /// <c>snmp.Receivers</c> — the shape <c>HostApplicationBuilder</c> recommends over a chain of siblings. A
 /// named section takes <see cref="Add{T}(IDictionary{string, T}, string, Action{T})"/>; inside, a noun
@@ -48,7 +48,7 @@ namespace Fathom;
 /// });
 /// </code>
 /// </example>
-public static class FathomConfigurationExtensions
+public static class FathomConfigExtensions
 {
     // ── a named section: add a row, or continue one ──────────────────────────────────────────────
 
@@ -82,27 +82,27 @@ public static class FathomConfigurationExtensions
     // ── the root's sections, as a chain ──────────────────────────────────────────────────────────
     //
     // The same rows the properties reach, as verbs that keep the root -- so one expression can say a whole
-    // configuration, and the noun names the section it descends into.
+    // config, and the noun names the section it descends into.
 
     /// <summary>An environment, by name: the top of one address space. A second call with the name continues it.</summary>
-    public static FathomConfiguration Environment(this FathomConfiguration configuration, string name, Action<FathomEnvironmentOptions> configure)
+    public static FathomConfig Environment(this FathomConfig configuration, string name, Action<FathomEnvironmentOptions> configure)
         => Set(configuration, o => o.Environments.Add(name, configure));
 
     /// <summary>A watch, by name: a subscription to what the variables pull -- its <c>Where</c>, the sinks it feeds, its rules. It polls nothing.</summary>
-    public static FathomConfiguration Watch(this FathomConfiguration configuration, string name, Action<FathomWatchOptions> configure)
+    public static FathomConfig Watch(this FathomConfig configuration, string name, Action<FathomWatchOptions> configure)
         => Set(configuration, o => o.Watches.Add(name, configure));
 
-    /// <summary>The context over HTTP — writes <c>Api</c>: where it is mounted, whether the configuration is writable, whether the plane streams.</summary>
-    /// <param name="configuration">The configuration.</param>
+    /// <summary>The host over HTTP — writes <c>Api</c>: where it is mounted, whether the config is writable, whether the plane streams.</summary>
+    /// <param name="configuration">The config.</param>
     /// <param name="configure">Its words.</param>
-    public static FathomConfiguration WithApi(this FathomConfiguration configuration, Action<FathomApiOptions> configure)
+    public static FathomConfig WithApi(this FathomConfig configuration, Action<FathomApiOptions> configure)
         => Set(configuration, o => configure(o.Api ??= new FathomApiOptions()));
 
-    /// <summary>A secret store, by name: where the secrets this configuration refers to (<c>secret://name/…</c>) are kept.</summary>
-    /// <param name="configuration">The configuration.</param>
+    /// <summary>A secret store, by name: where the secrets this config refers to (<c>secret://name/…</c>) are kept.</summary>
+    /// <param name="configuration">The config.</param>
     /// <param name="name">The store's name.</param>
     /// <param name="configure">Its words: <c>WithKind</c>, <c>WithSetting</c>, <c>WithRefresh</c>, <c>WithAllowed</c>.</param>
-    public static FathomConfiguration SecretStore(this FathomConfiguration configuration, string name, Action<FathomSecretStoreOptions> configure)
+    public static FathomConfig SecretStore(this FathomConfig configuration, string name, Action<FathomSecretStoreOptions> configure)
         => Set(configuration, o => o.Secrets.Add(name, configure));
 
     /// <summary>Which registered kind the store is — writes <c>Kind</c>.</summary>
@@ -114,15 +114,15 @@ public static class FathomConfigurationExtensions
     /// <summary>How often its secrets are read again — writes <c>Refresh</c>.</summary>
     public static FathomSecretStoreOptions WithRefresh(this FathomSecretStoreOptions store, TimeSpan every) => Set(store, o => o.Refresh = every);
 
-    /// <summary>The only secrets the configuration may read from the store, as paths with wildcards — writes <c>Allow</c>.</summary>
+    /// <summary>The only secrets the config may read from the store, as paths with wildcards — writes <c>Allow</c>.</summary>
     public static FathomSecretStoreOptions WithAllowed(this FathomSecretStoreOptions store, params IEnumerable<string> patterns)
         => Set(store, o => { foreach (string pattern in patterns) o.Allow.Add(pattern); });
 
     /// <summary>A sink, by name: where the data goes, and which of it.</summary>
-    /// <param name="configuration">The configuration.</param>
+    /// <param name="configuration">The config.</param>
     /// <param name="name">The sink's name.</param>
     /// <param name="configure">Its words: <c>WithKind</c>, <c>Where</c>, <c>WithBuffer</c>, <c>WithSetting</c>.</param>
-    public static FathomConfiguration Sink(this FathomConfiguration configuration, string name, Action<FathomSinkOptions> configure)
+    public static FathomConfig Sink(this FathomConfig configuration, string name, Action<FathomSinkOptions> configure)
         => Set(configuration, o => o.Sinks.Add(name, configure));
 
     /// <summary>Which registered kind the sink is — writes <c>Kind</c>.</summary>
@@ -145,7 +145,7 @@ public static class FathomConfigurationExtensions
 
     /// <summary>
     /// A switch in the sink's settings, written as .NET writes a <see cref="bool"/> — <c>True</c>, <c>False</c> — the text a
-    /// file's <c>Rates: true</c> gives through the YAML and JSON providers alike, so code and file say one configuration.
+    /// file's <c>Rates: true</c> gives through the YAML and JSON providers alike, so code and file say one config.
     /// </summary>
     /// <param name="sink">The sink.</param>
     /// <param name="key">The setting.</param>
@@ -153,14 +153,14 @@ public static class FathomConfigurationExtensions
     public static FathomSinkOptions WithSetting(this FathomSinkOptions sink, string key, bool value) => sink.WithSetting(key, value.ToString());
 
     /// <summary>A policy, by name: a condition and an effect.</summary>
-    public static FathomConfiguration Policy(this FathomConfiguration configuration, string name, Action<FathomPolicyOptions> configure)
+    public static FathomConfig Policy(this FathomConfig configuration, string name, Action<FathomPolicyOptions> configure)
         => Set(configuration, o => o.Policies.Add(name, configure));
 
     /// <summary>
     /// A resilience pipeline, by name — writes <c>Resilience</c>: Polly's strategies in Polly's own options, in force
     /// wherever a level names it (<see cref="WithResilience{T}"/>).
     /// </summary>
-    public static FathomConfiguration Resilience(this FathomConfiguration configuration, string name, Action<FathomResilienceOptions> configure)
+    public static FathomConfig Resilience(this FathomConfig configuration, string name, Action<FathomResilienceOptions> configure)
         => Set(configuration, o => o.Resilience.Add(name, configure));
 
     /// <summary>
@@ -175,13 +175,13 @@ public static class FathomConfigurationExtensions
 
     /// <summary>
     /// A device by name, without an environment — writes the top-level <c>Targets</c>, the shorthand for the
-    /// <see cref="FathomConfiguration.DefaultEnvironment"/>'s: <c>snmp.Target("bench", "10.0.0.5")</c>.
+    /// <see cref="FathomConfig.DefaultEnvironment"/>'s: <c>snmp.Target("bench", "10.0.0.5")</c>.
     /// </summary>
     /// <param name="configuration">The graph.</param>
     /// <param name="name">What an operator calls it.</param>
     /// <param name="address">Where it is: <c>host</c>, <c>host:port</c>, or <c>[::1]:161</c>.</param>
     /// <param name="configure">Its own words, if it has any.</param>
-    public static FathomConfiguration Target(this FathomConfiguration configuration, string name, string address, Action<SnmpTargetOptions>? configure = null)
+    public static FathomConfig Target(this FathomConfig configuration, string name, string address, Action<SnmpTargetOptions>? configure = null)
         => Set(configuration, o =>
         {
             if (!o.Targets.TryGetValue(name, out SnmpTargetOptions? target)) o.Targets[name] = target = NewTarget(name, address, null);
@@ -190,11 +190,11 @@ public static class FathomConfigurationExtensions
         });
 
     /// <summary>A notification receiver, by name.</summary>
-    public static FathomConfiguration Receiver(this FathomConfiguration configuration, string name, Action<SnmpReceiverOptions> configure)
+    public static FathomConfig Receiver(this FathomConfig configuration, string name, Action<SnmpReceiverOptions> configure)
         => Set(configuration, o => o.Receivers.Add(name, configure));
 
     /// <summary>An agent this process serves, by name.</summary>
-    public static FathomConfiguration Agent(this FathomConfiguration configuration, string name, Action<SnmpAgentOptions> configure)
+    public static FathomConfig Agent(this FathomConfig configuration, string name, Action<SnmpAgentOptions> configure)
         => Set(configuration, o => o.Agents.Add(name, configure));
 
     // ── the root's own words ─────────────────────────────────────────────────────────────────────
@@ -204,38 +204,38 @@ public static class FathomConfigurationExtensions
     /// (the <c>AddPolicy</c> grammar of a declarative config object); a target's <c>WithUser("ops")</c> is the
     /// word that refers to one.
     /// </summary>
-    public static FathomConfiguration AddUser(
-        this FathomConfiguration configuration, string name, AuthProtocol auth = AuthProtocol.None, string? authPassword = null, PrivProtocol priv = PrivProtocol.None, string? privPassword = null)
+    public static FathomConfig AddUser(
+        this FathomConfig configuration, string name, AuthProtocol auth = AuthProtocol.None, string? authPassword = null, PrivProtocol priv = PrivProtocol.None, string? privPassword = null)
         => Set(configuration, o => (o.Security ??= new SnmpSecurityOptions()).Users.Add(new SnmpUserOptions { Name = name, Auth = auth, AuthPassword = authPassword, Priv = priv, PrivPassword = privPassword }));
 
     /// <summary>The security section: the USM users.</summary>
-    public static FathomConfiguration WithSecurity(this FathomConfiguration configuration, Action<SnmpSecurityOptions> configure)
+    public static FathomConfig WithSecurity(this FathomConfig configuration, Action<SnmpSecurityOptions> configure)
         => Set(configuration, o => configure(o.Security ??= new SnmpSecurityOptions()));
 
     /// <summary>Where extra MIB modules come from.</summary>
-    public static FathomConfiguration WithMibs(this FathomConfiguration configuration, Action<SnmpMibOptions> configure)
+    public static FathomConfig WithMibs(this FathomConfig configuration, Action<SnmpMibOptions> configure)
         => Set(configuration, o => configure(o.Mibs ??= new SnmpMibOptions()));
 
-    /// <summary>The context's one socket set: how it is sized, and where it binds.</summary>
-    public static FathomConfiguration WithExchange(this FathomConfiguration configuration, Action<SnmpExchangeOptions> configure)
+    /// <summary>The host's one socket set: how it is sized, and where it binds.</summary>
+    public static FathomConfig WithExchange(this FathomConfig configuration, Action<SnmpExchangeOptions> configure)
         => Set(configuration, o => configure(o.Exchange ??= new SnmpExchangeOptions()));
 
-    /// <summary>The logging policy for everything the context does.</summary>
-    public static FathomConfiguration WithLogging(this FathomConfiguration configuration, Action<FathomLoggingOptions> configure)
+    /// <summary>The logging policy for everything the host does.</summary>
+    public static FathomConfig WithLogging(this FathomConfig configuration, Action<FathomLoggingOptions> configure)
         => Set(configuration, o => configure(o.Logging ??= new FathomLoggingOptions()));
 
-    /// <summary>What the context's metrics say beyond the defaults: whether they name each device.</summary>
-    public static FathomConfiguration WithTelemetry(this FathomConfiguration configuration, Action<FathomTelemetryOptions> configure)
+    /// <summary>What the host's metrics say beyond the defaults: whether they name each device.</summary>
+    public static FathomConfig WithTelemetry(this FathomConfig configuration, Action<FathomTelemetryOptions> configure)
         => Set(configuration, o => configure(o.Telemetry ??= new FathomTelemetryOptions()));
 
     /// <summary>
     /// Ask every device what it is when the host starts, follow each <c>lldp://</c> seed <paramref name="hops"/>
     /// cables out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
     /// </summary>
-    /// <param name="configuration">The configuration.</param>
+    /// <param name="configuration">The config.</param>
     /// <param name="every">How often to ask again; once, at start, when <see langword="null"/>.</param>
     /// <param name="hops">How many cables out to explore from each seed.</param>
-    public static FathomConfiguration WithIdentify(this FathomConfiguration configuration, TimeSpan? every = null, int hops = 1)
+    public static FathomConfig WithIdentify(this FathomConfig configuration, TimeSpan? every = null, int hops = 1)
         => Set(configuration, o => o.Identify = new SnmpIdentifyOptions { Every = every, Hops = hops });
 
     // ── what the wire words say, wherever they are said ──────────────────────────────────────────
@@ -298,7 +298,7 @@ public static class FathomConfigurationExtensions
 
     // ── what a scope says, and an environment is the outermost scope ─────────────────────────────
 
-    /// <summary>What to call it, when its key in the configuration is not what an operator calls it.</summary>
+    /// <summary>What to call it, when its key in the config is not what an operator calls it.</summary>
     public static T WithName<T>(this T words, string name) where T : class, IFathomScopeWords => Set(words, o => o.Name = name);
 
     /// <summary>The cadence beneath here, for a watch that names none of its own, unless a level nearer the device says otherwise.</summary>
@@ -395,7 +395,7 @@ public static class FathomConfigurationExtensions
     /// <summary>
     /// The networks this source may discover into — <c>"10.0.0.0/8"</c>, or <c>"0.0.0.0/0"</c> for every address
     /// there is. A neighbour source (<c>lldp://</c>) must name at least one: it is the one source with no extent
-    /// of its own, so the configuration states its reach rather than the estate deciding it.
+    /// of its own, so the config states its reach rather than the estate deciding it.
     /// </summary>
     public static FathomDiscoverOptions WithNetworks(this FathomDiscoverOptions discover, params IEnumerable<string> networks)
     {
@@ -494,7 +494,7 @@ public static class FathomConfigurationExtensions
         return Set(watch, o => o.Rule = o.Rule is { } already ? sample => already(sample) && predicate(sample) : predicate);
     }
 
-    /// <summary>The same condition written as text — what a configuration has, since a file cannot hold a lambda.</summary>
+    /// <summary>The same condition written as text — what a config has, since a file cannot hold a lambda.</summary>
     /// <param name="watch">The watch.</param>
     /// <param name="predicate">The condition, e.g. <c>Object.Name.StartsWith("if")</c>.</param>
     public static FathomWatchOptions Where(this FathomWatchOptions watch, string predicate)
@@ -518,7 +518,7 @@ public static class FathomConfigurationExtensions
         return Set(policy, o => o.Condition = o.Condition is { } already ? target => already(target) && condition(target) : condition);
     }
 
-    /// <summary>The same condition written as text — what a configuration has.</summary>
+    /// <summary>The same condition written as text — what a config has.</summary>
     /// <param name="policy">The policy.</param>
     /// <param name="condition">The condition, e.g. <c>Tag("role") == "core"</c>.</param>
     public static FathomPolicyOptions Where(this FathomPolicyOptions policy, string condition)
@@ -539,7 +539,7 @@ public static class FathomConfigurationExtensions
         return Set(policy, o => o.ObservedCondition = o.ObservedCondition is { } already ? sample => already(sample) && condition(sample) : condition);
     }
 
-    /// <summary>The same condition written as text — what a configuration has.</summary>
+    /// <summary>The same condition written as text — what a config has.</summary>
     /// <param name="policy">The policy.</param>
     /// <param name="condition">The condition, in the plane's grammar: <c>Object.Name == "hrStorageUsed.1" &amp;&amp; Value.ToInt64() &gt; 90</c>.</param>
     public static FathomPolicyOptions Observing(this FathomPolicyOptions policy, string condition)

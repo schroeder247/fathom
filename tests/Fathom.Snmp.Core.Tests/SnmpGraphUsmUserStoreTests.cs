@@ -45,7 +45,7 @@ public sealed class SnmpGraphUsmUserStoreTests
         foreach ((string key, string? value) in User(1, "reader")) root[key] = value;
         root.Reload();
 
-        Assert.True(await Eventually.TrueAsync(() => store.GetUsers().ContainsKey("reader")), "the reloaded configuration's user never reached the store");
+        Assert.True(await Eventually.TrueAsync(() => store.GetUsers().ContainsKey("reader")), "the reloaded config's user never reached the store");
         IReadOnlyDictionary<string, UsmUser> reloaded = store.GetUsers();
         Assert.NotSame(first, reloaded);
         Assert.Same(reloaded, store.GetUsers());

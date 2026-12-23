@@ -227,7 +227,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         Assert.Equal(2, code);
         Assert.Equal("", output);
-        Assert.Contains($"{args[0]} reads the configuration's tree; give it with --config", error, StringComparison.Ordinal);
+        Assert.Contains($"{args[0]} reads the config's tree; give it with --config", error, StringComparison.Ordinal);
     }
 
     /// <summary><c>watch --watch</c> names one of the configuration's watches; a name it does not declare is refused before anything polls, naming the ones it does.</summary>

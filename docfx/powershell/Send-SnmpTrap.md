@@ -15,14 +15,14 @@ Send a trap, or an inform, to a manager.
 ## SYNTAX
 
 ```
-Send-SnmpTrap [-Target] <Object> [-Notification] <String> [[-Payload] <IDictionary>] [-Uptime <TimeSpan>] [-Inform] [-PassThru] [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Context <FathomContext>] [-WhatIf] [-Confirm] [<CommonParameters>]
+Send-SnmpTrap [-Target] <Object> [-Notification] <String> [[-Payload] <IDictionary>] [-Uptime <TimeSpan>] [-Inform] [-PassThru] [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Config <FathomHost>] [-WhatIf] [-Confirm] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Send-SnmpTrap sends a notification the way a device does: unasked, to a manager. The notification is named from the MIB (`linkDown`, `coldStart`, or a dotted OID), and -Payload is a hashtable of objects and values, each value typed by its MIB definition, so an enumeration takes its label and a counter its number. -Uptime is the sender's sysUpTime.0 at the event; when it is not given, how long this session's process has been up.
 
-The manager is -Target in any of the forms a read takes: a name in the context, an address (`nms-1:162`), a target, or the endpoint a receiver listens on (`$receiver.EndPoint`). The send goes through the context's sender for it, with the manager's community, version or v3 user.
+The manager is -Target in any of the forms a read takes: a name in the config, an address (`nms-1:162`), a target, or the endpoint a receiver listens on (`$receiver.EndPoint`). The send goes through the config's sender for it, with the manager's community, version or v3 user.
 
 A trap is sent once and never answered. -Inform sends an InformRequest, which the manager acknowledges; an unacknowledged inform is sent again with the same request id up to the target's Retries, and one nobody acknowledges is an InformNotAcknowledged error naming the manager. Nothing is written on success, as for any Send verb; -PassThru writes the notification that went.
 
@@ -32,9 +32,9 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-$ctx = Get-FathomContext
-$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
-$receiver = $ctx.Receivers.Create('traps')
+$config = Get-FathomConfig
+$config['Receivers:traps:Bind'] = '127.0.0.1:0'
+$receiver = $config.Receivers.Create('traps')
 Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 }
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Payload
 ```
@@ -76,7 +76,7 @@ An inform to where nothing listens: not acknowledged, and an error says so.
 ## PARAMETERS
 
 ### -Target
-The manager: a name in the context (`nms-1`), an address (`host`, `host:port`, `[::1]:162`), a target, a node of the tree, an endpoint (`$receiver.EndPoint`), or a row with a Target, Address, ComputerName, HostName, IPAddress, Host or Name column. Several are each sent to in turn.
+The manager: a name in the config (`nms-1`), an address (`host`, `host:port`, `[::1]:162`), a target, a node of the tree, an endpoint (`$receiver.EndPoint`), or a row with a Target, Address, ComputerName, HostName, IPAddress, Host or Name column. Several are each sent to in turn.
 
 ```yaml
 Type: Object
@@ -227,7 +227,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: a user the context declares (Add-SnmpUser), by name. Naming one implies -Version V3.
+For SNMPv3: a user the config declares (Add-SnmpUser), by name. Naming one implies -Version V3.
 
 ```yaml
 Type: String
@@ -241,17 +241,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -301,7 +301,7 @@ With -PassThru, the notification that went.
 
 ## NOTES
 
-In C# the same send is `sender.Trap(oid).Add(…).SendAsync()`, on a sender the context's Senders made for the manager.
+In C# the same send is `sender.Trap(oid).Add(…).SendAsync()`, on a sender the config's Senders made for the manager.
 
 ## RELATED LINKS
 
