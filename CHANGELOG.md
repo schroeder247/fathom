@@ -704,6 +704,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`Watch-SnmpValue -First`** ends when the rules have judged the last sample it wrote, not a tenth of a second later: on a busy
+  machine the warning went to the next command.
+
 - **Five wrong answers in a network admin's day.**
   - `fathom get`, `probe`, `walk`, `table` and `identify` over a scope whose devices a `Discover` finds read nothing and exited 0.
     They now find the devices first, as `fathom watch` and the module do. `config validate` says that it does not count them.

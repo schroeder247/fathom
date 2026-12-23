@@ -352,8 +352,9 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
         if (fathom.Plane is not { } plane) throw new PSInvalidOperationException("the config pulls nothing: give a level or target a variable (-Variables, or Variables: in the config) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : Admitted(watched, Where);
+        using FathomJudged judged = plane.Judging();
         SnmpPipelineStream.Write(this, fathom, samples.GetAsyncEnumerator(PipelineStopToken), First,
-            "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
+            "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken, judged.WaitAsync);
     }
 
     // A name the config does not declare is the caller's argument, said with the names it does.

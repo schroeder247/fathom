@@ -1,8 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Options;
 
 namespace Fathom.PowerShell;
 
@@ -30,12 +28,14 @@ internal static class SnmpPipelineStream
     /// <param name="noun">What is counted, plural (<c>sample(s)</c>).</param>
     /// <param name="last">The last item, as the bar names it.</param>
     /// <param name="stopping">The pipeline's stop, and any limit of the cmdlet's own.</param>
+    /// <param name="settled">When <paramref name="first"/> ends it: returns once all the log says of the last item is logged.</param>
     public static int Write<T>(PSCmdlet cmdlet, FathomHost fathom, IAsyncEnumerator<T> reading, int? first,
-        string activity, string noun, Func<T, string> last, CancellationToken stopping)
+        string activity, string noun, Func<T, string> last, CancellationToken stopping, Func<T, CancellationToken, Task>? settled = null)
     {
         PowerShellLoggerProvider? log = PowerShellLog.Of(fathom);
         Task<bool>? logged = null;
         int written = 0;
+        T? shown = default;
         long since = TimeProvider.System.GetTimestamp();
         try
         {
@@ -54,6 +54,7 @@ internal static class SnmpPipelineStream
                 if (!next.GetAwaiter().GetResult()) break;
                 cmdlet.WriteLog(fathom);
                 T current = reading.Current;
+                shown = current;
                 // Whole: a notification is also the list of its varbinds, and is one object on the pipeline.
                 cmdlet.WriteObject(current, enumerateCollection: false);
                 ++written;
@@ -74,21 +75,18 @@ internal static class SnmpPipelineStream
             reading.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
+        if (written > 0 && written == first && settled is not null) Settle(settled, shown!, stopping);
         cmdlet.WriteLog(fathom);
-        if (written == first) Settle(cmdlet, fathom, log);
         return written;
     }
 
-    // What the rules say of the last items is logged beside this stream, not in it, so when -First ends the command the
+    // What the rules say of the last item is logged beside this stream, not in it, so when -First ends the command the
     // record may be a moment away: written by the next command, it was read as that command's (beta PSB-013).
-    private static void Settle(PSCmdlet cmdlet, FathomHost fathom, PowerShellLoggerProvider? log)
+    private static void Settle<T>(Func<T, CancellationToken, Task> settled, T last, CancellationToken stopping)
     {
-        if (log is null || !fathom.Services.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Watches.Values.Any(watch => watch.Rules.Count > 0)) return;
-        using var moment = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), TimeProvider.System);
-        try
-        {
-            while (log.Records.WaitToReadAsync(moment.Token).AsTask().GetAwaiter().GetResult()) cmdlet.WriteLog(fathom);
-        }
-        catch (OperationCanceledException) { /* the moment is over */ }
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(stopping);
+        limit.CancelAfter(TimeSpan.FromSeconds(2));
+        try { settled(last, limit.Token).GetAwaiter().GetResult(); }
+        catch (OperationCanceledException) { /* the rules never saw it, or the pipeline stopped */ }
     }
 }

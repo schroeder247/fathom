@@ -158,8 +158,16 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 
     /// <summary>The same, through a tap its caller keeps: a changed config gives it new rules and it goes on reading.</summary>
     internal IDisposable Log(ILogger logger, FathomLogTap tap)
-        // Stopped by finishing: a sample already polled is still judged, so a reload or a stop never costs an alert.
-        => Read("rules", logger, stop => tap.WriteAsync(Buffered(FathomMonitor.Buffer, stop), CancellationToken.None));
+    // Stopped by finishing: a sample already polled is still judged, so a reload or a stop never costs an alert.
+    {
+        _rules = tap;
+        return Read("rules", logger, stop => tap.WriteAsync(Buffered(FathomMonitor.Buffer, stop), CancellationToken.None));
+    }
+
+    private FathomLogTap? _rules;
+
+    /// <summary>How far the plane's rules have read, from now on: for a reader that stops with what they say of its last sample. Dispose it when it has.</summary>
+    public FathomJudged Judging() => new(_rules);
 
     /// <summary>
     /// <b>The observed policies, applied.</b> The plane reads itself once for them: every sample goes to the
