@@ -441,6 +441,7 @@ public sealed class SessionTests : IAsyncLifetime
     /// <summary>What a read, a walk of the tree or a watch says beside a name applies to a target the config names too (beta PSB-007).</summary>
     [Theory]
     [InlineData("Get-SnmpNeighbor")]
+    [InlineData("Get-SnmpPort")]
     [InlineData("Get-SnmpArpEntry")]
     public void The_words_of_a_command_apply_to_a_target_named_in_the_config(string command)
     {

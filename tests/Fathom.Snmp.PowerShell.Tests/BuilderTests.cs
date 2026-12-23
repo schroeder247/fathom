@@ -616,6 +616,36 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Equal(["Target", "dot1qFdbId", "dot1qTpFdbAddress", "dot1qTpFdbPort"], shown.ReferencedPropertyNames);
     }
 
+    /// <summary>A device's ports are one list, filtered by what is wrong with them, and shown as a person reads a port.</summary>
+    [Fact]
+    public async Task Get_SnmpPort_lists_the_ports_and_the_ones_that_are_down_or_losing_packets()
+    {
+        static IfMib.IfEntry Port(uint index, IfMib.IfOperStatusValue status, uint errors) => new()
+        {
+            Index = [index],
+            IfIndex = (int)index,
+            IfDescr = $"Gi1/0/{index}",
+            IfSpeed = 1_000_000_000,
+            IfAdminStatus = IfMib.IfAdminStatusValue.Up,
+            IfOperStatus = status,
+            IfLastChange = TimeSpan.FromHours(20),
+            IfInErrors = new Counter32(errors),
+            IfInOctets = new Counter32(1_000),
+        };
+        await using ISnmpListener device = SnmpVariableSet.From([new Varbind(SnmpNotifications.SysUpTime0, SnmpValue.TimeTicks(24 * 360_000))])
+            .With(SnmpVariableSet.From([Port(1, IfMib.IfOperStatusValue.Up, 0), Port(2, IfMib.IfOperStatusValue.Down, 0), Port(3, IfMib.IfOperStatusValue.Up, 9)])).Serve();
+        string at = $"127.0.0.1:{device.EndPoint.Port}";
+
+        Assert.Equal(["Gi1/0/1", "Gi1/0/2", "Gi1/0/3"], Run($"Get-SnmpPort {at}").Select(port => Text(port, "Name")));
+        Assert.Equal("Gi1/0/2", Text(Run($"Get-SnmpPort {at} -Down").Single(), "Name"));
+        Assert.Equal("Gi1/0/3", Text(Run($"Get-SnmpPort {at} -Errors").Single(), "Name"));
+        Assert.Equal("0", Text(Run($"Get-SnmpPort {at} -Over 100ms")[0], "Utilization"));
+        Assert.Empty(Run($"Get-SnmpPort {at} -Busy 1 -Over 100ms"));
+
+        string shown = string.Concat(Run($"Get-SnmpPort {at} -Over 100ms | Out-String -Width 200"));
+        Assert.Matches(@"Gi1/0/2\s+Down\s+4h 0m\s+1 Gbps\s+0\s+0 bps\s+0%", shown);
+    }
+
     /// <summary>The projection of a scope: hosts, groups, templates and triggers, from the module.</summary>
     [Fact]
     public void Export_projects_a_scope_of_the_config()

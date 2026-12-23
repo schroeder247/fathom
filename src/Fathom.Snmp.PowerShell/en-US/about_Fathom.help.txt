@@ -20,7 +20,7 @@ What is in it             Get-, Add-, Set- and Remove- with FathomEnvironment, F
                           SnmpAgent; Set-SnmpIdentitySchedule
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget, Compare-SnmpValue
-Explore the network       Get-SnmpIdentity, Get-SnmpNeighbor, Get-SnmpLink,
+Explore the network       Get-SnmpIdentity, Get-SnmpPort, Get-SnmpNeighbor, Get-SnmpLink,
                           Get-SnmpArpEntry, Find-SnmpDevice
 Watch and listen          Watch-SnmpValue, Receive-SnmpTrap, Send-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
