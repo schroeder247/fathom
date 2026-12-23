@@ -195,7 +195,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [Fact]
     public async Task Export_projects_the_configuration_into_hosts_and_templates()
     {
-        (int code, string output, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--template-name", "Acme");
+        (int code, string output, _) = await Cli.RunAsync("template", "acme", "--config", Configuration(".yaml"), "--template-name", "Acme");
 
         Assert.Equal(0, code);
         Assert.Contains("hosts:", output, StringComparison.Ordinal);
@@ -208,7 +208,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [Fact]
     public async Task A_prometheus_scope_export_labels_a_table_by_its_lookups()
     {
-        (int code, string output, _) = await Cli.RunAsync("export", "acme", "--config", Configuration(".yaml"), "--format", "prometheus");
+        (int code, string output, _) = await Cli.RunAsync("template", "acme", "--config", Configuration(".yaml"), "--format", "prometheus");
 
         Assert.Equal(0, code);
         Assert.Contains("lookups:", output, StringComparison.Ordinal);
@@ -245,7 +245,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [Fact]
     public async Task Export_without_a_configuration_needs_a_target()
     {
-        (int code, _, string error) = await Cli.RunAsync("export");
+        (int code, _, string error) = await Cli.RunAsync("template");
 
         Assert.Equal(2, code);
         Assert.Contains("--config", error, StringComparison.Ordinal);
@@ -272,7 +272,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [InlineData("get", "sysName.0", "sysName.0 = core-1")]
     [InlineData("walk", "system", "sysName.0 = core-1")]
     [InlineData("table", "ifTable", "eth0")]
-    [InlineData("export", "system", "zabbix_export")]
+    [InlineData("template", "system", "zabbix_export")]
     public async Task With_a_configuration_a_host_name_resolves(string verb, string what, string expected)
     {
         string configuration = Configuration(".yaml");
@@ -311,7 +311,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     [InlineData("get", "sysName.0")]
     [InlineData("walk", "system")]
     [InlineData("table", "ifTable")]
-    [InlineData("export", "system")]
+    [InlineData("template", "system")]
     public async Task With_a_configuration_an_unknown_host_name_exits_two(string verb, string what)
     {
         (int code, string output, string error) = await Cli.RunAsync(verb, "no-such-host.invalid", what, "--config", Configuration(".yaml"));

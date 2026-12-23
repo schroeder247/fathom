@@ -1,12 +1,12 @@
 ---
 external help file: Fathom.Snmp.PowerShell.dll-Help.xml
 Module Name: Fathom.Snmp
-online version: https://schroeder247.github.io/fathom/powershell/Get-FathomInForce.html
+online version: https://schroeder247.github.io/fathom/powershell/Get-FathomAssignment.html
 schema: 2.0.0
 ---
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 
-# Get-FathomInForce
+# Get-FathomAssignment
 
 ## SYNOPSIS
 
@@ -15,12 +15,12 @@ List what is in force at a device, and the level that put it there.
 ## SYNTAX
 
 ```
-Get-FathomInForce [[-Target] <String[]>] [-Kind <FathomInForceKind>] [-Config <FathomHost>] [<CommonParameters>]
+Get-FathomAssignment [[-Target] <String[]>] [-Kind <FathomInForceKind>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-FathomInForce answers "why is this polled" and "why does this device read with these words". For each device it lists every variable the device pulls and every policy in force there, each with where it was assigned: `environment lab`, `scope lab/dc-a`, `target row`, or `policy deep` for a variable a policy appended. A policy whose `Observed` condition decides when it applies is listed as Armed.
+Get-FathomAssignment answers "why is this polled" and "why does this device read with these words". For each device it lists every variable the device pulls and every policy in force there, each with where it was assigned: `environment lab`, `scope lab/dc-a`, `target row`, or `policy deep` for a variable a policy appended. A policy whose `Observed` condition decides when it applies is listed as Armed.
 
 Nothing is in force everywhere by default: a variable or a policy is in force at a device only because a level on its path names it, so what this lists is exactly what the levels above the device said. The answer is the one composition already settled, so it costs no read of the device.
 
@@ -34,7 +34,7 @@ The lab the examples below run against is described in about_Fathom.
 ```powershell
 Set-FathomEnvironment -Name lab -Variables sysUpTime -Interval 30s | Out-Null
 Set-FathomScope -Environment lab -Path dc-a -Variables @{ Name = 'ports'; Objects = 'ifOperStatus'; Interval = '10s' } | Out-Null
-Get-FathomInForce -Target core-1 | Format-Table -Property Kind, Name, AssignedAt, Objects, Interval
+Get-FathomAssignment -Target core-1 | Format-Table -Property Kind, Name, AssignedAt, Objects, Interval
 ```
 
 ```Output
@@ -50,7 +50,7 @@ The environment pulls sysUpTime and the scope adds the ports; each row says whic
 ```powershell
 Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
 Set-FathomEnvironment -Name lab -Policies slow | Out-Null
-Get-FathomInForce -Kind Policy | Format-Table -Property Target, Name, AssignedAt
+Get-FathomAssignment -Kind Policy | Format-Table -Property Target, Name, AssignedAt
 ```
 
 ```Output
@@ -66,7 +66,7 @@ The policy is assigned on the environment and its condition picks core-2, so it 
 
 ### EXAMPLE 3
 ```powershell
-Get-SnmpTarget -Environment lab | Get-FathomInForce -Kind Variable | Group-Object -Property Target | Format-Table -Property Name, Count
+Get-SnmpTarget -Environment lab | Get-FathomAssignment -Kind Variable | Group-Object -Property Target | Format-Table -Property Name, Count
 ```
 
 ```Output

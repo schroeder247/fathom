@@ -84,10 +84,10 @@ core-2 dc-a  127.0.0.1:1162
 ```
 
 `Import-Csv -Path devices.csv | Add-SnmpTarget …` reads a spreadsheet the same way. With the devices in,
-`Set-SnmpIdentify` asks each what it is, which is what the policy selects on:
+`Set-SnmpIdentitySchedule` asks each what it is, which is what the policy selects on:
 
 ```powershell
-Set-SnmpIdentify | Format-Table -Property Every, Hops
+Set-SnmpIdentitySchedule | Format-Table -Property Every, Hops
 ```
 
 ```Output

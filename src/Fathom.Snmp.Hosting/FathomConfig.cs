@@ -687,7 +687,7 @@ public sealed class SnmpAgentOptions : IFathomNamedOptions
     public IList<string> WriteUsers { get; } = [];
 
     /// <summary>
-    /// What it serves, as a file: a recording in snmpsim's <c>.snmprec</c> format (what <c>Export-SnmpSnapshot</c> and
+    /// What it serves, as a file: a recording in snmpsim's <c>.snmprec</c> format (what <c>Export-SnmpRecording</c> and
     /// <see cref="SnmpRecording.SaveSnmprec"/> write), or a variable set saved as JSON (<see cref="SnmpVariableSet.ToJson"/>)
     /// — a capture served as a simulator. Relative to the working directory. Code supplies anything richer
     /// (<c>AddSnmpAgent</c>); an agent is given one or the other.

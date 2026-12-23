@@ -485,7 +485,7 @@ public sealed class SessionTests : IAsyncLifetime
     [InlineData("Send-SnmpTrap 127.0.0.1:9 coldStart -Inform -Version V1", "InformNotSupported", "RFC 1157")]
     [InlineData("Get-SnmpLink -Scope nowhere", "ScopeNotFound", "nowhere")]
     [InlineData("ConvertTo-SnmpUsmKey (ConvertTo-SecureString 'abcde' -AsPlainText -Force)", "PassphraseTooShort", "RFC 3414")]
-    [InlineData("Export-SnmpSnapshot 127.0.0.1:9 ./absent/x.snmprec -Community x", "PathNotFound", "absent")]
+    [InlineData("Export-SnmpRecording 127.0.0.1:9 ./absent/x.snmprec -Community x", "PathNotFound", "absent")]
     [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget 'edge ' 127.0.0.9 -Environment lab; Export-FathomConfig ./out.ini", "ConfigNotWritten", "'edge '")]
     [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget edge 127.0.0.9 -Environment lab -Tags @{ 'a=b' = 'x' }; Export-FathomConfig ./out.ini", "ConfigNotWritten", "'a=b'")]
     public void A_refusal_has_its_own_id_and_names_what_was_wrong(string command, string id, string named)
@@ -528,7 +528,7 @@ public sealed class SessionTests : IAsyncLifetime
         File.WriteAllText(Path.Combine(_folder, "a.snmprec"), "1.3.6.1.2.1.1.5.0|4|one\n1.3.6.1.2.1.1.5.0|4|two\n");
         File.WriteAllText(Path.Combine(_folder, "b.snmprec"), "1.3.6.1.2.1.1.5.0|4|one\n");
 
-        (Collection<PSObject> output, IReadOnlyList<ErrorRecord> errors) = Invoke($"Get-ChildItem '{_folder}/*.snmprec' | Import-SnmpSnapshot");
+        (Collection<PSObject> output, IReadOnlyList<ErrorRecord> errors) = Invoke($"Get-ChildItem '{_folder}/*.snmprec' | Import-SnmpRecording");
 
         ErrorRecord refused = Assert.Single(errors);
         Assert.StartsWith("RecordingNotReadable", refused.FullyQualifiedErrorId, StringComparison.Ordinal);

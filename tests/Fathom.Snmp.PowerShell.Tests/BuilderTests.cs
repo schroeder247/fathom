@@ -403,7 +403,7 @@ public sealed class BuilderTests : IAsyncLifetime
     /// policy whose condition picks one device, each listed at the device with the level that assigned it.
     /// </summary>
     [Fact]
-    public void Get_FathomInForce_says_what_each_device_pulls_and_where_it_was_assigned()
+    public void Get_FathomAssignment_says_what_each_device_pulls_and_where_it_was_assigned()
     {
         var results = Run("""
             New-FathomConfig | Set-FathomConfig
@@ -411,7 +411,7 @@ public sealed class BuilderTests : IAsyncLifetime
             Add-FathomEnvironment lab -Community public -Variables sysUpTime -Policies slow | Out-Null
             Add-SnmpTarget core-1 10.0.0.1 -Environment lab -Variables ifTable | Out-Null
             Add-SnmpTarget core-2 10.0.0.2 -Environment lab | Out-Null
-            Get-FathomInForce | ForEach-Object { "$($_.Target) $($_.Kind) $($_.Name) $($_.AssignedAt)" }
+            Get-FathomAssignment | ForEach-Object { "$($_.Target) $($_.Kind) $($_.Name) $($_.AssignedAt)" }
             """).Select(item => item.ToString()).ToList();
 
         Assert.Contains("core-1 Variable sysUpTime environment lab", results);
@@ -420,7 +420,7 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.DoesNotContain(results, line => line.StartsWith("core-1 Policy", StringComparison.Ordinal));
         Assert.DoesNotContain(results, line => line.StartsWith("core-2 Variable ifTable", StringComparison.Ordinal));
 
-        Assert.Equal(["core-2 slow"], Run("Get-FathomInForce core-* -Kind Policy | ForEach-Object { \"$($_.Target) $($_.Name)\" }").Select(item => item.ToString()));
+        Assert.Equal(["core-2 slow"], Run("Get-FathomAssignment core-* -Kind Policy | ForEach-Object { \"$($_.Target) $($_.Name)\" }").Select(item => item.ToString()));
     }
 
     /// <summary>Removing a policy takes it out of every level that assigns it, so what is left still validates.</summary>

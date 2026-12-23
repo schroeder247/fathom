@@ -53,7 +53,7 @@ starts that v3's replay protection rests on. `-SecurityLevel AuthPriv` is the le
 encrypted v3 only, with v1 and v2c silenced:
 
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 Add-SnmpAgent -Name lab-v3 -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -EngineIdFile ./lab-v3.engine -SecurityLevel AuthPriv | Format-List -Property Name, Bind, Serves, SecurityLevel, EngineIdFile
 ```
 

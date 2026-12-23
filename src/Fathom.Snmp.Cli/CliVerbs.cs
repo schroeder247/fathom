@@ -446,12 +446,12 @@ internal sealed partial class CliApp
     }, cancellationToken);
 
     /// <summary>
-    /// <c>export</c>: a scope of the config exports what the config says of it -- hosts, groups, templates and
+    /// <c>template</c>: a scope of the config exports what the config says of it -- hosts, groups, templates and
     /// triggers; a device exports what it implements, walked.
     /// </summary>
-    internal Task<int> ExportAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    internal Task<int> TemplateAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        string word = parse.GetValue(_syntax.ExportTarget) ?? "*";
+        string word = parse.GetValue(_syntax.TemplateTarget) ?? "*";
         string format = parse.GetValue(_syntax.Format) ?? "zabbix";
         string? template = parse.GetValue(_syntax.TemplateName);
         await using CliSource at = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
@@ -467,7 +467,7 @@ internal sealed partial class CliApp
 
         // A Zabbix template is named after the target; a Prometheus module after --template-name, else the
         // device's own sysName -- never its address.
-        SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.ExportSubtree) ?? "1.3.6.1.2.1");
+        SnmpObjectReference root = reach.Mib.Resolve(parse.GetValue(_syntax.TemplateSubtree) ?? "1.3.6.1.2.1");
         SnmpVariableSet walked = await at.Source.GetSubtreeAsync(root, reach.Mib, cancellationToken).ConfigureAwait(false);
         ISnmpTemplateExporter exporter = format == "prometheus"
             ? new PrometheusTemplateExporter(template ?? PrometheusTemplateExporter.ModuleName(walked))

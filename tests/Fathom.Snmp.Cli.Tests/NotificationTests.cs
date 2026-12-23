@@ -9,7 +9,7 @@ using Xunit;
 namespace Fathom.Cli.Tests;
 
 /// <summary>
-/// <b><c>fathom trap</c> and <c>fathom traps</c> are <c>Send-SnmpTrap</c> and <c>Receive-SnmpTrap</c></b> (beta NET-001:
+/// <b><c>fathom trap send</c> and <c>fathom trap listen</c> are <c>Send-SnmpTrap</c> and <c>Receive-SnmpTrap</c></b> (beta NET-001:
 /// the CLI could neither send nor receive a notification, so a network admin kept snmptrap and snmptrapd beside it). A
 /// trap names its notification and payload by the MIB, as a set does; the receiver prints each notification as it
 /// arrives, acknowledging informs, until Ctrl-C or <c>--first</c> have arrived.
@@ -22,7 +22,7 @@ public sealed partial class NotificationTests
         await using var manager = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
 
         (int code, string output, string error) = await Cli.RunAsync(
-            "trap", manager.EndPoint.ToString(), "linkDown", "ifIndex.2", "2", "ifAdminStatus.2", "up", "ifOperStatus.2", "down");
+            "trap", "send", manager.EndPoint.ToString(), "linkDown", "ifIndex.2", "2", "ifAdminStatus.2", "up", "ifOperStatus.2", "down");
 
         Assert.True(code == 0, error);
         Assert.Empty(output);                                                    // a send prints nothing, as snmptrap does
@@ -41,13 +41,13 @@ public sealed partial class NotificationTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var output = new SynchronizedWriter();
         var error = new SynchronizedWriter();
-        Task<int> receiving = new CliApp(output, error).RunAsync(["traps", "--listen", "127.0.0.1:0", "--first", "2", "--output", "jsonl"], stop.Token);
+        Task<int> receiving = new CliApp(output, error).RunAsync(["trap", "listen", "--listen", "127.0.0.1:0", "--first", "2", "--output", "jsonl"], stop.Token);
         Assert.True(await Eventually.TrueAsync(() => Receiving().IsMatch(error.Text)), error.Text);
         string at = Receiving().Match(error.Text).Groups["at"].Value;
 
-        (int sent, _, string said) = await Cli.RunAsync("trap", at, "coldStart");
+        (int sent, _, string said) = await Cli.RunAsync("trap", "send", at, "coldStart");
         Assert.True(sent == 0, said);
-        (int acknowledged, _, said) = await Cli.RunAsync("trap", at, "linkUp", "ifIndex.3", "3", "--inform");
+        (int acknowledged, _, said) = await Cli.RunAsync("trap", "send", at, "linkUp", "ifIndex.3", "3", "--inform");
         Assert.True(acknowledged == 0, said);                                    // the receiver answered the inform
 
         Assert.Equal(0, await receiving.WaitAsync(Eventually.Patience, TestContext.Current.CancellationToken));   // --first 2 ends it
@@ -66,7 +66,7 @@ public sealed partial class NotificationTests
         using var socket = new System.Net.Sockets.UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
         string silent = socket.Client.LocalEndPoint!.ToString()!;
 
-        (int code, _, string error) = await Cli.RunAsync("trap", silent, "coldStart", "--inform", "--timeout", "200ms", "--retries", "0");
+        (int code, _, string error) = await Cli.RunAsync("trap", "send", silent, "coldStart", "--inform", "--timeout", "200ms", "--retries", "0");
 
         Assert.Equal(CliExit.NoAnswer, code);
         Assert.Contains($"{silent} did not acknowledge the inform", error, StringComparison.Ordinal);
@@ -80,7 +80,7 @@ public sealed partial class NotificationTests
     {
         await using var manager = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
 
-        (int code, _, string error) = await Cli.RunAsync(["trap", manager.EndPoint.ToString(), "linkDown", .. payload]);
+        (int code, _, string error) = await Cli.RunAsync(["trap", "send", manager.EndPoint.ToString(), "linkDown", .. payload]);
 
         Assert.NotEqual(0, code);
         Assert.StartsWith("fathom: ", error, StringComparison.Ordinal);
@@ -101,11 +101,11 @@ public sealed partial class NotificationTests
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         var output = new SynchronizedWriter();
         var error = new SynchronizedWriter();
-        Task<int> receiving = new CliApp(output, error).RunAsync(["traps", "--config", configuration], stop.Token);
+        Task<int> receiving = new CliApp(output, error).RunAsync(["trap", "listen", "--config", configuration], stop.Token);
         Assert.True(await Eventually.TrueAsync(() => Receiving().IsMatch(error.Text)), error.Text);
         Assert.Contains("receiving on nms at 127.0.0.1:", error.Text, StringComparison.Ordinal);
 
-        (int sent, _, string said) = await Cli.RunAsync("trap", Receiving().Match(error.Text).Groups["at"].Value, "coldStart");
+        (int sent, _, string said) = await Cli.RunAsync("trap", "send", Receiving().Match(error.Text).Groups["at"].Value, "coldStart");
         Assert.True(sent == 0, said);
         Assert.True(await Eventually.TrueAsync(() => output.Text.Contains("trap coldStart", StringComparison.Ordinal)), output.Text);
 
@@ -116,10 +116,10 @@ public sealed partial class NotificationTests
     [Fact]
     public async Task A_stream_of_notifications_is_never_one_array()
     {
-        (int code, _, string error) = await Cli.RunAsync("traps", "--listen", "127.0.0.1:0", "--output", "json");
+        (int code, _, string error) = await Cli.RunAsync("trap", "listen", "--listen", "127.0.0.1:0", "--output", "json");
 
         Assert.Equal(CliExit.Usage, code);
-        Assert.Contains("traps is a stream", error, StringComparison.Ordinal);
+        Assert.Contains("trap listen is a stream", error, StringComparison.Ordinal);
     }
 
     [GeneratedRegex(@"receiving on \S+ at (?<at>\S+) ")]

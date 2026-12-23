@@ -22,7 +22,7 @@ Compare-SnmpValue [-ReferenceObject] <PSObject[]> [-DifferenceObject] <PSObject[
 
 Compare-SnmpValue takes two reads the way Compare-Object takes two sets of objects, with the same parameter names. It folds each side into one instant through the config's MIB, keyed by OID, and writes one row per object that differs. The SideIndicator says how: `<=` only the reference has the object, `=>` only the difference has it, `<>` both have it with different values.
 
-Keyed by OID, the comparison works across time (a group read before and after a change) and across devices (two switches' `ifTable`, row by row at the same index). A side that holds several devices (`Get-SnmpValue -Target core-1, core-2`) is compared device by device: each target with the same target on the other side, and each row has a Target column saying which. A side is the samples a read wrote (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable's cells) or a recording Import-SnmpSnapshot read, so a live device compares with the way it was recorded.
+Keyed by OID, the comparison works across time (a group read before and after a change) and across devices (two switches' `ifTable`, row by row at the same index). A side that holds several devices (`Get-SnmpValue -Target core-1, core-2`) is compared device by device: each target with the same target on the other side, and each row has a Target column saying which. A side is the samples a read wrote (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable's cells) or a recording Import-SnmpRecording read, so a live device compares with the way it was recorded.
 
 The values are the operator's, as a sample's Value shows them: an enumeration's label, a counter's number, a TimeTicks' duration. -ExcludeCounter leaves out Counter32 and Counter64 objects, so the rows are config drift rather than traffic.
 
@@ -62,9 +62,9 @@ Two switches side by side, without the traffic: the port names differ, as they s
 
 ### EXAMPLE 3
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 Set-SnmpValue -Target core-1 -Object sysContact -Value 'ops@example.net' -Confirm:$false | Out-Null
-Invoke-SnmpWalk -Target core-1 -Subtree system | Compare-SnmpValue (Import-SnmpSnapshot ./core-1.snmprec) -IncludeEqual | Select-Object -First 5
+Invoke-SnmpWalk -Target core-1 -Subtree system | Compare-SnmpValue (Import-SnmpRecording ./core-1.snmprec) -IncludeEqual | Select-Object -First 5
 ```
 
 ```Output
@@ -82,7 +82,7 @@ A recording is a side too: the device is compared with the way it was recorded, 
 ## PARAMETERS
 
 ### -ReferenceObject
-The earlier read, or the device compared against: samples, or a variable set Import-SnmpSnapshot read.
+The earlier read, or the device compared against: samples, or a variable set Import-SnmpRecording read.
 
 ```yaml
 Type: PSObject[]
@@ -177,6 +177,6 @@ The SDK's own comparison is SnmpVariableSet.Diff, which this folds each side int
 
 [Invoke-SnmpWalk](Invoke-SnmpWalk.md)
 
-[Import-SnmpSnapshot](Import-SnmpSnapshot.md)
+[Import-SnmpRecording](Import-SnmpRecording.md)
 
-[Export-SnmpSnapshot](Export-SnmpSnapshot.md)
+[Export-SnmpRecording](Export-SnmpRecording.md)

@@ -139,10 +139,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **`SnmpTarget.MaxWalkRows` and `SnmpAgent.MaxVarbindsPerRequest`.** A walk reads at most a million objects of one
   subtree unless its target says otherwise, and an agent resolves at most 2,000 bindings of one request.
-- **`fathom trap` and `fathom traps`: notifications from the CLI** (beta NET-001). `fathom trap <manager> <notification>
+- **`fathom trap send` and `fathom trap listen`: notifications from the CLI** (beta NET-001). `fathom trap send <manager> <notification>
   [<object> <value>]...` sends a trap, or with `--inform` an inform it waits to see acknowledged (exit 3 when none is),
   its payload typed by the MIB as `set` types a value and the manager reached with the options every read takes (port
-  162 unless the address gives one). `fathom traps` prints each trap and inform it hears, acknowledging informs, until
+  162 unless the address gives one). `fathom trap listen` prints each trap and inform it hears, acknowledging informs, until
   Ctrl-C or `--first` have arrived: on the configuration's receiver, or where `--listen` says (0.0.0.0:162 without
   either), in any stream format. `Send-SnmpTrap` and `Receive-SnmpTrap` from a shell, and snmptrap and snmptrapd's place.
 - **Docs for a reader who has never used SNMP.** *SNMP in five minutes* (agent and manager, OIDs and MIBs, scalars and
@@ -188,7 +188,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   as predicate text; comparison, `-like` prefixes and suffixes, `-in`, `-contains`, `-and`/`-or`/`-not`, tags and
   caller variables translate to the predicate grammar, and anything without a counterpart is refused where it was written.
 
-- **`Get-FathomInForce`: what is in force at a device, and who put it there.** Every variable a device pulls and every
+- **`Get-FathomAssignment`: what is in force at a device, and who put it there.** Every variable a device pulls and every
   policy applied or armed there, each with the level that assigned it (`environment lab`, `scope lab/dc-a`,
   `target row`); `-Target` takes names and wildcards or piped targets, `-Kind` narrows to variables or policies.
 
@@ -203,7 +203,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   unassigns it everywhere it was named. Items pipe between them (`Get-SnmpTarget -Environment lab | Set-SnmpTarget
   -Timeout 5s`), never carrying a redacted community back.
 
-- **Identification follows the configuration.** An `Identify` section written into a running context (`Set-SnmpIdentify`,
+- **Identification follows the configuration.** An `Identify` section written into a running context (`Set-SnmpIdentitySchedule`,
   or `context.Set("Identify:Hops", 1)`) starts, re-paces or stops identification in place.
 
 - **One context per session, started from your own file, and others beside it.** A PowerShell session's context
@@ -545,8 +545,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   use the source's own — a tier's, or the nearest a channel's decorators name with (a module client's includes its
   module) — rather than the standard corpus, so a name the source knows resolves without passing its MIB again.
 
-- **Record a device, play it back.** `fathom snapshot` and `Export-SnmpSnapshot` record what a device answers in
-  snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpSnapshot` and `SnmpRecording` read it back and answer as
+- **Record a device, play it back.** `fathom record` and `Export-SnmpRecording` record what a device answers in
+  snmpsim's `.snmprec` format; `fathom serve`, `Import-SnmpRecording` and `SnmpRecording` read it back and answer as
   the device did, so a real device becomes a fixture. snmpsim's and LibreNMS's recordings read the same way.
 - **Discovery knows a device by its chassis.** An LLDP exploration recognises a device it already holds by the
   chassis id it claims, whatever it is named or whichever address a neighbour advertises, and discovers a new device
@@ -715,7 +715,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **A refusal in PowerShell has its own error id and says which word was wrong** (beta round 3). A missing file, a file that does not
   parse, an undeclared user, an unknown watch or scope and a rule, variable or policy word that means nothing were all
-  the shell's general errors. One bad name piped to `Get-SnmpIdentity`, or one bad file to `Import-SnmpSnapshot`, no longer
+  the shell's general errors. One bad name piped to `Get-SnmpIdentity`, or one bad file to `Import-SnmpRecording`, no longer
   ends the rest. *about_Fathom* lists the ids. A script that matched `UnknownObject` from `Get-SnmpMibNode` or `Resolve-SnmpName`
   now matches `SnmpUnknownObject`, as every read writes.
 
@@ -1058,7 +1058,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A MIB-named target's breaker is counted.** A target whose objects are named through a MIB is counted as broken in
   the status while its breaker is open, as one named by OID always was.
 
-- **What is in force says the cadence that runs.** `InForce`, `Get-FathomInForce` and the effective settings report the
+- **What is in force says the cadence that runs.** `InForce`, `Get-FathomAssignment` and the effective settings report the
   interval a policy enforces, and name it (`IntervalBy`, "policy fast; the variable says every 00:00:15"), where they
   reported the variable's own; a target a policy's user made v3 says so in its Version and Community origins.
 
@@ -1413,7 +1413,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     the user it declared could never authenticate.
   - Ctrl+C reaches `Get-SnmpIdentity`, `Get-SnmpLink`, `Find-SnmpDevice` and `Import-SnmpMib`: they run on the
     engine's own stop token, as the reads do, where they waited out every timeout of a fleet first.
-  - `Export-SnmpSnapshot` given a second device refuses it, where it replaced the first device's recording at the
+  - `Export-SnmpRecording` given a second device refuses it, where it replaced the first device's recording at the
     same `-Path` without a word.
 - **The release's PowerShell Gallery step publishes the folder the release zips** (`Fathom.Snmp`); it named a folder
   the archive does not hold, so the first publish would have failed.
@@ -1557,6 +1557,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   | `GetEffectiveConfiguration()`, `GetConfigurationToSave()` | `GetEffectiveConfig()`, `GetConfigToSave()` |
   | `GET` and `PATCH /configuration` | `/config` |
   | the metric and span `fathom.configuration.reload…` | `fathom.config.reload…` |
+
+- **Eight commands say what they do.** The old names are gone; at the command line three of them say what to type instead.
+
+  | Was | Is | Why |
+  |---|---|---|
+  | `fathom trap` | `fathom trap send` | `trap` and `traps` were one letter apart and opposite |
+  | `fathom traps` | `fathom trap listen` | |
+  | `fathom export` | `fathom template` | it writes a monitoring template, not the config |
+  | `fathom snapshot` | `fathom record` | `fathom serve` plays a recording |
+  | `Export-`, `Import-SnmpSnapshot` | `Export-`, `Import-SnmpRecording` | the same file, the same word |
+  | `Get-FathomInForce` | `Get-FathomAssignment` | it lists what is assigned to a device, and where |
+  | `Set-SnmpIdentify` | `Set-SnmpIdentitySchedule` | a noun, and beside `Get-SnmpIdentity` |
+
+- **`Set-SnmpIdentitySchedule` changes only what it is given**, as every other `Set-` does. A `-Hops` alone used to drop the period
+  the config had, so a device was no longer asked again; `-Every $null` takes the period out.
 
 - **PowerShell starts from the same file as the command line.** With `FATHOM_CONFIG` unset, a session looked for `fathom.yaml` in a
   folder named `fathom` and the CLI in one named `fathom-snmp`, so a config kept for one was invisible to the other. Both now read
@@ -1719,7 +1734,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`New-FathomConfig` is gone, and the `Add-*` cmdlets write the context.** The builder verbs no longer take or
   pipe a `-Configuration` object: `Add-FathomEnvironment`, `Add-FathomScope`, `Add-SnmpTarget`, `Add-SnmpUser`,
   `Add-FathomWatch`, `Add-FathomPolicy` and `Add-FathomSink` write the session's context (or `-Config`), and
-  `Set-SnmpIdentify` too. Start a new configuration with `New-FathomConfig`, build it with the nouns, and write it with
+  `Set-SnmpIdentitySchedule` too. Start a new configuration with `New-FathomConfig`, build it with the nouns, and write it with
   `Save-FathomConfig`. The unused-definition warning (1038) is now said once, when a definition becomes unused.
 
 - **Targets are keyed by name.** A level's `Targets` is a map, not a list: `Targets: { core-1: { Address: 10.0.0.1 } }`.
