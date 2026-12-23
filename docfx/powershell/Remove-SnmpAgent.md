@@ -28,7 +28,7 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-Export-SnmpSnapshot -Target core-1 -Subtree system -Path ./core-1.snmprec
+Export-SnmpRecording -Target core-1 -Subtree system -Path ./core-1.snmprec
 $agent = Add-SnmpAgent -Name replay -Bind 127.0.0.1:0 -Serves ./core-1.snmprec
 Remove-SnmpAgent -Name replay -Confirm:$false
 Get-SnmpValue -Target $agent.EndPoint.ToString() -Object sysName -Timeout 500ms -Retries 0 -ErrorAction SilentlyContinue -ErrorVariable gone

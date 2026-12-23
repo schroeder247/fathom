@@ -70,8 +70,8 @@ ifDescr.2                    Gi1/0/2                  <>            Gi1/0/23
 ifOperStatus.2               down                     <>            up
 ```
 
-A recording compares the same way: `Import-SnmpSnapshot` reads one back as a side, so a device is compared
-with the way it was when [Export-SnmpSnapshot](../../powershell/Export-SnmpSnapshot.md) recorded it.
+A recording compares the same way: `Import-SnmpRecording` reads one back as a side, so a device is compared
+with the way it was when [Export-SnmpRecording](../../powershell/Export-SnmpRecording.md) recorded it.
 
 ## Is it up?
 

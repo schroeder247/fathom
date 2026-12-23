@@ -32,7 +32,7 @@ Given -Path, it reads a YAML or JSON file with a `Fathom:` root and follows it: 
 
 Given a config through the pipeline, as New-FathomConfig makes one, that config becomes the runspace's: `New-FathomConfig | Set-FathomConfig` starts the session from nothing.
 
-What is in a config is written in place with the noun cmdlets (Add-, Set- and Remove- for FathomEnvironment, FathomScope, SnmpTarget, SnmpUser, FathomWatch, FathomPolicy and FathomSink, and Set-SnmpIdentify), and a section with no cmdlet of its own by its key path: `$config['Logging:Level'] = 'Debug'`. Save-FathomConfig writes what was written into the followed file.
+What is in a config is written in place with the noun cmdlets (Add-, Set- and Remove- for FathomEnvironment, FathomScope, SnmpTarget, SnmpUser, FathomWatch, FathomPolicy and FathomSink, and Set-SnmpIdentitySchedule), and a section with no cmdlet of its own by its key path: `$config['Logging:Level'] = 'Debug'`. Save-FathomConfig writes what was written into the followed file.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -188,7 +188,7 @@ With -PassThru: the config that is now the runspace's.
 
 A config can name an agent in its Agents section, say where it binds, and with `Serves` name a variable set saved as JSON (`SnmpVariableSet.ToJson`) for it to answer from; anything richer is supplied in code (`AddSnmpAgent`).
 
-The config's Identify section is followed: a config that carries it identifies its targets, and Set-SnmpIdentify written in place starts, re-paces or stops identification.
+The config's Identify section is followed: a config that carries it identifies its targets, and Set-SnmpIdentitySchedule written in place starts, re-paces or stops identification.
 
 ## RELATED LINKS
 
@@ -198,6 +198,6 @@ The config's Identify section is followed: a config that carries it identifies i
 
 [Save-FathomConfig](Save-FathomConfig.md)
 
-[Set-SnmpIdentify](Set-SnmpIdentify.md)
+[Set-SnmpIdentitySchedule](Set-SnmpIdentitySchedule.md)
 
 [about_Fathom](about_Fathom.md)

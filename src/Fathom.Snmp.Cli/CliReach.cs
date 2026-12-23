@@ -185,7 +185,7 @@ internal sealed class CliReach : IAsyncDisposable
             // always, since nothing else the command says reports them.
             filters.Rules.Add(new LoggerFilterRule(provider, "Fathom.Agent", log.Verbose ? LogLevel.Debug : LogLevel.Warning, null));
 
-            // fathom trap and traps say their own outcome: an inform nobody acknowledged is the command's failure line,
+            // fathom trap send and listen say their own outcome: an inform nobody acknowledged is the command's failure line,
             // where the receiver listens its note. The receiver's warnings -- a datagram it could not read, a USM
             // refusal -- are said always, as an agent's are.
             filters.Rules.Add(new LoggerFilterRule(provider, typeof(SnmpNotificationSender).FullName, log.Verbose ? LogLevel.Debug : LogLevel.None, null));

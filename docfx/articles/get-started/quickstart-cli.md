@@ -124,7 +124,7 @@ fathom identify --config samples/Lab/lab.yaml                 # what every targe
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
 fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout
-fathom export lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
+fathom template lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 
 A word is first a name in the config and then an address, so `fathom get 127.0.0.1:1162 sysName --config
@@ -150,5 +150,5 @@ fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
 ## Next steps
 
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `export`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
+  `resolve`, `template`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

@@ -182,7 +182,7 @@ public sealed class CliTests : IAsyncLifetime
     [Fact]
     public async Task Export_writes_a_template()
     {
-        (int code, string output, _) = await Cli.RunAsync("export", Address, "system");
+        (int code, string output, _) = await Cli.RunAsync("template", Address, "system");
 
         Assert.Equal(0, code);
         Assert.Contains("zabbix_export", output, StringComparison.Ordinal);
@@ -191,7 +191,7 @@ public sealed class CliTests : IAsyncLifetime
     [Fact]
     public async Task Export_honours_the_format_flag()
     {
-        (int code, string output, _) = await Cli.RunAsync("export", Address, "--format", "prometheus");
+        (int code, string output, _) = await Cli.RunAsync("template", Address, "--format", "prometheus");
 
         Assert.Equal(0, code);
         Assert.Contains("modules:", output, StringComparison.Ordinal);
@@ -203,7 +203,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("edge", "edge")]
     public async Task A_device_s_prometheus_module_is_named_for_the_device_not_its_address(string? template, string module)
     {
-        (int code, string output, _) = await Cli.RunAsync(["export", Address, "--format", "prometheus", .. template is null ? Array.Empty<string>() : ["--template-name", template]]);
+        (int code, string output, _) = await Cli.RunAsync(["template", Address, "--format", "prometheus", .. template is null ? Array.Empty<string>() : ["--template-name", template]]);
 
         Assert.Equal(0, code);
         Assert.Contains($"  {module}:", output, StringComparison.Ordinal);
@@ -221,7 +221,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("get", "sysName.0", "sysName.0 = core-1")]
     [InlineData("walk", "system", "sysName.0 = core-1")]
     [InlineData("table", "ifTable", "eth0")]
-    [InlineData("export", "system", "zabbix_export")]
+    [InlineData("template", "system", "zabbix_export")]
     public async Task A_host_name_and_port_resolve(string verb, string what, string expected)
     {
         (int code, string output, string error) = await Cli.RunAsync(verb, $"localhost:{_device.EndPoint.Port}", what);
@@ -249,7 +249,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("get", "sysName.0", "sysName.0 = core-1")]
     [InlineData("walk", "system", "sysName.0 = core-1")]
     [InlineData("table", "ifTable", "eth0")]
-    [InlineData("export", "system", "zabbix_export")]
+    [InlineData("template", "system", "zabbix_export")]
     public async Task An_IPv6_literal_in_brackets_is_a_target(string verb, string what, string expected)
     {
         Assert.SkipWhen(!System.Net.Sockets.Socket.OSSupportsIPv6, "this host has no IPv6");
@@ -274,7 +274,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("get", "sysName.0")]
     [InlineData("walk", "system")]
     [InlineData("table", "ifTable")]
-    [InlineData("export", "system")]
+    [InlineData("template", "system")]
     public async Task An_unknown_host_name_exits_two_and_says_which(string verb, string what)
     {
         (int code, string output, string error) = await Cli.RunAsync(verb, "no-such-host.invalid", what);
@@ -317,7 +317,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("get", "thereIsNoSuchObject.0")]
     [InlineData("walk", "thereIsNoSuchObject")]
     [InlineData("table", "thereIsNoSuchTable")]
-    [InlineData("export", "thereIsNoSuchObject")]
+    [InlineData("template", "thereIsNoSuchObject")]
     public async Task An_unknown_object_name_exits_two(string verb, string name)
     {
         (int code, _, string error) = await Cli.RunAsync(verb, Address, name);
@@ -395,7 +395,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("--help");
 
         Assert.Equal(0, code);
-        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "neighbors", "links", "watch", "export", "help" })
+        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "neighbors", "links", "watch", "template", "help" })
             Assert.Contains($"  {command} ", output, StringComparison.Ordinal);
     }
 
@@ -428,7 +428,9 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("neighbors", "help", "neighbors")]
     [InlineData("links", "help", "links")]
     [InlineData("watch", "help", "watch")]
-    [InlineData("export", "export", "--help")]
+    [InlineData("template", "template", "--help")]
+    [InlineData("trap send", "help", "trap", "send")]
+    [InlineData("trap listen", "trap", "listen", "--help")]
     public async Task Each_command_s_help_shows_its_usage_and_examples(string command, params string[] args)
     {
         (int code, string output, string error) = await Cli.RunAsync(args);

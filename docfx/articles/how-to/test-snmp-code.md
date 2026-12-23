@@ -37,8 +37,8 @@ await using FathomHost fathom = FathomHost.From(new FathomConfig()
 
 ### Record a real device, and replay it
 
-A served set needs writing by hand; a recording does not. `fathom snapshot 10.0.0.1 --out edge-1.snmprec` (or
-`Export-SnmpSnapshot`, or `channel.GetSubtreeAsync(...)` and `set.SaveSnmprec(path)`) records what a real device
+A served set needs writing by hand; a recording does not. `fathom record 10.0.0.1 --out edge-1.snmprec` (or
+`Export-SnmpRecording`, or `channel.GetSubtreeAsync(...)` and `set.SaveSnmprec(path)`) records what a real device
 answers in snmpsim's `.snmprec` format, and the recording is served the same way:
 
 <!-- snippet: test-snmp-code-replay-a-recording -->
