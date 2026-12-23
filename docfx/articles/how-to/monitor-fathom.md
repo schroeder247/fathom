@@ -120,7 +120,7 @@ These events do not fail a call, so nothing surfaces them unless you look. Each 
 
 | Signal | Means | Do |
 | --- | --- | --- |
-| event **1032**, `fathom.plane.dropped` rising | a reader of the plane is slower than the polls and is losing samples | make the reader faster, or give it a larger buffer: [Scale, buffer and back-pressure](scale-and-buffering.md) |
+| event **1032**, `fathom.plane.dropped` rising | a reader of the plane is slower than the polls and is losing samples | make the reader faster, or give a sink a larger `Buffer`: [Scale, buffer and back-pressure](scale-and-buffering.md) |
 | `fathom.host.udp.undelivered` rising | replies arrive faster than the sockets drain them | widen `Stagger` or `Exchange:ReceiveBuffer`: [Scale an environment](scale-an-environment.md) |
 | event **1305**, `snmp.client.retransmits` rising | a device answers, late | raise its `Timeout`, or pull less from it per tick |
 | event **1300** then a failed tick | a device did not answer at all | [Troubleshoot](troubleshoot.md) |

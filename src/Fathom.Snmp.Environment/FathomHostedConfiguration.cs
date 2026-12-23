@@ -27,8 +27,11 @@ internal sealed class FathomHostedConfiguration(
     private CancellationTokenSource? _identifying;
     private Task? _identification;
     private SnmpIdentifyOptions? _identified;
-    private CancellationTokenSource? _feeding;
+    private Feeding? _feeding;
     private readonly List<Task> _sinks = [];
+    private int _disposed;
+    private Task _ending = Task.CompletedTask;                                           // every feeding ended and not yet finished
+    private readonly CancellationTokenSource _patience = new();                          // cancelled when the host will wait no longer
     // The sinks and their token change on the host's thread at start and stop and on a change callback's at a reload,
     // which may run at once: what is running is read and replaced under this, and awaited outside it.
     private readonly System.Threading.Lock _feedingGate = new();
@@ -88,6 +91,7 @@ internal sealed class FathomHostedConfiguration(
         // that names a kind nobody registered, or a Where that does not parse, is refused whole -- at start
         // as the failure it is, later as a logged refusal that leaves the sinks fed as they were.
         List<(string Name, FathomSinkKind Kind, IFathomSink Sink, IAsyncEnumerable<SnmpVariableSample> Samples, string Where)> made = [];
+        var next = new Feeding();
         if (_plane is { } fed)
         {
             Dictionary<string, FathomSinkKind> kinds = plane.GetServices<FathomSinkKind>().GroupBy(k => k.Kind, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.Last(), StringComparer.OrdinalIgnoreCase);
@@ -102,7 +106,7 @@ internal sealed class FathomHostedConfiguration(
                     // Fed by the watches that name it, and by nothing else: a sink no watch names receives nothing.
                     FathomWatch[] feeding = [.. watches.Where(watch => watch.Sinks.Contains(name, StringComparer.OrdinalIgnoreCase))];
                     if (feeding.Length == 0) continue;
-                    IAsyncEnumerable<SnmpVariableSample> samples = fed.Where(sample => feeding.Any(watch => watch.Admits(sample)));
+                    IAsyncEnumerable<SnmpVariableSample> samples = fed.Buffered(sinkOptions.Buffer ?? FathomMonitor.Buffer, next.Finishing).Where(sample => feeding.Any(watch => watch.Admits(sample)));
                     try { if (sinkOptions.Where is { Length: > 0 } where) samples = samples.Where(where); }
                     catch (ArgumentException refused) { throw new InvalidOperationException($"Fathom:Sinks:{name}:Where: {refused.Message}", refused); }
                     string from = $" from {string.Join(", ", feeding.Select(watch => watch.Name))}";
@@ -112,15 +116,21 @@ internal sealed class FathomHostedConfiguration(
             catch (InvalidOperationException refused) when (!starting)
             {
                 FathomLog.SinksRefused(log, refused);
+                next.Dispose();
                 return;
             }
         }
 
-        _ = StopFeedingAsync();                                                                 // a reload: the old sinks wind down beside the new
-        if (made.Count == 0) return;
+        EndFeeding();                                                                           // a reload: the old sinks wind down beside the new
+        if (made.Count == 0)
+        {
+            next.Dispose();
+            return;
+        }
+
         using System.Threading.Lock.Scope gate = _feedingGate.EnterScope();
-        _feeding = new CancellationTokenSource();
-        CancellationToken token = _feeding.Token;
+        _feeding = next;
+        CancellationToken token = next.Stopping;
         foreach ((string name, FathomSinkKind kind, IFathomSink sink, IAsyncEnumerable<SnmpVariableSample> samples, string where) in made)
         {
             FathomLog.SinkStarted(log, name, kind.Kind, where);
@@ -147,32 +157,58 @@ internal sealed class FathomHostedConfiguration(
     // The sink's options with the settings that refer to a secret read, for the sink alone; the configuration keeps the reference.
     private static FathomSinkOptions Opened(string name, FathomSinkOptions said, FathomSecretReader secrets)
     {
-        var opened = new FathomSinkOptions { Kind = said.Kind, Where = said.Where };
+        var opened = new FathomSinkOptions { Kind = said.Kind, Where = said.Where, Buffer = said.Buffer };
         foreach ((string setting, string value) in said.Settings) opened.Settings[setting] = secrets.Read(value, $"Fathom:Sinks:{name}:Settings:{setting}")?.Reveal() ?? value;
         return opened;
     }
 
-    // Cancels the sinks and hands back their ending: StopAsync awaits it, so a sink that flushes when it is cancelled
-    // -- the store's last batch, the minute of history it promises to keep -- finishes before the host disposes the
-    // container under it. Each sink catches its own cancellation and failure, so the ending never faults. The token's
-    // source is disposed once its sinks have ended, never while one may still be reading it.
-    // The state is cleared before the first await, so a reload that starts new sinks right after never sees the old source.
-    private async Task StopFeedingAsync()
+    // How the sinks fed together are ended: finishing ends their streams once what is waiting has been read, stopping
+    // cancels them where they are.
+    private sealed class Feeding : IDisposable
     {
-        CancellationTokenSource feeding;
-        Task ended;
+        private readonly CancellationTokenSource _finishing = new();
+        private readonly CancellationTokenSource _stopping = new();
+
+        public CancellationToken Finishing => _finishing.Token;
+
+        public CancellationToken Stopping => _stopping.Token;
+
+        public Task FinishAsync() => _finishing.CancelAsync();
+
+        public Task StopAsync() => _stopping.CancelAsync();
+
+        public void Dispose()
+        {
+            _finishing.Dispose();
+            _stopping.Dispose();
+        }
+    }
+
+    // Ends the sinks' streams: what was already polled is still theirs to write -- the samples waiting in a sink's buffer
+    // and the store's last batch, the minute of history it promises to keep -- and StopAsync awaits it, before the host
+    // disposes the container under them. After a reload the old sinks finish beside the new ones, and a stop waits for
+    // those too. A sink still going when the host's patience runs out is cancelled, and flushes as it does then. Each sink
+    // catches its own cancellation and failure, so an ending never faults.
+    private void EndFeeding()
+    {
         lock (_feedingGate)
         {
-            _sinks.RemoveAll(sink => sink.IsCompleted);
             if (_feeding is null) return;
-            (feeding, ended) = (_feeding, Task.WhenAll(_sinks));
+            _ending = Task.WhenAll(_ending, EndAsync(_feeding, [.. _sinks]));
             _sinks.Clear();
-            _feeding = null;
+            _feeding = null;                                                             // a reload that starts new sinks right after never sees the old source
         }
 
-        await feeding.CancelAsync().ConfigureAwait(false);
-        await ended.ConfigureAwait(false);
-        feeding.Dispose();
+        async Task EndAsync(Feeding feeding, Task[] sinks)
+        {
+            CancellationToken patience = _patience.Token;                                // read before the first await: a disposed source has none to give
+            Task ended = Task.WhenAll(sinks);
+            await feeding.FinishAsync().ConfigureAwait(false);
+            try { await ended.WaitAsync(patience).ConfigureAwait(false); }
+            catch (OperationCanceledException) { await feeding.StopAsync().ConfigureAwait(false); }
+            await ended.ConfigureAwait(false);
+            feeding.Dispose();                                                           // never while a sink may still be reading its tokens
+        }
     }
 
     private static Both Chain(IDisposable? first, IDisposable? second) => new(first, second);
@@ -229,8 +265,9 @@ internal sealed class FathomHostedConfiguration(
         _following?.Dispose();
         _following = null;
         // The sinks finish what they hold within the host's shutdown budget, as BackgroundService waits for its work.
-        try { await StopFeedingAsync().WaitAsync(cancellationToken).ConfigureAwait(false); }
-        catch (OperationCanceledException) { /* the host's patience ran out first; it says so itself */ }
+        EndFeeding();
+        try { await _ending.WaitAsync(cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { await _patience.CancelAsync().ConfigureAwait(false); }          // the host's patience ran out first; it says so itself
         if (_identifying is { } identifying)
         {
             await identifying.CancelAsync().ConfigureAwait(false);
@@ -247,11 +284,12 @@ internal sealed class FathomHostedConfiguration(
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
     {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _following?.Dispose();
         _following = null;
-        if (_feeding is not null) await _feeding.CancelAsync().ConfigureAwait(false);
-        _feeding?.Dispose();
-        _feeding = null;
+        EndFeeding();
+        await _patience.CancelAsync().ConfigureAwait(false);                             // disposed without being stopped: nothing is waited for
+        _patience.Dispose();
         if (_identifying is not null) await _identifying.CancelAsync().ConfigureAwait(false);
         _identifying?.Dispose();
         _identifying = null;

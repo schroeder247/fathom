@@ -1219,6 +1219,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Buffer</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Settings</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Hashtable</command:parameterValue>
@@ -1237,6 +1245,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Buffer</maml:name>
+        <maml:description>
+          <maml:para>How many samples may wait for the sink while it is busy: 1,048,576 when not given. A full buffer gives its oldest sample up to the newest, and says so; the polls never wait.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
         <maml:name>Context</maml:name>
         <maml:description>
@@ -13809,6 +13827,14 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Buffer</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
           <maml:name>Settings</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Hashtable</command:parameterValue>
@@ -13827,6 +13853,16 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Buffer</maml:name>
+        <maml:description>
+          <maml:para>How many samples may wait for the sink while it is busy: 1,048,576 when not given. A full buffer gives its oldest sample up to the newest, and says so; the polls never wait.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (bypropertyname)" position="Named" aliases="none">
         <maml:name>Context</maml:name>
         <maml:description>

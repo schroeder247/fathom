@@ -24,6 +24,14 @@ public sealed class FathomSinkOptions : IFathomNamedOptions
     /// <summary>Which of the samples its watches send, in the plane's grammar (<c>Object.Name.StartsWith("if")</c>); all of them when unset.</summary>
     public string? Where { get; set; }
 
+    /// <summary>
+    /// How many samples may wait for the sink while it is busy: 1,048,576 when unset. A full buffer gives its oldest sample
+    /// up to the newest, counted (<c>fathom.plane.dropped</c>) and logged (events 1032 and 1033), and the polls never wait.
+    /// Raise it for a sink that must outlast a longer stall; each waiting sample is about 240 bytes, so the default is 250 MB when it is full.
+    /// </summary>
+    [Range(1, int.MaxValue)]
+    public int? Buffer { get; set; }
+
     /// <summary>The kind's own words — <c>Level</c> for <c>log</c>, <c>Confidence</c> for <c>spikes</c>.</summary>
     public IDictionary<string, string> Settings { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 }

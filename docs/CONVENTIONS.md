@@ -55,7 +55,7 @@ Three rules fall out of that, and they are the point of §0a:
    modes and the drop count; the ~35 lines we own are broadcast, the catch-up window, the atomic join and the
    merge's completion — because nothing in .NET carries those for a pull stream.
 3. **Lock the deciding properties with tests, not prose.** The design has since moved: a monitor's reader
-   holds 1024 samples and drops the oldest, so a slow reader never paces the poll, and lossless pacing is
+   holds up to 1,048,576 samples (`WithBuffer` says otherwise) and drops the oldest, so a slow reader never paces the poll, and lossless pacing is
    left to a receiver's declared `FathomStreamPolicy`. The properties that decide it now are
    pinned by `It_polls_with_no_reader_attached`, `Current_is_maintained_by_the_poll_not_by_a_reader`,
    `Disposing_the_monitor_completes_its_readers` and `A_policy_that_reports_itself_lossless_does_not_drop`,
@@ -444,7 +444,7 @@ collection is wrong.
   push is the consumer's own bridge. `node.Watch(plan)` is a running `FathomMonitor`, the configuration's
   `Variables:` are the `FathomDataPlane` (its `Watches:` views of it), and the notification receiver (`ISnmpNotificationReceiver`) *is* an
   `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
-  `System.Threading.Channels` channel: a monitor's reader holds 1024 samples, `DropOldest`; a receiver's is
+  `System.Threading.Channels` channel: a monitor's reader holds up to 1,048,576 samples, `DropOldest`; a receiver's is
   shaped by a declared `FathomStreamPolicy` (`Wait`, `DropOldest`, `DropNewest`, and it reports what it
   discarded as `DroppedCount`). Bridge a stream into a hand-built graph with `await foreach`, or drain it into
   a sink with `FathomSinks.WriteAsync`.
