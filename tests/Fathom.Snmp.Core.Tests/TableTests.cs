@@ -35,6 +35,70 @@ public class TableTests
 
     private static readonly SnmpMib Mib = SnmpMib.Default;
 
+    /// <summary>
+    /// <b>A row says what its OID says</b> (RFC 2578 §7.7). A switch's address table is indexed by VLAN and MAC address,
+    /// both <c>not-accessible</c>, so the walk answers only the port: the row had a port and seven bare arcs, and the
+    /// two things the table is read for were in the arcs. A <c>MacAddress</c> is six octets with no length before them.
+    /// </summary>
+    [Fact]
+    public void A_row_has_the_index_objects_the_agent_cannot_answer()
+    {
+        SnmpRow row = Assert.Single(SnmpTable.Shape(Mib, "dot1qTpFdbTable", [Cell(Mib, "dot1qTpFdbPort", 20, 164, 94, 96, 1, 2, 3)]));
+
+        Assert.Equal(["dot1qFdbId", "dot1qTpFdbAddress", "dot1qTpFdbPort"], row.Keys);
+        Assert.Equal(20, row.Get<int>("dot1qFdbId"));
+        Assert.Equal("A4:5E:60:01:02:03", Mib.Format(row["dot1qTpFdbAddress"], Mib.Find("dot1qTpFdbAddress")));
+        Assert.Equal("20.164.94.96.1.2.3", row.Index.ToString());
+    }
+
+    /// <summary>
+    /// A vendor's module says <c>MacAddress</c> and never how long one is: the convention does, the module's own or the
+    /// corpus's. An augmenting row is indexed as the row it augments, and an index cut short says what it reached.
+    /// </summary>
+    [Fact]
+    public void An_imported_tables_index_is_read_by_its_conventions()
+    {
+        const string text = """
+            ACME-CLIENT-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE, Integer32, enterprises FROM SNMPv2-SMI MacAddress, TEXTUAL-CONVENTION FROM SNMPv2-TC;
+            AcmeTag ::= TEXTUAL-CONVENTION STATUS current DESCRIPTION "Two octets." SYNTAX OCTET STRING (SIZE (2))
+            acmeClientTable OBJECT-TYPE SYNTAX SEQUENCE OF AcmeClientEntry MAX-ACCESS not-accessible STATUS current DESCRIPTION "Clients." ::= { enterprises 99999 1 }
+            acmeClientEntry OBJECT-TYPE SYNTAX AcmeClientEntry MAX-ACCESS not-accessible STATUS current DESCRIPTION "One." INDEX { acmeClientMac, acmeClientTag } ::= { acmeClientTable 1 }
+            AcmeClientEntry ::= SEQUENCE { acmeClientMac MacAddress, acmeClientTag AcmeTag, acmeClientSignal Integer32 }
+            acmeClientMac OBJECT-TYPE SYNTAX MacAddress MAX-ACCESS not-accessible STATUS current DESCRIPTION "Who." ::= { acmeClientEntry 1 }
+            acmeClientTag OBJECT-TYPE SYNTAX AcmeTag MAX-ACCESS not-accessible STATUS current DESCRIPTION "Tag." ::= { acmeClientEntry 2 }
+            acmeClientSignal OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "Signal." ::= { acmeClientEntry 3 }
+            acmeMoreTable OBJECT-TYPE SYNTAX SEQUENCE OF AcmeMoreEntry MAX-ACCESS not-accessible STATUS current DESCRIPTION "More." ::= { enterprises 99999 2 }
+            acmeMoreEntry OBJECT-TYPE SYNTAX AcmeMoreEntry MAX-ACCESS not-accessible STATUS current DESCRIPTION "One." AUGMENTS { acmeClientEntry } ::= { acmeMoreTable 1 }
+            AcmeMoreEntry ::= SEQUENCE { acmeMoreRate Integer32 }
+            acmeMoreRate OBJECT-TYPE SYNTAX Integer32 MAX-ACCESS read-only STATUS current DESCRIPTION "Rate." ::= { acmeMoreEntry 1 }
+            END
+            """;
+        SnmpMib mib = Mib.With(SmiImporter.Import([("ACME-CLIENT-MIB.mib", text)], Mib));
+
+        SnmpRow client = Assert.Single(SnmpTable.Shape(mib, "acmeClientTable", [Cell(mib, "acmeClientSignal", 0, 26, 43, 1, 2, 3, 104, 105)]));
+        SnmpRow more = Assert.Single(SnmpTable.Shape(mib, "acmeMoreTable", [Cell(mib, "acmeMoreRate", 0, 26, 43, 1, 2, 3, 104, 105)]));
+        SnmpRow cut = Assert.Single(SnmpTable.Shape(mib, "acmeClientTable", [Cell(mib, "acmeClientSignal", 0, 26, 43, 1, 2, 3)]));
+
+        Assert.Equal(["acmeClientMac", "acmeClientTag", "acmeClientSignal"], client.Keys);
+        Assert.Equal("00:1A:2B:01:02:03", mib.Format(client["acmeClientMac"], mib.Find("acmeClientMac")));
+        Assert.Equal("hi"u8, client["acmeClientTag"].AsBytes());
+        Assert.Equal(["acmeClientMac", "acmeClientTag", "acmeMoreRate"], more.Keys);
+        Assert.Equal(["acmeClientMac", "acmeClientSignal"], cut.Keys);
+    }
+
+    private static SnmpVariableSample Cell(SnmpMib mib, string column, params uint[] index)
+        => new(index.Aggregate(mib.Resolve(column).Oid, (oid, arc) => oid.Append(arc)), SnmpValue.Integer(7), DateTimeOffset.UnixEpoch);
+
+    /// <summary>A MAC address reads one way whichever table holds it: the older neighbour tables' columns had no DISPLAY-HINT and came out <c>0xA45E60…</c>.</summary>
+    [Theory]
+    [InlineData("ipNetToMediaPhysAddress")]
+    [InlineData("atPhysAddress")]
+    [InlineData("ifPhysAddress")]
+    [InlineData("dot1dTpFdbAddress")]
+    public void A_physical_address_reads_one_way(string column)
+        => Assert.Equal("A4:5E:60:01:02:03", Mib.Format(SnmpValue.OctetString([0xA4, 0x5E, 0x60, 1, 2, 3]), Mib.Find(column)));
+
     /// <summary>An agent whose ifTable has two interfaces, walked column-major as a real agent returns it.</summary>
     private sealed class Agent : ISnmpQueryable
     {

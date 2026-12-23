@@ -384,6 +384,22 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
         }
     }
 
+    /// <summary>
+    /// <b>The sinks this host could not make</b>, each as the sentence it would refuse to start with: their kind is one
+    /// it has not registered (<c>AddFathomSink</c>). Known without starting it, so a file is checked for them; none for a
+    /// config that watches nothing, whose sinks are never made.
+    /// </summary>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "it is worked out from the config in force, as GetConflicts is")]
+    public IReadOnlyList<string> GetUnregisteredSinks()
+    {
+        FathomConfig configuration = Options;
+        if (!FathomHostedConfiguration.Pulls(configuration)) return [];
+        HashSet<string> kinds = [.. Services.GetServices<FathomSinkKind>().Select(kind => kind.Kind)];
+        return [.. configuration.Sinks
+            .Where(sink => !kinds.Contains(sink.Value.Kind, StringComparer.OrdinalIgnoreCase))
+            .Select(sink => FathomHostedConfiguration.Unregistered(sink.Key, sink.Value.Kind, kinds))];
+    }
+
     // Every place a config has a community sent.
     private IReadOnlyCollection<FathomDisclosure> Discloses(FathomConfig configuration)
         => FathomDisclosure.In(configuration, Services.GetRequiredService<SnmpMibSource>().For(configuration.Mibs), Secrets, Identities);

@@ -41,7 +41,7 @@ public sealed class SnmpRow : IReadOnlyDictionary<string, SnmpValue>
     /// </remarks>
     public Oid Index { get; }
 
-    /// <summary>How many columns the agent reported for this row.</summary>
+    /// <summary>How many columns the row has: what the agent reported, and the INDEX objects it cannot (<see cref="SnmpTable.Shape"/>).</summary>
     public int Count => _columns.Count;
 
     /// <summary>The value of a column.</summary>
@@ -186,6 +186,11 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs
     /// are the index; everything else is a group-by.
     /// </summary>
+    /// <remarks>
+    /// An INDEX object that is <c>not-accessible</c> is never answered as a column, because the row's OID already says it
+    /// (RFC 2578 §7.7). It is read from there and comes first: a row of <c>dot1qTpFdbTable</c> has its
+    /// <c>dot1qFdbId</c> and <c>dot1qTpFdbAddress</c>, not only the port the address was learned on.
+    /// </remarks>
     /// <param name="mib">How the OIDs are named.</param>
     /// <param name="table">The table's descriptor.</param>
     /// <param name="walk">What the agent returned.</param>
@@ -201,6 +206,14 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
         // record the kind.
         MibNode? row = mib.Subtree(definition.Oid).FirstOrDefault(node => node.Kind is MibNodeKind.Row);
         Oid entry = row?.Oid ?? definition.Oid.Append(1);
+        // A row that AUGMENTS another is indexed as that one is (§7.8). An index object no MIB here types ends what the
+        // arcs can say, since where it stops is where the next begins; then the row keeps its index as arcs alone.
+        MibNode? indexed = row is { Index.Count: 0, Augments: { } augmented } ? mib.Find(augmented) : row;
+        MibNode?[] parts = [.. (indexed?.Index ?? []).Select(part => mib.Find(part.Name))];
+        if (parts.Any(part => part?.Syntax is null)) parts = [];
+        SmiType[] kinds = [.. parts.Select(part => part!.Syntax!.Value)];
+        int[] fixedLengths = [.. parts.Select(part => part!.FixedLength)];
+        bool implied = indexed?.Index is [.., { Implied: true }];
 
         return new SnmpTable(
             table,
@@ -225,9 +238,12 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
                     .GroupBy(cell => cell.Index)
                     .Select(cells =>
                     {
-                        var columns = new OrderedDictionary<string, SnmpValue>(StringComparer.Ordinal);   // the agent's order
-                        foreach ((string name, _, object? value) in cells)
-                            columns[name] = value as SnmpValue? ?? SnmpValue.From(value, null);
+                        var columns = new OrderedDictionary<string, SnmpValue>(StringComparer.Ordinal);   // the index, then the agent's order
+                        foreach ((MibNode? part, SnmpValue? said) in parts.Zip(MibValues.SplitIndex(cells.Key, kinds, implied, fixedLengths)))
+                            if (part is { Access: SmiAccess.NotAccessible } && said is { } value) columns[part.Name] = value;
+
+                        foreach ((string name, _, object? answered) in cells)
+                            columns[name] = answered as SnmpValue? ?? SnmpValue.From(answered, null);
 
                         return new SnmpRow(table, cells.Key, columns);
                     }),

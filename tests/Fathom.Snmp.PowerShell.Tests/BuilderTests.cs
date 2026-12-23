@@ -264,6 +264,7 @@ public sealed class BuilderTests : IAsyncLifetime
     [Theory]
     [InlineData("Fathom:\n  Environments:\n    lab:\n      Targets:\n        other: { Address: 127.0.0.1 }\n", true, "")]
     [InlineData("Fathom:\n  Environments:\n    lab:\n      Targts: {}\n", false, "ConfigRefused")]
+    [InlineData("Fathom:\n  Sinks:\n    history: { Kind: stroe }\n  Environments:\n    lab:\n      Community: public\n      Variables:\n        - { Name: p, Objects: [ifOperStatus], Interval: 00:00:30 }\n      Targets:\n        other: { Address: 127.0.0.1 }\n", false, "ConfigRefused")]
     [InlineData("Fathom: [\n", false, "ConfigNotReadable")]
     [InlineData(null, false, "PathNotFound")]
     public void A_file_is_tested_without_becoming_the_config(string? yaml, bool holds, string id)
@@ -592,6 +593,27 @@ public sealed class BuilderTests : IAsyncLifetime
         PSObject arp = Run("Get-SnmpArpEntry core-1").Single();
         Assert.Equal("10.40.0.9", Text(arp, "Address"));
         Assert.Equal("AABBCCDDEE09", Text(arp, "PhysicalAddress"));
+    }
+
+    /// <summary>
+    /// A device that never followed RFC 4293 keeps its neighbours in <c>ipNetToMediaTable</c> alone, and read as a device
+    /// with none. A switch's address table says which VLAN and which address, not the arcs they are spelled in.
+    /// </summary>
+    [Fact]
+    public async Task An_older_switch_says_its_neighbours_and_addresses()
+    {
+        await using ISnmpListener older = SnmpVariableSet.From([new IpMib.IpNetToMediaEntry { Index = Oid.Parse("3.10.40.0.9"), IpNetToMediaPhysAddress = System.Net.NetworkInformation.PhysicalAddress.Parse("AA-BB-CC-DD-EE-09"), IpNetToMediaType = IpMib.IpNetToMediaTypeValue.Dynamic }])
+            .With(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.17.7.1.2.2.1.2.20.170.187.204.221.238.9"), SnmpValue.Integer(7))])).Serve();
+        string at = $"127.0.0.1:{older.EndPoint.Port}";
+
+        PSObject arp = Run($"Get-SnmpArpEntry {at}").Single();
+        PSObject learned = Run($"Get-SnmpTable {at} dot1qTpFdbTable").Single();
+
+        Assert.Equal(("3", "10.40.0.9", "AABBCCDDEE09", "Dynamic"), (Text(arp, "Interface"), Text(arp, "Address"), Text(arp, "PhysicalAddress"), Text(arp, "Type")));
+        Assert.Null(arp.Properties["State"].Value);
+        Assert.Equal(("20", "AA:BB:CC:DD:EE:09", "7"), (Text(learned, "dot1qFdbId"), Text(learned, "dot1qTpFdbAddress"), Text(learned, "dot1qTpFdbPort")));
+        var shown = (PSPropertySet)((PSMemberSet)learned.Members["PSStandardMembers"]).Members["DefaultDisplayPropertySet"];
+        Assert.Equal(["Target", "dot1qFdbId", "dot1qTpFdbAddress", "dot1qTpFdbPort"], shown.ReferencedPropertyNames);
     }
 
     /// <summary>The projection of a scope: hosts, groups, templates and triggers, from the module.</summary>

@@ -46,6 +46,12 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     /// </summary>
     public string? SyntaxName { get; init; }
 
+    /// <summary>
+    /// The octet count of a fixed-size <c>OCTET STRING</c> (<c>MacAddress</c> is six), which RFC 2578 §7.7 encodes in a row's
+    /// index with no length before it; zero for a variable one and for every other syntax.
+    /// </summary>
+    public int FixedLength { get; init; }
+
     /// <summary>MAX-ACCESS.</summary>
     public SmiAccess Access { get; init; } = SmiAccess.NotAccessible;
 

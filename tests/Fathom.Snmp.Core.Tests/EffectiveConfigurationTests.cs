@@ -238,7 +238,7 @@ public sealed class EffectiveConfigurationTests
         """, "Fathom:Policies:cisco-cpu")]
     [InlineData("""
         { "Fathom": {
-            "Watches": { "ports": { "Rules": [ { "When": "Value == \"down\"", "Level": "Warning", "Message": "down" } ] } },
+            "Watches": { "ports": { "Rules": [ { "When": "Value == \"2\"", "Level": "Warning", "Message": "down" } ] } },
             "Environments": { "lab": { "Community": "hq-ro", "Variables": [ { "Name": "p", "Objects": [ "ifOperStatus" ] } ], "Targets": { "core-1": { "Address": "10.0.0.1" } } } } } }
         """, "Fathom:Watches:ports:Rules:0:When")]
     [InlineData("""

@@ -66,6 +66,20 @@ internal static class MibIndexCells
     }
 
     /// <summary>
+    /// The octet count of a fixed-size <c>OCTET STRING</c> — <c>OCTET STRING (6)</c>, <c>OCTET STRING (SIZE (6))</c>, a
+    /// <c>MacAddress</c> — which RFC 2578 §7.7 encodes in an INDEX with no length prefix; zero for a variable one.
+    /// </summary>
+    /// <param name="syntax">The clause, whose type is an octet string or a convention that reduces to one.</param>
+    public static int FixedLength(string syntax)
+    {
+        int open = syntax.IndexOf('(', StringComparison.Ordinal);
+        int close = open < 0 ? -1 : syntax.AsSpan(open).IndexOf(')') is int after and >= 0 ? open + after : -1;
+        if (close < 0) return 0;
+        string size = syntax[(open + 1)..close].Replace("SIZE", string.Empty, StringComparison.Ordinal).Replace("(", string.Empty, StringComparison.Ordinal).Trim();
+        return int.TryParse(size, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int octets) ? octets : 0;
+    }
+
+    /// <summary>
     /// The <c>index</c> column — <c>ifIndex</c>, <c>lldpLocPortNum,lldpXdot1LocVlanId</c>,
     /// <c>IMPLIED adslLineConfProfileName</c> — in the module's order, kept, because the position of an index
     /// object is what its encoding depends on.

@@ -20,9 +20,9 @@ Test-FathomConfig [-Path] <String> [<CommonParameters>]
 
 ## DESCRIPTION
 
-Test-FathomConfig reads a config file and binds it exactly as Set-FathomConfig -Path would, and starts nothing: no device is polled, no port is opened, and the session's own config is left as it is. It returns `$true` when the file holds. When it does not, it returns `$false` and writes a non-terminating error that says why, with the id Set-FathomConfig would have given: PathNotFound, ConfigNotReadable (the file does not parse) or ConfigRefused (it parses, and says something the SDK does not take; the message names the key).
+Test-FathomConfig reads a config file and binds it exactly as Set-FathomConfig -Path would, and starts nothing: no device is polled, no port is opened, and the session's own config is left as it is. It returns `$true` when the file holds. When it does not, it returns `$false` and writes a non-terminating error that says why, with the id Set-FathomConfig would have given: PathNotFound, ConfigNotReadable (the file does not parse) or ConfigRefused (it parses, and says something the SDK does not take, or names a sink kind this session does not have; the message names the key).
 
-What it does not check is whether a secret the config refers to can be read, or whether a port it names is free: both are known only when it starts. At the command line, `fathom config validate` is the same check, and its `--resolve` reads the secrets too.
+What it does not check is whether a secret the config refers to can be read, or whether a port it names is free: both are known only when it starts. At the command line, `fathom config validate` is the same check for a file any host may run: it accepts a sink kind it does not have and says so, and its `--resolve` reads the secrets too.
 
 The lab the examples below run against is described in about_Fathom.
 
