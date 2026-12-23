@@ -69,6 +69,7 @@ Get-SnmpLink
 Get-SnmpMibNode
 Get-SnmpModule
 Get-SnmpNeighbor
+Get-SnmpPort
 Get-SnmpTable
 Get-SnmpTarget
 Get-SnmpUser

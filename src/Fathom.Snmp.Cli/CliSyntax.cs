@@ -213,6 +213,32 @@ internal sealed class CliSyntax
 
     public Argument<string> Scope { get; } = new("scope") { Description = "A scope's path in the config (acme, acme/hq); every target when omitted.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = _ => "*" };
 
+    // ── ports ──────────────────────────────────────────────────────────────────────────────────────
+
+    public Option<TimeSpan?> Over { get; } = new("--over")
+    {
+        Description = "Watch the counters this long and say how busy each port is: 5s, 1m, or seconds. Switches refresh their counters every few seconds, so much less than 5s reads as idle.",
+        HelpName = "duration",
+        CustomParser = result => ParseDuration(result, "--over"),
+    };
+
+    public Option<bool> Down { get; } = new("--down")
+    {
+        Description = "Only the ports that are down and should not be: enabled, with no link.",
+    };
+
+    public Option<bool> Errors { get; } = new("--errors")
+    {
+        Description = "Only the ports losing packets, to errors or discards: during --over, or ever without it.",
+    };
+
+    public Option<int?> Busy { get; } = new("--busy")
+    {
+        Description = "Only the ports at this percentage of their speed or more, either way; watches for 5s unless --over says.",
+        HelpName = "percent",
+        CustomParser = result => ParseCount(result, "--busy", minimum: 0),
+    };
+
     public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the config." };
 
     public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
@@ -357,6 +383,12 @@ internal sealed class CliSyntax
             [Scope], [Config, Mibs, Output],
             "fathom identify --config fathom.yaml",
             "fathom identify acme/hq --config fathom.yaml");
+        Command ports = Define("ports", "A device's ports: up or down and since when, speed, errors, and with --over how busy (Get-SnmpPort).", verbs.PortsAsync,
+            [Target], [Down, Errors, Busy, Over, .. reach, Config, Mibs, Output],
+            "fathom ports 10.0.0.1",
+            "fathom ports 10.0.0.1 --over 5s --output table",
+            "fathom ports campus --down --config fathom.yaml",
+            "fathom ports core-1 --busy 80 --config fathom.yaml");
         Command neighbors = Define("neighbors", "Who is on each port, as LLDP hears it (Get-SnmpNeighbor).", verbs.NeighborsAsync,
             [Neighbor], [Config, Mibs, Output],
             "fathom neighbors core-1 --config fathom.yaml",
@@ -467,7 +499,7 @@ internal sealed class CliSyntax
             });
         }
 
-        foreach (Command reaching in new[] { get, walk, table, set, probe, template, record, send })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, template, record, send })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets })
             words.Validators.Add(NoOptions);
@@ -496,7 +528,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, neighbors, links, watch, trap, template, record, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, watch, trap, template, record, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("traps", "traps is not a command; use fathom trap listen"),
@@ -744,13 +776,15 @@ internal sealed class CliSyntax
     }
 
     /// <summary>A duration the way the module binds one: bare seconds, a unit (<c>2s</c>, <c>500ms</c>), or <c>00:00:02</c> — <see cref="FathomDuration"/>'s rule.</summary>
-    private static TimeSpan? ParseTimeout(ArgumentResult result)
+    private static TimeSpan? ParseTimeout(ArgumentResult result) => ParseDuration(result, "--timeout");
+
+    private static TimeSpan? ParseDuration(ArgumentResult result, string option)
     {
         string text = result.Tokens[0].Value;
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
             return TimeSpan.FromSeconds(seconds);
         if (FathomDuration.TryParse(text) is { } duration) return duration;
-        result.AddError($"--timeout takes a duration such as 2s, 500ms or 00:00:02, not '{text}'");
+        result.AddError($"{option} takes a duration such as 2s, 500ms or 00:00:02, not '{text}'");
         return null;
     }
 

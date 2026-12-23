@@ -173,6 +173,9 @@ What differs between two reads: one device across time, or two devices built ali
 ### [Get-SnmpIdentity](Get-SnmpIdentity.md)
 What a device says it is — its sysObjectID, vendor and the modules it implements — or what every device in the config says.
 
+### [Get-SnmpPort](Get-SnmpPort.md)
+A device's ports: up or down and since when, how fast, what has gone wrong on them, and how busy they are.
+
 ### [Get-SnmpNeighbor](Get-SnmpNeighbor.md)
 Who is on each port of a device, over LLDP, and how they are reached.
 

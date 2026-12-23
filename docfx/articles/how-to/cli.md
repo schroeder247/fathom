@@ -3,7 +3,7 @@
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
-MIB says of an object, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
+MIB says of an object, `ports` lists a device's ports, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
 With a config, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
 `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
@@ -509,6 +509,26 @@ core-2	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
 ```
 
 A target that did not answer is listed as `did not answer`, and the command exits `6` (`3` when none did).
+
+`ports` is a device's ports, each on a line: up, down or disabled and since when, its speed, and the errors and discards
+it has counted. It takes an address, a target or a scope:
+
+```text
+fathom ports core-1 --config samples/Lab/lab.yaml --output table
+```
+
+Output:
+
+```text
+target  port     status  since  speed   errors  discards  alias
+core-1  Gi1/0/1  up      3d 4h  1 Gbps  0       0
+core-1  Gi1/0/2  down    3d 4h  1 Gbps  0       0
+```
+
+`--down` leaves the ports that are enabled with no link, `--errors` the ones losing packets, and `--busy 80` the ones at 80
+percent of their speed or more. `--over 10s` watches the counters that long and adds what each port carried, how busy it was
+and its errors a second; `--busy` watches for 5 seconds unless `--over` says. As `json`, `jsonl` or `csv` the speeds and rates
+are numbers in bits a second.
 
 `neighbors` is who is on each port, as LLDP hears it — the port, the neighbour, its port and where it is managed:
 
