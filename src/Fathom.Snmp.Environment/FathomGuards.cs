@@ -163,7 +163,7 @@ public static class FathomGuards
         }
 
         // What a plan names is refused outside, an object asked for by a watch included: passed on and filtered, that watch
-        // yielded nothing, for ever (beta BRK-012, DEV-007). Everything the configuration polls names nothing, and is not this
+        // yielded nothing, for ever (beta BRK-012, DEV-007). Everything the config polls names nothing, and is not this
         // caller's to refuse, so of that the confined view passes on what is inside.
         public override FathomMonitor Watch(FathomPollPlan plan)
         {

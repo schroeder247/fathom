@@ -10,20 +10,20 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Change a secret store the context names.
+Change a secret store the config names.
 
 ## SYNTAX
 
 ```
 Set-FathomSecretStore [-Name] <String> [[-Kind] <String>] [-Settings <Hashtable>] [-Refresh <TimeSpan>]
- [-Allow <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Allow <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-FathomSecretStore says the words given on a store the context has; a word not given is left as it was, and -Settings or -Allow given is the whole of it. A store that moves to another place gives everything that refers to it the secrets that are there. A store the context does not have is an error.
+Set-FathomSecretStore says the words given on a store the config has; a word not given is left as it was, and -Settings or -Allow given is the whole of it. A store that moves to another place gives everything that refers to it the secrets that are there. A store the config does not have is an error.
 
-Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -92,7 +92,7 @@ Accept wildcard characters: False
 ```
 
 ### -Refresh
-How often the store is read again while the context runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the configuration refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.
+How often the store is read again while the config runs (`5m`), so a secret that changed there reaches what uses it. When not given it is read again only when the config refers to a secret not read yet. A `powershell` store is read again outside the session, where a locked vault refuses rather than asks.
 
 ```yaml
 Type: TimeSpan
@@ -107,7 +107,7 @@ Accept wildcard characters: False
 ```
 
 ### -Allow
-The only secrets the configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.
+The only secrets the config may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath). Every one when not given.
 
 ```yaml
 Type: String[]
@@ -121,17 +121,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

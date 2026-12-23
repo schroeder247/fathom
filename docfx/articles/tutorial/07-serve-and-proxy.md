@@ -6,8 +6,8 @@ a simulator.
 
 ## Prerequisites
 
-A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
-configuration and context blocks, which make `context` and `environment`. The traps at the end of the
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
+config and host blocks, which make `fathom` and `environment`. The traps at the end of the
 page need one more line at the top:
 
 <!-- snippet: tutorial-serve-and-proxy-usings -->
@@ -16,12 +16,12 @@ using Microsoft.Extensions.DependencyInjection;
 ```
 
 The step serves a device, `core`, and [step 5](05-watch.md#the-plane)'s plane, and reads both back through channels from
-the context's `factory`:
+the host's `factory`:
 
 <!-- snippet: tutorial-serve-and-proxy-start -->
 ```csharp
 IFathomTargetNode core = environment.Targets["core-1"];
-ISnmpChannelFactory factory = context.Channels;
+ISnmpChannelFactory factory = fathom.Channels;
 await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
 ```
 
@@ -44,14 +44,14 @@ core-1
 
 Bound to the unspecified address (`0.0.0.0` or `[::]`), a listener serves from one socket per address the
 host has, replies from the address it was asked on, and follows the host's addresses as they change. A
-`SnmpAgent` answers from a `SnmpTwin`; the configuration's `Agents` section binds one when the host starts,
+`SnmpAgent` answers from a `SnmpTwin`; the config's `Agents` section binds one when the host starts,
 with `Communities` a community per source network:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-serve-and-proxy-agent -->
 ```csharp
-FathomConfiguration agents = new FathomConfiguration()
+FathomConfig agents = new FathomConfig()
     .Agent("sim", sim => sim
         .WithBind("0.0.0.0:161")
         .WithCommunity("public")
@@ -73,8 +73,8 @@ Fathom:
 
 ---
 
-What it answers from is a saved set the configuration names (`Serves`, see
-[Serve an agent](../how-to/serve-an-agent.md#4-serve-from-the-configuration)), or code:
+What it answers from is a saved set the config names (`Serves`, see
+[Serve an agent](../how-to/serve-an-agent.md#4-serve-from-the-config)), or code:
 `services.AddSnmpAgent("sim", _ => new SnmpAgent(values, community: "public"))`.
 
 ## Serve the plane
@@ -130,7 +130,7 @@ acknowledged, and Fathom's receiver acknowledges by the socket the inform arrive
 <!-- snippet: tutorial-serve-and-proxy-traps -->
 ```csharp
 await using var receiver = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Loopback, 0));
-ISnmpNotificationSender sender = context.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
+ISnmpNotificationSender sender = fathom.Services.GetRequiredService<ISnmpNotificationSenderFactory>()
     .Create(new SnmpTarget { Name = "manager", EndPoint = receiver.EndPoint });
 
 await SnmpNotifications.Trap(Oid.Parse("1.3.6.1.6.3.1.1.5.3"), sender)             // linkDown
@@ -150,8 +150,8 @@ Output:
 linkDown from 127.0.0.1:58491: ifIndex.7 = 7
 ```
 
-The context registers the sender factory (`AddSnmpNotificationSender()` does it in a container of your own); the
-configuration's `Receivers` section opens receivers with the host.
+The host registers the sender factory (`AddSnmpNotificationSender()` does it in a container of your own); the
+config's `Receivers` section opens receivers with the host.
 
 ## Next steps
 

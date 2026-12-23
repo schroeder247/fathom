@@ -102,7 +102,7 @@ public class LoggingPolicyTests
     [Fact]
     public void The_configurations_watch_rules_are_compiled_at_composition()
     {
-        Assert.Equal(2, FathomEnvironmentComposition.Rules(FathomConfiguration.Bind(Section(Lab))).Count);
+        Assert.Equal(2, FathomEnvironmentComposition.Rules(FathomConfig.Bind(Section(Lab))).Count);
     }
 
     [Fact]
@@ -183,7 +183,7 @@ public class LoggingPolicyTests
     {
         const string Broken = """{ "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { } } } }, "Watches": { "up": { "Rules": [ { "When": "Value.ToInt64() >", "Message": "x" } ] } } } }""";
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(Section(Broken)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(Section(Broken)));
         Assert.Contains("Fathom:Watches:up:Rules:0:When", refused.Message, StringComparison.Ordinal);
         Assert.Contains("not a predicate", refused.Message, StringComparison.Ordinal);
     }

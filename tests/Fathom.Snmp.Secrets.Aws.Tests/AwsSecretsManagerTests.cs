@@ -77,8 +77,8 @@ public sealed class AwsSecretsManagerTests : IDisposable
 
     private static object Held(string name, string text) => new { ARN = $"arn:aws:secretsmanager:us-east-1:123456789012:secret:{name}-a1b2c3", Name = name, SecretString = text, VersionId = "00000000-0000-0000-0000-000000000001" };
 
-    private static FathomContext Context(string community = "secret://ops/lab", params (string Setting, string Value)[] settings)
-        => FathomContext.From(
+    private static FathomHost Context(string community = "secret://ops/lab", params (string Setting, string Value)[] settings)
+        => FathomHost.From(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "aws-secrets-manager",
@@ -97,11 +97,11 @@ public sealed class AwsSecretsManagerTests : IDisposable
     [Fact]
     public async Task A_key_is_the_last_part_and_a_secret_is_read_once_for_all_of_its_keys()
     {
-        await using FathomContext context = Context();
+        await using FathomHost fathom = Context();
 
-        Assert.Equal("community-from-aws", context.Environments.Targets["core-1"].Target.Community.Reveal());
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
-        Assert.Equal("priv-pass-2026", context.Environments.Targets["core-2"].Target.User!.PrivPassword.Reveal());
+        Assert.Equal("community-from-aws", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
+        Assert.Equal("priv-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.PrivPassword.Reveal());
         Assert.Equal(["core-routers", "lab"], _asked.Order(StringComparer.Ordinal));
         Assert.All(_signed, signature => Assert.Contains("AKIDEXAMPLE", signature, StringComparison.Ordinal));
     }
@@ -109,9 +109,9 @@ public sealed class AwsSecretsManagerTests : IDisposable
     [Fact]
     public async Task The_prefix_and_the_region_are_where_it_reads()
     {
-        await using FathomContext context = Context("secret://ops/core-routers/auth", ("Prefix", "snmp/"), ("Region", "eu-west-1"));
+        await using FathomHost fathom = Context("secret://ops/core-routers/auth", ("Prefix", "snmp/"), ("Region", "eu-west-1"));
 
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
         Assert.Equal(["snmp/core-routers"], _asked);
         Assert.Contains("/eu-west-1/secretsmanager/", Assert.Single(_signed), StringComparison.Ordinal);
     }

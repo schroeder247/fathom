@@ -173,7 +173,9 @@ public sealed partial class DocsSiteTests
 
     [Theory]
     [InlineData("`Fathom:` drive")]
-    [InlineData("New-FathomConfiguration")]
+    [InlineData("-FathomConfiguration")]
+    [InlineData("-FathomContext")]
+    [InlineData("FathomContext")]
     [InlineData("channel profile")]
     [InlineData("explore-the-drive")]
     [InlineData("OidPrefix")]

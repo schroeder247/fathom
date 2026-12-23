@@ -8,7 +8,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 > [!WARNING]
 > Fathom is open-source software ([Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/)), provided as is,
 > without warranty; use it at your own risk. Try a recipe against the lab before you point it at a
-> production device — the write recipes change a device's live configuration.
+> production device — the write recipes change a device's live config.
 
 ## Prerequisites
 
@@ -35,7 +35,7 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 - [3. Read several values in one request](#3-read-several-values-in-one-request)
 - [4. Use a value as a number, a string or a time](#4-use-a-value-as-a-number-a-string-or-a-time)
 - [5. Read the same object from every device](#5-read-the-same-object-from-every-device)
-- [6. Read a device the context does not name](#6-read-a-device-the-context-does-not-name)
+- [6. Read a device the config does not name](#6-read-a-device-the-config-does-not-name)
 
 **Walk and tables**
 - [7. Walk a subtree](#7-walk-a-subtree)
@@ -54,9 +54,9 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 - [14. What is this object](#14-what-is-this-object)
 - [15. Turn a name into an OID and back](#15-turn-a-name-into-an-oid-and-back)
 
-**The configuration**
-- [16. Build a configuration a noun at a time](#16-build-a-configuration-a-noun-at-a-time)
-- [17. Save the configuration to a file, and open it again](#17-save-the-configuration-to-a-file-and-open-it-again)
+**The config**
+- [16. Build a config a noun at a time](#16-build-a-config-a-noun-at-a-time)
+- [17. Save the config to a file, and open it again](#17-save-the-config-to-a-file-and-open-it-again)
 
 **Explore the network**
 - [18. What does each device say it is](#18-what-does-each-device-say-it-is)
@@ -74,14 +74,14 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 
 ## 1. Point the session at the lab
 
-The session's **context** is the configuration it reads by: which devices exist, what they are called and how
+The session's **config** is what it reads by: which devices exist, what they are called and how
 to reach them. `lab.yaml` declares the lab's two switches under the environment `lab`, scope `dc-a`;
-[recipe 16](#16-build-a-configuration-a-noun-at-a-time) builds the same switches without a file, and
-[recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again) shows the YAML they are.
+[recipe 16](#16-build-a-config-a-noun-at-a-time) builds the same switches without a file, and
+[recipe 17](#17-save-the-config-to-a-file-and-open-it-again) shows the YAML they are.
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
-(Get-FathomContext).Environments.Targets | Select-Object -Property Name
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
+(Get-FathomConfig).Environments.Targets | Select-Object -Property Name
 ```
 
 ```Output
@@ -137,10 +137,10 @@ port 1 has received 5 MB
 
 ## 5. Read the same object from every device
 
-The context's tree pipes into a read: every target beneath it answers, side by side.
+The config's tree pipes into a read: every target beneath it answers, side by side.
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpValue -Object sysLocation | Sort-Object -Property Target
+(Get-FathomConfig).Environments | Get-SnmpValue -Object sysLocation | Sort-Object -Property Target
 ```
 
 ```Output
@@ -150,7 +150,7 @@ core-1             sysLocation.0                dc-a, rack 4
 core-2             sysLocation.0                dc-a, rack 5
 ```
 
-## 6. Read a device the context does not name
+## 6. Read a device the config does not name
 
 An address works anywhere a name does; the community is `public` unless you say otherwise.
 
@@ -199,7 +199,7 @@ IfIndex IfDescr    IfSpeed IfOperStatus
 ## 9. Find the ports that are down
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Where-Object -Property ifOperStatus -NE -Value up | Format-Table -Property Target, ifDescr, ifOperStatus
+(Get-FathomConfig).Environments | Get-SnmpTable -Table ifTable | Where-Object -Property ifOperStatus -NE -Value up | Format-Table -Property Target, ifDescr, ifOperStatus
 ```
 
 ```Output
@@ -298,13 +298,13 @@ Resolve-SnmpName -Name 1.3.6.1.2.1.1.5.0
 sysName.0
 ```
 
-## 16. Build a configuration a noun at a time
+## 16. Build a config a noun at a time
 
-Each noun cmdlet writes one part of the running context; [recipe 17](#17-save-the-configuration-to-a-file-and-open-it-again)
+Each noun cmdlet writes one part of the running config; [recipe 17](#17-save-the-config-to-a-file-and-open-it-again)
 writes it as the YAML a file says.
 
 ```powershell
-New-FathomContext | Set-FathomContext
+New-FathomConfig | Set-FathomConfig
 Add-FathomEnvironment -Name lab -Community public -Timeout 2s -Retries 1 | Out-Null
 $switches = @(
     [pscustomobject]@{ Name = 'core-1'; Address = '127.0.0.1:1161'; Tags = @{ role = 'core' } }
@@ -320,16 +320,16 @@ Target             Object                       Value
 core-2             sysName.0                    core-2
 ```
 
-## 17. Save the configuration to a file, and open it again
+## 17. Save the config to a file, and open it again
 
-A configuration written to a file carries no community or passphrase unless you ask for them with
+A config written to a file carries no community or passphrase unless you ask for them with
 `-IncludeSecret`; the file is meant to be committed and shared.
 
 ```powershell
-Export-FathomConfiguration -Path ./lab-copy.yaml
+Export-FathomConfig -Path ./lab-copy.yaml
 Get-Content -Path ./lab-copy.yaml
-Save-FathomContext -Path ./lab-copy.yaml
-Set-FathomContext -Path ./lab-copy.yaml
+Save-FathomConfig -Path ./lab-copy.yaml
+Set-FathomConfig -Path ./lab-copy.yaml
 Get-SnmpValue -Target core-1 -Object sysName
 ```
 
@@ -423,11 +423,11 @@ LLDP-MIB
 
 ## 23. Watch values as they are polled
 
-A variable on a level of the configuration starts polling; `Watch-SnmpValue` shows the samples as they arrive, and
+A variable on a level of the config starts polling; `Watch-SnmpValue` shows the samples as they arrive, and
 `-First` stops it.
 
 ```powershell
-New-FathomContext | Set-FathomContext
+New-FathomConfig | Set-FathomConfig
 Add-FathomEnvironment -Name lab -Community public -Variables @{ Objects = 'sysName'; Interval = '1s' } | Out-Null
 Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab | Out-Null
 Watch-SnmpValue -First 1 | Format-Table -Property Target, Object, Value
@@ -439,10 +439,10 @@ Target Object    Value
 core-1 sysName.0 core-1
 ```
 
-The same configuration as a file says it:
+The same config as a file says it:
 
 ```powershell
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+(Get-FathomConfig).Options | Export-FathomConfig -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -481,7 +481,7 @@ AuthKey : C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
 A template for what a device implements, ready to import into Zabbix.
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 (Export-SnmpTemplate -Target core-1 -TemplateName 'Lab switch') -split "`n" | Select-Object -First 12
 ```
 

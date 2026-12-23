@@ -8,8 +8,8 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The context is the access point; an environment is an address space.</b> Many environments under one
-/// context — a customer, a VRF, a site behind its own management network — each its own tree, each reaching
+/// <b>The host is the access point; an environment is an address space.</b> Many environments under one
+/// host — a customer, a VRF, a site behind its own management network — each its own tree, each reaching
 /// its devices its own way, all readable as one scope at the root.
 /// </summary>
 public sealed class EnvironmentsTests
@@ -22,18 +22,18 @@ public sealed class EnvironmentsTests
     [Fact]
     public async Task The_root_holds_every_environment_and_each_by_name()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("acme", acme => acme.Scope("hq", hq => hq.Target("core-1", "10.40.1.1")))
             .Environment("globex", globex => globex.Target("rtr-1", "10.50.1.1")));
 
-        Assert.Equal(["acme", "globex"], context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
-        Assert.Equal(["acme", "globex"], context.Environments.Scopes.Select(s => s.Name));   // an environment is a scope
-        Assert.Equal(2, context.Environments.Count);
-        Assert.Equal("core-1", Assert.Single(context.Environments["acme"].Targets).Name);
-        Assert.Equal("rtr-1", Assert.Single(context.Environments["globex"].Targets).Name);
-        KeyNotFoundException missing = Assert.Throws<KeyNotFoundException>(() => context.Environments["initech"]);
+        Assert.Equal(["acme", "globex"], fathom.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
+        Assert.Equal(["acme", "globex"], fathom.Environments.Scopes.Select(s => s.Name));   // an environment is a scope
+        Assert.Equal(2, fathom.Environments.Count);
+        Assert.Equal("core-1", Assert.Single(fathom.Environments["acme"].Targets).Name);
+        Assert.Equal("rtr-1", Assert.Single(fathom.Environments["globex"].Targets).Name);
+        KeyNotFoundException missing = Assert.Throws<KeyNotFoundException>(() => fathom.Environments["initech"]);
         Assert.Contains("acme, globex", missing.Message, StringComparison.Ordinal);
-        Assert.Same(context.Environments["acme"], context.Services.GetRequiredKeyedService<IFathomEnvironment>("acme"));
+        Assert.Same(fathom.Environments["acme"], fathom.Services.GetRequiredKeyedService<IFathomEnvironment>("acme"));
     }
 
     /// <summary>A read at the root reaches every address space, and every sample says which one it came from.</summary>
@@ -42,12 +42,12 @@ public sealed class EnvironmentsTests
     {
         await using ISnmpListener one = Serve("acme-core");
         await using ISnmpListener two = Serve("globex-rtr");
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("acme", acme => acme.Scope("hq", hq => hq.Target("core-1", one.EndPoint.ToString())))
             .Environment("globex", globex => globex.Target("rtr-1", two.EndPoint.ToString())));
 
         var read = new Dictionary<string, (string Environment, string? Scope, string Value)>(StringComparer.Ordinal);
-        await foreach (SnmpVariableSample sample in context.Environments.GetAsync(["sysName.0"]))
+        await foreach (SnmpVariableSample sample in fathom.Environments.GetAsync(["sysName.0"]))
             read[sample.Target!] = (sample.Environment!, sample.Scope, sample.Value.As<string>());
 
         Assert.Equal(("acme", "hq", "acme-core"), read["core-1"]);
@@ -57,18 +57,18 @@ public sealed class EnvironmentsTests
     /// <summary>
     /// <b>An environment may own its sockets.</b> <c>Exchange: { Bind: … }</c> binds them to the address that
     /// reaches its address space — the door two overlapping customer networks are told apart by. The read
-    /// still goes through, on the environment's own socket set rather than the context's.
+    /// still goes through, on the environment's own socket set rather than the host's.
     /// </summary>
     [Fact]
     public async Task An_environment_with_its_own_exchange_reads_through_its_own_sockets()
     {
         await using ISnmpListener device = Serve("via-own-door");
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("own", own => own
                 .WithExchange(x => { x.Bind = IPAddress.Loopback.ToString(); x.Sockets = 1; })
                 .Target("d", device.EndPoint.ToString())));
 
-        SnmpVariableSample sample = await context.Environments.GetAsync(["sysName.0"]).SingleAsync();
+        SnmpVariableSample sample = await fathom.Environments.GetAsync(["sysName.0"]).SingleAsync();
         Assert.Equal("via-own-door", sample.Value.As<string>());
     }
 
@@ -140,13 +140,13 @@ public sealed class EnvironmentsTests
         }
     }
 
-    /// <summary>A bind that is not an address is a configuration fault, named where it is.</summary>
+    /// <summary>A bind that is not an address is a config fault, named where it is.</summary>
     [Fact]
     public void A_bind_that_is_not_an_address_is_refused_where_it_is()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("own", own => own.WithExchange(x => x.Bind = "not-an-address"));
+        FathomConfig configuration = new FathomConfig().Environment("own", own => own.WithExchange(x => x.Bind = "not-an-address"));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(configuration));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomHost.From(configuration));
 
         Assert.Contains("Fathom:Environments:own:Exchange:Bind", refused.Message, StringComparison.Ordinal);
     }
@@ -155,13 +155,13 @@ public sealed class EnvironmentsTests
     [Fact]
     public void Reach_cascades_within_an_environment_and_not_across()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", acme => acme.WithCommunity("acme-ro").WithTimeout(TimeSpan.FromSeconds(9))
                 .Scope("hq", hq => hq.Target("core-1", "10.40.1.1"))
                 .Scope("lab", lab => lab.WithCommunity("lab-ro").Target("sw-1", "10.40.9.1")))
             .Environment("globex", globex => globex.Target("rtr-1", "10.50.1.1"));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Declared(configuration)];
+        SnmpTarget[] targets = [.. FathomConfig.Declared(configuration)];
         Assert.Equal("acme-ro", targets.Single(t => t.Name == "core-1").Community.Reveal());
         Assert.Equal("lab-ro", targets.Single(t => t.Name == "sw-1").Community.Reveal());                 // nearer wins
         Assert.Equal(TimeSpan.FromSeconds(9), targets.Single(t => t.Name == "sw-1").Timeout);            // unsaid, inherited
@@ -192,7 +192,7 @@ public sealed class EnvironmentsTests
             },
         };
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Declared(FathomConfiguration.Bind(configuration))];
+        SnmpTarget[] targets = [.. FathomConfig.Declared(FathomConfig.Bind(configuration))];
 
         Assert.Equal(TimeSpan.FromSeconds(3), targets.Single(t => t.Name == "core-1").Timeout);          // the row's own
         Assert.Equal(4, targets.Single(t => t.Name == "core-1").Retries);
@@ -204,10 +204,10 @@ public sealed class EnvironmentsTests
     [Fact]
     public void A_target_takes_the_wire_verbs_every_level_takes()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", acme => acme.Target("core-1", "10.40.1.1", row => row.WithTimeout(TimeSpan.FromSeconds(3)).WithRetries(0)));
 
-        SnmpTarget target = FathomConfiguration.Declared(configuration).Single();
+        SnmpTarget target = FathomConfig.Declared(configuration).Single();
 
         Assert.Equal(TimeSpan.FromSeconds(3), target.Timeout);
         Assert.Equal(0, target.Retries);
@@ -217,12 +217,12 @@ public sealed class EnvironmentsTests
     [Fact]
     public void A_wire_word_said_on_the_row_and_in_its_Channel_is_refused()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", acme => acme.Target("core-1", "10.40.1.1", row => row
                 .WithTimeout(TimeSpan.FromSeconds(3))
                 .WithChannel(channel => channel.Timeout = TimeSpan.FromSeconds(1))));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(configuration)));
 
         Assert.Contains("Fathom:Environments:acme:Targets:core-1:Timeout", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Channel:Timeout", refused.Message, StringComparison.Ordinal);
@@ -232,29 +232,29 @@ public sealed class EnvironmentsTests
     [Fact]
     public void A_targets_Retries_out_of_range_is_refused_where_it_is_said()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", acme => acme.Target("core-1", "10.40.1.1", row => row.WithRetries(99)));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(configuration)));
 
         Assert.Contains("Fathom:Environments:acme:Targets:core-1", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Retries", refused.Message, StringComparison.Ordinal);
     }
 
-    /// <summary>The environment keys, as the configuration writes them: <c>Fathom:Environments:{name}:…</c>.</summary>
+    /// <summary>The environment keys, as the config writes them: <c>Fathom:Environments:{name}:…</c>.</summary>
     [Fact]
     public async Task An_environment_added_to_a_running_configuration_composes_beside_the_others()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("acme", acme => acme.Target("core-1", "10.40.1.1")));
-        Assert.Single(context.Environments.Scopes.OfType<FathomEnvironment>());
+        Assert.Single(fathom.Environments.Scopes.OfType<FathomEnvironment>());
 
-        context.Set("Environments:globex", new Dictionary<string, object?>
+        fathom.Set("Environments:globex", new Dictionary<string, object?>
         {
             ["Targets"] = new[] { new Dictionary<string, object?> { ["Name"] = "rtr-1", ["Address"] = "10.50.1.1" } },
         });
 
-        Assert.Equal(["acme", "globex"], context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
-        Assert.Equal("rtr-1", context.Environments["globex"].Targets["rtr-1"].Target.Name);
+        Assert.Equal(["acme", "globex"], fathom.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
+        Assert.Equal("rtr-1", fathom.Environments["globex"].Targets["rtr-1"].Target.Name);
     }
 }

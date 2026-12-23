@@ -552,7 +552,7 @@ public class ConfigurationTests
     public async Task A_version_is_named_not_numbered()
     {
         await using IFathomNode environment = Tree();
-        SnmpTarget edge = FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "edge-1");
+        SnmpTarget edge = FathomConfig.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "edge-1");
 
         Assert.Equal(SnmpVersion.V1, edge.Version);
     }
@@ -560,7 +560,7 @@ public class ConfigurationTests
     [Fact]
     public void A_community_from_config_is_protected_immediately()
     {
-        SnmpTarget core1 = FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "core-1");
+        SnmpTarget core1 = FathomConfig.Declared(Config(Deployment).GetSection("Fathom")).Single(t => t.Name == "core-1");
 
         Assert.DoesNotContain("s3cret", core1.ToString(), StringComparison.Ordinal);
         Assert.Equal("***", core1.Community.ToString());
@@ -570,7 +570,7 @@ public class ConfigurationTests
     [Fact]
     public void Targets_can_be_enumerated_without_building_the_tree()
     {
-        SnmpTarget[] all = [.. FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom"))];
+        SnmpTarget[] all = [.. FathomConfig.Declared(Config(Deployment).GetSection("Fathom"))];
 
         Assert.Equal(["core-1", "10.0.0.2", "edge-1"], all.Select(t => t.Name));
     }
@@ -621,14 +621,14 @@ public class ConfigurationTests
     [Fact]
     public void A_target_is_keyed_by_its_name_and_the_key_is_its_address_when_it_states_none()
     {
-        FathomConfiguration bound = FathomConfiguration.Bind(Config("""
+        FathomConfig bound = FathomConfig.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Targets": {
                 "core-1": { "Address": "10.0.0.1" },
                 "10.0.0.2": { },
                 "edge-1": { "Community": "edge-ro" } } } } } }
             """).GetSection("Fathom"));
 
-        Dictionary<string, SnmpTarget> targets = FathomConfiguration.Declared(bound).ToDictionary(target => target.Name);
+        Dictionary<string, SnmpTarget> targets = FathomConfig.Declared(bound).ToDictionary(target => target.Name);
 
         Assert.Equal(["10.0.0.2", "core-1", "edge-1"], targets.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(new IPEndPoint(IPAddress.Parse("10.0.0.1"), 161), targets["core-1"].EndPoint);
@@ -639,7 +639,7 @@ public class ConfigurationTests
     [Fact]
     public void A_target_whose_address_does_not_parse_is_an_error_naming_it_by_its_key()
     {
-        InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(Config("""
+        InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Targets": { "core-1": { "Address": "10.0.0.1:not-a-port" } } } } } } } }
             """).GetSection("Fathom")));
 
@@ -735,5 +735,5 @@ public class ConfigurationTests
     }
 
     private static SnmpTarget[] Targets(IFathomNode _)
-        => [.. FathomConfiguration.Declared(Config(Deployment).GetSection("Fathom"))];
+        => [.. FathomConfig.Declared(Config(Deployment).GetSection("Fathom"))];
 }

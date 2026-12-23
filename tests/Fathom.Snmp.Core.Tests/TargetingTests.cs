@@ -150,14 +150,14 @@ public sealed class TargetingTests
     [Fact]
     public void A_predicate_that_needs_an_address_does_not_select_a_target_that_is_still_a_name()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab
                 .Assign("port")
                 .Target("by-name", "switch.example.invalid")
                 .Target("by-number", "10.0.0.1:161"))
             .Policy("port", p => p.Where("ResolvedEndPoint.Port == 161").Modify(set => set.Retries = 6));
 
-        SnmpTarget[] targets = [.. FathomConfiguration.Declared(configuration)];                   // resolves nothing
+        SnmpTarget[] targets = [.. FathomConfig.Declared(configuration)];                   // resolves nothing
 
         Assert.Equal(2, targets[0].Retries);                                               // the name: not judged, not selected
         Assert.Equal(6, targets[1].Retries);                                               // the number: judged, and selected

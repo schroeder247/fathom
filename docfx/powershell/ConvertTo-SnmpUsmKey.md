@@ -21,9 +21,9 @@ ConvertTo-SnmpUsmKey [-Passphrase] <SecureString> [[-Auth] <AuthProtocol>] [-Pri
 
 ## DESCRIPTION
 
-RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involved. That key authenticates as the user against every engine, and it is not the words somebody typed and may have typed elsewhere too, so it is what a secret store should hold. ConvertTo-SnmpUsmKey computes it, offline: it sends nothing and needs no context.
+RFC 3414 §2.6 expands an SNMPv3 passphrase to a key before any engine is involved. That key authenticates as the user against every engine, and it is not the words somebody typed and may have typed elsewhere too, so it is what a secret store should hold. ConvertTo-SnmpUsmKey computes it, offline: it sends nothing and needs no config.
 
-It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the configuration's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
+It emits one object per passphrase: Auth and AuthKey, the key as hex, and, when -Priv names a privacy protocol, Priv and PrivKey. The names are the ones a user in the config's `Security:` section takes (`AuthKey`, `PrivKey`), and the directory's `fathomAuthKey` holds the same hex, so no passphrase is written anywhere. The privacy key is expanded under the authentication protocol's hash, as RFC 3414 specifies; the privacy protocol only says how long the localized key must be.
 
 A passphrase shorter than the eight octets RFC 3414 §11.2 asks for is refused (`PassphraseTooShort`). It is a secure string, never text on the command line, where the shell's history and a transcript keep what was typed: take it with `Read-Host -AsSecureString` or from a vault. The examples below build theirs from text only so that they run unattended.
 
@@ -84,7 +84,7 @@ $key = ConvertTo-SnmpUsmKey -Passphrase $passphrase -Auth HmacSha256 -Priv Aes12
 $authKey = ConvertTo-SecureString -String $key.AuthKey -AsPlainText -Force
 $privKey = ConvertTo-SecureString -String $key.PrivKey -AsPlainText -Force
 Add-SnmpUser -Name monitor -Auth $key.Auth -AuthKey $authKey -Priv $key.Priv -PrivKey $privKey | Out-Null
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./with-user.yaml
+(Get-FathomConfig).Options | Export-FathomConfig -Path ./with-user.yaml
 Get-Content -Path ./with-user.yaml | Select-Object -First 8
 ```
 
@@ -99,7 +99,7 @@ Fathom:
       PrivKey: '***'
 ```
 
-The keys as a user in the context's `Security:` section, with no passphrase in the configuration; written to a file, the keys are redacted like any other credential.
+The keys as a user in the config's `Security:` section, with no passphrase in the config; written to a file, the keys are redacted like any other credential.
 
 ### EXAMPLE 5
 ```powershell
@@ -199,7 +199,7 @@ The key is the credential: anyone who holds it authenticates as the user. Keep i
 
 ## RELATED LINKS
 
-[Set-FathomContext](Set-FathomContext.md)
+[Set-FathomConfig](Set-FathomConfig.md)
 
 [Test-SnmpTarget](Test-SnmpTarget.md)
 

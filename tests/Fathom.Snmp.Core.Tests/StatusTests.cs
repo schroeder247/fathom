@@ -8,7 +8,7 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>The state of the layers beneath, readable at any time.</b> A poll knows its own ticks; a monitor over
-/// several folds them; a plane and a context answer with the fold. Nothing subscribes, nothing exports.
+/// several folds them; a plane and a host answer with the fold. Nothing subscribes, nothing exports.
 /// </summary>
 public sealed class StatusTests
 {
@@ -86,9 +86,9 @@ public sealed class StatusTests
     }
 
     [Fact]
-    public void A_context_over_a_configuration_that_watches_nothing_has_no_polls()
+    public void A_host_over_a_configuration_that_watches_nothing_has_no_polls()
     {
-        using var context = FathomContext.From(new FathomConfiguration());
-        Assert.Equal(FathomPollStatus.None, context.Status);
+        using var fathom = FathomHost.From(new FathomConfig());
+        Assert.Equal(FathomPollStatus.None, fathom.Status);
     }
 }

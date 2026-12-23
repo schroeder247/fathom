@@ -10,7 +10,7 @@ namespace Fathom.PowerShell;
 
 /// <summary>
 /// <b>The SDK's typed reads, reached from a shell that has no generics.</b> A name resolves to a compiled handle
-/// in the context's <see cref="MibTypes"/>; the read is then the SDK's own generic verb, closed over the handle's
+/// in the config's <see cref="MibTypes"/>; the read is then the SDK's own generic verb, closed over the handle's
 /// type arguments — <see cref="SnmpTypedObjects.Keyed{TRow, TKey}"/>, <see cref="SnmpTypedObjects.Shape{TRow}"/>,
 /// <c>GetAsync&lt;TGroup&gt;</c>, <c>GetAsync&lt;TSnapshot&gt;</c> — so what the shell emits is exactly
 /// what C# gets.

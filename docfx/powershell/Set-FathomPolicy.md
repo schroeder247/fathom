@@ -17,14 +17,14 @@ Change a policy: the words given, over what it said.
 ```
 Set-FathomPolicy [-Name] <String> [-When <String>] [-Observed <String>] [-Holds <TimeSpan>]
  [-Effect <FathomPolicyEffect>] [-Set <Hashtable>] [-Add <Hashtable>] [-Message <String>] [-Level <LogLevel>]
- [-Context <FathomContext>] [<CommonParameters>]
+ [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Set-FathomPolicy says the words given on a policy the context has; a word not given is left as it was, and -Set or -Add given is that section whole. A policy the context does not have is an error.
+Set-FathomPolicy says the words given on a policy the config has; a word not given is left as it was, and -Set or -Add given is that section whole. A policy the config does not have is an error.
 
-Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -35,7 +35,7 @@ The lab the examples below run against is described in about_Fathom.
 Add-FathomPolicy -Name slow -When 'Name == "core-2"' -Set @{ Timeout = '1s' } | Out-Null
 Set-FathomEnvironment -Name lab -Policies slow | Out-Null
 Set-FathomPolicy -Name slow -When 'Name.StartsWith("core-")' | Out-Null
-(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout
+(Get-FathomConfig).Environments.Targets.Target | Format-Table -Property Name, Timeout
 ```
 
 ```Output
@@ -187,17 +187,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -212,7 +212,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ### Fathom.FathomPolicyOptions
-The policy as the context holds it.
+The policy as the config holds it.
 
 ## RELATED LINKS
 

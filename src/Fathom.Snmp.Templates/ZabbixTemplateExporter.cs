@@ -141,10 +141,10 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
     /// in the document is what Zabbix imports.
     /// </summary>
     /// <param name="scope">The scope to export — the environment, a site, one device.</param>
-    /// <param name="configuration">The configuration: the watches by name, the policies.</param>
+    /// <param name="configuration">The config: the watches by name, the policies.</param>
     /// <param name="mib">How the objects are named and classified.</param>
     /// <exception cref="InvalidOperationException">A rule says something a trigger cannot; the message names the rule.</exception>
-    public string Export(IFathomScope scope, FathomConfiguration configuration, SnmpMib mib)
+    public string Export(IFathomScope scope, FathomConfig configuration, SnmpMib mib)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -202,7 +202,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
 
     // One template: the variable's objects as items and discovery rules, the watches' rules about them as triggers, and
     // each of the observed policies given that is about the template's own items as a trigger too -- those are `landed`.
-    private Dictionary<string, object> Template(string name, FathomPull pull, FathomConfiguration configuration, SnmpMib mib, IReadOnlyList<string> policies, out List<string> landed)
+    private Dictionary<string, object> Template(string name, FathomPull pull, FathomConfig configuration, SnmpMib mib, IReadOnlyList<string> policies, out List<string> landed)
     {
         landed = [];
         var items = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);            // by key
@@ -381,7 +381,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         };
         // The secrets are macros, never values, and the host DEFINES each one it references -- an import that
         // names an undefined macro polls with the literal text "{$SNMP_COMMUNITY}" as the community. The
-        // defaults are placeholders an operator overrides per host or globally, never the configuration's secret.
+        // defaults are placeholders an operator overrides per host or globally, never the config's secret.
         Dictionary<string, object>[] macros;
         if (target.Version is SnmpVersion.V3 && target.User is { } user)
         {
@@ -414,7 +414,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         else
         {
             details["community"] = "{$SNMP_COMMUNITY}";
-            macros = [Macro("{$SNMP_COMMUNITY}", "public", "SECRET_TEXT", "the community this host is read with; the export never carries the configuration's")];
+            macros = [Macro("{$SNMP_COMMUNITY}", "public", "SECRET_TEXT", "the community this host is read with; the export never carries the config's")];
         }
         bool literal = System.Net.IPAddress.TryParse(address, out _);
 

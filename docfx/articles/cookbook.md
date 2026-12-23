@@ -29,7 +29,7 @@ using Microsoft.Extensions.Logging;
 **Compose**
 
 - [1. Compose the environment in code](#1-compose-the-environment-in-code)
-- [2. Or from a configuration: the same tree, bound from YAML](#2-or-from-a-configuration-the-same-tree-bound-from-yaml)
+- [2. Or from a config: the same tree, bound from YAML](#2-or-from-a-config-the-same-tree-bound-from-yaml)
 
 **Read**
 
@@ -63,7 +63,7 @@ using Microsoft.Extensions.Logging;
 **Above the environment**
 
 - [20. A plane over any observation: windows, and a detector as a Select](#20-a-plane-over-any-observation-windows-and-a-detector-as-a-select)
-- [21. The integration point: the data plane over the configuration's watch](#21-the-integration-point-the-data-plane-over-the-configurations-watch)
+- [21. The integration point: the data plane over the config's watch](#21-the-integration-point-the-data-plane-over-the-configs-watch)
 - [22. The proxy: the plane served](#22-the-proxy-the-plane-served)
 - [23. The simulator: history pushed into a twin](#23-the-simulator-history-pushed-into-a-twin)
 - [24. Logging policy is a word at a level](#24-logging-policy-is-a-word-at-a-level)
@@ -128,7 +128,7 @@ Output:
    dc-b: edge-1
 ```
 
-### 2. Or from a configuration: the same tree, bound from YAML
+### 2. Or from a config: the same tree, bound from YAML
 
 <!-- snippet: compose-from-yaml -->
 ```csharp
@@ -542,7 +542,7 @@ Output:
    anomaly 0.91: lab/dc-a/core-2 ifInOctets.1 = 18162
 ```
 
-### 21. The integration point: the data plane over the configuration's watch
+### 21. The integration point: the data plane over the config's watch
 
 Every consumer plugs into the same poll.
 
@@ -715,11 +715,11 @@ Fathom:
 
 ---
 
-The hosted plane applies the configuration's rule as it reads:
+The hosted plane applies the config's rule as it reads:
 
 <!-- snippet: logging-policy-plane -->
 ```csharp
-await policed.GetRequiredService<FathomDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the configuration's rule
+await policed.GetRequiredService<FathomDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the config's rule
 ```
 
 Output:
@@ -736,15 +736,15 @@ warn: Fathom.Rules[1010] port 1 is down: lab/dc-a/edge-9 ifOperStatus.1 = 2 at 2
 
 ### 25. Fluent, top to bottom
 
-The whole configuration in one expression — the tree with its reach and cadence words, the policies that enforce
-over it, a device outside any environment, a receiver and a watch with a rule — then the context over it, and every word read
+The whole config in one expression — the tree with its reach and cadence words, the policies that enforce
+over it, a device outside any environment, a receiver and a watch with a rule — then the host over it, and every word read
 back from where it landed.
 
 <!-- snippet: fluent-top-to-bottom -->
 ```csharp
-var configuration = new FathomConfiguration()
+var config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase");
-configuration.Environments.Add("lab", lab => lab                                            // the tree: reach, cadence, and what is pulled
+config.Environments.Add("lab", lab => lab                                            // the tree: reach, cadence, and what is pulled
     .WithInterval(TimeSpan.FromSeconds(2)).WithStagger(TimeSpan.FromSeconds(1))          // the cadence, and how the first ticks spread
     .WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(1)                                 // the wire: one attempt's timeout, one retransmit
     .WithDeadline(TimeSpan.FromSeconds(4)).WithInFlight(4).WithRate(50)                  // a whole exchange's bound, and the device's pace
@@ -763,18 +763,18 @@ configuration.Environments.Add("lab", lab => lab                                
         .Target("edge-1", "127.0.0.1:17163", t => t.WithInterval(TimeSpan.FromSeconds(3)).WithTags("role=edge"))));
 // The third layer: enforcement. A policy is a condition and an effect, in force wherever it is assigned
 // (lab, above) and nowhere else, applied over whatever a row said, so one line corrects an estate.
-configuration.Policies
+config.Policies
     .Add("loopback-community", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.WithCommunity("public")))                                        // by where the device is
     .Add("edge-pace", p => p.Where(t => t.Tag("role") == "edge").Modify(s => s.WithInFlight(2)))                                        // by what it is
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
-configuration.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
-configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
-configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
+config.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
+config.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
+config.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
     .Rule("Object.Name == \"ifInOctets.1\" && Value > 18161", LogLevel.Warning, "busy port"));
 
-// A lambda condition lives in code, so this context is composed through the container rather than through a
+// A lambda condition lives in code, so this host is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
+await using FathomHost fluent = FathomHost.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(config, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
 foreach ((SnmpTarget target, FathomTargetResilience words) in fluent.Environments.Targets.Select(node => (node.Target, node.Resilience)))   // the words, where they landed

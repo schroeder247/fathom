@@ -10,9 +10,9 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The corpus follows its directories.</b> A module written into a directory the configuration names is
+/// <b>The corpus follows its directories.</b> A module written into a directory the config names is
 /// imported after the files settle, the corpus is a new value, and the tree composes itself over the new
-/// names -- the same reconcile a configuration change takes.
+/// names -- the same reconcile a config change takes.
 /// </summary>
 public sealed class MibFollowTests : IDisposable
 {
@@ -112,9 +112,9 @@ public sealed class MibFollowTests : IDisposable
     [Fact]
     public void A_corpus_that_is_not_followed_stays_as_it_was_folded()
     {
-        var options = new FathomConfiguration().WithMibs(mibs => { mibs.Directories.Add(_directory); mibs.Follow = false; });
-        using var context = FathomContext.From(options);
-        SnmpMibSource source = context.Services.GetRequiredService<SnmpMibSource>();
+        var options = new FathomConfig().WithMibs(mibs => { mibs.Directories.Add(_directory); mibs.Follow = false; });
+        using var fathom = FathomHost.From(options);
+        SnmpMibSource source = fathom.Services.GetRequiredService<SnmpMibSource>();
         _ = source.Current;
         Assert.Equal(0, source.Generation);
     }

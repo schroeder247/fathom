@@ -180,7 +180,7 @@ public sealed class DocumentationExampleTests
             if (!page.EndsWith("cookbook.md", StringComparison.Ordinal))
             {
                 // A reference page's examples start where about_Fathom says they do: the lab's configuration set.
-                Invoke(runspace, host, "Set-FathomContext -Path ./samples/Lab/lab.yaml");
+                Invoke(runspace, host, "Set-FathomConfig -Path ./samples/Lab/lab.yaml");
             }
 
             List<string> failures = [];

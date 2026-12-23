@@ -27,7 +27,7 @@ namespace Fathom.Core.Tests;
 public sealed partial class DesignConformanceTests
 {
     // The SDK's three layers: the parts, hosting and the environment, each its own assembly.
-    private static readonly Assembly[] Libraries = [typeof(SnmpEngine).Assembly, typeof(FathomConfiguration).Assembly, typeof(FathomScope).Assembly];
+    private static readonly Assembly[] Libraries = [typeof(SnmpEngine).Assembly, typeof(FathomConfig).Assembly, typeof(FathomScope).Assembly];
 
     private static IEnumerable<Type> PublicTypes => Libraries.SelectMany(library => library.GetExportedTypes());
 
@@ -585,7 +585,7 @@ public sealed partial class DesignConformanceTests
 
         method.Invoke(null, arguments);
 
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfig>));
     }
 
     /// <summary>The generic verb, over a concrete sink: it registers the graph validator and builds a validated container like every other.</summary>
@@ -597,7 +597,7 @@ public sealed partial class DesignConformanceTests
         services.AddFathomSink<FathomLogSink>();
         using ServiceProvider provider = services.BuildValidated();
 
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfig>));
         Assert.Equal("log", Assert.Single(provider.GetServices<FathomSinkKind>()).Kind);
     }
 
@@ -610,7 +610,7 @@ public sealed partial class DesignConformanceTests
         services.AddSnmpClient<Fathom.Mibs.SnmpV2Mib.Client>();
         using ServiceProvider provider = services.BuildValidated();
 
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>));
+        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfig>));
     }
 
     // ---- the reflection beneath the rules ----

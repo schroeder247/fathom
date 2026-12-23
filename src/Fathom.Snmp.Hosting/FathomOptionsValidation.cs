@@ -26,17 +26,17 @@ namespace Fathom;
 /// </para>
 /// </remarks>
 /// <param name="secrets">What reads the graph's secrets: the container's, so a token nothing can open is a fault like any other, or none where no container exists yet.</param>
-internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets) : IValidateOptions<FathomConfiguration>
+internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets) : IValidateOptions<FathomConfig>
 {
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
-    public ValidateOptionsResult Validate(string? name, FathomConfiguration options)
+    public ValidateOptionsResult Validate(string? name, FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         var problems = new List<string>();
 
-        // The stores, then every secret: each store asked once for all the configuration refers to in it, and each word
+        // The stores, then every secret: each store asked once for all the config refers to in it, and each word
         // that cannot be read reported here with every other fault, because that is what it is. Carried on, a token's
         // or a reference's text would go on the wire as though it were the community, and the device's rejection
         // would read as an authentication failure (C5).
@@ -111,7 +111,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
 
         // Compiled here rather than trusted: a condition that does not parse, a user nothing declares and an
-        // effect with no payload are all configuration faults, and a fault is worth exactly as much as the place it
+        // effect with no payload are all config faults, and a fault is worth exactly as much as the place it
         // names. Compiling is the only way to know, and it is what composition would do a moment later.
         FathomSecretReader unopened = FathomSecretReader.Unopened.For(options);
         if (options.Policies.Count > 0)
@@ -128,7 +128,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
                 Leaf($"Fathom:Security:Users:{i}", new SnmpUserOptionsValidator().Validate(null, security.Users[i]), problems);
 
                 // The rule is UsmUser's own (RFC 3414 §3.1: no priv without auth, no auth without a passphrase);
-                // this only says where in the configuration the user that breaks it is.
+                // this only says where in the config the user that breaks it is.
                 try { _ = FathomSettlement.User(security.Users[i], $"Fathom:Security:Users:{i}", reader); }
                 catch (InvalidOperationException) { }                                        // a secret of it cannot be read: said above
                 catch (ArgumentException failure) { problems.Add($"Fathom:Security:Users:{i}: {failure.Message}"); }
@@ -144,7 +144,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
             }
 
             foreach (string sink in watch.Sinks)
-                if (!options.Sinks.ContainsKey(sink)) problems.Add($"{here}:Sinks: names sink '{sink}', which the configuration does not declare");
+                if (!options.Sinks.ContainsKey(sink)) problems.Add($"{here}:Sinks: names sink '{sink}', which the config does not declare");
             for (int i = 0; i < watch.Rules.Count; i++) Rule($"{here}:Rules:{i}", watch.Rules[i], problems);
         }
 
@@ -192,7 +192,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     /// <c>--target rtr-1</c>) cannot tell which is meant and refuses, listing the paths; and where both rows reach the
     /// same device it is polled once, at the first, so the later row's words and tags are not used (beta CFG-005, CFG-017).
     /// </summary>
-    internal static IEnumerable<string> Doubled(FathomConfiguration options)
+    internal static IEnumerable<string> Doubled(FathomConfig options)
     {
         foreach ((string key, FathomEnvironmentOptions environment) in options.Environments)
         {
@@ -223,9 +223,9 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     /// The definitions nothing names: a policy no level assigns and a sink no watch feeds. Each is in force nowhere --
     /// a library entry kept for later, or a file written when an unassigned definition was in force everywhere -- so it
     /// is said, as a warning, whenever the tree is composed, and never refused: a central library assigned elsewhere is
-    /// a configuration, not a mistake.
+    /// a config, not a mistake.
     /// </summary>
-    internal static IEnumerable<string> Unused(FathomConfiguration options)
+    internal static IEnumerable<string> Unused(FathomConfig options)
     {
         IReadOnlySet<string> assigned = FathomPolicies.Assigned(options);
         foreach (string policy in options.Policies.Keys.Order(StringComparer.Ordinal))
@@ -247,7 +247,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     }
 
     /// <summary>One level of the tree — an environment or a scope — its own words, its rows, and the levels beneath.</summary>
-    private static void Level(string here, IFathomScopeWords level, FathomConfiguration configuration, List<string> problems)
+    private static void Level(string here, IFathomScopeWords level, FathomConfig configuration, List<string> problems)
     {
         if (level.InFlight is { } inFlight and < 1) problems.Add($"{here}:InFlight must be at least 1, not {inFlight}");
         if (level.Timeout is { } patience && patience <= TimeSpan.Zero) problems.Add($"{here}:Timeout: {patience} is not a wait; it must be positive");
@@ -276,8 +276,8 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         // A neighbour source is the one source with no extent of its own: a sweep is a prefix, the Services:
         // section is a list somebody wrote, a hostname is one device, but lldp:// follows whatever the devices
         // advertise. So it must say where it may discover into, and saying nothing is refused here rather than at
-        // the first pass -- a configuration whose reach nobody can predict should not start. Asking for every
-        // address there is stays available, as something a configuration asks for out loud.
+        // the first pass -- a config whose reach nobody can predict should not start. Asking for every
+        // address there is stays available, as something a config asks for out loud.
         if (level.Discover is { Service: { Length: > 0 } neighbours } discovery
             && neighbours.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)
             && discovery.Networks.Count == 0)
@@ -312,27 +312,27 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
     }
 
-    // A name assigned here must be a name the configuration declares: an assignment of nothing is a typo, and the
+    // A name assigned here must be a name the config declares: an assignment of nothing is a typo, and the
     // policy the operator meant is not in force while it stands.
-    private static void Assigned(string here, IList<string> policies, IList<string> exempt, FathomConfiguration configuration, List<string> problems)
+    private static void Assigned(string here, IList<string> policies, IList<string> exempt, FathomConfig configuration, List<string> problems)
     {
         foreach (string policy in policies)
-            if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Policies: names policy '{policy}', which the configuration does not declare");
+            if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Policies: names policy '{policy}', which the config does not declare");
         foreach (string policy in exempt)
-            if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Exempt: names policy '{policy}', which the configuration does not declare");
+            if (!configuration.Policies.ContainsKey(policy)) problems.Add($"{here}:Exempt: names policy '{policy}', which the config does not declare");
     }
 
     // The same rule for a level's resilience: a pipeline named and not declared is a typo, and the exchange the
     // operator meant to protect is not protected while it stands.
-    private static void Resilience(string here, IList<string> names, FathomConfiguration configuration, List<string> problems)
+    private static void Resilience(string here, IList<string> names, FathomConfig configuration, List<string> problems)
     {
         foreach (string name in names)
-            if (!configuration.Resilience.ContainsKey(name)) problems.Add($"{here}:Resilience: names resilience '{name}', which the configuration does not declare");
+            if (!configuration.Resilience.ContainsKey(name)) problems.Add($"{here}:Resilience: names resilience '{name}', which the config does not declare");
     }
 
     // A declared pipeline is checked the way Polly checks it -- by building it -- so a MaxRetryAttempts of zero or a
     // FailureRatio above one is refused at start naming the key, with Polly's own words, and never at the first exchange.
-    private static void Pipelines(FathomConfiguration configuration, List<string> problems)
+    private static void Pipelines(FathomConfig configuration, List<string> problems)
     {
         foreach ((string name, FathomResilienceOptions pipeline) in configuration.Resilience)
         {
@@ -355,7 +355,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
     }
 
-    // What a generated leaf validator found, each failure placed where it is in the configuration.
+    // What a generated leaf validator found, each failure placed where it is in the config.
     private static void Leaf(string path, ValidateOptionsResult result, List<string> problems)
     {
         if (result.Failed) problems.AddRange(result.Failures.Select(failure => $"{path}: {failure}"));
@@ -379,7 +379,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         }
     }
 
-    private static void Target(string path, string key, SnmpTargetOptions target, FathomConfiguration configuration, List<string> problems)
+    private static void Target(string path, string key, SnmpTargetOptions target, FathomConfig configuration, List<string> problems)
     {
         // The key is the target's name and the path names it, so the place an operator goes to is the place said.
         string here = path;
@@ -407,7 +407,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         Breaker(here, target.Breaker, target.Deadline ?? target.Channel?.Deadline, target.Timeout ?? target.Channel?.Timeout, problems, ranges: false);
 
         // One word, one place: a row and its Channel are the same level, so a word said in both has no nearer
-        // one to win, and the configuration is asked to say it once.
+        // one to win, and the config is asked to say it once.
         if (target.Channel is { } said)
             foreach ((string word, bool both) in (ReadOnlySpan<(string, bool)>)[
                 (nameof(ISnmpWireWords.Timeout), target.Timeout is not null && said.Timeout is not null),
@@ -426,7 +426,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         for (int i = 0; i < target.Variables.Count; i++) Variable($"{here}:Variables:{i}", target.Variables[i], configuration, problems);
     }
 
-    private static void Variable(string path, SnmpVariableOptions variable, FathomConfiguration configuration, List<string> problems)
+    private static void Variable(string path, SnmpVariableOptions variable, FathomConfig configuration, List<string> problems)
     {
         if (variable.Objects.Count == 0)
             problems.Add($"{path}: a variable names no Objects; say what to pull");
@@ -439,7 +439,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
     /// <summary>Every problem on one line, for a message a person reads once and acts on.</summary>
     internal static string Describe(IEnumerable<string> problems)
     {
-        var text = new StringBuilder("the Fathom configuration is not usable:");
+        var text = new StringBuilder("the Fathom config is not usable:");
         foreach (string problem in problems) text.Append("\n  • ").Append(problem);
         return text.ToString();
     }

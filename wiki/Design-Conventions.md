@@ -32,17 +32,17 @@ turns what the channel let through into a stream of samples, and a reaction is L
 ## Everything is DI-composable
 
 Registration is `Add{Feature}` on `IServiceCollection` in the library's own namespace (`Fathom`):
-`AddFathom` (with a section, or with `snmp => …` for the configuration in code — the one door), `AddSnmpMib`,
+`AddFathom` (with a section, or with `snmp => …` for the config in code — the one door), `AddSnmpMib`,
 `AddSnmpChannelDecorator`, `AddSnmpNotificationSender`, `AddSnmpAgent`. Every verb writes the one options
-graph (`FathomConfiguration`), so a verb and a file compose in either order. Multi-instance surfaces are
+graph (`FathomConfig`), so a verb and a file compose in either order. Multi-instance surfaces are
 factories with one `Create(string name)` (`ISnmpChannelFactory`, `ISnmpNotificationReceiverFactory`,
 `ISnmpAgentHostFactory`, `ISnmpNotificationSenderFactory`), and keyed services are the veneer over them.
 Dependencies resolve at composition, never per operation.
 
-## Configuration is derived from the components
+## Config is derived from the components
 
 A configurable component is one options type carrying `[OptionsSection("watches", ...)]`; the source generator
-folds every such type into the graph and into `FathomConfigurationSection`, which the composition root switches
+folds every such type into the graph and into `FathomConfigSection`, which the composition root switches
 over exhaustively. There is no list of sections, keys or exemptions anywhere — a section that exists has a
 key, and a section that exists is composed. A verb that would take a value a file cannot say is refused at
 build time (`FA1001`); a payload only code can supply (an agent's state, a decorator) is `internal` on the graph.
@@ -62,7 +62,7 @@ policy (`FathomStreamPolicy`, lossless by default).
 ## Naming
 
 Honour the RFC's name for anything the RFCs name (`Varbind`, `Pdu`, `Community`, `Usm`, `Vacm`, `Counter32`,
-`TimeTicks`), then C# conventions on top. An instance with context is an `SnmpVariable*`
+`TimeTicks`), then C# conventions on top. An instance with host is an `SnmpVariable*`
 (`SnmpVariableSample`, `SnmpVariableSet`, `SnmpVariableScope`); the wire pair is `Varbind`. What ships is named
 `Fathom.Snmp` (the projects, assemblies and NuGet IDs `Fathom.Snmp.*`, the module `Fathom.Snmp`, the OS packages
 `fathom-snmp`), because "fathom" alone is other projects' name in those registries; the namespace you write is

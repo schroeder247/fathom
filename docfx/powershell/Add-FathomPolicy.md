@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put a policy in the context: a condition over the device and an effect.
+Put a policy in the config: a condition over the device and an effect.
 
 ## SYNTAX
 
 ```
 Add-FathomPolicy [-Name] <String> [-When <String>] [-Observed <String>] [-Holds <TimeSpan>]
  [-Effect <FathomPolicyEffect>] [-Set <Hashtable>] [-Add <Hashtable>] [-Message <String>] [-Level <LogLevel>]
- [-Context <FathomContext>] [<CommonParameters>]
+ [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-FathomPolicy puts a policy in the context: which devices it selects (-When, or -Observed for one that reacts to samples) and what it does to them (-Effect: Modify their words, Append variables or tags, Deny them, Audit them). A policy is in force only where a level assigns it with -Policies, for everything beneath that level.
+Add-FathomPolicy puts a policy in the config: which devices it selects (-When, or -Observed for one that reacts to samples) and what it does to them (-Effect: Modify their words, Append variables or tags, Deny them, Audit them). A policy is in force only where a level assigns it with -Policies, for everything beneath that level.
 
-A policy the context already has is an error: Set-FathomPolicy changes it. A word -Set does not know is refused, naming the words it does. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there. It hands back the item as the context now holds it, credentials withheld, with its Name and its Context, so the next noun cmdlet binds them by name.
+A policy the config already has is an error: Set-FathomPolicy changes it. A word -Set does not know is refused, naming the words it does. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there. It hands back the item as the config now holds it, credentials withheld, with its Name and its Config, so the next noun cmdlet binds them by name.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -35,7 +35,7 @@ The lab the examples below run against is described in about_Fathom.
 Add-FathomPolicy -Name core -When { $_.Name -like 'core-*' } -Effect Append -Add @{ Tags = @{ role = 'core' } } | Out-Null
 Add-FathomPolicy -Name slow -When { $_.Name -eq 'core-2' } -Set @{ Timeout = '1s'; Retries = 3 } | Out-Null
 Set-FathomEnvironment -Name lab -Policies core, slow | Out-Null
-(Get-FathomContext).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries, Tags
+(Get-FathomConfig).Environments.Targets.Target | Format-Table -Property Name, Timeout, Retries, Tags
 ```
 
 ```Output
@@ -55,7 +55,7 @@ Two policies, in force for everything in the lab once the environment assigns th
 ```powershell
 Add-FathomPolicy -Name off -When 'Name == "core-2"' -Effect Deny | Out-Null
 Set-FathomEnvironment -Name lab -Policies core, slow, off | Out-Null
-(Get-FathomContext).Environments.Targets.Name
+(Get-FathomConfig).Environments.Targets.Name
 ```
 
 ```Output
@@ -96,7 +96,7 @@ Accept wildcard characters: False
 ```
 
 ### -When
-Which devices, as a condition over a target: a scriptblock over `$_` (`{ $_.Implements('LLDP-MIB') }`, `{ $_.Tags.role -eq 'core' }`, `{ $_.Name -like 'core-*' }`), stored as the configuration's text, or that text itself (`Implements("LLDP-MIB")`, `In("10.0.0.0/8")`).
+Which devices, as a condition over a target: a scriptblock over `$_` (`{ $_.Implements('LLDP-MIB') }`, `{ $_.Tags.role -eq 'core' }`, `{ $_.Name -like 'core-*' }`), stored as the config's text, or that text itself (`Implements("LLDP-MIB")`, `In("10.0.0.0/8")`).
 
 ```yaml
 Type: String
@@ -111,7 +111,7 @@ Accept wildcard characters: False
 ```
 
 ### -Observed
-Which samples put it in force, for a policy that reacts to what a device reports: a scriptblock over the sample, or the configuration's text.
+Which samples put it in force, for a policy that reacts to what a device reports: a scriptblock over the sample, or the config's text.
 
 ```yaml
 Type: String
@@ -215,17 +215,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -240,7 +240,7 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 ## OUTPUTS
 
 ### Fathom.FathomPolicyOptions
-The policy as the context holds it, with its Name and Context.
+The policy as the config holds it, with its Name and Config.
 
 ## RELATED LINKS
 

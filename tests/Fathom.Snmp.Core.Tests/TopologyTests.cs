@@ -61,9 +61,9 @@ public sealed class TopologyTests
     public async Task A_device_reports_who_is_on_each_port_and_how_to_reach_them()
     {
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", IPAddress.Parse("10.40.0.2")).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
 
-        SnmpNeighbor neighbor = Assert.Single(await context.Environments["lab"].Targets["core-1"].NeighborsAsync());
+        SnmpNeighbor neighbor = Assert.Single(await fathom.Environments["lab"].Targets["core-1"].NeighborsAsync());
 
         Assert.Equal(new SnmpPort("core-1", 1, "Gi1/0/1", "port 1"), neighbor.Local);
         Assert.Equal("BB:00:00:00:00:02", neighbor.ChassisId);
@@ -81,12 +81,12 @@ public sealed class TopologyTests
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener c = IdentityTests.Twin("printer", IfMib.Module.Identity!.Value).Serve();   // no LLDP at all
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
             .Target("core-1", a.EndPoint.ToString())
             .Target("core-2", b.EndPoint.ToString())
             .Target("printer", c.EndPoint.ToString())));
 
-        IReadOnlyList<SnmpLink> links = await context.Environments["lab"].LinksAsync();
+        IReadOnlyList<SnmpLink> links = await fathom.Environments["lab"].LinksAsync();
 
         SnmpLink link = Assert.Single(links);                                          // both ends report it; it is one cable
         Assert.Equal("core-1", link.A.Target);
@@ -104,12 +104,12 @@ public sealed class TopologyTests
     {
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
             .Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)
             .Target("core-1", a.EndPoint.ToString())
             .Target("core-2", b.EndPoint.ToString())));
 
-        SnmpLink link = Assert.Single(await context.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
+        SnmpLink link = Assert.Single(await fathom.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
 
         Assert.Equal(("core-1", "Gi1/0/1", "core-2", "Gi1/0/24"), (link.A.Target, link.A.Id, link.B.Target, link.B.Id));
     }
@@ -118,9 +118,9 @@ public sealed class TopologyTests
     [Fact]
     public async Task A_dark_device_asked_alone_has_no_links()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("dark-1", "127.0.0.1:9", IdentityTests.Dark)));
 
-        Assert.Empty(await context.Environments["lab"].Targets["dark-1"].LinksAsync(TestContext.Current.CancellationToken));
+        Assert.Empty(await fathom.Environments["lab"].Targets["dark-1"].LinksAsync(TestContext.Current.CancellationToken));
     }
 
     /// <summary>
@@ -159,25 +159,25 @@ public sealed class TopologyTests
     {
         await using ISnmpListener b = Switch("core-2", ChassisB, 24, "Gi1/0/24", ChassisA, "Gi1/0/1", "core-1", null).Serve();
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", b.EndPoint.Address).Serve();
-        await using FathomContext context = FathomContext.From(Section($$"""
+        await using FathomHost fathom = FathomHost.From(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "dark-1": { "Address": "127.0.0.1:9", "Channel": { "Timeout": "00:00:00.5", "Retries": 0 } },
                              "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://*", "Networks": [ "0.0.0.0/0", "::/0" ], "Channel": { "Port": {{b.EndPoint.Port}} } } } } } }
             """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
-        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(fathom.Services);
 
-        int count = await context.Environments.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
+        int count = await fathom.Environments.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal(3, count);
-        SnmpTarget found = Assert.Single(context.Environments.Targets.Select(node => node.Target), target => target.Name is not ("core-1" or "dark-1"));
+        SnmpTarget found = Assert.Single(fathom.Environments.Targets.Select(node => node.Target), target => target.Name is not ("core-1" or "dark-1"));
         Assert.Equal(b.EndPoint, found.ResolvedEndPoint);
         Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1021 && record.Message.Contains("dark-1", StringComparison.Ordinal));
     }
 
     /// <summary>
     /// <b>A neighbour the tree already holds is not discovered again.</b> core-1's cable leads to core-2, which the
-    /// configuration declares on its own port: exploring used to add it a second time, under the address LLDP gave
+    /// config declares on its own port: exploring used to add it a second time, under the address LLDP gave
     /// and the Discover's default port — a duplicate that never answered. It is recognised by its name (the
     /// sysName LLDP reports) or by the address it would be read at.
     /// </summary>
@@ -276,14 +276,14 @@ public sealed class TopologyTests
     {
         byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("203.0.113.9")).Serve();
-        await using FathomContext context = FathomContext.From(Section($$"""
+        await using FathomHost fathom = FathomHost.From(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://core-1", "Networks": [ "10.0.0.0/8" ] } } } } }
             """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
-        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(fathom.Services);
 
-        await context.Environments.ExploreAsync();
+        await fathom.Environments.ExploreAsync();
 
         Microsoft.Extensions.Logging.Testing.FakeLogRecord said = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1034);
         Assert.Contains("203.0.113.9", said.Message, StringComparison.Ordinal);
@@ -292,7 +292,7 @@ public sealed class TopologyTests
 
     /// <summary>
     /// The same neighbour, where the source asks for every address there is, is discovered: scanning everything
-    /// stays possible as something a configuration says out loud.
+    /// stays possible as something a config says out loud.
     /// </summary>
     [Fact]
     public async Task A_neighbour_anywhere_is_discovered_when_the_Networks_are_every_address()
@@ -312,7 +312,7 @@ public sealed class TopologyTests
     /// <b>"Every address there is" is both families, not one.</b> Membership is per family —
     /// <see cref="System.Net.IPNetwork.Contains(System.Net.IPAddress)"/> answers <see langword="false"/> across
     /// them — so a neighbour whose only management address is IPv6 sits outside <c>0.0.0.0/0</c>, however much
-    /// that prefix reads like everywhere. A configuration that means everywhere says both prefixes; this is why
+    /// that prefix reads like everywhere. A config that means everywhere says both prefixes; this is why
     /// the refusal's remedy text names both.
     /// </summary>
     [Fact]
@@ -340,7 +340,7 @@ public sealed class TopologyTests
     /// <summary>
     /// <b>A neighbour source that names no network is refused where it is written.</b> Every other source states
     /// its own extent -- a sweep is a prefix, the <c>Services:</c> section is a list, a hostname is one device --
-    /// so only this one can be written without saying what it reaches, and a configuration whose reach nobody can
+    /// so only this one can be written without saying what it reaches, and a config whose reach nobody can
     /// predict should not start. The refusal names the path and how to ask for everywhere.
     /// </summary>
     [Fact]
@@ -361,14 +361,14 @@ public sealed class TopologyTests
     public async Task A_seed_that_names_no_target_is_a_warning_naming_it()
     {
         await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null).Serve();
-        await using FathomContext context = FathomContext.From(Section($$"""
+        await using FathomHost fathom = FathomHost.From(Section($$"""
             { "Fathom": { "Environments": { "lab": {
                 "Targets": { "core-1": { "Address": "{{a.EndPoint}}" } },
                 "Discover": { "Service": "lldp://nosuch", "Networks": [ "0.0.0.0/0", "::/0" ] } } } } }
             """), services => Microsoft.Extensions.DependencyInjection.FakeLoggerServiceCollectionExtensions.AddFakeLogging(services));
-        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(context.Services);
+        var log = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions.GetRequiredService<Microsoft.Extensions.Logging.Testing.FakeLogCollector>(fathom.Services);
 
-        await context.Environments.ExploreAsync();
+        await fathom.Environments.ExploreAsync();
 
         Microsoft.Extensions.Logging.Testing.FakeLogRecord warning = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1029);
         Assert.Equal(Microsoft.Extensions.Logging.LogLevel.Warning, warning.Level);

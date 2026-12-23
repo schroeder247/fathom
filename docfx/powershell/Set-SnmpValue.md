@@ -16,7 +16,7 @@ Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.
 
 ```
 Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Type <SmiType>] [-Community <String>]
- [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Context <FathomContext>] [<CommonParameters>]
+ [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -86,7 +86,7 @@ The text `2` travelled as an INTEGER because the MIB says ifAdminStatus is one, 
 ### EXAMPLE 4
 
 ```powershell
-(Get-FathomContext).Environments | Set-SnmpValue -Object sysContact -Value 'netops@example.net' -Confirm:$false | Sort-Object -Property Target
+(Get-FathomConfig).Environments | Set-SnmpValue -Object sysContact -Value 'netops@example.net' -Confirm:$false | Sort-Object -Property Target
 ```
 
 ```Output
@@ -96,7 +96,7 @@ core-1             sysContact.0                 netops@example.net
 core-2             sysContact.0                 netops@example.net
 ```
 
-Every target of the context's tree piped in, each written in turn, the answers sorted by the Target each sample carries.
+Every target of the config's tree piped in, each written in turn, the answers sorted by the Target each sample carries.
 
 ### EXAMPLE 5
 
@@ -144,7 +144,7 @@ Nothing listens on port 1: one non-terminating error whose TargetObject is the a
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -159,7 +159,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -174,7 +174,7 @@ Accept wildcard characters: False
 ```
 
 ### -Object
-What to write: a scalar's name, which writes its one instance (`sysLocation` writes `sysLocation.0`, and a confirmation names that); a column's instance (`ifAdminStatus.1`); or a dotted OID. Tab-completes from the context's MIB.
+What to write: a scalar's name, which writes its one instance (`sysLocation` writes `sysLocation.0`, and a confirmation names that); a column's instance (`ifAdminStatus.1`); or a dotted OID. Tab-completes from the config's MIB.
 
 ```yaml
 Type: String
@@ -220,7 +220,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call. A write usually needs a community the agent permits to write.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call. A write usually needs a community the agent permits to write.
 
 ```yaml
 Type: String
@@ -235,7 +235,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
 
 ```yaml
 Type: TimeSpan
@@ -250,7 +250,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -265,7 +265,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.
 
 ```yaml
 Type: String
@@ -309,17 +309,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -336,7 +336,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A target node of the context's tree.
+A target node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour heard over LLDP, from Get-SnmpNeighbor.

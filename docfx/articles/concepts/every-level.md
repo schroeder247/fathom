@@ -8,10 +8,10 @@ each verb does there.
 
 | Start from | When | You get it from |
 | --- | --- | --- |
-| a channel, `ISnmpChannel` | one device, no configuration: a script, a tool, your own SDK | `engine.CreateChannel(target)` |
+| a channel, `ISnmpChannel` | one device, no config: a script, a tool, your own SDK | `engine.CreateChannel(target)` |
 | a module client, `IfMib.Client` | one device, one MIB, its objects as methods | `new IfMib.Client(channel)`, `target.GetClient<IfMib.Client>()`, or injected |
-| a target, a scope or an environment | devices a configuration declares | `FathomContext.From(configuration)`, or `AddFathom()` in a host |
-| a scope composed by hand | several devices, no configuration | `FathomScope.Of(name, targets)` |
+| a target, a scope or an environment | devices a config declares | `FathomHost.From(config)`, or `AddFathom()` in a host |
+| a scope composed by hand | several devices, no config | `FathomScope.Of(name, targets)` |
 
 The command line and the PowerShell module start from the same public types, so anything they do your code can do too.
 
@@ -51,7 +51,7 @@ await foreach (SnmpRowSample<IfMib.IfEntry> port in channel.Watch(IfMib.IfTable,
 
 <!-- snippet: every-level-environment -->
 ```csharp
-FathomEnvironment site = context.Environments["lab"];
+FathomEnvironment site = fathom.Environments["lab"];
 
 IReadOnlyDictionary<string, string> names = await site.GetAsync(SnmpV2Mib.SysName);              // every device beneath, by its name
 try
@@ -86,8 +86,8 @@ IFathomScope readOnly = dallas.AsReadOnly();                                    
 
 ## Who says how often
 
-Under a configuration, `Variables` say what is polled and how often, so `site.Watch(IfMib.IfTable)` joins that poll. Watching
-what nothing polls is an error that spells out the variable to add. A part used by itself has no configuration to say it,
+Under a config, `Variables` say what is polled and how often, so `site.Watch(IfMib.IfTable)` joins that poll. Watching
+what nothing polls is an error that spells out the variable to add. A part used by itself has no config to say it,
 so the call does: `channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30))`. Either way, everyone watching the same thing on
 one device shares one poll.
 

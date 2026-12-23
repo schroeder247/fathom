@@ -15,7 +15,7 @@ namespace Fathom;
 /// <summary>
 /// <b>Discovered targets.</b> A scope may say where its targets come from instead of listing them
 /// (<see cref="FathomScopeOptions.Discover"/>): a service name the framework's service discovery resolves — the
-/// <c>Services:</c> section of configuration, or a bare hostname — and this holds what each name
+/// <c>Services:</c> section of config, or a bare hostname — and this holds what each name
 /// resolved to, follows each source's change token, and asks the environment to compose itself again when the
 /// endpoints change. So a discovered target arrives and leaves the way a declared one does: under a reader
 /// that is never restarted, through the same reconcile.
@@ -26,7 +26,7 @@ namespace Fathom;
 /// failures are logged and leave the last known endpoints in place — a name that stops resolving does not
 /// empty a scope.
 /// <para>
-/// Its release is synchronous — it stops following the network, the configuration and each source's change
+/// Its release is synchronous — it stops following the network, the config and each source's change
 /// token — so it is <see cref="IDisposable"/>, the shape a container disposes either way. The container that
 /// holds it still needs <c>await using</c>: the framework's resolver beneath it releases only asynchronously
 /// (see <see cref="SnmpServiceCollectionExtensions.AddSnmp(Microsoft.Extensions.DependencyInjection.IServiceCollection, Func{SnmpMib, SnmpMib})"/>).
@@ -37,7 +37,7 @@ public sealed class FathomDiscovery : IDisposable
     private readonly Func<ServiceEndpointResolver> _resolve;
     private ServiceEndpointResolver? _resolver;
     private int _asked;                                                     // refreshes asked for and not yet begun, the running one included
-    private readonly IOptionsMonitor<FathomConfiguration> _options;
+    private readonly IOptionsMonitor<FathomConfig> _options;
     private readonly ILogger _logger;
     private readonly Histogram<double> _durations;
     private readonly ConcurrentDictionary<string, IReadOnlyList<EndPoint>> _endpoints = new(StringComparer.OrdinalIgnoreCase);
@@ -45,12 +45,12 @@ public sealed class FathomDiscovery : IDisposable
     private readonly IDisposable? _documentChanges;
     private Action? _changed;
 
-    /// <summary>Discovery over the framework's resolver, for the services the configuration names.</summary>
+    /// <summary>Discovery over the framework's resolver, for the services the config names.</summary>
     /// <param name="resolver">The framework's resolver.</param>
-    /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
+    /// <param name="options">The config; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
     /// <param name="meters">The host's meter factory; the package's own meter when <see langword="null"/>.</param>
-    public FathomDiscovery(ServiceEndpointResolver resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
+    public FathomDiscovery(ServiceEndpointResolver resolver, IOptionsMonitor<FathomConfig> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
         : this(Given(resolver), options, loggers, meters)
     {
     }
@@ -61,10 +61,10 @@ public sealed class FathomDiscovery : IDisposable
     /// providers, DNS's among them, whose resolver throws from its constructor on a host where it finds no DNS server;
     /// a host that never resolves a name never builds it, and one that cannot fails each such resolution, logged.
     /// </param>
-    /// <param name="options">The configuration; a change to it re-resolves what it names.</param>
+    /// <param name="options">The config; a change to it re-resolves what it names.</param>
     /// <param name="loggers">Where resolution is said; silent when <see langword="null"/>.</param>
     /// <param name="meters">The host's meter factory; the package's own meter when <see langword="null"/>.</param>
-    internal FathomDiscovery(Func<ServiceEndpointResolver> resolver, IOptionsMonitor<FathomConfiguration> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
+    internal FathomDiscovery(Func<ServiceEndpointResolver> resolver, IOptionsMonitor<FathomConfig> options, ILoggerFactory? loggers = null, IMeterFactory? meters = null)
     {
         _durations = FathomHostingTelemetry.DiscoveryDuration(meters);
         _resolve = resolver ?? throw new ArgumentNullException(nameof(resolver));
@@ -129,7 +129,7 @@ public sealed class FathomDiscovery : IDisposable
     }
 
     /// <summary>What a service last resolved to; nothing until it has.</summary>
-    /// <param name="service">The service, as the configuration named it.</param>
+    /// <param name="service">The service, as the config named it.</param>
     public IReadOnlyList<EndPoint> Endpoints(string service)
         => _endpoints.TryGetValue(service ?? throw new ArgumentNullException(nameof(service)), out IReadOnlyList<EndPoint>? endpoints) ? endpoints : [];
 
@@ -142,7 +142,7 @@ public sealed class FathomDiscovery : IDisposable
         return new Unsubscribe(() => _changed -= changed);
     }
 
-    /// <summary>Resolve every service the configuration names now, and follow each from here on.</summary>
+    /// <summary>Resolve every service the config names now, and follow each from here on.</summary>
     /// <param name="cancellationToken">Stops the resolution.</param>
     public async Task RefreshAsync(CancellationToken cancellationToken)
     {
@@ -179,7 +179,7 @@ public sealed class FathomDiscovery : IDisposable
             {
                 ServiceEndpointSource source = await Resolver.GetEndpointsAsync(service, cancellationToken).ConfigureAwait(false);
                 endpoints = [.. source.Endpoints.Select(endpoint => endpoint.EndPoint)];
-                // Followed: the source's token fires once, when what it resolved to changes -- a configuration
+                // Followed: the source's token fires once, when what it resolved to changes -- a config
                 // reload, a DNS record's time to live -- and that is a resolution again, with a fresh token to follow.
                 IDisposable following = source.ChangeToken.RegisterChangeCallback(state => Fire(ChangedAsync((string)state!)), service);
                 _following.AddOrUpdate(service, following, (_, previous) => { previous.Dispose(); return following; });
@@ -211,9 +211,9 @@ public sealed class FathomDiscovery : IDisposable
         if (await ResolveAsync(service, CancellationToken.None).ConfigureAwait(false)) _changed?.Invoke();
     }
 
-    /// <summary>Every service the configuration names, at whatever depth -- and every host name a target is addressed by, which resolves the same way.</summary>
-    /// <param name="configuration">The configuration.</param>
-    public static IEnumerable<string> Services(FathomConfiguration configuration)
+    /// <summary>Every service the config names, at whatever depth -- and every host name a target is addressed by, which resolves the same way.</summary>
+    /// <param name="configuration">The config.</param>
+    public static IEnumerable<string> Services(FathomConfig configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         foreach (IFathomScopeWords level in configuration.Environments.Values.SelectMany(Descend))
@@ -243,7 +243,7 @@ public sealed class FathomDiscovery : IDisposable
         public void Dispose() => action();
     }
 
-    /// <summary>Stop following: the network, the configuration, and every source's change token. The resolver is the container's.</summary>
+    /// <summary>Stop following: the network, the config, and every source's change token. The resolver is the container's.</summary>
     public void Dispose()
     {
         System.Net.NetworkInformation.NetworkChange.NetworkAddressChanged -= OnNetworkAddressChanged;

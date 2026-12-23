@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging.Console;
 
 namespace Fathom.Cli;
 
-/// <summary>How much of the context's log a command writes to stderr, and whether in colour.</summary>
+/// <summary>How much of the host's log a command writes to stderr, and whether in colour.</summary>
 /// <param name="Verbose">The wire and the reads too: what was asked, what was answered, what was sent again.</param>
 /// <param name="Quiet">Nothing: stderr carries a failure's line and no more.</param>
 /// <param name="Colour">Whether the lines are coloured: stderr is a terminal, and <c>NO_COLOR</c> is not set.</param>
@@ -20,21 +20,21 @@ namespace Fathom.Cli;
 internal readonly record struct CliLog(bool Verbose, bool Quiet, bool Colour, TextWriter? Error = null, CliTelemetry? Telemetry = null);
 
 /// <summary>
-/// <b>Where one command reads</b>: the context — the configuration's, or an empty one — the MIB it resolves names
+/// <b>Where one command reads</b>: the host — the config's, or an empty one — the MIB it resolves names
 /// through, and the device or tree node a word on the command line denotes, with the reach the options say.
 /// </summary>
 /// <remarks>
 /// <para>
-/// Every command runs in a context because the context is what mints a channel the way the SDK mints one
+/// Every command runs in a host because the host is what mints a channel the way the SDK mints one
 /// everywhere else: through its channel factory, which resolves a host name before anything is sent. The module
 /// reads a device by the same factory, so <c>fathom get localhost:1161</c> and <c>Get-SnmpValue localhost:1161</c>
 /// are one path.
 /// </para>
 /// <para>
 /// How a target is reached is said in three places, and the nearer wins: an option on the command line, then the
-/// environment (<c>FATHOM_COMMUNITY</c>, the passphrase variables), then the configuration. So
-/// <c>fathom get core-1 sysName --timeout 500ms</c> reads the configuration's <c>core-1</c> with the command's
-/// timeout and every other word the configuration's.
+/// environment (<c>FATHOM_COMMUNITY</c>, the passphrase variables), then the config. So
+/// <c>fathom get core-1 sysName --timeout 500ms</c> reads the config's <c>core-1</c> with the command's
+/// timeout and every other word the config's.
 /// </para>
 /// </remarks>
 internal sealed class CliReach : IAsyncDisposable
@@ -42,7 +42,7 @@ internal sealed class CliReach : IAsyncDisposable
     /// <summary>The variable a community is read from when <c>--community</c> does not give one: kept out of the process list and the shell's history.</summary>
     public const string CommunityVariable = "FATHOM_COMMUNITY";
 
-    /// <summary>The variable that names the configuration when <c>--config</c> does not.</summary>
+    /// <summary>The variable that names the config when <c>--config</c> does not.</summary>
     public const string ConfigurationVariable = "FATHOM_CONFIG";
 
     private readonly CliSyntax _syntax;
@@ -54,47 +54,40 @@ internal sealed class CliReach : IAsyncDisposable
     private readonly List<IAsyncDisposable> _minted = [];
     private Task<UsmUser?>? _user;
 
-    private CliReach(CliSyntax syntax, ParseResult parse, string? configuration, FathomContext context, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
+    private CliReach(CliSyntax syntax, ParseResult parse, string? configuration, FathomHost fathom, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
     {
         _syntax = syntax;
         Configuration = configuration;
         _parse = parse;
-        Context = context;
-        Mib = context.Mib;
+        Fathom = fathom;
+        Mib = fathom.Mib;
         _environment = environment;
         _askSecret = askSecret;
         _listed = listed;
     }
 
     /// <summary>
-    /// The MIB the command resolves and renders through, which is the context's: the embedded set, the MIB text the
-    /// configuration's <c>Mibs:</c> names, what <c>fathom mib import</c> compiled, and whatever <c>--mibs</c> added.
+    /// The MIB the command resolves and renders through, which is the host's: the embedded set, the MIB text the
+    /// config's <c>Mibs:</c> names, what <c>fathom mib import</c> compiled, and whatever <c>--mibs</c> added.
     /// </summary>
     public SnmpMib Mib { get; }
 
-    /// <summary>The command's context.</summary>
-    public FathomContext Context { get; }
+    /// <summary>The command's host.</summary>
+    public FathomHost Fathom { get; }
 
-    /// <summary>The configuration, when there is one: <c>--config</c>'s, else <c>FATHOM_CONFIG</c>'s, else the per-user file.</summary>
+    /// <summary>The config, when there is one: <c>--config</c>'s, else <c>FATHOM_CONFIG</c>'s, else the per-user file.</summary>
     public string? Configuration { get; }
 
-    /// <summary>
-    /// The folder a per-user configuration is looked for in: <c>fathom-snmp</c> in the platform's configuration
-    /// folder (<c>~/.config</c>, <c>%APPDATA%</c>), as the MIB cache is <c>fathom-snmp</c> in its data folder.
-    /// </summary>
-    public static string UserConfigurationFolder
-        => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData, Environment.SpecialFolderOption.DoNotVerify), "fathom-snmp");
-
-    /// <summary>The configuration a command reads when <c>--config</c> names none: <c>FATHOM_CONFIG</c>'s, else the per-user file, else none.</summary>
+    /// <summary>The config a command reads when <c>--config</c> names none: <c>FATHOM_CONFIG</c>'s, else the per-user file, else none.</summary>
     /// <param name="environment">The environment.</param>
-    /// <param name="userConfiguration">The folder the per-user configuration is looked for in.</param>
+    /// <param name="userConfiguration">The folder the per-user config is looked for in.</param>
     public static string? DefaultConfiguration(Func<string, string?> environment, string userConfiguration)
         => environment(ConfigurationVariable) is { Length: > 0 } named
             ? named
-            : ((string[])["fathom.yaml", "fathom.yml", "fathom.json"]).Select(file => Path.Combine(userConfiguration, file)).FirstOrDefault(File.Exists);
+            : FathomConfigFile.InFolder(userConfiguration);
 
-    /// <summary>Open the command's reach: its context realised, its MIB loaded.</summary>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the context is owned by the reach, which the caller disposes")]
+    /// <summary>Open the command's reach: its host realised, its MIB loaded.</summary>
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the host is owned by the reach, which the caller disposes")]
     public static CliReach Open(
         CliSyntax syntax, ParseResult parse, CliLog log, Func<string, string?> environment, Func<string, CancellationToken, Task<string?>>? askSecret, Func<IAsyncEnumerable<string>> listed)
     {
@@ -112,14 +105,14 @@ internal sealed class CliReach : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         foreach (IAsyncDisposable minted in _minted) await minted.DisposeAsync().ConfigureAwait(false);
-        await Context.DisposeAsync().ConfigureAwait(false);
+        await Fathom.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>
-    /// The context a configuration describes -- JSON or YAML, by extension -- or, with no configuration, an empty one: no
-    /// tree, but the same channel factory, MIB and resolution a configuration's context has.
+    /// The host a config describes -- JSON or YAML, by extension -- or, with no config, an empty one: no
+    /// tree, but the same channel factory, MIB and resolution a config's host has.
     /// </summary>
-    private static FathomContext Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log, bool unread)
+    private static FathomHost Realise(string? configuration, IReadOnlyList<string> mibs, CliLog log, bool unread)
     {
         void Composed(IServiceCollection services)
         {
@@ -127,25 +120,25 @@ internal sealed class CliReach : IAsyncDisposable
             if (unread) services.AddUnreadFathomSecrets();
         }
 
-        if (configuration is null) return FathomContext.From(new FathomConfiguration(), Composed);
+        if (configuration is null) return FathomHost.From(new FathomConfig(), Composed);
         if (!File.Exists(configuration) && !Directory.Exists(configuration))
-            throw new FileNotFoundException($"the configuration '{configuration}' does not exist", configuration);
-        // The one way a configuration file is read: the file in any format, its environment's overlay, the environment's
+            throw new FileNotFoundException($"the config '{configuration}' does not exist", configuration);
+        // The one way a config file is read: the file in any format, its environment's overlay, the environment's
         // variables and the credentials directory, followed as they change -- as the module and a host read it. A file
-        // with no Fathom: at its root is refused naming what it holds, never run as an empty context.
-        IConfigurationRoot root = FathomConfigurationFile.Read(configuration);
-        return FathomContext.From(root, Composed);                                       // the root, so each key can name the file it came from
+        // with no Fathom: at its root is refused naming what it holds, never run as an empty host.
+        IConfigurationRoot root = FathomConfigFile.Read(configuration);
+        return FathomHost.From(root, Composed);                                       // the root, so each key can name the file it came from
     }
 
-    /// <summary>What the command line adds to a context: the MIBs it names and has imported, and the log on stderr.</summary>
-    /// <param name="services">The context's services.</param>
+    /// <summary>What the command line adds to a host: the MIBs it names and has imported, and the log on stderr.</summary>
+    /// <param name="services">The host's services.</param>
     /// <param name="mibs">The <c>--mibs</c> paths, in order.</param>
     /// <param name="log">How much is logged, and how.</param>
     internal static void Compose(IServiceCollection services, IReadOnlyList<string> mibs, CliLog log)
     {
-        // A configuration's MIB text compiles into the user's cache at start, as in the shell (Mibs:Compile).
+        // A config's MIB text compiles into the user's cache at start, as in the shell (Mibs:Compile).
         services.AddSnmpMibCompiler();
-        // The corpus is the context's own -- the embedded set and the configuration's Mibs: text -- and after it, as
+        // The corpus is the host's own -- the embedded set and the config's Mibs: text -- and after it, as
         // code is folded after files, what fathom mib import compiled and then what --mibs names: the nearest last.
         services.AddSnmpMib(corpus => Named(Imported(corpus), mibs, log));
 
@@ -158,8 +151,8 @@ internal sealed class CliReach : IAsyncDisposable
     internal static void Logging(IServiceCollection services, CliLog log)
     {
         // The framework's console provider writing to stderr, one line a record -- so a rule, an audit or the log sink
-        // is seen beside the samples, and a pipe of stdout stays samples only. The configuration's Logging words filter
-        // it; the context redacts, so a secret arrives erased. Colour is stderr's to decide, since stderr is where it
+        // is seen beside the samples, and a pipe of stdout stays samples only. The config's Logging words filter
+        // it; the host redacts, so a secret arrives erased. Colour is stderr's to decide, since stderr is where it
         // goes: the provider's own default asks stdout.
         if (!log.Quiet)
         {
@@ -178,7 +171,7 @@ internal sealed class CliReach : IAsyncDisposable
         // read's wire (a retransmit, an error-status), its span and the resilience pipeline's telemetry are
         // the output or the `fathom:` error, said again -- unless --verbose asks for exactly that, the wire and the
         // reads at Debug (the pipeline's telemetry stays out: the wire already says each retransmit). The
-        // configuration's provider words are longer categories and so win:
+        // config's provider words are longer categories and so win:
         // Logging: { Console: { LogLevel: { Fathom.Wire: Debug } } } turns them on.
         services.Configure<LoggerFilterOptions>(filters =>
         {
@@ -187,7 +180,7 @@ internal sealed class CliReach : IAsyncDisposable
                 filters.Rules.Add(new LoggerFilterRule(provider, category, log.Verbose ? LogLevel.Debug : LogLevel.None, null));
             filters.Rules.Add(new LoggerFilterRule(provider, "Polly", LogLevel.None, null));
 
-            // A served agent's own end of the wire (fathom serve, a configuration's Agents:): each request it answered
+            // A served agent's own end of the wire (fathom serve, a config's Agents:): each request it answered
             // or declined (1604, 1605) under --verbose; its warnings -- a datagram it could not read, a USM refusal --
             // always, since nothing else the command says reports them.
             filters.Rules.Add(new LoggerFilterRule(provider, "Fathom.Agent", log.Verbose ? LogLevel.Debug : LogLevel.Warning, null));
@@ -262,10 +255,10 @@ internal sealed class CliReach : IAsyncDisposable
     // ── what a word on the command line denotes ────────────────────────────────────────────────────
 
     /// <summary>
-    /// What a word reads: with a configuration, a target by name, a scope by path (<c>acme</c>, <c>acme/hq</c>) or the
-    /// whole tree (<c>*</c>), read with the configuration's words under whatever the command line says instead;
-    /// otherwise -- or when the configuration names nothing by that word -- the device at that address, on a channel
-    /// the context's factory mints with the options' words. The order is the module's: a name in the context first,
+    /// What a word reads: with a config, a target by name, a scope by path (<c>acme</c>, <c>acme/hq</c>) or the
+    /// whole tree (<c>*</c>), read with the config's words under whatever the command line says instead;
+    /// otherwise -- or when the config names nothing by that word -- the device at that address, on a channel
+    /// the host's factory mints with the options' words. The order is the module's: a name in the host first,
     /// then an address. A dash is standard input: the targets it lists, one a line, each read as a word here is,
     /// together as one scope.
     /// </summary>
@@ -282,24 +275,24 @@ internal sealed class CliReach : IAsyncDisposable
 
         try
         {
-            return Reached(new CliSource(Context.Channels.Create(Addressed(word, user, maxRepetitions))));
+            return Reached(new CliSource(Fathom.Channels.Create(Addressed(word, user, maxRepetitions))));
         }
         catch (FormatException unresolved) when (Configuration is not null)
         {
             throw new InvalidOperationException(
-                $"'{word}' is not a target, an environment or a scope path in the configuration, nor an address that resolves ({unresolved.Message}); "
-                + $"the configuration declares {Declared()}",
+                $"'{word}' is not a target, an environment or a scope path in the config, nor an address that resolves ({unresolved.Message}); "
+                + $"the config declares {Declared()}",
                 unresolved);
         }
     }
 
     /// <summary>
-    /// The manager a notification goes to: a target the configuration names, as the command line says to reach it, or an
+    /// The manager a notification goes to: a target the config names, as the command line says to reach it, or an
     /// address -- on port 162 unless it gives one (RFC 3417), since a manager listens there and not on an agent's 161.
     /// </summary>
     /// <param name="word">The word as written.</param>
     /// <param name="cancellationToken">Ends a passphrase prompt.</param>
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the context's own, which the reach disposes")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the host's own, which the reach disposes")]
     public async ValueTask<SnmpTarget> ManagerAsync(string word, CancellationToken cancellationToken)
     {
         UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
@@ -321,24 +314,24 @@ internal sealed class CliReach : IAsyncDisposable
     /// <summary>Where a manager listens for notifications when its address names no port (RFC 3417 §3).</summary>
     public const int NotificationPort = 162;
 
-    // With a configuration every record says which target it came from, as a list's do: a word may then be many targets.
+    // With a config every record says which target it came from, as a list's do: a word may then be many targets.
     private CliSource Reached(CliSource source)
     {
         _reached.AddRange(source.Targets);
         return source with { Named = source.Named || Configuration is not null };
     }
 
-    /// <summary>What a name in the configuration denotes: a target by name, a scope by path, or the whole tree (<c>*</c>).</summary>
+    /// <summary>What a name in the config denotes: a target by name, a scope by path, or the whole tree (<c>*</c>).</summary>
     /// <param name="name">The name as written.</param>
     public IFathomScope Named(string name)
         => TryNamed(name, out IFathomScope? scope)
             ? scope
-            : throw new InvalidOperationException($"'{name}' is not a target, an environment or a scope path in the configuration; the configuration declares {Declared()}");
+            : throw new InvalidOperationException($"'{name}' is not a target, an environment or a scope path in the config; the config declares {Declared()}");
 
-    private string Declared() => string.Join(", ", Context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
+    private string Declared() => string.Join(", ", Fathom.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
 
     /// <summary>
-    /// The scope a name in the configuration denotes, or <see langword="false"/> when its first step names nothing
+    /// The scope a name in the config denotes, or <see langword="false"/> when its first step names nothing
     /// there. A path whose first step is an environment but whose later step is not is the caller's typo, and
     /// throws saying which step -- it is plainly not an address.
     /// </summary>
@@ -346,10 +339,10 @@ internal sealed class CliReach : IAsyncDisposable
     {
         string[] path = name.Split('/', StringSplitOptions.RemoveEmptyEntries);
         scope = null;
-        if (name is "*" || path.Length == 0) scope = Context.Environments;
-        else if (Context.Environments.TryGet(name, out IFathomTargetNode? target)) scope = target;
-        else if (Context.Environments.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) scope = Context.Environments.Targets[name];   // several: it says where each is
-        else if (Context.Environments.TryGetValue(path[0], out FathomEnvironment? environment))
+        if (name is "*" || path.Length == 0) scope = Fathom.Environments;
+        else if (Fathom.Environments.TryGet(name, out IFathomTargetNode? target)) scope = target;
+        else if (Fathom.Environments.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) scope = Fathom.Environments.Targets[name];   // several: it says where each is
+        else if (Fathom.Environments.TryGetValue(path[0], out FathomEnvironment? environment))
         {
             IFathomScope at = environment;
             for (int i = 1; i < path.Length; i++)
@@ -365,13 +358,13 @@ internal sealed class CliReach : IAsyncDisposable
         return scope is not null;
     }
 
-    // ── how it is reached: the command line, then the environment, then the configuration ────────────────
+    // ── how it is reached: the command line, then the environment, then the config ────────────────
 
     // The community an option gave, else the environment's: a community typed as an argument is in the process list and
     // the shell's history for whoever looks, so the variable is where one that matters belongs.
     private string? Community => _parse.GetValue(_syntax.Community) ?? (_environment(CommunityVariable) is { Length: > 0 } exported ? exported : null);
 
-    /// <summary>Whether the command line says anything about how a target is reached, which a configuration's target then heeds.</summary>
+    /// <summary>Whether the command line says anything about how a target is reached, which a config's target then heeds.</summary>
     private bool Says(UsmUser? user, int? maxRepetitions)
         => user is not null || maxRepetitions is not null || Community is not null
             || _parse.GetValue(_syntax.SnmpVersion) is not null || _parse.GetValue(_syntax.Timeout) is not null || _parse.GetValue(_syntax.Retries) is not null;
@@ -389,7 +382,7 @@ internal sealed class CliReach : IAsyncDisposable
         MaxRepetitions = maxRepetitions ?? SnmpChannel.BulkRepetitions,
     };
 
-    /// <summary>A configuration's target as the command line says to reach it: each word given here over the configuration's, the rest as declared.</summary>
+    /// <summary>A config's target as the command line says to reach it: each word given here over the config's, the rest as declared.</summary>
     private SnmpTarget Overridden(SnmpTarget declared, UsmUser? user, int? maxRepetitions) => declared with
     {
         Community = Community ?? declared.Community,
@@ -400,7 +393,7 @@ internal sealed class CliReach : IAsyncDisposable
         MaxRepetitions = maxRepetitions ?? declared.MaxRepetitions,
     };
 
-    // The tree's own channels reach a target as the configuration says, so what the command line says instead is a
+    // The tree's own channels reach a target as the config says, so what the command line says instead is a
     // channel minted for this command, per target -- and those channels are a scope of their own, so a read of them is
     // still a scope's: every target at once, a dark one named while the rest print (PHILOSOPHY-APPLIED §5.9ai).
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the scope owns its nodes and the reach owns the scope, which the caller disposes")]
@@ -414,12 +407,12 @@ internal sealed class CliReach : IAsyncDisposable
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the node owns its channel, and the scope it joins owns the node")]
-    private FathomTargetNode Minted(SnmpTarget target) => new(target, Context.Channels.Create(target));
+    private FathomTargetNode Minted(SnmpTarget target) => new(target, Fathom.Channels.Create(target));
 
     // The targets standard input lists, as one scope: each line a word as the command line's own would be -- a name in
-    // the configuration, a scope's path (every target beneath it), or an address -- so a list reads as a scope does,
+    // the config, a scope's path (every target beneath it), or an address -- so a list reads as a scope does,
     // every target at once, a dark one named while the rest print.
-    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the context's own; the nodes minted here join the scope the reach owns and disposes")]
+    [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the host's own; the nodes minted here join the scope the reach owns and disposes")]
     private async ValueTask<IFathomScope> ListedAsync(UsmUser? user, int? maxRepetitions, CancellationToken cancellationToken)
     {
         List<FathomTargetNode> nodes = [];
@@ -448,7 +441,7 @@ internal sealed class CliReach : IAsyncDisposable
     private Task<UsmUser?> UserAsync(CancellationToken cancellationToken) => _user ??= ResolveUserAsync(cancellationToken);
 
     /// <summary>
-    /// The v3 user <c>--user</c> names: the one the configuration's Security section declares, as declared; otherwise
+    /// The v3 user <c>--user</c> names: the one the config's Security section declares, as declared; otherwise
     /// at the level the protocols given say, its passphrases from the environment or a hidden prompt -- never from
     /// an argument. A credential that cannot work is refused here, before anything is sent.
     /// </summary>
@@ -463,7 +456,7 @@ internal sealed class CliReach : IAsyncDisposable
         if (Configuration is not null && Declared(name) is { } declared)
         {
             if (auth is not AuthProtocol.None || priv is not PrivProtocol.None)
-                throw new ArgumentException($"'{name}' is declared in the configuration's Security section, which says its protocols and passphrases; drop --auth-protocol and --priv-protocol");
+                throw new ArgumentException($"'{name}' is declared in the config's Security section, which says its protocols and passphrases; drop --auth-protocol and --priv-protocol");
             user = engineId is null ? declared : declared with { EngineId = engineId };
         }
         else
@@ -485,7 +478,7 @@ internal sealed class CliReach : IAsyncDisposable
 
     // The credentials themselves, deliberately -- the store an agent and a receiver read, which opens an encrypted one.
     private UsmUser? Declared(string name)
-        => Context.Services.GetRequiredService<IUsmUserStore>().GetUsers().GetValueOrDefault(name);
+        => Fathom.Services.GetRequiredService<IUsmUserStore>().GetUsers().GetValueOrDefault(name);
 
     private async ValueTask<string> PassphraseAsync(string variable, string what, CancellationToken cancellationToken)
     {
@@ -522,21 +515,21 @@ internal sealed class CliReach : IAsyncDisposable
                     : $"{failure.Message}; the agent is alive -- it answered engine discovery -- but did not answer as '{user.UserName}': check the user's passphrases and protocols",
             SnmpErrorException { ErrorStatus: SnmpErrorStatus.AuthorizationError } when reached is { User: { Priv: PrivProtocol.None } user }
                 => $"{failure.Message}; the agent may require {(user.Auth is AuthProtocol.None ? "authentication and privacy" : "privacy")} of '{user.UserName}': "
-                   + $"give {(user.Auth is AuthProtocol.None ? "--auth-protocol and --priv-protocol" : "--priv-protocol")}, or raise the user's level in the configuration's Security section",
+                   + $"give {(user.Auth is AuthProtocol.None ? "--auth-protocol and --priv-protocol" : "--priv-protocol")}, or raise the user's level in the config's Security section",
             _ => CliExit.Describe(failure),
         };
     }
 
-    // What the context's engine cache holds for the target: an engine that answered discovery is in it, and
+    // What the host's engine cache holds for the target: an engine that answered discovery is in it, and
     // one the user names by ID, which has answered nothing until a message it signed was taken.
     private EngineEntry? Engine(SnmpTarget target)
         => target.TryGetResolvedEndPoint(out IPEndPoint? endPoint)
-           && Context.Services.GetRequiredService<UsmEngineCache>().TryGetValue(endPoint, target.User, out EngineEntry? engine)
+           && Fathom.Services.GetRequiredService<UsmEngineCache>().TryGetValue(endPoint, target.User, out EngineEntry? engine)
             ? engine
             : null;
 }
 
-/// <summary>What a command reads -- a node of the configuration's tree, or a device on a channel minted for this command -- and the channel to close after.</summary>
+/// <summary>What a command reads -- a node of the config's tree, or a device on a channel minted for this command -- and the channel to close after.</summary>
 /// <param name="Source">What answers the reads.</param>
 /// <param name="Minted">The channel minted for an address, closed with the source.</param>
 internal readonly record struct CliSource(ISnmpQueryable Source, ISnmpChannel? Minted = null) : IAsyncDisposable
@@ -545,7 +538,7 @@ internal readonly record struct CliSource(ISnmpQueryable Source, ISnmpChannel? M
     {
     }
 
-    /// <summary>Whether its records say which target each came from: with a configuration, and for a list of targets.</summary>
+    /// <summary>Whether its records say which target each came from: with a config, and for a list of targets.</summary>
     public bool Named { get; init; }
 
     /// <summary>The targets the source reaches: the device, the node's target, or every target of the scope.</summary>

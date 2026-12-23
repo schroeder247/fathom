@@ -13,16 +13,16 @@ uses a container, which needs one more line at the top:
 using Microsoft.Extensions.DependencyInjection;
 ```
 
-## The configuration
+## The config
 
 The fluent verbs write the one options graph, and a file says the same graph in the same words: the two tabs
-below are one configuration ([step 6](06-configure-from-a-file.md) binds the file).
+below are one config ([step 6](06-configure-from-a-file.md) binds the file).
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-the-environment-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+FathomConfig config = new FathomConfig().Environment("lab", lab => lab
     .WithInterval(TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1).WithStagger(TimeSpan.FromSeconds(4))
     .Scope("dc-a", scope => scope.WithInterval(TimeSpan.FromSeconds(5)).WithStagger(TimeSpan.FromSeconds(2))
         .Variable("system")
@@ -69,12 +69,12 @@ Fathom:
 
 ---
 
-A context realises the configuration; the environment is its tree:
+A host realises the config; the environment is its tree:
 
-<!-- snippet: tutorial-the-environment-context -->
+<!-- snippet: tutorial-the-environment-host -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
-FathomEnvironment environment = context.Environments["lab"];
+await using FathomHost fathom = FathomHost.From(config);
+FathomEnvironment environment = fathom.Environments["lab"];
 ```
 
 An environment is an address space; `WithInterval` is its cadence, `WithTimeout` the timeout, `WithRetries`
@@ -146,7 +146,7 @@ core-2: lab switch core-2
 ## The same tree from a container
 
 Inside a container the one door is `AddFathom(snmp => …)`, or
-`AddFathom()` over the host's configuration — the same words, from a file:
+`AddFathom()` over the host's config — the same words, from a file:
 
 # [C#](#tab/csharp)
 

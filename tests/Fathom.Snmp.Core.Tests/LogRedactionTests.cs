@@ -52,7 +52,7 @@ public sealed class LogRedactionTests
     /// without a second edit — the same reason <c>FathomSecrets</c> discovers its marks instead of listing them.
     /// </summary>
     private static IEnumerable<MethodInfo> LogMethods() =>
-        from assembly in (Assembly[])[typeof(FathomLogging).Assembly, typeof(FathomConfiguration).Assembly, typeof(SnmpEngine).Assembly, typeof(SnmpTarget).Assembly]
+        from assembly in (Assembly[])[typeof(FathomLogging).Assembly, typeof(FathomConfig).Assembly, typeof(SnmpEngine).Assembly, typeof(SnmpTarget).Assembly]
         from type in assembly.GetTypes()
         where type.IsAbstract && type.IsSealed                       // static class
         from method in type.GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)

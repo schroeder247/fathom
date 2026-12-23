@@ -481,7 +481,7 @@ public static class UsmCrypto
     /// plaintext is zero-padded to an 8-byte multiple (the BER length recovers the true size on decode).
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5351:Do Not Use Broken Cryptographic Algorithms",
-        Justification = "RFC 3414 §8 defines usmDESPrivProtocol as CBC-DES; an agent that must interoperate with a DES-only peer has no other cipher to offer, and the choice is the peer's configuration, not this code's")]
+        Justification = "RFC 3414 §8 defines usmDESPrivProtocol as CBC-DES; an agent that must interoperate with a DES-only peer has no other cipher to offer, and the choice is the peer's config, not this code's")]
     public static byte[] EncryptDes(ReadOnlySpan<byte> privLocalizedKey, ReadOnlySpan<byte> salt8, ReadOnlySpan<byte> scopedPdu)
     {
         Span<byte> iv = stackalloc byte[8];

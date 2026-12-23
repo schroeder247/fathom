@@ -19,7 +19,7 @@ namespace Fathom;
 /// </summary>
 public static class FathomAzureKeyVaultServiceCollectionExtensions
 {
-    /// <summary>The kind a configuration names.</summary>
+    /// <summary>The kind a config names.</summary>
     public const string Kind = "azure-key-vault";
 
     /// <summary>
@@ -47,7 +47,7 @@ public static class FathomAzureKeyVaultServiceCollectionExtensions
         return new SecretClient(vault, new DefaultAzureCredential(options));
     }
 
-    // The provider lists the vault's names and fetches what this admits: the secrets the configuration refers to, and
+    // The provider lists the vault's names and fetches what this admits: the secrets the config refers to, and
     // never the value of another.
     private sealed class Referred(IReadOnlyCollection<string> keys) : KeyVaultSecretManager
     {

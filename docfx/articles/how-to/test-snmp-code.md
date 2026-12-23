@@ -11,7 +11,7 @@ for `MetricCollector<T>`, and `System.Net`, `System.Runtime.CompilerServices`, `
 `Microsoft.Extensions.DependencyInjection`.
 
 - **Minimum:** an `SnmpVariableSet`, `values.Serve()` and one channel.
-- **Fits into:** a context over several served agents, and the podman lab for an independent
+- **Fits into:** a host over several served agents, and the podman lab for an independent
   implementation — see [Verify a template in Zabbix](verify-in-zabbix.md).
 
 ## 1. Serve a fixture on loopback
@@ -27,11 +27,11 @@ string name = (await channel.GetVariablesAsync(["sysName"])).Get<string>("sysNam
 ```
 
 `name` is `fixture-1`, and the bytes crossed a real socket, so the codec, the correlation and the timeout
-are all under test. A context over a served address is the whole tree under test:
+are all under test. A host over a served address is the whole tree under test:
 
-<!-- snippet: test-snmp-code-context-over-a-fixture -->
+<!-- snippet: test-snmp-code-host-over-a-fixture -->
 ```csharp
-await using FathomContext context = FathomContext.From(new FathomConfiguration()
+await using FathomHost fathom = FathomHost.From(new FathomConfig()
     .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
 ```
 

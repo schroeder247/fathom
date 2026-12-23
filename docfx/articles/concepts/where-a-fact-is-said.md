@@ -1,6 +1,6 @@
 # Where a fact is said
 
-A manager asks five questions about a device, and the whole of Fathom's configuration is their answer:
+A manager asks five questions about a device, and the whole of Fathom's config is their answer:
 
 - **How do I reach it?** An address, a version, a credential, a timeout.
 - **What do I collect from it, and how often?** Objects, and a cadence.
@@ -11,7 +11,7 @@ A manager asks five questions about a device, and the whole of Fathom's configur
 
 They are genuinely independent, and every network monitoring product that has lasted keeps them apart:
 PRTG's tree and its sensors, Zabbix's host groups and its templates, Icinga's zones and its `apply` rules,
-Azure Monitor's resource hierarchy, its data collection rules and its policy assignments. Fathom's configuration
+Azure Monitor's resource hierarchy, its data collection rules and its policy assignments. Fathom's config
 has the same three layers under one root, and this page is about which layer a fact lives in, and why the
 answer is never in doubt.
 
@@ -55,7 +55,7 @@ answer:
 
 <!-- snippet: where-a-fact-is-said-tree -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("acme", acme => acme
         .WithTimeout(TimeSpan.FromSeconds(5))
         .Scope("hq", hq => hq
@@ -100,7 +100,7 @@ subscription: declared once by name, it is a view of the samples the variables p
 
 <!-- snippet: where-a-fact-is-said-watches -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("acme", acme => acme
         .Variable("sysUpTime", system => system.WithObjects("sysName").WithInterval(TimeSpan.FromMinutes(5)))         // every target in acme pulls these
         .Scope("hq", hq => hq
@@ -144,7 +144,7 @@ target or a variable — and a definition assigned nowhere is in force nowhere, 
 
 <!-- snippet: where-a-fact-is-said-policies -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
     .Policy("v3-for-core", policy => policy.Where("Tag(\"role\") == \"core\"").Modify(set => set.WithUser("ops")))
     .Policy("cisco-detail", policy => policy.Where("Tag(\"vendor\") == \"cisco\"").Append(add => add.Variable("cpmCPUTotalTable")))
@@ -205,7 +205,7 @@ stated rather than a label an operator typed:
 
 <!-- snippet: where-a-fact-is-said-identity -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Policy("lldp-detail", policy => policy.Where("Implements(\"LLDP-MIB\")").Append(add => add.Variable("lldpRemTable")))
     .Policy("cisco-memory", policy => policy.Where("Identity != null && Identity.Enterprise == 9").Append(add => add.Variable("ciscoMemoryPoolTable")))
     .Environment("acme", acme => acme.Assign("lldp-detail", "cisco-memory"));
@@ -232,7 +232,7 @@ Fathom:
 
 An environment is an address space; what devices report about each other is a view over typed tables
 ([MIBs as types](../reference/mibs-as-types.md)), called at whatever scope is the blast radius — `root` is
-`context.Environments`, and `acme` is `root["acme"]`:
+`fathom.Environments`, and `acme` is `root["acme"]`:
 
 <!-- snippet: where-a-fact-is-said-topology -->
 ```csharp
@@ -269,5 +269,5 @@ then they are gone. A variable or a policy is the opposite: it states a fact whe
 - Composability is unlimited exactly where it is safe. Any selection crosses any plan at any node, and the
   facts that could conflict have one source each.
 
-Next: [Composition](composition.md) for how the configuration becomes the tree, and
-[Configuration file](../reference/config-file.md) for every key.
+Next: [Composition](composition.md) for how the config becomes the tree, and
+[Config file](../reference/config-file.md) for every key.

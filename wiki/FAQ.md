@@ -7,7 +7,7 @@ It reads devices by name, watches an environment as one stream, and serves agent
 [Overview](https://schroeder247.github.io/fathom/articles/overview.html).
 
 **Is it ready for production?** No. It is an alpha, and the public surface still changes between releases with no
-compatibility shims. Try it against the lab or a lab agent first; a write changes a device's live configuration.
+compatibility shims. Try it against the lab or a lab agent first; a write changes a device's live config.
 
 **What does the license let me do?** Fathom is under the [Mozilla Public License 2.0](https://github.com/schroeder247/fathom/blob/main/LICENSE), a
 file-level copyleft: changes to Fathom's own files are shared under the MPL, and the code you write that uses it is
@@ -33,15 +33,15 @@ is implemented is [RFC conformance](https://schroeder247.github.io/fathom/articl
 and [[Coming from Net-SNMP]] maps the commands you know.
 
 **Where do MIB names come from?** The standard modules are embedded, so `sysName` and `ifTable` work with no setup.
-Add your vendor's `.mib` files with the configuration's `Mibs:` section, `--mibs` on the CLI or `Import-SnmpMib`,
+Add your vendor's `.mib` files with the config's `Mibs:` section, `--mibs` on the CLI or `Import-SnmpMib`,
 and compile them into C# types if you like. See [The MIB and names](https://schroeder247.github.io/fathom/articles/concepts/mib-and-names.html).
 
-**Do I need a configuration file?** No. Every face takes an address and its words directly
-(`fathom get 10.0.0.1 sysName --community public`), and C# can build the same configuration in code. A file pays off
+**Do I need a config file?** No. Every face takes an address and its words directly
+(`fathom get 10.0.0.1 sysName --community public`), and C# can build the same config in code. A file pays off
 once you have more than a few devices.
 
 **Where do secrets go?** Not in the file you commit. Communities and passphrases come from environment variables,
-a mounted secrets directory or a prompt, and `Export-FathomConfiguration` writes `'***'` in their place. See
+a mounted secrets directory or a prompt, and `Export-FathomConfig` writes `'***'` in their place. See
 [Manage credentials at scale](https://schroeder247.github.io/fathom/articles/how-to/credentials-at-scale.html).
 
 **Can Fathom be the agent, not just the manager?** Yes: a variable set serves as an agent, a twin serves a copy of a

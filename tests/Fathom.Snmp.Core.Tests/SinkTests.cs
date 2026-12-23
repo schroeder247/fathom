@@ -13,20 +13,20 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>Where the data goes is the plan's word.</b> A sink kind is registered in code, the way a logging
-/// provider is; the configuration names it, filters it, and gives it its words; the host feeds it from the plane
+/// provider is; the config names it, filters it, and gives it its words; the host feeds it from the plane
 /// from the start. The plane never knows which sinks there are.
 /// </summary>
 public sealed class SinkTests
 {
-    /// <summary>A sink of a registered kind, named in the configuration, is fed the samples its Where admits and no others.</summary>
+    /// <summary>A sink of a registered kind, named in the config, is fed the samples its Where admits and no others.</summary>
     [Fact]
     public async Task A_declared_sink_is_fed_from_the_plane_through_its_where()
     {
         var clock = new FakeTimeProvider();
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysUpTime = TimeSpan.FromMinutes(3), SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10") }).Serve();
         FakeLogCollector? log = null;
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithObjects("sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("names"))
@@ -36,10 +36,10 @@ public sealed class SinkTests
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddFakeLogging();
             });
-        log = context.Services.GetRequiredService<FakeLogCollector>();
-        await context.StartAsync();
+        log = fathom.Services.GetRequiredService<FakeLogCollector>();
+        await fathom.StartAsync();
 
-        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
         clock.Advance(TimeSpan.FromSeconds(10));
         for (int i = 0; i < 300 && !log.GetSnapshot().Any(r => r.Id.Id == 1023); i++) await Task.Delay(10);
 
@@ -55,13 +55,13 @@ public sealed class SinkTests
     [Fact]
     public async Task A_kind_nobody_registered_is_refused_by_name_at_start()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Environment("lab", e => e.Variable("sysName.0"))
             .Watch("system", w => w.WithSinks("history"))
             .Sink("history", s => s.WithKind("warehouse")));
 
-        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => context.StartAsync());
+        InvalidOperationException refused = await Assert.ThrowsAsync<InvalidOperationException>(() => fathom.StartAsync());
 
         Assert.Contains("Fathom:Sinks:history:Kind", refused.Message, StringComparison.Ordinal);
         Assert.Contains("log", refused.Message, StringComparison.Ordinal);                     // what is registered, for the reader
@@ -71,7 +71,7 @@ public sealed class SinkTests
     [Fact]
     public void A_where_that_does_not_parse_is_refused_by_name()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomContext.From(new FathomConfiguration()
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", "10.0.0.1"))
             .Sink("odd", s => s.WithKind("log").Where("Nonsense..."))));
 
@@ -84,8 +84,8 @@ public sealed class SinkTests
     {
         var clock = new FakeTimeProvider();
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("mine"))
@@ -96,10 +96,10 @@ public sealed class SinkTests
                 services.AddSingleton<Counter>();
                 services.AddFathomSink<CountingSink>();
             });
-        await context.StartAsync();
-        Counter counter = context.Services.GetRequiredService<Counter>();
+        await fathom.StartAsync();
+        Counter counter = fathom.Services.GetRequiredService<Counter>();
 
-        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
         clock.Advance(TimeSpan.FromSeconds(10));
         for (int i = 0; i < 300 && counter.Seen == 0; i++) await Task.Delay(10);
 
@@ -110,8 +110,8 @@ public sealed class SinkTests
     private const int Cells = 3_000;                                              // what one table of a large switch is, in one tick
 
     /// <summary>One device that answers <see cref="Cells"/> of <c>ifTable</c> in one tick, feeding a sink that is busy until it is let go.</summary>
-    private static FathomContext Busy(ISnmpListener agent, FakeTimeProvider clock, Gate gate, Func<FathomSinkOptions, FathomSinkOptions>? more = null) => FathomContext.From(
-        new FathomConfiguration()
+    private static FathomHost Busy(ISnmpListener agent, FakeTimeProvider clock, Gate gate, Func<FathomSinkOptions, FathomSinkOptions>? more = null) => FathomHost.From(
+        new FathomConfig()
             .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
             .Environment("lab", e => e.Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(10))))
             .Watch("system", w => w.WithSinks("busy"))
@@ -128,13 +128,13 @@ public sealed class SinkTests
         select new Varbind(Oid.Parse($"1.3.6.1.2.1.2.2.1.{column}.{port}"), SnmpValue.Integer(column == 1 ? port : 1))).Serve();
 
     /// <summary>The tick is polled whole while the sink holds its first sample: every one of the rest waits for it.</summary>
-    private static async Task PolledAsync(FathomContext context, FakeTimeProvider clock, Gate gate)
+    private static async Task PolledAsync(FathomHost fathom, FakeTimeProvider clock, Gate gate)
     {
-        await context.StartAsync(TestContext.Current.CancellationToken);
-        Assert.True(await Eventually.TrueAsync(() => context.Plane?.Readers >= 1));
+        await fathom.StartAsync(TestContext.Current.CancellationToken);
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1));
         clock.Advance(TimeSpan.FromSeconds(10));
         await gate.Holding.WaitAsync(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken);
-        Assert.True(await Eventually.TrueAsync(() => context.Plane!.Status.Ticks >= 1));
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane!.Status.Ticks >= 1));
     }
 
     /// <summary>
@@ -147,13 +147,13 @@ public sealed class SinkTests
         var clock = new FakeTimeProvider();
         var gate = new Gate();
         await using ISnmpListener agent = Switch();
-        await using FathomContext context = Busy(agent, clock, gate);
-        await PolledAsync(context, clock, gate);
+        await using FathomHost fathom = Busy(agent, clock, gate);
+        await PolledAsync(fathom, clock, gate);
 
         gate.Open();
 
         Assert.True(await Eventually.TrueAsync(() => gate.Seen == Cells), $"the sink saw {gate.Seen} of {Cells}");
-        Assert.Equal(0, context.Plane!.DroppedCount);
+        Assert.Equal(0, fathom.Plane!.DroppedCount);
     }
 
     /// <summary>What was polled before the host stopped is written before it has stopped, though the sink had not come to it yet.</summary>
@@ -163,29 +163,29 @@ public sealed class SinkTests
         var clock = new FakeTimeProvider();
         var gate = new Gate();
         await using ISnmpListener agent = Switch();
-        await using FathomContext context = Busy(agent, clock, gate);
-        await PolledAsync(context, clock, gate);
+        await using FathomHost fathom = Busy(agent, clock, gate);
+        await PolledAsync(fathom, clock, gate);
 
-        Task stopping = context.StopAsync(TestContext.Current.CancellationToken);
+        Task stopping = fathom.StopAsync(TestContext.Current.CancellationToken);
         gate.Open();
         await stopping;
 
         Assert.Equal(Cells, gate.Seen);
     }
 
-    /// <summary>A sink that never comes back holds a stop for the host's patience and no longer, a changed configuration's old sink included.</summary>
+    /// <summary>A sink that never comes back holds a stop for the host's patience and no longer, a changed config's old sink included.</summary>
     [Fact]
     public async Task A_sink_that_never_comes_back_is_left_when_the_hosts_patience_runs_out()
     {
         var clock = new FakeTimeProvider();
         var gate = new Gate();
         await using ISnmpListener agent = Switch();
-        await using FathomContext context = Busy(agent, clock, gate);
-        await PolledAsync(context, clock, gate);
-        context.Set("Sinks:busy:Buffer", 5_000);                                  // the sinks are fed again; the old one is still held
+        await using FathomHost fathom = Busy(agent, clock, gate);
+        await PolledAsync(fathom, clock, gate);
+        fathom.Set("Sinks:busy:Buffer", 5_000);                                  // the sinks are fed again; the old one is still held
         using var patience = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
 
-        await context.StopAsync(patience.Token).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
+        await fathom.StopAsync(patience.Token).WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
 
         Assert.Equal(0, gate.Seen);
         gate.Open();
@@ -198,12 +198,12 @@ public sealed class SinkTests
         var clock = new FakeTimeProvider();
         var gate = new Gate();
         await using ISnmpListener agent = Switch();
-        await using FathomContext context = Busy(agent, clock, gate, sink => sink.WithBuffer(100));
-        await PolledAsync(context, clock, gate);
+        await using FathomHost fathom = Busy(agent, clock, gate, sink => sink.WithBuffer(100));
+        await PolledAsync(fathom, clock, gate);
 
         gate.Open();
 
-        Assert.True(await Eventually.TrueAsync(() => gate.Seen + context.Plane!.DroppedCount == Cells), $"saw {gate.Seen}, dropped {context.Plane!.DroppedCount}");
+        Assert.True(await Eventually.TrueAsync(() => gate.Seen + fathom.Plane!.DroppedCount == Cells), $"saw {gate.Seen}, dropped {fathom.Plane!.DroppedCount}");
         Assert.InRange(gate.Seen, 100, Cells - 1);
     }
 
@@ -243,8 +243,8 @@ public sealed class SinkTests
     {
         var clock = new FakeTimeProvider();
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1" }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("full"))
@@ -254,12 +254,12 @@ public sealed class SinkTests
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddFathomSink((_, _, _) => new FailingSink());
             });
-        System.Diagnostics.Metrics.IMeterFactory meters = context.Services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>();
+        System.Diagnostics.Metrics.IMeterFactory meters = fathom.Services.GetRequiredService<System.Diagnostics.Metrics.IMeterFactory>();
         using var samples = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.SinkSamples);
         using var failures = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.SinkFailures);
-        await context.StartAsync();
+        await fathom.StartAsync();
 
-        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
         clock.Advance(TimeSpan.FromSeconds(10));
         await failures.WaitForMeasurementsAsync(1, TimeSpan.FromSeconds(10));
 

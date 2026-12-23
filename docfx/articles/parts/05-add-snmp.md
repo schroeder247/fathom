@@ -1,7 +1,7 @@
 # 5. AddSnmp and keyed clients
 
 In an application, a container composes the same parts, as `AddHttpClient` does for HTTP. `AddSnmp()` registers one
-engine, the channel factory, the MIB and the configuration graph, and every device the graph declares as a keyed
+engine, the channel factory, the MIB and the config graph, and every device the graph declares as a keyed
 channel. `AddClient<T>()` adds a keyed module client for each of them. No tree, no polling: only the devices.
 
 ## Prerequisites
@@ -54,7 +54,7 @@ core-2
 ```
 
 The key is the device's name. A client and a channel are one view per name for the container's life: they own
-nothing, and follow the configuration when it reloads.
+nothing, and follow the config when it reloads.
 
 ## Inject them
 
@@ -84,4 +84,4 @@ core-1, core-2
 
 - [6. Lift into an environment](06-lift-into-an-environment.md): the same devices in a tree.
 - [Inject devices into an app](../how-to/inject-devices.md): keyed devices in ASP.NET Core.
-- [The configuration file](../reference/config-file.md): every key `Targets:` takes.
+- [The config file](../reference/config-file.md): every key `Targets:` takes.

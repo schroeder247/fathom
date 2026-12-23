@@ -43,7 +43,7 @@ public sealed class CompositionVerbAnalyzer : DiagnosticAnalyzer
     public static readonly DiagnosticDescriptor MustWriteTheGraph = new(
         id: "FA1001",
         title: "A composition verb must write the one options graph",
-        messageFormat: "'{0}' composes something a file cannot say: it never writes FathomConfiguration, and it does not take only code. "
+        messageFormat: "'{0}' composes something a file cannot say: it never writes FathomConfig, and it does not take only code. "
                        + "Write the section it configures into the graph, or let its signature say it registers only code by taking a delegate or a type parameter.",
         category: Category,
         defaultSeverity: DiagnosticSeverity.Warning,
@@ -90,7 +90,7 @@ public sealed class CompositionVerbAnalyzer : DiagnosticAnalyzer
             if (operationContext.Operation is not IInvocationOperation invocation) return;
             IMethodSymbol callee = invocation.TargetMethod;
 
-            // Configure<FathomConfiguration>(…) — and anything else generic over the root, which is the
+            // Configure<FathomConfig>(…) — and anything else generic over the root, which is the
             // one shape a write can take. Matching the TYPE ARGUMENT rather than the method name keeps this
             // true for a future sink that is not called Configure.
             if (callee.TypeArguments.Any(t => SymbolEqualityComparer.Default.Equals(t, root))

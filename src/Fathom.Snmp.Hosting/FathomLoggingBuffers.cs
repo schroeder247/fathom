@@ -6,21 +6,21 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>The configuration's <c>Buffer</c> words become the host's buffering rules.</b> <c>Logging: { Buffer: Debug }</c>
+/// <b>The config's <c>Buffer</c> words become the host's buffering rules.</b> <c>Logging: { Buffer: Debug }</c>
 /// under a node holds everything that node's kinds log at Debug and below in the host's global log buffer
 /// instead of emitting it, and a poll failing beneath flushes the buffer — so the wire trace that led to a
 /// failure is emitted, and the wire trace of a tick that went fine never is. The rules are written here, on
 /// the framework's <see cref="GlobalLogBufferingOptions"/>, the way <see cref="FathomLoggingFilters"/> writes
-/// the configuration's levels on the host's filter options; the buffer itself is the host's to add
+/// the config's levels on the host's filter options; the buffer itself is the host's to add
 /// (<c>builder.Logging.AddGlobalBuffer(...)</c>), and without one the words rest.
 /// </summary>
-internal sealed class FathomLoggingBuffers(IOptionsMonitor<FathomConfiguration> options) : IConfigureOptions<GlobalLogBufferingOptions>
+internal sealed class FathomLoggingBuffers(IOptionsMonitor<FathomConfig> options) : IConfigureOptions<GlobalLogBufferingOptions>
 {
     /// <inheritdoc/>
     public void Configure(GlobalLogBufferingOptions buffering)
     {
         ArgumentNullException.ThrowIfNull(buffering);
-        FathomConfiguration configuration = options.CurrentValue;
+        FathomConfig configuration = options.CurrentValue;
         Add(buffering, configuration.Logging, null);
         foreach ((string name, FathomEnvironmentOptions environment) in configuration.Environments) Scope(buffering, environment, environment.Name ?? name);
     }

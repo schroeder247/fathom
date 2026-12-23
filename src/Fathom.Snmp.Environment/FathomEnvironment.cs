@@ -12,12 +12,12 @@ namespace Fathom;
 
 /// <summary>
 /// <b>An environment: the top of one address space.</b> A scope with no parent scope, holding the scopes and
-/// targets the configuration declares under its name, stamping every sample with that name, and owning the names
+/// targets the config declares under its name, stamping every sample with that name, and owning the names
 /// everything beneath it is asked in. Two environments may hold the same address; each is its own tree.
 /// </summary>
 /// <remarks>
-/// It does not follow the configuration on its own: the root above it (<see cref="FathomEnvironments"/>) holds the
-/// one subscription and composes every environment again when the configuration changes, keeping the target
+/// It does not follow the config on its own: the root above it (<see cref="FathomEnvironments"/>) holds the
+/// one subscription and composes every environment again when the config changes, keeping the target
 /// nodes whose words did not change. The tier stamps <see cref="SnmpVariableSample.Environment"/>.
 /// </remarks>
 public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
@@ -52,7 +52,7 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
     /// <param name="overrides">The environment's word on a plan passing through.</param>
     /// <param name="mib">The names the environment answers in; the standard corpus by default.</param>
     /// <param name="name">What the environment is called; stamped on every sample.</param>
-    /// <param name="configuration">The section of the configuration it was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The section of the config it was composed from, live; empty when built in code.</param>
     public FathomEnvironment(
         IReadOnlyList<IFathomNode> children,
         FathomPollOverrides? overrides = null,
@@ -69,15 +69,15 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 }
 
 /// <summary>
-/// <b>The root: every environment the context holds, as one tree.</b> A scope over all of them, so a read at
+/// <b>The root: every environment the host holds, as one tree.</b> A scope over all of them, so a read at
 /// the root reaches every device in every address space and an watch at the root polls them all — and
-/// the one node that follows the configuration.
+/// the one node that follows the config.
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>It follows its configuration.</b> Composed from a configuration, the root keeps the way it was composed and
-/// subscribes — once, in one line — to the configuration's changes: the options monitor in a container, the
-/// section's reload token without one. When the configuration changes it is composed again, and composition is
+/// <b>It follows its config.</b> Composed from a config, the root keeps the way it was composed and
+/// subscribes — once, in one line — to the config's changes: the options monitor in a container, the
+/// section's reload token without one. When the config changes it is composed again, and composition is
 /// reconciliation: a target whose words did not change is the same node, kept running; a target that changed
 /// or appeared is composed from its section; a target that is gone is disposed. The monitors it has handed out
 /// are live merges that follow the same routing, so a reader enumerating the data plane sees a new target's
@@ -86,12 +86,12 @@ public sealed class FathomEnvironment : FathomScope, IFathomEnvironment
 /// <para>
 /// The data plane watches <see cref="FathomPollPlan.Declared"/> here: each target answers it with its own variables
 /// (<see cref="FathomTargetNode.Pulls"/>), decided when the tree was composed, and the root routes it again when the
-/// configuration changes or an observed policy appends or releases a variable.
+/// config changes or an observed policy appends or releases a variable.
 /// </para>
 /// </remarks>
 public sealed partial class FathomEnvironments : FathomScope
 {
-    // One route change at a time: a reconcile (the configuration changed) and a reroute (a sample put a policy in
+    // One route change at a time: a reconcile (the config changed) and a reroute (a sample put a policy in
     // force) both replace each watch's polls, and two at once raced on the same monitor. A semaphore rather
     // than a lock: the reroute waits for it asynchronously, and a reconcile, synchronous for its callers, never holds
     // a thread-affine lock across the waits it makes.
@@ -111,8 +111,8 @@ public sealed partial class FathomEnvironments : FathomScope
     /// </summary>
     internal Func<string, IReadOnlyList<System.Net.EndPoint>>? Discovered { get; set; }
 
-    /// <summary>The configuration the tree last composed from, so the tree can compose from it again when it learns something.</summary>
-    internal FathomConfiguration? LastOptions { get; set; }
+    /// <summary>The config the tree last composed from, so the tree can compose from it again when it learns something.</summary>
+    internal FathomConfig? LastOptions { get; set; }
 
     /// <summary>What a device said it is, when this root has asked it.</summary>
     /// <param name="environment">The environment's name.</param>
@@ -125,7 +125,7 @@ public sealed partial class FathomEnvironments : FathomScope
     internal SnmpDeviceIdentity? Identity(string path) => _identities.GetValueOrDefault(path);
 
     /// <summary>What a neighbour source last learned; <see langword="null"/> until it has.</summary>
-    /// <param name="service">The service, as the configuration named it.</param>
+    /// <param name="service">The service, as the config named it.</param>
     internal IReadOnlyList<System.Net.EndPoint>? Learned(string service)
         => _learned.TryGetValue(service, out IReadOnlyList<System.Net.EndPoint>? endpoints) ? endpoints : null;
 
@@ -204,7 +204,7 @@ public sealed partial class FathomEnvironments : FathomScope
     /// neighbours' management addresses become that scope's discovered targets, and the tree composes again.
     /// One hop per pass; <paramref name="hops"/> passes reach that many cables out, and <c>Discover:Networks</c>
     /// says how wide it may reach — a neighbour advertising an address in none of them does not become a target,
-    /// and a neighbour source naming no network at all is refused when the configuration binds, rather than
+    /// and a neighbour source naming no network at all is refused when the config binds, rather than
     /// scanning whatever it finds. A policy's <c>Deny</c> over <c>In(...)</c> still decides what a target may be
     /// asked, which is a different question from what becomes one: a denied device the tree holds is one it holds.
     /// </summary>
@@ -281,7 +281,7 @@ public sealed partial class FathomEnvironments : FathomScope
                 // other source states its own extent (a sweep is a prefix, the Services: section is a list
                 // somebody wrote, a hostname is one device); a neighbour source states it here, and the graph
                 // validator refuses one that does not, so this is never empty for an lldp:// source and what is
-                // scanned is what the configuration says. No ceiling stands behind it: a number nobody chose
+                // scanned is what the config says. No ceiling stands behind it: a number nobody chose
                 // would make "scan the estate" mean "scan some of it" without saying which part. IPNetwork parses
                 // the words and answers membership; the validator already refused any that do not parse, so
                 // Parse cannot throw here.
@@ -338,13 +338,13 @@ public sealed partial class FathomEnvironments : FathomScope
         return TargetNodes.Length;
     }
 
-    /// <summary>Every neighbour source the configuration names, with the environment it is in.</summary>
-    /// <param name="configuration">The configuration.</param>
-    public static IEnumerable<(string Environment, string Service)> NeighborSources(FathomConfiguration configuration)
+    /// <summary>Every neighbour source the config names, with the environment it is in.</summary>
+    /// <param name="configuration">The config.</param>
+    public static IEnumerable<(string Environment, string Service)> NeighborSources(FathomConfig configuration)
         => Discovers(configuration).Select(found => (found.Environment, found.Discover.Service));
 
     // Every neighbour source's whole Discover, for the words an exploration reads beside the service (its port).
-    private static IEnumerable<(string Environment, FathomDiscoverOptions Discover)> Discovers(FathomConfiguration configuration)
+    private static IEnumerable<(string Environment, FathomDiscoverOptions Discover)> Discovers(FathomConfig configuration)
     {
         ArgumentNullException.ThrowIfNull(configuration);
         foreach ((string key, FathomEnvironmentOptions environment) in configuration.Environments)
@@ -368,7 +368,7 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <summary>The root over these environments.</summary>
     /// <param name="environments">The environments.</param>
     /// <param name="mib">The corpus the tree was composed over; the standard corpus by default.</param>
-    /// <param name="configuration">The configuration the tree was composed from, live; empty when built in code.</param>
+    /// <param name="configuration">The config the tree was composed from, live; empty when built in code.</param>
     public FathomEnvironments(IReadOnlyList<FathomEnvironment> environments, SnmpMib? mib = null, IConfiguration? configuration = null)
         : base("fathom", environments ?? throw new ArgumentNullException(nameof(environments)), FathomTier.None, null, mib ?? SnmpMib.Default, configuration)
     {
@@ -376,7 +376,7 @@ public sealed partial class FathomEnvironments : FathomScope
         Settle(this, Name);
     }
 
-    // The nodes a changed configuration composed are told where they are too, before anything is routed to them.
+    // The nodes a changed config composed are told where they are too, before anything is routed to them.
     private protected override void OnReplaced()
     {
         base.OnReplaced();
@@ -388,7 +388,7 @@ public sealed partial class FathomEnvironments : FathomScope
 
     /// <summary>
     /// <b>The environment called <paramref name="name"/></b> — the root is the environments, so it is indexed
-    /// by one: <c>context.Environments["lab"]["dallas"]["core-1"]</c> is the path, environment then site then
+    /// by one: <c>fathom.Environments["lab"]["dallas"]["core-1"]</c> is the path, environment then site then
     /// target. A target wherever it is, is <c>Targets["core-1"]</c>.
     /// </summary>
     /// <remarks>
@@ -403,8 +403,8 @@ public sealed partial class FathomEnvironments : FathomScope
             ? environment
             : throw new KeyNotFoundException(
                 Scopes.Count == 0
-                    ? $"no environment named '{name}'; the configuration declares none"
-                    : $"no environment named '{name}'; the configuration declares {string.Join(", ", Scopes.Select(e => e.Name).Order(StringComparer.Ordinal))}"
+                    ? $"no environment named '{name}'; the config declares none"
+                    : $"no environment named '{name}'; the config declares {string.Join(", ", Scopes.Select(e => e.Name).Order(StringComparer.Ordinal))}"
                       + " (a target is Targets[\"name\"])");
 
     /// <summary>The environment called <paramref name="name"/>, if there is one.</summary>
@@ -416,7 +416,7 @@ public sealed partial class FathomEnvironments : FathomScope
         return environment is not null;
     }
 
-    /// <summary>Which composition stands: one more each time the configuration composes the tree again.</summary>
+    /// <summary>Which composition stands: one more each time the config composes the tree again.</summary>
     internal int Composition { get; private set; }
 
     /// <summary>
@@ -429,10 +429,10 @@ public sealed partial class FathomEnvironments : FathomScope
         => Beneath(this, place, target is not null)
             ?? (target is not null && Targets.TryGetValue(target, out IFathomTargetNode? named) ? named as FathomTargetNode : null);
 
-    /// <summary>How this root composes itself again from a changed configuration; set by the composition that built it.</summary>
-    internal Func<FathomConfiguration, SnmpAssembly>? Recomposer { get; set; }
+    /// <summary>How this root composes itself again from a changed config; set by the composition that built it.</summary>
+    internal Func<FathomConfig, SnmpAssembly>? Recomposer { get; set; }
 
-    /// <summary>Where the root says what it did when the configuration changed.</summary>
+    /// <summary>Where the root says what it did when the config changed.</summary>
     internal ILogger Log { get; set; } = NullLogger.Instance;
 
     /// <summary>Where the root measures its recompositions; set by the composition that built it.</summary>
@@ -444,7 +444,7 @@ public sealed partial class FathomEnvironments : FathomScope
 
     /// <summary>Follow the options graph a container holds: every change re-composes what changed.</summary>
     /// <param name="options">The monitor over the graph.</param>
-    internal void Follow(IOptionsMonitor<FathomConfiguration> options)
+    internal void Follow(IOptionsMonitor<FathomConfig> options)
     {
         _following?.Dispose();
         _following = options.OnChange(next => Reconcile(next));
@@ -454,17 +454,17 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <param name="subscription">The subscription.</param>
     internal void Following(IDisposable subscription) => _also.Add(subscription);
 
-    /// <summary>Follow a configuration outside a container: its reload token, re-bound on every change.</summary>
-    /// <param name="configuration">The configuration.</param>
+    /// <summary>Follow a config outside a container: its reload token, re-bound on every change.</summary>
+    /// <param name="configuration">The config.</param>
     internal void Follow(IConfiguration configuration)
     {
         _following?.Dispose();
-        _following = ChangeToken.OnChange(configuration.GetReloadToken, () => Reconcile(FathomConfiguration.Bind(configuration)));
+        _following = ChangeToken.OnChange(configuration.GetReloadToken, () => Reconcile(FathomConfig.Bind(configuration)));
     }
 
     /// <summary>
     /// Watch a plan across every environment. The monitor is a live merge: it follows the tree, so a target
-    /// added to the configuration later polls into it and a target removed stops, with every reader still attached.
+    /// added to the config later polls into it and a target removed stops, with every reader still attached.
     /// </summary>
     /// <param name="plan">What to poll, and how often — refined by each node it passes through.</param>
     public override FathomMonitor Watch(FathomPollPlan plan) => Watch(plan, null);
@@ -495,11 +495,11 @@ public sealed partial class FathomEnvironments : FathomScope
     }
 
     /// <summary>
-    /// Compose the tree again from a changed configuration, keeping what did not change. Called by whatever this
+    /// Compose the tree again from a changed config, keeping what did not change. Called by whatever this
     /// root follows; safe to call directly with a graph a caller changed in code.
     /// </summary>
-    /// <param name="options">The configuration as it stands now.</param>
-    public void Reconcile(FathomConfiguration options)
+    /// <param name="options">The config as it stands now.</param>
+    public void Reconcile(FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
         if (Recomposer is null) return;                          // built in code, from nothing it can compose again
@@ -514,7 +514,7 @@ public sealed partial class FathomEnvironments : FathomScope
             {
                 next = Recomposer(options);
             }
-#pragma warning disable CA1031 // a configuration that will not compose leaves the tree as it was, and says so: the tree is what is running
+#pragma warning disable CA1031 // a config that will not compose leaves the tree as it was, and says so: the tree is what is running
             catch (Exception failure)
 #pragma warning restore CA1031
             {
@@ -546,7 +546,7 @@ public sealed partial class FathomEnvironments : FathomScope
                 kept += k;
             }
 
-            // A node the configuration dropped is the root's to end, and its channel with it.
+            // A node the config dropped is the root's to end, and its channel with it.
             foreach (FathomTargetNode gone in before)
                 if (!next.Reused.Contains(gone)) EndAsync(gone).AsTask().GetAwaiter().GetResult();
 
@@ -634,8 +634,8 @@ public sealed partial class FathomEnvironments : FathomScope
     }
 }
 
-/// <summary>What one composition of a configuration yields: the environments, and which target nodes were kept from before.</summary>
-/// <param name="Environments">The environments, in the configuration's order.</param>
+/// <summary>What one composition of a config yields: the environments, and which target nodes were kept from before.</summary>
+/// <param name="Environments">The environments, in the config's order.</param>
 /// <param name="Reused">The target nodes carried over unchanged from the previous composition.</param>
 /// <param name="Mib">The corpus the tree was composed over.</param>
 internal sealed record SnmpAssembly(

@@ -15,18 +15,18 @@ The traps and informs a receiver hears, as they arrive, until stopped.
 ## SYNTAX
 
 ```
-Receive-SnmpTrap [[-Receiver] <String>] [-First <Int32>] [-Timeout <TimeSpan>] [-Context <FathomContext>] [<CommonParameters>]
+Receive-SnmpTrap [[-Receiver] <String>] [-First <Int32>] [-Timeout <TimeSpan>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Receive-SnmpTrap reads one of the context's receivers, the sockets the configuration's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
+Receive-SnmpTrap reads one of the config's receivers, the sockets the config's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
 
 It keeps going until it is stopped: Ctrl+C, -First, -Timeout, or a downstream `Select-Object -First`. Nothing arriving before -Timeout is not an error.
 
-The receiver belongs to the context, not to the command: it is opened on first use and kept open, so what arrives while nothing reads waits in its buffer (the receiver's `Buffer`) for the next Receive-SnmpTrap. When the buffer has had to drop notifications, Receive-SnmpTrap warns with the count. A receiver has one reader at a time: a script that holds the receiver's own cursor (`(Get-FathomContext).Receivers.Create(name).GetAsyncEnumerator(...)`) must dispose it first.
+The receiver belongs to the config, not to the command: it is opened on first use and kept open, so what arrives while nothing reads waits in its buffer (the receiver's `Buffer`) for the next Receive-SnmpTrap. When the buffer has had to drop notifications, Receive-SnmpTrap warns with the count. A receiver has one reader at a time: a script that holds the receiver's own cursor (`(Get-FathomConfig).Receivers.Create(name).GetAsyncEnumerator(...)`) must dispose it first.
 
-While it waits, Receive-SnmpTrap writes what the context logs to its own streams, as Watch-SnmpValue does: a notification the receiver refused (a v3 one from an unknown user, say) is a record of this cmdlet's.
+While it waits, Receive-SnmpTrap writes what the config logs to its own streams, as Watch-SnmpValue does: a notification the receiver refused (a v3 one from an unknown user, say) is a record of this cmdlet's.
 
 A notification is also the list of its varbinds. Receive-SnmpTrap writes each one whole, and the prompt shows it as one row; a script block that outputs one itself (`ForEach-Object -Process { $_ }`) has PowerShell unroll it into its varbinds, so select properties instead.
 
@@ -36,10 +36,10 @@ The lab the examples below run against is described in about_Fathom.
 
 ### EXAMPLE 1
 ```powershell
-$ctx = Get-FathomContext
-$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'
-$ctx['Receivers:traps:Buffer'] = 256
-$receiver = (Get-FathomContext).Receivers.Create('traps')
+$config = Get-FathomConfig
+$config['Receivers:traps:Bind'] = '127.0.0.1:0'
+$config['Receivers:traps:Buffer'] = 256
+$receiver = (Get-FathomConfig).Receivers.Create('traps')
 $uptime = (Get-SnmpValue -Target core-1 -Object sysUpTime).Value
 Send-SnmpTrap -Target $receiver.EndPoint -Notification linkDown -Payload @{ 'ifIndex.2' = 2 } -Uptime $uptime
 Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notification, Uptime, Payload
@@ -51,7 +51,7 @@ Receive-SnmpTrap -First 1 -Timeout 5s | Format-Table -Property Kind, Notificatio
 TrapV2 linkDown     3.04:05:06 ifIndex.2 = 2
 ```
 
-A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The context declares one receiver, so -Receiver is not needed.
+A receiver on a free loopback port, a trap sent to it as core-1 would send one (its second port went down), and the trap as it arrived. The config declares one receiver, so -Receiver is not needed.
 
 ### EXAMPLE 2
 ```powershell
@@ -71,7 +71,7 @@ With the receiver and sender of Example 1: a trap and an inform, both waiting in
 ### EXAMPLE 3
 ```powershell
 Receive-SnmpTrap -Receiver traps -Timeout 1s
-(Get-FathomContext).Receivers.Create('traps').DroppedCount
+(Get-FathomConfig).Receivers.Create('traps').DroppedCount
 ```
 
 ```Output
@@ -82,20 +82,20 @@ Nothing more was sent, so a second of listening writes nothing, and the receiver
 
 ### EXAMPLE 4
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 Receive-SnmpTrap -Timeout 1s
 ```
 
 ```Output
-Receive-SnmpTrap: the context declares no receiver: give it one ($ctx['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the configuration) before receiving
+Receive-SnmpTrap: the config declares no receiver: give it one ($config['Receivers:traps:Bind'] = '0.0.0.0:162', or Receivers: in the config) before receiving
 ```
 
-The lab's configuration declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.
+The lab's config declares no receiver, so there is nothing to read; Receive-SnmpTrap says how to declare one.
 
 ## PARAMETERS
 
 ### -Receiver
-The receiver to read, by its name in the context's `Receivers:` section. When not given, the one receiver the context declares; a context that declares several asks which.
+The receiver to read, by its name in the config's `Receivers:` section. When not given, the one receiver the config declares; a config that declares several asks which.
 
 ```yaml
 Type: String
@@ -139,17 +139,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -172,7 +172,7 @@ Binding port 162, where devices send by default, needs privileges (root, or CAP_
 
 ## RELATED LINKS
 
-[Set-FathomContext](Set-FathomContext.md)
+[Set-FathomConfig](Set-FathomConfig.md)
 
 [Watch-SnmpValue](Watch-SnmpValue.md)
 

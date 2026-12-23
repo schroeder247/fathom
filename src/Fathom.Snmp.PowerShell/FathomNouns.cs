@@ -10,50 +10,50 @@ using Microsoft.Extensions.Options;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// <b>The context, a noun at a time.</b> Every section of the configuration has its noun — <c>FathomEnvironment</c>,
+/// <b>The config, a noun at a time.</b> Every section of the config has its noun — <c>FathomEnvironment</c>,
 /// <c>FathomScope</c>, <c>SnmpTarget</c>, <c>SnmpUser</c>, <c>FathomWatch</c>, <c>FathomPolicy</c>, <c>FathomSink</c>, <c>FathomSecretStore</c> — and
-/// the same verbs: <c>Get</c> lists what the context holds, <c>Add</c> puts a new one in, <c>Set</c> changes the words
-/// given and leaves the rest, <c>Remove</c> takes it out. Each writes the context in place, as one change for the whole
-/// pipeline (<see cref="FathomContext.Set(IDictionary)"/>): validated as the configuration would then stand, announced
-/// once, so the tree, the plane, the agents and the receivers follow and <c>$ctx</c> stays the same object. A change to
-/// a context read from a file is held over the file until <c>Save-FathomContext</c> writes it there.
+/// the same verbs: <c>Get</c> lists what the config holds, <c>Add</c> puts a new one in, <c>Set</c> changes the words
+/// given and leaves the rest, <c>Remove</c> takes it out. Each writes the config in place, as one change for the whole
+/// pipeline (<see cref="FathomHost.Set(IDictionary)"/>): validated as the config would then stand, announced
+/// once, so the tree, the plane, the agents and the receivers follow and <c>$config</c> stays the same object. A change to
+/// a config read from a file is held over the file until <c>Save-FathomConfig</c> writes it there.
 /// </summary>
 /// <remarks>
-/// The verbs edit a copy of the configuration with the same options graph the fluent chain and a file describe, and
-/// write the keys that differ: the graph decides what an edit means, and the context sees only keys. Each hands back
-/// the item as the context now holds it, its credentials withheld, with its <c>Name</c> (and where it lives) and the
-/// <c>Context</c> it lives in, so the next verb binds those by property name.
+/// The verbs edit a copy of the config with the same options graph the fluent chain and a file describe, and
+/// write the keys that differ: the graph decides what an edit means, and the config sees only keys. Each hands back
+/// the item as the config now holds it, its credentials withheld, with its <c>Name</c> (and where it lives) and the
+/// <c>Config</c> it lives in, so the next verb binds those by property name.
 /// </remarks>
-public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
+public abstract class FathomConfigCmdlet : FathomCmdlet, IDisposable
 {
-    private readonly List<(Func<FathomConfiguration, PSObject?> Item, string Said)> _results = [];
-    private FathomConfiguration? _copy;
+    private readonly List<(Func<FathomConfig, PSObject?> Item, string Said)> _results = [];
+    private FathomConfig? _copy;
     private IReadOnlyDictionary<string, object?>? _before;
 
     /// <summary>Only this module's cmdlets derive from it.</summary>
-    private protected FathomConfigurationCmdlet()
+    private protected FathomConfigCmdlet()
     {
     }
 
-    /// <summary>The configuration this pipeline is writing: a copy of the context's, credentials and all, written back when it ends.</summary>
-    private protected FathomConfiguration Written
+    /// <summary>The config this pipeline is writing: a copy of the config's, credentials and all, written back when it ends.</summary>
+    private protected FathomConfig Written
     {
         get
         {
             if (_copy is null)
             {
                 Take();
-                _copy = FathomConfiguration.Bind((IDictionary)FathomConfiguration.ToDictionary(Session.Options));
-                _before = FathomConfiguration.ToDictionary(_copy);
+                _copy = FathomConfig.Bind((IDictionary)FathomConfig.ToDictionary(Session.Options));
+                _before = FathomConfig.ToDictionary(_copy);
             }
 
             return _copy;
         }
     }
 
-    // One change at a time to a context, from the copy it is made on to its commit: two sessions sharing one through -Context
+    // One change at a time to a config, from the copy it is made on to its commit: two sessions sharing one through -Config
     // each wrote over what the other had added since (beta PSX-026). A pipeline that writes twice is one thread, and takes it twice.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FathomContext, object> Changing = [];
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<FathomHost, object> Changing = [];
     private object? _changing;
 
     private void Take()
@@ -79,22 +79,22 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
         _changing = null;
     }
 
-    /// <summary>An item to hand on once the change is in: read from the context as it then stands.</summary>
-    private protected void Result(string said, Func<FathomConfiguration, PSObject?> item) => _results.Add((item, said));
+    /// <summary>An item to hand on once the change is in: read from the config as it then stands.</summary>
+    private protected void Result(string said, Func<FathomConfig, PSObject?> item) => _results.Add((item, said));
 
     /// <summary>
-    /// Why the context, having taken the change, cannot run it (an agent whose port is taken); <see langword="null"/> when
-    /// it can. A refused change is taken back whole, so an Add that fails leaves the context as it was (beta PS-003).
+    /// Why the config, having taken the change, cannot run it (an agent whose port is taken); <see langword="null"/> when
+    /// it can. A refused change is taken back whole, so an Add that fails leaves the config as it was (beta PS-003).
     /// </summary>
-    /// <param name="now">The configuration as the context now holds it.</param>
-    private protected virtual Exception? Unrunnable(FathomConfiguration now) => null;
+    /// <param name="now">The config as the config now holds it.</param>
+    private protected virtual Exception? Unrunnable(FathomConfig now) => null;
 
     /// <inheritdoc/>
     protected override void EndProcessing()
     {
         if (_copy is null || _before is null) return;
         var changes = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-        FathomConfigurationChanges.Between(_before, FathomConfiguration.ToDictionary(_copy), null, changes);
+        FathomConfigChanges.Between(_before, FathomConfig.ToDictionary(_copy), null, changes);
         if (changes.Count > 0)
         {
             try
@@ -103,13 +103,13 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
             }
             catch (Exception refused) when (refused is OptionsValidationException or InvalidOperationException or ArgumentException or FormatException)
             {
-                ThrowTerminatingError(new ErrorRecord(refused, "ConfigurationRefused", ErrorCategory.InvalidData, null));
+                ThrowTerminatingError(new ErrorRecord(refused, "ConfigRefused", ErrorCategory.InvalidData, null));
             }
 
             if (Unrunnable(Session.Options) is { } unrunnable)
             {
                 var undo = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
-                FathomConfigurationChanges.Between(FathomConfiguration.ToDictionary(_copy), _before, null, undo);
+                FathomConfigChanges.Between(FathomConfig.ToDictionary(_copy), _before, null, undo);
                 Session.Set(undo);
                 this.WriteLog(Session);
                 ThrowTerminatingError(new ErrorRecord(unrunnable, "ChangeNotRunnable", ErrorCategory.ResourceUnavailable, null));
@@ -117,13 +117,13 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
         }
 
         this.WriteLog(Session);
-        FathomConfiguration now = Session.Options;
+        FathomConfig now = Session.Options;
         Dispose();                                                                       // it is in: what reads the results may take its time
-        foreach ((Func<FathomConfiguration, PSObject?> result, string said) in _results)
+        foreach ((Func<FathomConfig, PSObject?> result, string said) in _results)
         {
             if (result(now) is { } item) WriteObject(item);
-            // A configuration has no empty sections: what says nothing yet is not held until it has words or something beneath it.
-            else WriteWarning($"{said} says nothing yet, so the configuration holds nothing for it; it appears once it has words or something beneath it");
+            // A config has no empty sections: what says nothing yet is not held until it has words or something beneath it.
+            else WriteWarning($"{said} says nothing yet, so the config holds nothing for it; it appears once it has words or something beneath it");
         }
     }
 
@@ -132,7 +132,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
     {
         if (!exists) return true;
         WriteError(new ErrorRecord(
-            new InvalidOperationException($"the context already has {Article(noun)} {noun} '{name}'; Set-{Noun(noun)} changes it, Remove-{Noun(noun)} takes it out"),
+            new InvalidOperationException($"the config already has {Article(noun)} {noun} '{name}'; Set-{Noun(noun)} changes it, Remove-{Noun(noun)} takes it out"),
             "AlreadyExists", ErrorCategory.ResourceExists, name));
         return false;
     }
@@ -142,7 +142,7 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
     {
         if (exists) return true;
         WriteError(new ErrorRecord(
-            new ItemNotFoundException($"the context has no {noun} '{name}'; Add-{Noun(noun)} puts one in"),
+            new ItemNotFoundException($"the config has no {noun} '{name}'; Add-{Noun(noun)} puts one in"),
             "NotFound", ErrorCategory.ObjectNotFound, name));
         return false;
     }
@@ -164,20 +164,20 @@ public abstract class FathomConfigurationCmdlet : FathomCmdlet, IDisposable
     };
 
     /// <summary>
-    /// A value of a hashtable as the configuration's text: a configuration is read in the invariant culture, so it is
+    /// A value of a hashtable as the config's text: a config is read in the invariant culture, so it is
     /// written in it, whatever the shell's is — a German shell's 2.5 is <c>2.5</c> and not <c>2,5</c>, which reads as 25.
     /// </summary>
     /// <param name="value">What the hashtable holds.</param>
     private protected static string? InvariantText(object? value)
         => value is null ? null : Convert.ToString(value is PSObject wrapped ? wrapped.BaseObject : value, CultureInfo.InvariantCulture);
 
-    /// <summary>An item as the shell holds it: the options as the context has them, with where they live and the context.</summary>
+    /// <summary>An item as the shell holds it: the options as the config has them, with where they live and the config.</summary>
     private protected PSObject Item(object options, string typeName, params (string Name, object? Value)[] where)
         => FathomItems.Of(options, typeName, Session, where);
 }
 
 /// <summary>A noun's Get and Remove: they read or take out, and write nothing else.</summary>
-public abstract class FathomNounCmdlet : FathomConfigurationCmdlet
+public abstract class FathomNounCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomNounCmdlet()
@@ -202,19 +202,19 @@ public static class FathomItemView
 /// <summary>Items as the noun cmdlets hand them on.</summary>
 internal static class FathomItems
 {
-    public static PSObject Of(object options, string typeName, FathomContext context, params (string Name, object? Value)[] where)
+    public static PSObject Of(object options, string typeName, FathomHost fathom, params (string Name, object? Value)[] where)
     {
         var item = new PSObject(options);
         item.TypeNames.Insert(0, typeName);
         // An instance member is read before the options' own property of the same name: the key, where the options say none.
         foreach ((string name, object? value) in where) Say(item, name, value);
-        item.Properties.Add(new PSNoteProperty("Context", context));
+        item.Properties.Add(new PSNoteProperty("Config", fathom));
         return item;
     }
 
     /// <summary>
     /// Says a word beside the options. One with nothing to say is left to the type's own member (Fathom.types.ps1xml), which
-    /// answers <c>$null</c>: the shell's XML serializer, meeting these options again inside the configuration, fails on an
+    /// answers <c>$null</c>: the shell's XML serializer, meeting these options again inside the config, fails on an
     /// instance member that holds null (beta PSB-016). One with a value is read before the type's.
     /// </summary>
     /// <param name="item">The item.</param>
@@ -226,8 +226,8 @@ internal static class FathomItems
     }
 }
 
-/// <summary>The keys that differ between two configurations, as <see cref="FathomContext.Set(IDictionary)"/> writes them.</summary>
-internal static class FathomConfigurationChanges
+/// <summary>The keys that differ between two configs, as <see cref="FathomHost.Set(IDictionary)"/> writes them.</summary>
+internal static class FathomConfigChanges
 {
     /// <summary>
     /// What turns <paramref name="before"/> into <paramref name="after"/>: a section only one side has is written whole or
@@ -270,7 +270,7 @@ internal static class FathomConfigurationChanges
     };
 }
 
-/// <summary>Where a level is in the configuration: an environment, and a scope by its path beneath it.</summary>
+/// <summary>Where a level is in the config: an environment, and a scope by its path beneath it.</summary>
 internal static class FathomLevels
 {
     /// <summary>A path as segments, whichever separator it was written with.</summary>
@@ -285,10 +285,10 @@ internal static class FathomLevels
             : throw FathomRefusals.Refused($"-Path '{path}' names no scope: give its path under the environment (hq, hq/rack-4)", "InvalidScopePath", ErrorCategory.InvalidArgument, path);
 
     /// <summary>
-    /// The scope a path names under an environment — through the keys the configuration already has, so a scope a file
+    /// The scope a path names under an environment — through the keys the config already has, so a scope a file
     /// keys by path (<c>london/bldg-a</c>) is found under that key — or <see langword="null"/> when there is none.
     /// </summary>
-    public static IFathomScopeWords? Find(FathomConfiguration configuration, string environment, string? path)
+    public static IFathomScopeWords? Find(FathomConfig configuration, string environment, string? path)
     {
         if (!configuration.Environments.TryGetValue(environment, out FathomEnvironmentOptions? root)) return null;
         IFathomScopeWords at = root;
@@ -303,7 +303,7 @@ internal static class FathomLevels
     }
 
     /// <summary>The scope a path names under an environment, made along the way where it is not there yet.</summary>
-    public static IFathomScopeWords Make(FathomConfiguration configuration, string environment, string? path)
+    public static IFathomScopeWords Make(FathomConfig configuration, string environment, string? path)
     {
         if (!configuration.Environments.TryGetValue(environment, out FathomEnvironmentOptions? root))
             configuration.Environments[environment] = root = new FathomEnvironmentOptions();
@@ -338,8 +338,8 @@ internal static class FathomLevels
         }
     }
 
-    /// <summary>Every target in the configuration, with the environment and scope path that hold it.</summary>
-    public static IEnumerable<(string Name, string Environment, string? Scope, IFathomScopeWords Level, SnmpTargetOptions Target)> Targets(FathomConfiguration configuration)
+    /// <summary>Every target in the config, with the environment and scope path that hold it.</summary>
+    public static IEnumerable<(string Name, string Environment, string? Scope, IFathomScopeWords Level, SnmpTargetOptions Target)> Targets(FathomConfig configuration)
     {
         foreach ((string environment, FathomEnvironmentOptions root) in configuration.Environments)
         {
@@ -368,14 +368,14 @@ internal static class FathomLevels
 /// assigns, in force for everything beneath it. Add says them on a new level; Set says them over what the level said,
 /// and a list given (<c>-Variables</c>, <c>-Policies</c>) is the level's whole list.
 /// </summary>
-public abstract class FathomLevelCmdlet : FathomConfigurationCmdlet
+public abstract class FathomLevelCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomLevelCmdlet()
     {
     }
 
-    /// <summary>The community string, for v1 and v2c. Never bound from a piped item: an item the context hands back withholds it.</summary>
+    /// <summary>The community string, for v1 and v2c. Never bound from a piped item: an item the config hands back withholds it.</summary>
     [Parameter]
     [SecretTextTransformation]
     public string? Community { get; set; }
@@ -485,7 +485,7 @@ public abstract class FathomEnvironmentCmdlet : FathomLevelCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Environments.ContainsKey(Name);
         if (!(Adding ? Absent(exists, "environment", Name) : Present(exists, "environment", Name))) return;
         if (!exists) configuration.Environments[Name] = new FathomEnvironmentOptions();
@@ -498,7 +498,7 @@ public abstract class FathomEnvironmentCmdlet : FathomLevelCmdlet
 }
 
 /// <summary>
-/// <b>Put an environment in the context:</b> an address space, and the words everything in it inherits — how to reach
+/// <b>Put an environment in the config:</b> an address space, and the words everything in it inherits — how to reach
 /// its devices, what they pull, which policies are in force.
 /// </summary>
 /// <example>
@@ -519,7 +519,7 @@ public sealed class SetFathomEnvironmentCommand : FathomEnvironmentCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The environments the context holds</b>, by name or pattern.</summary>
+/// <summary><b>The environments the config holds</b>, by name or pattern.</summary>
 [Cmdlet(VerbsCommon.Get, "FathomEnvironment")]
 [OutputType(typeof(FathomEnvironmentOptions))]
 public sealed class GetFathomEnvironmentCommand : FathomNounCmdlet
@@ -534,13 +534,13 @@ public sealed class GetFathomEnvironmentCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Environments.Keys, Name))
             WriteObject(Item(options.Environments[name], "Fathom.FathomEnvironment", ("Name", name)));
     }
 }
 
-/// <summary><b>Take an environment out of the context</b>, with everything in it.</summary>
+/// <summary><b>Take an environment out of the config</b>, with everything in it.</summary>
 [Cmdlet(VerbsCommon.Remove, "FathomEnvironment", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomEnvironmentCommand : FathomNounCmdlet
 {
@@ -552,7 +552,7 @@ public sealed class RemoveFathomEnvironmentCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Environments.ContainsKey(Name), "environment", Name)) return;
         if (ShouldProcess(Name, "Remove the environment and everything in it")) configuration.Environments.Remove(Name);
     }
@@ -598,7 +598,7 @@ public abstract class FathomScopeCmdlet : FathomLevelCmdlet
     protected override void ProcessRecord()
     {
         string path = FathomLevels.Path(Path);
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = FathomLevels.Find(configuration, Environment, path) is not null;
         if (!(Adding ? Absent(exists, "scope", $"{Environment}/{path}") : Present(exists, "scope", $"{Environment}/{path}"))) return;
         IFathomScopeWords scope = FathomLevels.Make(configuration, Environment, path);
@@ -617,7 +617,7 @@ public abstract class FathomScopeCmdlet : FathomLevelCmdlet
 }
 
 /// <summary>
-/// <b>Put a scope in the context:</b> a site, a rack, a group of devices that share a credential, a cadence, the policies
+/// <b>Put a scope in the config:</b> a site, a rack, a group of devices that share a credential, a cadence, the policies
 /// in force — narrower than its environment, and said again only where it differs.
 /// </summary>
 [Cmdlet(VerbsCommon.Add, "FathomScope")]
@@ -635,7 +635,7 @@ public sealed class SetFathomScopeCommand : FathomScopeCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The scopes the context holds</b>, at every depth, by environment and path pattern.</summary>
+/// <summary><b>The scopes the config holds</b>, at every depth, by environment and path pattern.</summary>
 [Cmdlet(VerbsCommon.Get, "FathomScope")]
 [OutputType(typeof(FathomScopeOptions))]
 public sealed class GetFathomScopeCommand : FathomNounCmdlet
@@ -655,7 +655,7 @@ public sealed class GetFathomScopeCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach ((string environment, FathomEnvironmentOptions root) in options.Environments)
         {
             if (Environment is not null && !string.Equals(environment, Environment, StringComparison.OrdinalIgnoreCase)) continue;
@@ -669,7 +669,7 @@ public sealed class GetFathomScopeCommand : FathomNounCmdlet
     }
 }
 
-/// <summary><b>Take a scope out of the context</b>, with everything beneath it.</summary>
+/// <summary><b>Take a scope out of the config</b>, with everything beneath it.</summary>
 [Cmdlet(VerbsCommon.Remove, "FathomScope", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomScopeCommand : FathomNounCmdlet
 {
@@ -687,7 +687,7 @@ public sealed class RemoveFathomScopeCommand : FathomNounCmdlet
     protected override void ProcessRecord()
     {
         string path = FathomLevels.Path(Path);
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!configuration.Environments.TryGetValue(Environment, out FathomEnvironmentOptions? root)) { Present(false, "scope", $"{Environment}/{path}"); return; }
         var found = FathomLevels.Beneath(root).FirstOrDefault(scope => string.Equals(scope.Path, path, StringComparison.OrdinalIgnoreCase));
         if (!Present(found.Scope is not null, "scope", $"{Environment}/{path}")) return;
@@ -744,7 +744,7 @@ public abstract class SnmpTargetCmdlet : FathomLevelCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         var there = FathomLevels.Targets(configuration).Where(target => string.Equals(target.Name, Name, StringComparison.OrdinalIgnoreCase)
             && (Environment is null || string.Equals(target.Environment, Environment, StringComparison.OrdinalIgnoreCase))).ToList();
         IFathomScopeWords level;
@@ -767,7 +767,7 @@ public abstract class SnmpTargetCmdlet : FathomLevelCmdlet
             if (!Present(there.Count > 0, "target", Name)) return;
             if (there.Count > 1)
             {
-                WriteError(new ErrorRecord(new InvalidOperationException($"the context has {there.Count} targets named '{Name}' (in {string.Join(", ", there.Select(each => each.Environment))}); give -Environment"), "Ambiguous", ErrorCategory.InvalidArgument, Name));
+                WriteError(new ErrorRecord(new InvalidOperationException($"the config has {there.Count} targets named '{Name}' (in {string.Join(", ", there.Select(each => each.Environment))}); give -Environment"), "Ambiguous", ErrorCategory.InvalidArgument, Name));
                 return;
             }
 
@@ -824,7 +824,7 @@ public abstract class SnmpTargetCmdlet : FathomLevelCmdlet
 }
 
 /// <summary>
-/// <b>Put a device in the context</b>, in an environment or a scope beneath it, from anything that has a name and an
+/// <b>Put a device in the config</b>, in an environment or a scope beneath it, from anything that has a name and an
 /// address: <c>@{ Name = 'core-1'; Address = '10.0.0.1' }</c>, a CSV row, a CMDB record. Bound by property name, so an
 /// API's own field names work through aliases.
 /// </summary>
@@ -843,7 +843,7 @@ public sealed class SetSnmpTargetCommand : SnmpTargetCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The targets the context declares</b>, at every depth, by name or pattern, environment and scope.</summary>
+/// <summary><b>The targets the config declares</b>, at every depth, by name or pattern, environment and scope.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpTarget")]
 [OutputType(typeof(SnmpTargetOptions))]
 public sealed class GetSnmpTargetCommand : FathomNounCmdlet
@@ -879,7 +879,7 @@ public sealed class GetSnmpTargetCommand : FathomNounCmdlet
     }
 }
 
-/// <summary><b>Take a target out of the context</b>, wherever the tree holds it.</summary>
+/// <summary><b>Take a target out of the config</b>, wherever the tree holds it.</summary>
 [Cmdlet(VerbsCommon.Remove, "SnmpTarget", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveSnmpTargetCommand : FathomNounCmdlet
 {
@@ -914,7 +914,7 @@ public sealed class RemoveSnmpTargetCommand : FathomNounCmdlet
 /// together as a <c>PSCredential</c> — so none is typed where the shell's history, a transcript or script-block logging
 /// would keep it; a reference to one (<c>secret://ops/core-routers/auth</c>) is not a secret, and is text. A user is said whole: Set replaces what the user said with what is given.
 /// </summary>
-public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
+public abstract class SnmpUserCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected SnmpUserCmdlet()
@@ -966,7 +966,7 @@ public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         string name = ParameterSetName == "Credential" ? Credential.UserName : Name;
         IList<SnmpUserOptions> users = (configuration.Security ??= new SnmpSecurityOptions()).Users;
         // A user name is a key (RFC 3414 §2.4, compared octet for octet).
@@ -988,7 +988,7 @@ public abstract class SnmpUserCmdlet : FathomConfigurationCmdlet
     }
 }
 
-/// <summary><b>Put an SNMPv3 user in the context:</b> the entry a level's <c>-User</c> and a read's <c>-User</c> name.</summary>
+/// <summary><b>Put an SNMPv3 user in the config:</b> the entry a level's <c>-User</c> and a read's <c>-User</c> name.</summary>
 /// <example>
 ///   <code>Add-SnmpUser -Credential (Get-Credential -UserName ops) -Auth HmacSha256 -Priv Aes128 -PrivPassword (Read-Host -Prompt 'privacy' -AsSecureString)</code>
 /// </example>
@@ -1007,7 +1007,7 @@ public sealed class SetSnmpUserCommand : SnmpUserCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The SNMPv3 users the context holds</b>, their secrets withheld.</summary>
+/// <summary><b>The SNMPv3 users the config holds</b>, their secrets withheld.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpUser")]
 [OutputType(typeof(SnmpUserOptions))]
 public sealed class GetSnmpUserCommand : FathomNounCmdlet
@@ -1028,7 +1028,7 @@ public sealed class GetSnmpUserCommand : FathomNounCmdlet
     }
 }
 
-/// <summary><b>Take an SNMPv3 user out of the context.</b></summary>
+/// <summary><b>Take an SNMPv3 user out of the config.</b></summary>
 [Cmdlet(VerbsCommon.Remove, "SnmpUser", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveSnmpUserCommand : FathomNounCmdlet
 {
@@ -1050,7 +1050,7 @@ public sealed class RemoveSnmpUserCommand : FathomNounCmdlet
 // ── watches ─────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>The words a watch says: which samples, the sinks they feed, the rules on them. It never polls.</summary>
-public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
+public abstract class FathomWatchCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomWatchCmdlet()
@@ -1085,7 +1085,7 @@ public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Watches.TryGetValue(Name, out FathomWatchOptions? watch);
         if (!(Adding ? Absent(exists, "watch", Name) : Present(exists, "watch", Name))) return;
         if (watch is null) configuration.Watches[Name] = watch = new FathomWatchOptions();
@@ -1134,7 +1134,7 @@ public abstract class FathomWatchCmdlet : FathomConfigurationCmdlet
 }
 
 /// <summary>
-/// <b>Put a watch in the context:</b> a named subscription to what the context pulls — which samples, the sinks they feed,
+/// <b>Put a watch in the config:</b> a named subscription to what it pulls — which samples, the sinks they feed,
 /// the rules on them. <c>Watch-SnmpValue -Watch</c> reads it in the shell.
 /// </summary>
 [Cmdlet(VerbsCommon.Add, "FathomWatch")]
@@ -1152,7 +1152,7 @@ public sealed class SetFathomWatchCommand : FathomWatchCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The watches the context holds.</b></summary>
+/// <summary><b>The watches the config holds.</b></summary>
 [Cmdlet(VerbsCommon.Get, "FathomWatch")]
 [OutputType(typeof(FathomWatchOptions))]
 public sealed class GetFathomWatchCommand : FathomNounCmdlet
@@ -1167,12 +1167,12 @@ public sealed class GetFathomWatchCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Watches.Keys, Name)) WriteObject(Item(options.Watches[name], "Fathom.FathomWatch", ("Name", name)));
     }
 }
 
-/// <summary><b>Take a watch out of the context.</b></summary>
+/// <summary><b>Take a watch out of the config.</b></summary>
 [Cmdlet(VerbsCommon.Remove, "FathomWatch", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomWatchCommand : FathomNounCmdlet
 {
@@ -1184,7 +1184,7 @@ public sealed class RemoveFathomWatchCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Watches.ContainsKey(Name), "watch", Name)) return;
         if (ShouldProcess(Name, "Remove the watch")) configuration.Watches.Remove(Name);
     }
@@ -1193,7 +1193,7 @@ public sealed class RemoveFathomWatchCommand : FathomNounCmdlet
 // ── policies ────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>The words a policy says: a condition over the device and an effect.</summary>
-public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
+public abstract class FathomPolicyCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomPolicyCmdlet()
@@ -1248,7 +1248,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Policies.TryGetValue(Name, out FathomPolicyOptions? policy);
         if (!(Adding ? Absent(exists, "policy", Name) : Present(exists, "policy", Name))) return;
         if (policy is null) configuration.Policies[Name] = policy = new FathomPolicyOptions { Effect = FathomPolicyEffect.Modify };
@@ -1351,7 +1351,7 @@ public abstract class FathomPolicyCmdlet : FathomConfigurationCmdlet
 }
 
 /// <summary>
-/// <b>Put a policy in the context:</b> a condition over the device and an effect — Modify its words, Append variables or
+/// <b>Put a policy in the config:</b> a condition over the device and an effect — Modify its words, Append variables or
 /// tags, Deny it, Audit it. It is in force only where a level assigns it (<c>-Policies</c>).
 /// </summary>
 [Cmdlet(VerbsCommon.Add, "FathomPolicy")]
@@ -1369,7 +1369,7 @@ public sealed class SetFathomPolicyCommand : FathomPolicyCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The policies the context holds</b>, assigned or not.</summary>
+/// <summary><b>The policies the config holds</b>, assigned or not.</summary>
 [Cmdlet(VerbsCommon.Get, "FathomPolicy")]
 [OutputType(typeof(FathomPolicyOptions))]
 public sealed class GetFathomPolicyCommand : FathomNounCmdlet
@@ -1384,12 +1384,12 @@ public sealed class GetFathomPolicyCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Policies.Keys, Name)) WriteObject(Item(options.Policies[name], "Fathom.FathomPolicy", ("Name", name)));
     }
 }
 
-/// <summary><b>Take a policy out of the context</b>, and out of every level that assigns it.</summary>
+/// <summary><b>Take a policy out of the config</b>, and out of every level that assigns it.</summary>
 [Cmdlet(VerbsCommon.Remove, "FathomPolicy", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomPolicyCommand : FathomNounCmdlet
 {
@@ -1401,7 +1401,7 @@ public sealed class RemoveFathomPolicyCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Policies.ContainsKey(Name), "policy", Name)) return;
         if (!ShouldProcess(Name, "Remove the policy and every assignment of it")) return;
         configuration.Policies.Remove(Name);
@@ -1426,7 +1426,7 @@ public sealed class RemoveFathomPolicyCommand : FathomNounCmdlet
 // ── sinks ───────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>The words a sink says: its kind, which samples, and the kind's own settings.</summary>
-public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
+public abstract class FathomSinkCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected FathomSinkCmdlet()
@@ -1464,7 +1464,7 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Sinks.TryGetValue(Name, out FathomSinkOptions? sink);
         if (!(Adding ? Absent(exists, "sink", Name) : Present(exists, "sink", Name))) return;
         if (sink is null)
@@ -1492,7 +1492,7 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
     }
 }
 
-/// <summary><b>Put a sink in the context:</b> where the data goes, fed by the watches that name it.</summary>
+/// <summary><b>Put a sink in the config:</b> where the data goes, fed by the watches that name it.</summary>
 [Cmdlet(VerbsCommon.Add, "FathomSink")]
 [OutputType(typeof(FathomSinkOptions))]
 public sealed class AddFathomSinkCommand : FathomSinkCmdlet
@@ -1508,7 +1508,7 @@ public sealed class SetFathomSinkCommand : FathomSinkCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The sinks the context holds.</b></summary>
+/// <summary><b>The sinks the config holds.</b></summary>
 [Cmdlet(VerbsCommon.Get, "FathomSink")]
 [OutputType(typeof(FathomSinkOptions))]
 public sealed class GetFathomSinkCommand : FathomNounCmdlet
@@ -1523,12 +1523,12 @@ public sealed class GetFathomSinkCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Sinks.Keys, Name)) WriteObject(Item(options.Sinks[name], "Fathom.FathomSink", ("Name", name)));
     }
 }
 
-/// <summary><b>Take a sink out of the context</b>, and out of every watch that feeds it.</summary>
+/// <summary><b>Take a sink out of the config</b>, and out of every watch that feeds it.</summary>
 [Cmdlet(VerbsCommon.Remove, "FathomSink", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveFathomSinkCommand : FathomNounCmdlet
 {
@@ -1540,7 +1540,7 @@ public sealed class RemoveFathomSinkCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Sinks.ContainsKey(Name), "sink", Name)) return;
         if (!ShouldProcess(Name, "Remove the sink")) return;
         configuration.Sinks.Remove(Name);
@@ -1553,7 +1553,7 @@ public sealed class RemoveFathomSinkCommand : FathomNounCmdlet
 // ── agents ──────────────────────────────────────────────────────────────────────────────────────────
 
 /// <summary>The words an agent says: where it listens, what it serves, and who may read and write it.</summary>
-public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
+public abstract class SnmpAgentCmdlet : FathomConfigCmdlet
 {
     /// <summary>Only this module's cmdlets derive from it.</summary>
     private protected SnmpAgentCmdlet()
@@ -1612,12 +1612,12 @@ public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         bool exists = configuration.Agents.TryGetValue(Name, out SnmpAgentOptions? agent);
         if (!(Adding ? Absent(exists, "agent", Name) : Present(exists, "agent", Name))) return;
         if (agent is null) configuration.Agents[Name] = agent = new SnmpAgentOptions();
         if (Bind is not null) agent.Bind = Bind;
-        // A path is the reader's, from where the shell stands; the configuration keeps it whole, so a save reads the same file.
+        // A path is the reader's, from where the shell stands; the config keeps it whole, so a save reads the same file.
         if (Serves is not null) agent.Serves = GetUnresolvedProviderPathFromPSPath(Serves);
         if (EngineIdFile is not null) agent.EngineIdFile = GetUnresolvedProviderPathFromPSPath(EngineIdFile);
         if (SecurityLevel is { } level) agent.SecurityLevel = level;
@@ -1639,7 +1639,7 @@ public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
     private readonly List<string> _named = [];
 
     // An agent that cannot bind (its port taken, its recording unreadable) is not kept: the change is taken back.
-    private protected override Exception? Unrunnable(FathomConfiguration now)
+    private protected override Exception? Unrunnable(FathomConfig now)
     {
         foreach (string name in _named)
         {
@@ -1661,10 +1661,10 @@ public abstract class SnmpAgentCmdlet : FathomConfigurationCmdlet
 /// <summary>An agent as the shell holds it: its words, and where it answers now.</summary>
 internal static class SnmpAgentItems
 {
-    public static PSObject Of(FathomConfigurationCmdlet cmdlet, SnmpAgentOptions agent, string name)
+    public static PSObject Of(FathomConfigCmdlet cmdlet, SnmpAgentOptions agent, string name)
     {
         PSObject item = FathomItems.Of(agent, "Fathom.SnmpAgent", cmdlet.Session, ("Name", name));
-        // Bound as the context started it, or as the edit just bound it: the port a 0 took is what a target addresses.
+        // Bound as the config started it, or as the edit just bound it: the port a 0 took is what a target addresses.
         System.Net.IPEndPoint? endpoint = null;
         string? refused = null;
         // A Get never throws for an agent's bind: one that cannot bind is listed with why (beta PS-003).
@@ -1681,8 +1681,8 @@ internal static class SnmpAgentItems
 }
 
 /// <summary>
-/// <b>Put an agent in the context:</b> it serves from then on. What it serves is a recording, where it listens is
-/// <c>-Bind</c>, and v3 is served to the context's users at <c>-SecurityLevel</c> and above.
+/// <b>Put an agent in the config:</b> it serves from then on. What it serves is a recording, where it listens is
+/// <c>-Bind</c>, and v3 is served to the config's users at <c>-SecurityLevel</c> and above.
 /// </summary>
 /// <example>
 ///   <code>Add-SnmpAgent lab-v3 -Bind 127.0.0.1:0 -Serves ./core-1.snmprec -EngineIdFile ./lab-v3.engine -SecurityLevel AuthPriv</code>
@@ -1702,7 +1702,7 @@ public sealed class SetSnmpAgentCommand : SnmpAgentCmdlet
     private protected override bool Adding => false;
 }
 
-/// <summary><b>The agents the context serves</b>, and where each answers.</summary>
+/// <summary><b>The agents the config serves</b>, and where each answers.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpAgent")]
 [OutputType(typeof(SnmpAgentOptions))]
 public sealed class GetSnmpAgentCommand : FathomNounCmdlet
@@ -1717,12 +1717,12 @@ public sealed class GetSnmpAgentCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration options = Session.Options;
+        FathomConfig options = Session.Options;
         foreach (string name in Matching(options.Agents.Keys, Name)) WriteObject(SnmpAgentItems.Of(this, options.Agents[name], name));
     }
 }
 
-/// <summary><b>Take an agent out of the context</b>: its socket closes.</summary>
+/// <summary><b>Take an agent out of the config</b>: its socket closes.</summary>
 [Cmdlet(VerbsCommon.Remove, "SnmpAgent", SupportsShouldProcess = true, ConfirmImpact = ConfirmImpact.Medium)]
 public sealed class RemoveSnmpAgentCommand : FathomNounCmdlet
 {
@@ -1734,7 +1734,7 @@ public sealed class RemoveSnmpAgentCommand : FathomNounCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomConfiguration configuration = Written;
+        FathomConfig configuration = Written;
         if (!Present(configuration.Agents.ContainsKey(Name), "agent", Name)) return;
         if (ShouldProcess(Name, "Remove the agent and close its socket")) configuration.Agents.Remove(Name);
     }
@@ -1745,7 +1745,7 @@ public sealed class RemoveSnmpAgentCommand : FathomNounCmdlet
 /// <summary><b>When the tree asks its devices what they are:</b> at start, on a period, that many hops out.</summary>
 [Cmdlet(VerbsCommon.Set, "SnmpIdentify")]
 [OutputType(typeof(SnmpIdentifyOptions))]
-public sealed class SetSnmpIdentifyCommand : FathomConfigurationCmdlet
+public sealed class SetSnmpIdentifyCommand : FathomConfigCmdlet
 {
     /// <summary>How often to ask again.</summary>
     [Parameter]

@@ -35,7 +35,7 @@ public sealed class ConfigurationDurationTests
     [InlineData("00:00:02", 2)]
     public void A_duration_is_written_with_its_unit_or_as_a_time_span(string written, double seconds)
     {
-        FathomConfiguration bound = FathomConfiguration.Bind(Configuration(("Environments:lab:Timeout", written)));
+        FathomConfig bound = FathomConfig.Bind(Configuration(("Environments:lab:Timeout", written)));
 
         Assert.Equal(TimeSpan.FromSeconds(seconds), bound.Environments["lab"].Timeout);
     }
@@ -43,7 +43,7 @@ public sealed class ConfigurationDurationTests
     [Fact]
     public void Every_duration_key_takes_one_however_deep_it_sits()
     {
-        FathomConfiguration bound = FathomConfiguration.Bind(Configuration(
+        FathomConfig bound = FathomConfig.Bind(Configuration(
             ("Environments:lab:Interval", "30s"),
             ("Environments:lab:Scopes:dc-a:Stagger", "250ms"),
             ("Environments:lab:Scopes:dc-a:Targets:core-1:Address", "127.0.0.1:1162"),
@@ -66,7 +66,7 @@ public sealed class ConfigurationDurationTests
     public void A_number_with_no_unit_is_refused_naming_the_key_and_what_to_write(string written)
     {
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(
-            () => FathomConfiguration.Bind(Configuration(("Environments:lab:Timeout", written))));
+            () => FathomConfig.Bind(Configuration(("Environments:lab:Timeout", written))));
 
         Assert.Contains("Environments:lab:Timeout", refused.Message, StringComparison.Ordinal);
         Assert.Contains($"{written}s", refused.Message, StringComparison.Ordinal);             // the fix, in the operator's own number
@@ -76,7 +76,7 @@ public sealed class ConfigurationDurationTests
     [Fact]
     public void Zero_needs_no_unit_and_a_count_is_not_a_duration()
     {
-        FathomConfiguration bound = FathomConfiguration.Bind(Configuration(
+        FathomConfig bound = FathomConfig.Bind(Configuration(
             ("Environments:lab:Stagger", "0"),
             ("Environments:lab:Retries", "3")));
 
@@ -92,7 +92,7 @@ public sealed class ConfigurationDurationTests
         services.AddFathom(Configuration(("Environments:lab:Timeout", "2s")));
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        FathomConfiguration bound = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfiguration>>().Value;
+        FathomConfig bound = provider.GetRequiredService<Microsoft.Extensions.Options.IOptions<FathomConfig>>().Value;
 
         Assert.Equal(TimeSpan.FromSeconds(2), bound.Environments["lab"].Timeout);
     }

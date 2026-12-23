@@ -90,16 +90,16 @@ public sealed class MibClientTests
 
     /// <summary>
     /// <b>The tree mints its own clients</b>, as Azure's <c>BlobContainerClient.GetBlobClient(name)</c> does: a target the
-    /// configuration declares is a client by its name, over the target's own channel — settled reach, policies, sockets —
+    /// config declares is a client by its name, over the target's own channel — settled reach, policies, sockets —
     /// with nothing declared twice.
     /// </summary>
     [Fact]
     public async Task A_target_in_the_tree_mints_its_client()
     {
         await using ISnmpListener tray = FanTray();
-        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
+        using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("fan-1", tray.EndPoint.ToString())));
 
-        AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();
+        AcmeFanMib.Client fan = fathom.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();
 
         Assert.Equal(4200u, (await fan.GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         Assert.Equal(["acmeFanSpeed.2.5 = 4200"], await fan.WalkAsync(AcmeFanMib.AcmeFanTable).Select(sample => sample.ToString()).ToListAsync());
@@ -113,15 +113,15 @@ public sealed class MibClientTests
     public async Task A_scope_and_an_environment_mint_a_client_per_device()
     {
         await using ISnmpListener one = FanTray(), two = FanTray();
-        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Scope("dallas",
+        using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Scope("dallas",
             dallas => dallas.Target("fan-1", one.EndPoint.ToString()).Target("fan-2", two.EndPoint.ToString()))));
-        IFathomScope dallas = context.Environments["lab"]["dallas"];
+        IFathomScope dallas = fathom.Environments["lab"]["dallas"];
 
         IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();
         IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);
 
         Assert.Equal(["fan-1", "fan-2"], fans.Keys.Order());
-        Assert.Equal(["fan-1", "fan-2"], context.Environments["lab"].GetClients<AcmeFanMib.Client>().Keys.Order());
+        Assert.Equal(["fan-1", "fan-2"], fathom.Environments["lab"].GetClients<AcmeFanMib.Client>().Keys.Order());
         Assert.Equal(4200u, (await fans["fan-2"].GetAcmeFanEntryAsync(2, 5)).AcmeFanSpeed);
         Assert.Equal(4200u, tables["fan-1"][(2, 5)].AcmeFanSpeed);
     }
@@ -167,7 +167,7 @@ public sealed class MibClientTests
 
     /// <summary>
     /// <b>SNMP without the tree</b> — <c>AddHttpClient</c>'s place: <c>AddSnmp(…).AddClient&lt;T&gt;()</c> injects a client per
-    /// device the configuration declares, with no tree, plane or hosted service composed, and one client per name for the
+    /// device the config declares, with no tree, plane or hosted service composed, and one client per name for the
     /// container's life.
     /// </summary>
     [Fact]
@@ -194,7 +194,7 @@ public sealed class MibClientTests
     }
 
     /// <summary>
-    /// An injected client is a view of what its name means <i>now</i>: the configuration moves the device, and the client
+    /// An injected client is a view of what its name means <i>now</i>: the config moves the device, and the client
     /// a consumer already holds reads the device where it went.
     /// </summary>
     [Fact]
@@ -247,7 +247,7 @@ public sealed class MibClientTests
 
     /// <summary>
     /// The injection page's <c>appsettings.json</c>, read from the page as it stands and bound the way a host binds it —
-    /// the configuration registered, then <c>AddFathom()</c> — composes the tree its code-first setup declares.
+    /// the config registered, then <c>AddFathom()</c> — composes the tree its code-first setup declares.
     /// </summary>
     [Fact]
     public async Task The_appsettings_example_on_the_injection_page_composes()

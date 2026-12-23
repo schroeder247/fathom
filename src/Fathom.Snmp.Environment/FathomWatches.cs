@@ -11,7 +11,7 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// <para>
-/// The one verb has two forms, by who says how often. In a tree the configuration composed, its <c>Variables:</c> say what is
+/// The one verb has two forms, by who says how often. In a tree the config composed, its <c>Variables:</c> say what is
 /// polled and how often, so a watch names only the object and joins the poll already running; an object nothing polls is an
 /// error that names the variable to add. A part used by itself — a channel, a client, a scope composed by hand — has nobody
 /// to say it, so the call does: <c>channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30))</c>.
@@ -27,7 +27,7 @@ namespace Fathom;
 /// </remarks>
 public static class FathomWatches
 {
-    /// <summary>Watch one scalar, at every poll the configuration makes of it: <c>site.Watch(SnmpV2Mib.SysUpTime)</c>.</summary>
+    /// <summary>Watch one scalar, at every poll the config makes of it: <c>site.Watch(SnmpV2Mib.SysUpTime)</c>.</summary>
     /// <typeparam name="T">The object's type.</typeparam>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
     /// <param name="scalar">The scalar.</param>
@@ -39,7 +39,7 @@ public static class FathomWatches
         return ValuesAsync<T>(source, scalar, null, cancellationToken);
     }
 
-    /// <summary>Watch one cell of a table, at every poll the configuration makes of it.</summary>
+    /// <summary>Watch one cell of a table, at every poll the config makes of it.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
@@ -54,7 +54,7 @@ public static class FathomWatches
         return ValuesAsync<T>(source, new SnmpObjectReference(column.Instance(index).Value), null, cancellationToken);
     }
 
-    /// <summary>Watch one cell of a table, its row named by its typed key, at every poll the configuration makes of it.</summary>
+    /// <summary>Watch one cell of a table, its row named by its typed key, at every poll the config makes of it.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
@@ -66,7 +66,7 @@ public static class FathomWatches
         where TRow : IMibRow<TRow>
         => source.Watch(column, key.Index, cancellationToken);
 
-    /// <summary>Watch a table, at every poll the configuration makes of it: each poll's rows, bound to <typeparamref name="TRow"/>. A row is yielded when its walk has passed it — at the next poll for a live stream.</summary>
+    /// <summary>Watch a table, at every poll the config makes of it: each poll's rows, bound to <typeparamref name="TRow"/>. A row is yielded when its walk has passed it — at the next poll for a live stream.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
     /// <param name="table">The table.</param>
@@ -79,7 +79,7 @@ public static class FathomWatches
         return SamplesAsync(source, table, null, cancellationToken).RowsAsync(table, cancellationToken);
     }
 
-    /// <summary>Watch any object by name or OID, at every poll the configuration makes of it: the samples as they are read, a device that failed to answer included.</summary>
+    /// <summary>Watch any object by name or OID, at every poll the config makes of it: the samples as they are read, a device that failed to answer included.</summary>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
     /// <param name="object">The object: a scalar, a cell, a column, a table or a branch.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
@@ -93,7 +93,7 @@ public static class FathomWatches
     /// <param name="scalar">The scalar.</param>
     /// <param name="every">How often to read it.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
-    /// <exception cref="InvalidOperationException">The configuration composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
     public static IAsyncEnumerable<SnmpValueSample<T>> Watch<T>(this ISnmpQueryable source, MibScalar<T> scalar, TimeSpan every, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(scalar);
@@ -108,7 +108,7 @@ public static class FathomWatches
     /// <param name="index">The row's INDEX.</param>
     /// <param name="every">How often to read it.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
-    /// <exception cref="InvalidOperationException">The configuration composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
     public static IAsyncEnumerable<SnmpValueSample<T>> Watch<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, Oid index, TimeSpan every, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
@@ -124,7 +124,7 @@ public static class FathomWatches
     /// <param name="key">The row, by its INDEX values.</param>
     /// <param name="every">How often to read it.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
-    /// <exception cref="InvalidOperationException">The configuration composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
     public static IAsyncEnumerable<SnmpValueSample<T>> Watch<TRow, T>(this ISnmpQueryable source, MibColumn<TRow, T> column, MibRowKey<TRow> key, TimeSpan every, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
         => source.Watch(column, key.Index, every, cancellationToken);
@@ -135,7 +135,7 @@ public static class FathomWatches
     /// <param name="table">The table.</param>
     /// <param name="every">How often to read it.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
-    /// <exception cref="InvalidOperationException">The configuration composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
     public static IAsyncEnumerable<SnmpRowSample<TRow>> Watch<TRow>(this ISnmpQueryable source, MibTable<TRow> table, TimeSpan every, CancellationToken cancellationToken = default)
         where TRow : IMibRow<TRow>
     {
@@ -148,11 +148,11 @@ public static class FathomWatches
     /// <param name="object">The object: a scalar, a cell, a column, a table or a branch.</param>
     /// <param name="every">How often to read it.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
-    /// <exception cref="InvalidOperationException">The configuration composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
     public static IAsyncEnumerable<SnmpVariableSample> Watch(this ISnmpQueryable source, SnmpObjectReference @object, TimeSpan every, CancellationToken cancellationToken = default)
         => SamplesAsync(source, @object, every, cancellationToken);
 
-    /// <summary>Watch everything the configuration polls here and beneath.</summary>
+    /// <summary>Watch everything the config polls here and beneath.</summary>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
     /// <exception cref="InvalidOperationException">No variable beneath <paramref name="source"/> polls it; the message says which to add. Thrown as the watch starts.</exception>
@@ -195,7 +195,7 @@ public static class FathomWatches
         {
             case IFathomNode node when Configured(node):
                 throw new InvalidOperationException(
-                    $"the configuration composed '{Name(source)}', so its variables say what is polled and how often. Watch({asked.Name}) with no interval joins that poll"
+                    $"the config composed '{Name(source)}', so its variables say what is polled and how often. Watch({asked.Name}) with no interval joins that poll"
                     + $"{(Leaves(node, asked) ? "" : $"; nothing polls it yet, so add `Variables: [ {{ Objects: [{asked.Name}], Interval: {every} }} ]`")}. A channel to the device can be watched as often as you like.");
             case IFathomPollable tree:
                 return tree.Watch(plan);
@@ -209,7 +209,7 @@ public static class FathomWatches
         }
     }
 
-    // Composed from a configuration, or a view of nodes that were. Asked of the tree, not of the section: AddFathom(f => ...) says
+    // Composed from a config, or a view of nodes that were. Asked of the tree, not of the section: AddFathom(f => ...) says
     // the same graph in code, and its nodes have no section (beta DEV-006).
     private static bool Configured(IFathomNode node) => node switch
     {
@@ -228,7 +228,7 @@ public static class FathomWatches
         string variable = asked?.Name ?? "sysUpTime";
         return new InvalidOperationException(source is IFathomNode node && Configured(node)
             ? $"nothing polls {what} at '{Name(source)}' or beneath it, so there is no poll to watch. Add `Variables: [ {{ Objects: [{variable}] }} ]` to it, or to a level above it"
-            : $"'{Name(source)}' was not composed from a configuration, so nothing says how often to read {what}: say it in the call, Watch({variable}, TimeSpan.FromSeconds(30))");
+            : $"'{Name(source)}' was not composed from a config, so nothing says how often to read {what}: say it in the call, Watch({variable}, TimeSpan.FromSeconds(30))");
     }
 
     private static string Name(ISnmpQueryable source) => source switch

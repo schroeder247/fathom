@@ -32,7 +32,7 @@ public sealed class AnomalyTests
         Assert.DoesNotContain(found, a => a.Measurement.Target == "quiet");
     }
 
-    /// <summary>The <c>spikes</c> sink, named in the configuration, scores what the plane admits and logs each spike.</summary>
+    /// <summary>The <c>spikes</c> sink, named in the config, scores what the plane admits and logs each spike.</summary>
     [Fact]
     public async Task The_spikes_sink_scores_the_plane()
     {
@@ -40,8 +40,8 @@ public sealed class AnomalyTests
         var status = new System.Collections.Concurrent.ConcurrentDictionary<string, long>();
         status["core-1"] = 100;
         await using ISnmpListener agent = new SnmpTwinAgent(status).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("hrStorageUsed.1", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("storage", w => w.WithSinks("odd"))
@@ -52,9 +52,9 @@ public sealed class AnomalyTests
                 services.AddFakeLogging();
                 services.AddFathomAnalysis();
             });
-        await context.StartAsync();
-        FakeLogCollector log = context.Services.GetRequiredService<FakeLogCollector>();
-        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        await fathom.StartAsync();
+        FakeLogCollector log = fathom.Services.GetRequiredService<FakeLogCollector>();
+        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
 
         for (int tick = 0; tick < 30; tick++)
         {

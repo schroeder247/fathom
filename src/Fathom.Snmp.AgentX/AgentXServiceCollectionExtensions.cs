@@ -110,7 +110,7 @@ public static class SnmpAgentXServiceCollectionExtensions
 }
 
 /// <summary>A master that names no agent extends the only one the configuration declares.</summary>
-internal sealed class AgentXOptionsDefaults(IOptionsMonitor<FathomConfiguration> fathom) : IPostConfigureOptions<SnmpAgentXOptions>
+internal sealed class AgentXOptionsDefaults(IOptionsMonitor<FathomConfig> fathom) : IPostConfigureOptions<SnmpAgentXOptions>
 {
     public void PostConfigure(string? name, SnmpAgentXOptions options)
     {
@@ -123,7 +123,7 @@ internal sealed class AgentXOptionsDefaults(IOptionsMonitor<FathomConfiguration>
 /// <c>Fathom:AgentX</c>, checked when the host starts, each failure naming its key: the master's agent and addresses, and
 /// each subagent's master, subtrees and what it serves.
 /// </summary>
-internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfiguration> fathom, IServiceProvider provider) : IValidateOptions<SnmpAgentXOptions>
+internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfig> fathom, IServiceProvider provider) : IValidateOptions<SnmpAgentXOptions>
 {
     public ValidateOptionsResult Validate(string? name, SnmpAgentXOptions options)
     {
@@ -149,7 +149,7 @@ internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfiguratio
             {
                 failures.Add(unreadable.Message);
             }
-            HashSet<string> declared = master.NotificationTargets.Count == 0 ? [] : [.. FathomConfiguration.Settled(fathom.CurrentValue, provider.GetRequiredService<IFathomSecretProtector>()).Select(one => one.Target.Name)];
+            HashSet<string> declared = master.NotificationTargets.Count == 0 ? [] : [.. FathomConfig.Settled(fathom.CurrentValue, provider.GetRequiredService<IFathomSecretProtector>()).Select(one => one.Target.Name)];
             foreach (string target in master.NotificationTargets)
                 if (!declared.Contains(target, StringComparer.OrdinalIgnoreCase))
                     failures.Add($"Fathom:AgentX:Master:NotificationTargets: no target is named '{target}' (Fathom:Targets)");

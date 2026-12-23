@@ -12,7 +12,7 @@ namespace Fathom;
 /// not the first listener: every question is put to the one bound now (design review DI-03).
 /// </summary>
 /// <remarks>
-/// The view owns nothing: the factory binds and closes the agent with the configuration and the container, so disposing
+/// The view owns nothing: the factory binds and closes the agent with the config and the container, so disposing
 /// the view ends nothing, as disposing an injected channel does not. Safe from any thread.
 /// </remarks>
 internal sealed class FathomNamedListener : ISnmpListener
@@ -45,7 +45,7 @@ internal sealed class FathomNamedListener : ISnmpListener
 /// <summary>
 /// <b>The receiver a name means, as a stream that follows it</b>: what
 /// <c>[FromKeyedServices("traps")] ISnmpNotificationReceiver</c> injects. One <c>await foreach</c> reads the name for
-/// as long as the configuration declares it: when a change moves the receiver to another socket the stream carries on
+/// as long as the config declares it: when a change moves the receiver to another socket the stream carries on
 /// from the new one, and it ends when the name is no longer declared or the container closes (design review DI-03).
 /// </summary>
 /// <remarks>
@@ -97,7 +97,7 @@ internal sealed class FathomNamedReceiver : ISnmpNotificationReceiver
                 }
             }
 
-            // That receiver closed: the configuration moved the name, and the next one is the factory's to open.
+            // That receiver closed: the config moved the name, and the next one is the factory's to open.
             cancellationToken.ThrowIfCancellationRequested();
         }
     }

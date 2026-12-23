@@ -88,7 +88,7 @@ public sealed class MetricsTests
         Assert.Equal(silent ? FathomErrorType.Timeout : null, tick.Tags.GetValueOrDefault(FathomTelemetryNames.TagErrorType));
     }
 
-    /// <summary>The word is the configuration's, and a tree already composed takes it when it changes.</summary>
+    /// <summary>The word is the config's, and a tree already composed takes it when it changes.</summary>
     [Fact]
     public async Task The_configuration_says_whether_metrics_name_each_device_and_a_running_tree_follows()
     {
@@ -99,13 +99,13 @@ public sealed class MetricsTests
         FathomEnvironmentMetrics metrics = services.GetRequiredService<FathomEnvironmentMetrics>();
         Assert.True(metrics.PerDevice);
 
-        root.Reconcile(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", "10.0.0.1")));
+        root.Reconcile(new FathomConfig().Environment("lab", lab => lab.Target("core-1", "10.0.0.1")));
 
         Assert.False(metrics.PerDevice);
     }
 
     /// <summary>
-    /// A changed configuration that is refused is measured with why, beside the ones that were taken: the reload is the
+    /// A changed config that is refused is measured with why, beside the ones that were taken: the reload is the
     /// one thing here with no container to ask for a meter, so it is heard by the meter's name.
     /// </summary>
     [Fact]
@@ -114,7 +114,7 @@ public sealed class MetricsTests
         List<string?> reloads = [];
         using var listener = new MeterListener
         {
-            InstrumentPublished = (instrument, listening) => { if (instrument.Name == FathomTelemetryNames.ConfigurationReloadDuration) listening.EnableMeasurementEvents(instrument); },
+            InstrumentPublished = (instrument, listening) => { if (instrument.Name == FathomTelemetryNames.ConfigReloadDuration) listening.EnableMeasurementEvents(instrument); },
         };
         listener.SetMeasurementEventCallback<double>((_, _, tags, _) =>
         {
@@ -125,7 +125,7 @@ public sealed class MetricsTests
         listener.Start();
         var source = new Microsoft.Extensions.Configuration.Memory.MemoryConfigurationSource { InitialData = [new("Environments:lab:Targets:core-1:Address", "10.0.0.1")] };
         Microsoft.Extensions.Configuration.IConfigurationRoot configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Add(source).Build();
-        await using FathomContext context = FathomContext.From(configuration);
+        await using FathomHost fathom = FathomHost.From(configuration);
 
         configuration["Environments:lab:Targets:core-1:Adress"] = "10.0.0.2";                                    // no such key
         configuration.Reload();
@@ -170,7 +170,7 @@ public sealed class MetricsTests
             .BuildServiceProvider();
         _ = services.GetRequiredService<FathomDataPlane>();
         SmiImporter.Import([]);
-        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(FathomConfiguration).Assembly.GetType("Fathom.FathomHostingTelemetry", throwOnError: true)!.TypeHandle);
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(FathomConfig).Assembly.GetType("Fathom.FathomHostingTelemetry", throwOnError: true)!.TypeHandle);
 
         string[] named = [.. typeof(FathomTelemetryNames).GetFields()
             .Where(field => field.IsLiteral && field.Name != nameof(FathomTelemetryNames.All) && !field.Name.StartsWith("Tag", StringComparison.Ordinal) && !field.Name.StartsWith("Span", StringComparison.Ordinal) && !field.Name.StartsWith("Event", StringComparison.Ordinal))

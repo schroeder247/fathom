@@ -17,15 +17,15 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed class AnnotatedBoundsTests
 {
-    private static ValidateOptionsResult Validate(FathomConfiguration options)
+    private static ValidateOptionsResult Validate(FathomConfig options)
         => new ServiceCollection()
             .AddFathom()
             .BuildValidated()
-            .GetServices<IValidateOptions<FathomConfiguration>>()
+            .GetServices<IValidateOptions<FathomConfig>>()
             .Select(validator => validator.Validate(null, options))
             .FirstOrDefault(result => result.Failed) ?? ValidateOptionsResult.Success;
 
-    private static void Refused(FathomConfiguration options, string key, string? says = null)
+    private static void Refused(FathomConfig options, string key, string? says = null)
     {
         ValidateOptionsResult result = Validate(options);
 
@@ -39,24 +39,24 @@ public sealed class AnnotatedBoundsTests
     [InlineData(4097)]
     [InlineData(5_000_000)]
     public void An_agents_Concurrency_outside_1_to_4096_is_refused_naming_the_agent(int concurrency)
-        => Refused(new FathomConfiguration().Agent("edge", agent => { agent.Bind = "127.0.0.1:0"; agent.Concurrency = concurrency; }), "Fathom:Agents:edge");
+        => Refused(new FathomConfig().Agent("edge", agent => { agent.Bind = "127.0.0.1:0"; agent.Concurrency = concurrency; }), "Fathom:Agents:edge");
 
     [Fact]
     public void An_agents_Concurrency_inside_the_range_is_taken()
-        => Assert.False(Validate(new FathomConfiguration().Agent("edge", agent => { agent.Bind = "127.0.0.1:0"; agent.Concurrency = 64; })).Failed);
+        => Assert.False(Validate(new FathomConfig().Agent("edge", agent => { agent.Bind = "127.0.0.1:0"; agent.Concurrency = 64; })).Failed);
 
     [Fact]
     public void An_agent_with_no_Bind_is_refused_naming_the_agent()
-        => Refused(new FathomConfiguration().Agent("edge", agent => agent.Bind = " "), "Fathom:Agents:edge: ", "an agent needs a Bind");
+        => Refused(new FathomConfig().Agent("edge", agent => agent.Bind = " "), "Fathom:Agents:edge: ", "an agent needs a Bind");
 
     [Fact]
     public void A_receiver_with_no_Bind_is_refused_naming_the_receiver()
-        => Refused(new FathomConfiguration().Receiver("traps", receiver => receiver.Bind = string.Empty), "Fathom:Receivers:traps: ", "a receiver needs a Bind");
+        => Refused(new FathomConfig().Receiver("traps", receiver => receiver.Bind = string.Empty), "Fathom:Receivers:traps: ", "a receiver needs a Bind");
 
     [Fact]
     public void A_user_with_no_Name_is_refused_naming_where_it_is()
     {
-        var options = new FathomConfiguration { Security = new SnmpSecurityOptions() };
+        var options = new FathomConfig { Security = new SnmpSecurityOptions() };
         options.Security.Users.Add(new SnmpUserOptions { Name = string.Empty });
 
         Refused(options, "Fathom:Security:Users:0: ", "a USM user needs a Name");
@@ -67,7 +67,7 @@ public sealed class AnnotatedBoundsTests
     [InlineData(17)]
     public void A_policys_Retries_outside_0_to_16_is_refused_naming_the_policy(int retries)
     {
-        var options = new FathomConfiguration();
+        var options = new FathomConfig();
         options.Policies["strict"] = new FathomPolicyOptions { Set = new FathomPolicySetOptions { Retries = retries } };
 
         Refused(options, "Fathom:Policies:strict:Set");
@@ -77,7 +77,7 @@ public sealed class AnnotatedBoundsTests
     [InlineData(-1)]
     [InlineData(17)]
     public void A_levels_Retries_outside_0_to_16_is_refused_naming_the_level(int retries)
-        => Refused(new FathomConfiguration().Environment("lab", lab => lab.Retries = retries), "Fathom:Environments:lab:Retries");
+        => Refused(new FathomConfig().Environment("lab", lab => lab.Retries = retries), "Fathom:Environments:lab:Retries");
 
     /// <summary>
     /// The reflective validator (<c>ValidateDataAnnotations</c>) is gone: it needs unreferenced code, and it saw
@@ -86,6 +86,6 @@ public sealed class AnnotatedBoundsTests
     [Fact]
     public void Nothing_validates_the_graph_by_reflection()
         => Assert.DoesNotContain(
-            new ServiceCollection().AddFathom().BuildValidated().GetServices<IValidateOptions<FathomConfiguration>>(),
+            new ServiceCollection().AddFathom().BuildValidated().GetServices<IValidateOptions<FathomConfig>>(),
             validator => validator.GetType().Name.StartsWith("DataAnnotationValidateOptions", StringComparison.Ordinal));
 }

@@ -47,7 +47,7 @@ public sealed class FathomLogTap : IFathomSampleSink
             // Each rule is judged on its own: a When that throws for this sample -- a text rule asking a number of a
             // string -- is that rule's failure, said once, and neither ends the tap nor silences the rules beside it.
             try { matched = _logger.IsEnabled(rule.Level) && rule.When(sample); }
-#pragma warning disable CA1031 // a rule is the configuration's code; whatever it throws is reported, never the tap's end
+#pragma warning disable CA1031 // a rule is the config's code; whatever it throws is reported, never the tap's end
             catch (Exception failure) when (failure is not OperationCanceledException)
 #pragma warning restore CA1031
             {

@@ -17,8 +17,8 @@ public sealed class SectionVerbTests
     {
         Type[] rows =
         [
-            .. new[] { typeof(FathomConfiguration).Assembly, typeof(SnmpEngine).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
-                .Where(type => type == typeof(FathomConfiguration) || type.Name.EndsWith("Options", StringComparison.Ordinal))
+            .. new[] { typeof(FathomConfig).Assembly, typeof(SnmpEngine).Assembly }.SelectMany(assembly => assembly.GetExportedTypes())
+                .Where(type => type == typeof(FathomConfig) || type.Name.EndsWith("Options", StringComparison.Ordinal))
                 .SelectMany(type => type.GetProperties())
                 .Select(property => property.PropertyType)
                 .Where(type => type.IsGenericType && type.GetGenericTypeDefinition() == typeof(IDictionary<,>)
@@ -34,6 +34,6 @@ public sealed class SectionVerbTests
     [Fact]
     public void Only_a_named_section_takes_them()
         => Assert.All(
-            typeof(FathomConfigurationExtensions).GetMethods().Where(method => method.Name == "Add" && method.IsGenericMethodDefinition),
+            typeof(FathomConfigExtensions).GetMethods().Where(method => method.Name == "Add" && method.IsGenericMethodDefinition),
             add => Assert.Contains(typeof(IFathomNamedOptions), add.GetGenericArguments()[0].GetGenericParameterConstraints()));
 }

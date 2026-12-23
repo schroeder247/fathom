@@ -10,18 +10,18 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The targets the context holds.
+The targets the config holds.
 
 ## SYNTAX
 
 ```
-Get-SnmpTarget [[-Name] <String[]>] [-Environment <String>] [-Scope <String>] [-Context <FathomContext>]
+Get-SnmpTarget [[-Name] <String[]>] [-Environment <String>] [-Scope <String>] [-Config <FathomHost>]
  [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpTarget lists the targets the configuration declares, at every depth, as the context now has them: each with its Name, Environment, Scope and Context, credentials withheld. These are the configuration's words; `(Get-FathomContext).Environments.Targets` is the tree the context composed from them. Pipe one into Set-SnmpTarget, Remove-SnmpTarget or a read.
+Get-SnmpTarget lists the targets the config declares, at every depth, as the config now has them: each with its Name, Environment, Scope and Config, credentials withheld. These are the words as written; `(Get-FathomConfig).Environments.Targets` is the tree composed from them. Pipe one into Set-SnmpTarget, Remove-SnmpTarget or a read.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -39,7 +39,7 @@ core-1 lab         dc-a  127.0.0.1:1161
 core-2 lab         dc-a  127.0.0.1:1162
 ```
 
-Every target the configuration declares, and where.
+Every target the config declares, and where.
 
 ### EXAMPLE 2
 ```powershell
@@ -53,7 +53,7 @@ core-1 sysName.0 core-1
 core-2 sysName.0 core-2
 ```
 
-A target pipes into a read by its name, each read with the words the context gives it.
+A target pipes into a read by its name, each read with the words the config gives it.
 
 ## PARAMETERS
 
@@ -102,17 +102,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

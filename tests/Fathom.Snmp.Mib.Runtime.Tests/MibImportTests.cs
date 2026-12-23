@@ -9,7 +9,7 @@ namespace Fathom.Mib.Runtime.Tests;
 /// <summary>
 /// <b>A vendor's MIBs come as a set.</b> The objects hang under the vendor's SMI module, their types come from the
 /// vendor's TC module, and the MIB an operator wants imports both. Compiling it finds the other two among the files
-/// beside it (or the files the configuration names), places it against them, and hashes them into its manifest.
+/// beside it (or the files the config names), places it against them, and hashes them into its manifest.
 /// </summary>
 [Collection(MibCaches.Collection)]
 public sealed class MibImportTests
@@ -102,8 +102,8 @@ public sealed class MibImportTests
         string fans = Path.Combine(folder, "ACME-FAN-MIB.mib");
 
         MibAssemblyManifest manifest = new MibAssemblyCompiler().Compile(fans);
-        using FathomContext context = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(fans)));
-        MibTypes types = context.Services.GetRequiredService<MibTypes>();
+        using FathomHost fathom = FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Modules.Add(fans)));
+        MibTypes types = fathom.Services.GetRequiredService<MibTypes>();
 
         Assert.Equal(["ACME-FAN-MIB"], manifest.Modules);                                           // its own classes only
         Assert.Equal(
@@ -128,9 +128,9 @@ public sealed class MibImportTests
         string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc), ("ACME-FAN-MIB.mib", Fans));
         string fans = Path.Combine(folder, "ACME-FAN-MIB.mib");
         new MibAssemblyCompiler().Compile(fans);
-        using FathomContext context = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Modules.Add(fans)));
+        using FathomHost fathom = FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Modules.Add(fans)));
 
-        MibModuleReference module = context.Services.GetRequiredService<MibTypes>()["ACME-FAN-MIB"].Module;
+        MibModuleReference module = fathom.Services.GetRequiredService<MibTypes>()["ACME-FAN-MIB"].Module;
         MibNode status = Assert.Single(module, node => node.Name == "acmeFanStatus");
 
         Assert.Equal(Oid.Parse("1.3.6.1.4.1.9999.1.2.1.1.2"), status.Oid);                           // placed under ACME-SMI's acmeProducts
@@ -173,10 +173,10 @@ public sealed class MibImportTests
         string tc = Path.Combine(Folder(("ACME-TC.mib", Tc)), "ACME-TC.mib");
         string fans = Path.Combine(Folder(("ACME-FAN-MIB.mib", Fans)), "ACME-FAN-MIB.mib");
 
-        using FathomContext context = FathomContext.From(
-            new FathomConfiguration().WithMibs(mibs => { mibs.Modules.Add(smi); mibs.Modules.Add(tc); mibs.Modules.Add(fans); }),
+        using FathomHost fathom = FathomHost.From(
+            new FathomConfig().WithMibs(mibs => { mibs.Modules.Add(smi); mibs.Modules.Add(tc); mibs.Modules.Add(fans); }),
             services => services.AddSnmpMibCompiler());
-        MibTypes types = context.Services.GetRequiredService<MibTypes>();
+        MibTypes types = fathom.Services.GetRequiredService<MibTypes>();
 
         Assert.True(types.TryGetTable(Oid.Parse("1.3.6.1.4.1.9999.1.2.1"), out _), string.Join(", ", types.Keys));
     }

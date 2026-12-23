@@ -36,25 +36,25 @@ internal static class Composition
     }
 
     [ConfigurationExample("composition-through-configuration")]
-    public static FathomConfiguration ThroughConfiguration()
+    public static FathomConfig ThroughConfiguration()
     {
         #region composition-through-configuration
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .Variable("sysUpTime", up => up.WithInterval(TimeSpan.FromSeconds(10)))      // what every target beneath pulls
                 .Scope("dc-a", scope => scope
                     .Target("core-1", "10.0.0.1")
                     .Target("core-2", "10.0.0.2")));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task ContextAsync(FathomConfiguration configuration)
+    public static async Task ContextAsync(FathomConfig config)
     {
-        #region composition-context
-        await using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
-        await foreach (SnmpVariableSample sample in context.Plane!) Console.WriteLine(sample);
+        #region composition-host
+        await using FathomHost fathom = FathomHost.From(config);
+        await fathom.StartAsync();
+        await foreach (SnmpVariableSample sample in fathom.Plane!) Console.WriteLine(sample);
         #endregion
     }
 

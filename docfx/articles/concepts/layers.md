@@ -2,17 +2,17 @@
 
 Fathom is built the way .NET's own clients are. One engine per process owns everything expensive, as one
 `SocketsHttpHandler` does behind every `HttpClient`. Channels and module clients are cheap views minted from it, as typed
-`HttpClient`s and gRPC clients are. A container composes them from one configuration graph. Everything that watches an
+`HttpClient`s and gRPC clients are. A container composes them from one config graph. Everything that watches an
 estate as a tree is a service on top, never underneath.
 
 ```mermaid
 flowchart TB
     subgraph Environment["Fathom.Snmp.Environment"]
-        CTX["FathomContext · AddFathom()"] --> TREE["the tree: environments, scopes, targets"]
+        CTX["FathomHost · AddFathom()"] --> TREE["the tree: environments, scopes, targets"]
         TREE --> PLANE["monitors · the data plane · watches · policies · sinks"]
     end
     subgraph Hosting["Fathom.Snmp.Hosting"]
-        ADD["AddSnmp() · AddClient&lt;T&gt;()"] --> GRAPH["FathomConfiguration: the one graph"]
+        ADD["AddSnmp() · AddClient&lt;T&gt;()"] --> GRAPH["FathomConfig: the one graph"]
         GRAPH --> KEYED["keyed ISnmpChannel and module clients, by device name"]
     end
     subgraph Core["Fathom.Snmp.Core"]
@@ -43,7 +43,7 @@ handler.
 
 ## One graph
 
-`FathomConfiguration` is the one description of what exists: devices, environments, MIBs, agents, receivers, watches,
+`FathomConfig` is the one description of what exists: devices, environments, MIBs, agents, receivers, watches,
 policies, sinks. A YAML or JSON file, `appsettings.json` or code all bind to it, and every face reads it the same
 way. `AddSnmp()` composes the engine, the factory and a keyed channel and client for each declared device from it.
 `AddFathom()` adds the tree from the same graph, and a keyed client then reads over the tree's own channel.

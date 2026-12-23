@@ -15,12 +15,12 @@ A name to its OID, or an OID to the name it means.
 ## SYNTAX
 
 ```
-Resolve-SnmpName [-Name] <String> [-Context <FathomContext>] [<CommonParameters>]
+Resolve-SnmpName [-Name] <String> [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Resolve-SnmpName translates through the context's MIB, both ways and with no device. A descriptor (`sysName`), an instance name (`sysName.0`, `ifDescr.1`) or a module-qualified name (`IF-MIB::ifDescr.2`) gives its dotted OID; a dotted OID gives the name the MIB knows it by, with its instance (`sysName.0`). An OID beneath no node the MIB defines is named by its nearest defined ancestor with the rest of the arcs after it (`enterprises.99999.7.1`), so the answer always says how much of it the MIB knows.
+Resolve-SnmpName translates through the config's MIB, both ways and with no device. A descriptor (`sysName`), an instance name (`sysName.0`, `ifDescr.1`) or a module-qualified name (`IF-MIB::ifDescr.2`) gives its dotted OID; a dotted OID gives the name the MIB knows it by, with its instance (`sysName.0`). An OID beneath no node the MIB defines is named by its nearest defined ancestor with the rest of the arcs after it (`enterprises.99999.7.1`), so the answer always says how much of it the MIB knows.
 
 Names pipe in. A name no loaded MIB defines is an error record naming it, so a list of names resolves the ones it can and reports the rest. Import-SnmpMib adds modules, and with them names. The lab the examples below run against is described in about_Fathom.
 
@@ -97,7 +97,7 @@ The OIDs a walk returns, named back: the same translation each sample's Object a
 ## PARAMETERS
 
 ### -Name
-A descriptor, an instance name (`sysName.0`), a module-qualified name (`IF-MIB::ifDescr.2`), or a dotted OID. Tab-completes from the context's MIB; strings pipe in, and so does any object with a Name property.
+A descriptor, an instance name (`sysName.0`), a module-qualified name (`IF-MIB::ifDescr.2`), or a dotted OID. Tab-completes from the config's MIB; strings pipe in, and so does any object with a Name property.
 
 ```yaml
 Type: String
@@ -111,17 +111,17 @@ Accept pipeline input: True (ByPropertyName, ByValue)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

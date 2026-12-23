@@ -15,13 +15,13 @@ Read a `.snmprec` recording â€” Export-SnmpSnapshot's, snmpsim's or LibreNMS's â
 ## SYNTAX
 
 ```
-Import-SnmpSnapshot [-Path] <String> [-Context <FathomContext>] [<CommonParameters>]
+Import-SnmpSnapshot [-Path] <String> [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Import-SnmpSnapshot reads a recording in snmpsim's `.snmprec` format and returns what it holds as one SnmpVariableSet:
-the variables by OID, named through the context's MIB, read by name with `Get[T]` as any read's set is. A recording made
+the variables by OID, named through the config's MIB, read by name with `Get[T]` as any read's set is. A recording made
 by Export-SnmpSnapshot, by `fathom snapshot`, by snmpsim's `snmprec` or kept in LibreNMS's test data reads the same
 way. A path that does not exist is a non-terminating error (`PathNotFound`) naming it; a line that is not
 `OID|TAG|VALUE`, or names one of snmpsim's variation modules (whose values move, where a recording here is a still
@@ -75,17 +75,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

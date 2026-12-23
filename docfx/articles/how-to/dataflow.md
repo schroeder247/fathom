@@ -6,8 +6,8 @@ This page is how the SDK's streams meet those.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context` whose configuration
-gives a level `Variables:` so `context.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom` whose config
+gives a level `Variables:` so `fathom.Plane` exists, plus `using System.Threading.Channels;` and, for §4,
 `using System.Threading.Tasks.Dataflow;` (TPL Dataflow ships with .NET; no package).
 
 - **Minimum:** one `FathomDataPlane` and async LINQ.
@@ -18,7 +18,7 @@ gives a level `Variables:` so `context.Plane` exists, plus `using System.Threadi
 
 <!-- snippet: dataflow-head -->
 ```csharp
-FathomDataPlane plane = context.Plane!;
+FathomDataPlane plane = fathom.Plane!;
 
 await foreach (SnmpVariableSample sample in plane
     .Where(sample => sample.Object.Name.StartsWith("ifInOctets", StringComparison.Ordinal))
@@ -76,7 +76,7 @@ await foreach (SnmpVariableSample sample in plane.Where("Object.Name == \"ifInOc
     Console.WriteLine($"{sample.Target} {sample}");
 ```
 
-A watch's `Rules:` in the configuration are the same predicates, applied by the hosted plane and logged at the rule's
+A watch's `Rules:` in the config are the same predicates, applied by the hosted plane and logged at the rule's
 level (event 1010) — see the [Cookbook](../cookbook.md), recipe 24.
 
 ## 4. Fan out into a graph you own

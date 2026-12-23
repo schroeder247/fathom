@@ -155,7 +155,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
             throw new MibCompileException(modules[0],
                 $"{string.Join(", ", modules)} imports {string.Join(", ", imports.Missing)}, which no file in {imports.Searched} defines, and "
                 + $"{unplaced.Count} of its definitions hang under it ({string.Join(", ", unplaced.Order(StringComparer.Ordinal).Take(5))}{(unplaced.Count > 5 ? ", ..." : "")}): "
-                + "put the MIB that defines it beside this one, or name it in the configuration's Mibs");
+                + "put the MIB that defines it beside this one, or name it in the config's Mibs");
         var corpus = new MibModuleEmitter.CorpusIndex([.. placed, .. shipped]);
         var classes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         CSharpParseOptions options = CSharpParseOptions.Default.WithLanguageVersion(LanguageVersion.Latest);
@@ -418,7 +418,7 @@ internal sealed partial record MibImports(IReadOnlyList<SmiParsedModule> Modules
 
         string folder = Path.GetDirectoryName(path)!;
         string[] candidates = [.. (search ?? MibDirectoryLoader.Files(folder)).Select(Path.GetFullPath).Where(file => !string.Equals(file, path, StringComparison.Ordinal) && File.Exists(file)).Distinct(StringComparer.Ordinal)];
-        string searched = search is null ? folder : $"the {candidates.Length} file(s) the configuration names";
+        string searched = search is null ? folder : $"the {candidates.Length} file(s) the config names";
         var byModule = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string candidate in candidates)
             foreach (string module in ModulesIn(candidate)) byModule.TryAdd(module, candidate);
@@ -492,11 +492,11 @@ public static class MibAssemblyAudit
         => new(module, $"{module}'s compiled assembly was refused before signing: {why}, which no MIB's types need");
 }
 
-/// <summary>Registering the MIB compiler, so a context compiles its configuration's MIB text into types at start.</summary>
+/// <summary>Registering the MIB compiler, so a host compiles its config's MIB text into types at start.</summary>
 public static class FathomMibCompilerServiceCollectionExtensions
 {
     /// <summary>
-    /// Compile the MIB text the configuration's <c>Mibs:</c> section names into the user's cache when an entry is
+    /// Compile the MIB text the config's <c>Mibs:</c> section names into the user's cache when an entry is
     /// missing or stale, so its modules are types (<see cref="MibTypes"/>) as well as names.
     /// </summary>
     /// <param name="services">The collection.</param>

@@ -10,27 +10,27 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Add MIB modules to the context from a file or a directory, so their names resolve and complete, compiled into types the cmdlets hand back.
+Add MIB modules to the config from a file or a directory, so their names resolve and complete, compiled into types the cmdlets hand back.
 
 ## SYNTAX
 
 ```
-Import-SnmpMib [-Path] <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Context <FathomContext>] [<CommonParameters>]
+Import-SnmpMib [-Path] <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 
-Import-SnmpMib -LiteralPath <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Context <FathomContext>] [<CommonParameters>]
+Import-SnmpMib -LiteralPath <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Import-SnmpMib adds a `.mib` file, or a directory of them, to the context. The import is a word in the configuration — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the context takes it in place, as it takes any change: its file is still followed, its receivers and polls run on, and with -Context it is that context the import changes and not the session's. What the runspace resolves is always what its configuration says and `(Get-FathomContext).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the modules are read once, after the last. In a configuration file the same words are the `Mibs` section's `Modules` and `Directories` lists.
+Import-SnmpMib adds a `.mib` file, or a directory of them, to the config. The import is a word in the config — `Mibs.Modules` gains the file, or `Mibs.Directories` the directory — and the config takes it in place, as it takes any change: its file is still followed, its receivers and polls run on, and with -Config it is that config the import changes and not the session's. What the runspace resolves is always what its config says and `(Get-FathomConfig).Options.Mibs` shows it. Files pipe in from Get-ChildItem, or a wildcard names them (`-Path ./mibs/*.mib`); however many there are, the modules are read once, after the last. In a config file the same words are the `Mibs` section's `Modules` and `Directories` lists.
 
-Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.<MODULE>.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key; the configuration gains the MIB file's path, never the assembly's, and the assembly is found from it. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same configuration file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the context stays as it was; in a directory it is a warning and the rest import. A definition the parser cannot read (an OID assignment not written `::= { parent n }`) means the file does not compile, said at its line; what compiles but deserves a look (a string closed where the author forgot to, a module it imports that no file defines) is a warning at the file and line.
+Each file is also compiled into the module's types, by the same emitter the SDK's build uses for the modules it ships: parse, generate, compile, sign, each a stage of the progress bar, naming the module. The compiled assembly, `Fathom.Mibs.<MODULE>.dll`, goes into the -Scope's cache beside a manifest signed with that scope's key; the config gains the MIB file's path, never the assembly's, and the assembly is found from it. From then on Get-SnmpTable hands back the module's tables as their compiled records, Get-SnmpValue its groups as their records, and Get-SnmpModule the module as its snapshot — exactly as for IF-MIB. The next session, or a service reading the same config file, loads the cached assembly without compiling; a change to the MIB file, or a new Fathom, makes it stale, and it is compiled again rather than loaded. A file that parses but does not compile is an error (`MibCompileFailed`, InvalidData) naming the module, and the config stays as it was; in a directory it is a warning and the rest import. A definition the parser cannot read (an OID assignment not written `::= { parent n }`) means the file does not compile, said at its line; what compiles but deserves a look (a string closed where the author forgot to, a module it imports that no file defines) is a warning at the file and line.
 
 The caches: CurrentUser is `~/.local/share/fathom-snmp/mibs` on Linux, `~/Library/Application Support/fathom-snmp/mibs` on macOS and `%LOCALAPPDATA%\fathom-snmp\mibs` on Windows; AllUsers is `/var/lib/fathom-snmp/mibs` on Linux, `/Library/Application Support/Fathom SNMP/mibs` on macOS and `%ProgramData%\Fathom SNMP\mibs` on Windows, and writing it needs elevation. A module the user compiled replaces the machine's, which replaces the SDK's.
 
-Security: Fathom loads a compiled MIB assembly only from its own caches, found from a MIB file the configuration names — never by scanning a folder, and never from elsewhere: an assembly compiled on another machine or by another account is refused — and only when its manifest verifies under the scope's public key, the assembly hashes to what the manifest signed, and the MIB sources hash to what they were; the bytes loaded are the bytes checked. MIB text is data: every string from a module is written as a C# literal by Roslyn's own formatter, and the compiled assembly is audited before it is signed, so one that reaches for the file system, a process, the network, reflection by name or emit, or native code is refused. This protects against a planted, swapped or tampered DLL and against anyone who can write the cache but does not hold the scope's private key. It cannot protect against code already running as the same user, which can use that user's key. The how-to on typed MIBs says how each key is kept.
+Security: Fathom loads a compiled MIB assembly only from its own caches, found from a MIB file the config names — never by scanning a folder, and never from elsewhere: an assembly compiled on another machine or by another account is refused — and only when its manifest verifies under the scope's public key, the assembly hashes to what the manifest signed, and the MIB sources hash to what they were; the bytes loaded are the bytes checked. MIB text is data: every string from a module is written as a C# literal by Roslyn's own formatter, and the compiled assembly is audited before it is signed, so one that reaches for the file system, a process, the network, reflection by name or emit, or native code is refused. This protects against a planted, swapped or tampered DLL and against anyone who can write the cache but does not hold the scope's private key. It cannot protect against code already running as the same user, which can use that user's key. The how-to on typed MIBs says how each key is kept.
 
-Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import changes the configuration, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the context stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a configuration that cannot start with it; either way the context stays as it was. Importing the same path twice writes it once.
+Once imported, a module's names resolve in every cmdlet, tab-complete, and name the objects a read returns. The import changes the config, so it honours -WhatIf and -Confirm. A path that does not exist is a non-terminating error (`PathNotFound`, ObjectNotFound) naming the path, and the config stays as it was; the next path piped in still imports. A module that does not parse ends the command naming the file and the line, and so does a config that cannot start with it; either way the config stays as it was. Importing the same path twice writes it once.
 
 A module the standard corpus already holds — Net-SNMP's own `share/snmp/mibs` restates SNMPv2-SMI, RFC1213-MIB, IP-MIB and the rest — can be imported over it without loss: a node keeps the facts of the module it was built from, and every module that defines it names it, so `SNMPv2-SMI::enterprises` and `RFC1155-SMI::enterprises`, `RFC1213-MIB::ipForwarding` and `IP-MIB::ipForwarding` all resolve. In a directory, one file that does not parse is skipped and the rest import.
 
@@ -174,7 +174,7 @@ A directory imported with -PassThru: the three nodes of ACME-PSU-MIB, and the se
 ```powershell
 $null = New-Item -ItemType Directory -Path ./more-mibs
 Import-SnmpMib -Path ./more-mibs -WhatIf
-$mibs = (Get-FathomContext).Options.Mibs
+$mibs = (Get-FathomConfig).Options.Mibs
 $mibs.Modules | Split-Path -Leaf
 $mibs.Directories | Split-Path -Leaf
 ```
@@ -185,7 +185,7 @@ ACME-FAN-MIB.mib
 vendor-mibs
 ```
 
-The rehearsal adds nothing: the configuration still names the one file and the one directory imported above.
+The rehearsal adds nothing: the config still names the one file and the one directory imported above.
 
 ### EXAMPLE 4
 
@@ -223,7 +223,7 @@ An imported name works in a read and names the sample; the lab's switches do not
 ```powershell
 try { Import-SnmpMib -Path ./missing.mib -ErrorAction Stop }
 catch { $_.Exception.Message }
-((Get-FathomContext).Options.Mibs.Modules | Split-Path -Leaf) -join ', '
+((Get-FathomConfig).Options.Mibs.Modules | Split-Path -Leaf) -join ', '
 ```
 
 ```Output
@@ -231,13 +231,13 @@ Cannot find path './missing.mib' because it does not exist.
 ACME-FAN-MIB.mib
 ```
 
-A path that does not exist is an error naming the path; with -ErrorAction Stop it ends the command, and the configuration is as it was.
+A path that does not exist is an error naming the path; with -ErrorAction Stop it ends the command, and the config is as it was.
 
 ### EXAMPLE 7
 
 ```powershell
-(Get-FathomContext).Options.Mibs.Modules | Split-Path -Leaf
-$fan = (Get-FathomContext).Types['ACME-FAN-MIB']
+(Get-FathomConfig).Options.Mibs.Modules | Split-Path -Leaf
+$fan = (Get-FathomConfig).Types['ACME-FAN-MIB']
 $fan.Class.FullName
 $fan.Tables['acmeFanTable'].GetType().GetGenericArguments().Name -join ', '
 ```
@@ -248,12 +248,12 @@ Fathom.Mibs.AcmeFanMib
 AcmeFanEntry, ValueTuple`2
 ```
 
-What the imports left: a MIB file imported by its path is a word in `Mibs.Modules` (a directory is one in `Mibs.Directories`), and each file's signed assembly is in the cache, found from it; the context knows ACME-FAN-MIB as the class `Fathom.Mibs.AcmeFanMib`, whose acmeFanTable is keyed by its two-part INDEX, a tuple of the two Integer32s — so Get-SnmpTable hands an acmeFanTable back as `AcmeFanEntry` records.
+What the imports left: a MIB file imported by its path is a word in `Mibs.Modules` (a directory is one in `Mibs.Directories`), and each file's signed assembly is in the cache, found from it; the config knows ACME-FAN-MIB as the class `Fathom.Mibs.AcmeFanMib`, whose acmeFanTable is keyed by its two-part INDEX, a tuple of the two Integer32s — so Get-SnmpTable hands an acmeFanTable back as `AcmeFanEntry` records.
 
 ## PARAMETERS
 
 ### -Path
-A `.mib` file, or a directory of them, or a wildcard naming several (`./mibs/*.mib`); a relative path is taken from the current location. A file joins the configuration's `Mibs.Modules`, a directory its `Mibs.Directories`. A path that names nothing is a PathNotFound error, and the rest still import.
+A `.mib` file, or a directory of them, or a wildcard naming several (`./mibs/*.mib`); a relative path is taken from the current location. A file joins the config's `Mibs.Modules`, a directory its `Mibs.Directories`. A path that names nothing is a PathNotFound error, and the rest still import.
 
 ```yaml
 Type: String[]
@@ -298,7 +298,7 @@ Accept wildcard characters: False
 ```
 
 ### -Scope
-Whose cache the compiled assembly goes to, after Install-Module's convention: `CurrentUser` (the default), the user's own, or `AllUsers`, the machine's, which needs elevation — without it the import is refused with `MibCompileFailed`, saying so, and the context stays as it was. Each scope has its own signing key: CurrentUser's private key is protected by the platform's data protection, AllUsers' is readable by its owner only.
+Whose cache the compiled assembly goes to, after Install-Module's convention: `CurrentUser` (the default), the user's own, or `AllUsers`, the machine's, which needs elevation — without it the import is refused with `MibCompileFailed`, saying so, and the config stays as it was. Each scope has its own signing key: CurrentUser's private key is protected by the platform's data protection, AllUsers' is readable by its owner only.
 
 ```yaml
 Type: MibAssemblyScope
@@ -314,7 +314,7 @@ Accept wildcard characters: False
 ```
 
 ### -WhatIf
-Describe the import instead of doing it; nothing is added to the configuration.
+Describe the import instead of doing it; nothing is added to the config.
 
 ```yaml
 Type: SwitchParameter
@@ -343,17 +343,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -373,7 +373,7 @@ With -PassThru: the nodes the import added, and the nodes of modules imported ea
 
 ## NOTES
 
-The file's text is compiled when the configuration takes its path, and again when a path it already has is imported again, so an edited module is read afresh; a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.
+The file's text is compiled when the config takes its path, and again when a path it already has is imported again, so an edited module is read afresh; a file that is not a module the compiler accepts ends the import naming the file, and `Mibs.Modules` keeps the paths it had. A file in an imported directory that does not parse is skipped, and its names do not resolve; check with `Resolve-SnmpName` or `Get-SnmpMibNode -Module` after an import. `Mibs.Modules` is a set of paths: importing the same file twice leaves it there once.
 
 ## RELATED LINKS
 
@@ -381,6 +381,6 @@ The file's text is compiled when the configuration takes its path, and again whe
 
 [Resolve-SnmpName](Resolve-SnmpName.md)
 
-[Set-FathomContext](Set-FathomContext.md)
+[Set-FathomConfig](Set-FathomConfig.md)
 
 [about_Fathom](about_Fathom.md)

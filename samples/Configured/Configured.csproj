@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!--
     The configuration story, all the way down: a YAML configuration using every section of the options graph,
-    read through IConfiguration, bound to FathomConfiguration, composed into the tree, and then every
+    read through IConfiguration, bound to FathomConfig, composed into the tree, and then every
     named thing the configuration declares — a channel, a receiver, an agent — asked for by name. `dotnet run`
     prints each layer.
   -->

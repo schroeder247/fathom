@@ -1,28 +1,28 @@
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 # 10. Watch continuously
 
-A read is one instant. The configuration's **variables** declare what the context pulls, how often, and from
+A read is one instant. The config's **variables** declare what it pulls, how often, and from
 which targets: an environment, a scope or a target says `Variables:`, and everything beneath pulls it. What
-they pull is the **plane**, started with the context and running until the context is replaced; a **watch** is
+they pull is the **plane**, started with the config and running until it is replaced; a **watch** is
 a named view of it. From the
-prompt, three things answer questions about it: the context's `Status` (what the polls know about
+prompt, three things answer questions about it: the config's `Status` (what the polls know about
 themselves), the plane's `Current` (the latest sample of every object), and `Watch-SnmpValue` (the samples
 as they arrive). The concepts behind them are in [Watching](../concepts/watching.md).
 
 ## Prerequisites
 
-- The lab is running and the session's context is the lab's configuration, as in
-  [step 9](09-config-files.md): `Set-FathomContext -Path ./samples/Lab/lab.yaml`.
+- The lab is running and the session's config is the lab's, as in
+  [step 9](09-config-files.md): `Set-FathomConfig -Path ./samples/Lab/lab.yaml`.
 
 ## Pull a variable
 
-The lab's configuration pulls nothing, so it has no plane. Writing a variable into the lab environment starts
+The lab's config pulls nothing, so it has no plane. Writing a variable into the lab environment starts
 one at once; the variable here pulls the operational status of every port on both switches, every second —
 `ifOperStatus` is a column, and its name means every row of it:
 
 ```powershell
 Set-FathomEnvironment -Name lab -Variables @{ Name = 'ports'; Objects = 'ifOperStatus'; Interval = '1s' } | Out-Null
-(Get-FathomContext).Plane | Format-Table -Property Leaves, Readers
+(Get-FathomConfig).Plane | Format-Table -Property Leaves, Readers
 ```
 
 ```Output
@@ -34,11 +34,11 @@ Leaves Readers
 One leaf per target: on the variable's interval, each switch is walked for the column, one sample per port.
 `Readers` counts who is reading the plane's stream right now: nobody yet.
 
-In a file the variable is a `Variables:` list on the lab's environment; the context's configuration, written
-out with `Export-FathomConfiguration`, says so:
+In a file the variable is a `Variables:` list on the lab's environment; the session's config, written
+out with `Export-FathomConfig`, says so:
 
 ```powershell
-(Get-FathomContext).Options | Export-FathomConfiguration -Path ./fathom.yaml
+(Get-FathomConfig).Options | Export-FathomConfig -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -69,11 +69,11 @@ Fathom:
 the loop waits until both answer:
 
 ```powershell
-$ctx = Get-FathomContext
+$config = Get-FathomConfig
 $deadline = (Get-Date).AddSeconds(5)
-while ($ctx.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
-$ctx.Status | Format-List -Property Polls, Answering, Broken, Failures, LastFailure
-$ctx.Status.Ticks -gt 0
+while ($config.Status.Answering -lt 2 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+$config.Status | Format-List -Property Polls, Answering, Broken, Failures, LastFailure
+$config.Status.Ticks -gt 0
 ```
 
 ```Output
@@ -94,7 +94,7 @@ Two polls, both answering, nothing broken and nothing failed. `Ticks` grows by o
 `Current` is the latest sample of every object the plane has seen, read without draining anything:
 
 ```powershell
-$ctx.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, Value
+$config.Plane.Current | Sort-Object -Property Target, { $_.Object.Name } | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -148,20 +148,20 @@ Only core-1's samples come through, though the plane still pulls both switches.
 
 ## A target that does not answer
 
-A target that is down is counted, not fatal. Here a new configuration has a third target at an address where
+A target that is down is counted, not fatal. Here a new config has a third target at an address where
 nothing listens, with a short timeout and no retries so its failure comes quickly:
 
 ```powershell
-New-FathomContext | Set-FathomContext
+New-FathomConfig | Set-FathomConfig
 Add-FathomEnvironment -Name lab -Community public -Timeout 1s -Retries 0 -Variables @{ Objects = 'sysUpTime'; Interval = '1s' } | Out-Null
 Add-SnmpTarget -Name core-1 -Address 127.0.0.1:1161 -Environment lab -Scope dc-a | Out-Null
 Add-SnmpTarget -Name core-2 -Address 127.0.0.1:1162 -Environment lab -Scope dc-a | Out-Null
 Add-SnmpTarget -Name edge-9 -Address 127.0.0.1:1 -Environment lab -Scope dc-a | Out-Null
-$ctx = Get-FathomContext
+$config = Get-FathomConfig
 $deadline = (Get-Date).AddSeconds(10)
-while (($ctx.Status.Answering -lt 2 -or $ctx.Status.Failures -lt 1) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
-$ctx.Status | Format-List -Property Polls, Answering, Broken, LastFailure
-$ctx.Plane.Current | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'UpTime'; Expression = { $_.Value } }
+while (($config.Status.Answering -lt 2 -or $config.Status.Failures -lt 1) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+$config.Status | Format-List -Property Polls, Answering, Broken, LastFailure
+$config.Plane.Current | Sort-Object -Property Target | Format-Table -Property Target, Object, @{ Name = 'UpTime'; Expression = { $_.Value } }
 ```
 
 ```Output
@@ -178,14 +178,14 @@ core-2 sysUpTimeInstance 3.04:05:06
 ```
 
 Three polls, two answering; the dark one's failures are counted and the last one named. It has no latest
-value, since it never answered. `Broken` would count targets whose breaker is open, had the configuration
+value, since it never answered. `Broken` would count targets whose breaker is open, had the config
 declared a `Breaker`. When the device comes back, `Answering` climbs again at the next tick, and the polls
 never restart.
 
-The configuration those cmdlets wrote, as a file says it:
+The config those cmdlets wrote, as a file says it:
 
 ```powershell
-$ctx.Options | Export-FathomConfiguration -Path ./fathom.yaml
+$config.Options | Export-FathomConfig -Path ./fathom.yaml
 Get-Content -Path ./fathom.yaml
 ```
 
@@ -220,11 +220,11 @@ axis. Reacting to samples in code is [Watch](../tutorial/05-watch.md) in the C# 
 
 ## Clean up
 
-The next context set with `Set-FathomContext` replaces this one, and the plane stops with it:
+The next config set with `Set-FathomConfig` replaces this one, and the plane stops with it:
 
 ```powershell
-Set-FathomContext -Path ./samples/Lab/lab.yaml
-$null -eq (Get-FathomContext).Plane
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
+$null -eq (Get-FathomConfig).Plane
 ```
 
 ```Output
@@ -234,6 +234,6 @@ True
 ## Next steps
 
 - [11. Compare and test](11-compare-and-test.md)
-- Reference: [Get-FathomContext](../../powershell/Get-FathomContext.md) ·
+- Reference: [Get-FathomConfig](../../powershell/Get-FathomConfig.md) ·
   [Watch-SnmpValue](../../powershell/Watch-SnmpValue.md) · the `Variables` and `Watches` sections:
-  [Configuration file](../reference/config-file.md)
+  [Config file](../reference/config-file.md)

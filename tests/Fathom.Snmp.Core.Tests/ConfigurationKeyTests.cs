@@ -6,7 +6,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>What only code could say, the configuration says too.</b> A walk's page size, an agent's write grants
+/// <b>What only code could say, the config says too.</b> A walk's page size, an agent's write grants
 /// and what an agent serves were reachable from C# alone; each is now a key, cascading or validated the way
 /// its neighbours are, and the code paths keep working beside it.
 /// </summary>
@@ -33,7 +33,7 @@ public sealed class ConfigurationKeyTests
     [Fact]
     public void A_walks_page_size_is_a_key_and_the_nearest_level_wins()
     {
-        FathomConfiguration configuration = FathomConfiguration.Bind(new Dictionary<string, object?>
+        FathomConfig configuration = FathomConfig.Bind(new Dictionary<string, object?>
         {
             ["Environments"] = new Dictionary<string, object?>
             {
@@ -61,7 +61,7 @@ public sealed class ConfigurationKeyTests
             },
         });
 
-        Dictionary<string, int> pages = FathomConfiguration.Declared(configuration).ToDictionary(t => t.Name!, t => t.MaxRepetitions);
+        Dictionary<string, int> pages = FathomConfig.Declared(configuration).ToDictionary(t => t.Name!, t => t.MaxRepetitions);
 
         Assert.Equal(10, pages["edge-1"]);                                                 // the environment's
         Assert.Equal(40, pages["core-1"]);                                                 // the scope's
@@ -73,7 +73,7 @@ public sealed class ConfigurationKeyTests
     [Fact]
     public void A_walks_page_size_below_one_is_refused_naming_the_key()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(new Dictionary<string, object?>
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(new Dictionary<string, object?>
         {
             ["Environments"] = new Dictionary<string, object?>
             {
@@ -91,11 +91,11 @@ public sealed class ConfigurationKeyTests
     [Fact]
     public void The_fluent_verb_writes_the_page_size_key()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.WithMaxRepetitions(12).Target("core-1", "10.0.0.1"));
 
         Assert.Equal(12, configuration.Environments["lab"].MaxRepetitions);
-        Assert.Equal(12, Assert.Single(FathomConfiguration.Declared(configuration)).MaxRepetitions);
+        Assert.Equal(12, Assert.Single(FathomConfig.Declared(configuration)).MaxRepetitions);
     }
 
     // ── Serves ─────────────────────────────────────────────────────────────────────────────────────
@@ -155,13 +155,13 @@ public sealed class ConfigurationKeyTests
         File.WriteAllText(path, """{ "Variables": [ { "Oid": "1.3.6.1.2.1.1.5.0", "Type": "OctetString", "Vaule": "core-1" } ] }""");
         try
         {
-            await using FathomContext context = FathomContext.From(
-                new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
+            await using FathomHost fathom = FathomHost.From(
+                new FathomConfig().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
 
             FormatException refused = await Assert.ThrowsAsync<FormatException>(async () =>
             {
-                await context.StartAsync();
-                await using ISnmpListener sim = context.Agents.Create("sim");
+                await fathom.StartAsync();
+                await using ISnmpListener sim = fathom.Agents.Create("sim");
             });
 
             Assert.Contains("agent 'sim'", refused.Message, StringComparison.Ordinal);
@@ -175,8 +175,8 @@ public sealed class ConfigurationKeyTests
     }
 
     /// <summary>
-    /// <b>An agent the configuration declares serves a saved capture, with no code.</b> <c>Serves: lab.json</c>
-    /// names a file of a variable set's JSON; the agent binds when the context starts and answers from it.
+    /// <b>An agent the config declares serves a saved capture, with no code.</b> <c>Serves: lab.json</c>
+    /// names a file of a variable set's JSON; the agent binds when the host starts and answers from it.
     /// </summary>
     [Fact]
     public async Task An_agent_serves_the_saved_variable_set_its_configuration_names()
@@ -184,12 +184,12 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served("from-file"));
         try
         {
-            await using FathomContext context = FathomContext.From(
-                new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
-            await context.StartAsync();
+            await using FathomHost fathom = FathomHost.From(
+                new FathomConfig().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path)));
+            await fathom.StartAsync();
 
-            ISnmpListener sim = context.Agents.Create("sim");
-            ISnmpChannel channel = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
+            ISnmpListener sim = fathom.Agents.Create("sim");
+            ISnmpChannel channel = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint });
             Assert.Equal("from-file", (await channel.GetVariablesAsync(["sysName.0"])).Get<string>("sysName.0"));
         }
         finally
@@ -198,13 +198,13 @@ public sealed class ConfigurationKeyTests
         }
     }
 
-    /// <summary>A file that is not there is a configuration problem, refused before anything binds, naming the key.</summary>
+    /// <summary>A file that is not there is a config problem, refused before anything binds, naming the key.</summary>
     [Fact]
     public void An_agent_serving_a_file_that_is_not_there_is_refused_naming_the_key()
     {
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(
-            (System.Collections.IDictionary)FathomConfiguration.ToDictionary(
-                new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes("/no/such/capture.json")))));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(
+            (System.Collections.IDictionary)FathomConfig.ToDictionary(
+                new FathomConfig().Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes("/no/such/capture.json")))));
 
         Assert.Contains("Fathom:Agents:sim:Serves", refused.Message, StringComparison.Ordinal);
     }
@@ -213,9 +213,9 @@ public sealed class ConfigurationKeyTests
     [Fact]
     public async Task An_agent_with_nothing_to_serve_names_the_key_and_the_code_path()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Agent("sim", a => a.WithBind("127.0.0.1:0")));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Agent("sim", a => a.WithBind("127.0.0.1:0")));
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => context.Agents.Create("sim"));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => fathom.Agents.Create("sim"));
 
         Assert.Contains("Serves", refused.Message, StringComparison.Ordinal);
         Assert.Contains("AddSnmpAgent", refused.Message, StringComparison.Ordinal);
@@ -233,11 +233,11 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served("closed"));
         try
         {
-            await using FathomContext context = FathomContext.From(new FathomConfiguration().Agent("sim", a => a
+            await using FathomHost fathom = FathomHost.From(new FathomConfig().Agent("sim", a => a
                 .WithBind("127.0.0.1:0").WithServes(path).WithCommunity("public").WithWriteCommunity("private")));
-            ISnmpListener sim = context.Agents.Create("sim");
-            ISnmpChannel reader = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
-            ISnmpChannel writer = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private" });
+            ISnmpListener sim = fathom.Agents.Create("sim");
+            ISnmpChannel reader = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
+            ISnmpChannel writer = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private" });
             Varbind opened = new(SysName, SnmpValue.OctetString("opened"u8.ToArray()));
 
             SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(async () => await reader.SetAsync([opened]).ToListAsync());
@@ -262,19 +262,19 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served("closed"));
         try
         {
-            await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            await using FathomHost fathom = FathomHost.From(new FathomConfig()
                 .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass", PrivProtocol.Aes128, "ops-priv-pass")
                 .AddUser("reader", AuthProtocol.HmacSha256, "reader-auth-pass")
                 .Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId("80001F88046F7073").WithWriteUsers("ops")));
-            ISnmpListener sim = context.Agents.Create("sim");
-            ISnmpChannel ops = context.Channels.Create(new SnmpTarget
+            ISnmpListener sim = fathom.Agents.Create("sim");
+            ISnmpChannel ops = fathom.Channels.Create(new SnmpTarget
             {
                 Name = "sim",
                 EndPoint = sim.EndPoint,
                 Version = SnmpVersion.V3,
                 User = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "ops-auth-pass").WithPriv(PrivProtocol.Aes128, "ops-priv-pass")),
             });
-            ISnmpChannel reader = context.Channels.Create(new SnmpTarget
+            ISnmpChannel reader = fathom.Channels.Create(new SnmpTarget
             {
                 Name = "sim",
                 EndPoint = sim.EndPoint,
@@ -336,7 +336,7 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served());
         try
         {
-            FathomConfiguration Configured(string? community) => new FathomConfiguration()
+            FathomConfig Configured(string? community) => new FathomConfig()
                 .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
                 .Agent("sim", a =>
                 {
@@ -355,7 +355,7 @@ public sealed class ConfigurationKeyTests
                 catch (SnmpUnreachableException) { return null; }
             }
 
-            await using (FathomContext closed = FathomContext.From(Configured(null)))
+            await using (FathomHost closed = FathomHost.From(Configured(null)))
             {
                 System.Net.IPEndPoint agent = closed.Agents.Create("sim").EndPoint;
                 Assert.Null(await AskedInV2cAsync(agent, "public"));
@@ -363,7 +363,7 @@ public sealed class ConfigurationKeyTests
                 Assert.NotNull((await DiscoverAsync(agent)).EngineId.ToArray());        // v3 is served all the while
             }
 
-            await using (FathomContext named = FathomContext.From(Configured("ro-lab")))
+            await using (FathomHost named = FathomHost.From(Configured("ro-lab")))
             {
                 System.Net.IPEndPoint agent = named.Agents.Create("sim").EndPoint;
                 Assert.Equal("sim", await AskedInV2cAsync(agent, "ro-lab"));
@@ -393,15 +393,15 @@ public sealed class ConfigurationKeyTests
         string engineId = OwnEngineId();
         try
         {
-            FathomConfiguration Configured() => new FathomConfiguration()
+            FathomConfig Configured() => new FathomConfig()
                 .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
                 .Agent("sim", a => a.WithBind("127.0.0.1:0").WithServes(path).WithEngineId(engineId));
             UsmSecurityParameters first, second;
 
-            await using (FathomContext context = FathomContext.From(Configured()))
-                first = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
-            await using (FathomContext context = FathomContext.From(Configured()))
-                second = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+            await using (FathomHost fathom = FathomHost.From(Configured()))
+                first = await DiscoverAsync(fathom.Agents.Create("sim").EndPoint);
+            await using (FathomHost fathom = FathomHost.From(Configured()))
+                second = await DiscoverAsync(fathom.Agents.Create("sim").EndPoint);
 
             Assert.Equal(engineId, Convert.ToHexString(first.EngineId.Span));
             Assert.Equal(1, first.EngineBoots);
@@ -426,7 +426,7 @@ public sealed class ConfigurationKeyTests
         string engineId = OwnEngineId();
         try
         {
-            FathomConfiguration Configured() => new FathomConfiguration()
+            FathomConfig Configured() => new FathomConfig()
                 .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
                 .Agent("sim", a =>
                 {
@@ -435,10 +435,10 @@ public sealed class ConfigurationKeyTests
                 });
             UsmSecurityParameters first, second;
 
-            await using (FathomContext context = FathomContext.From(Configured()))
-                first = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
-            await using (FathomContext context = FathomContext.From(Configured()))
-                second = await DiscoverAsync(context.Agents.Create("sim").EndPoint);
+            await using (FathomHost fathom = FathomHost.From(Configured()))
+                first = await DiscoverAsync(fathom.Agents.Create("sim").EndPoint);
+            await using (FathomHost fathom = FathomHost.From(Configured()))
+                second = await DiscoverAsync(fathom.Agents.Create("sim").EndPoint);
 
             Assert.Equal(engineId, Convert.ToHexString(second.EngineId.Span));
             Assert.Equal(1, first.EngineBoots);
@@ -463,7 +463,7 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served());
         try
         {
-            await using FathomContext context = FathomContext.From(new FathomConfiguration()
+            await using FathomHost fathom = FathomHost.From(new FathomConfig()
                 .AddUser("ops", AuthProtocol.HmacSha256, "ops-auth-pass")
                 .Agent("sim", a =>
                 {
@@ -471,7 +471,7 @@ public sealed class ConfigurationKeyTests
                     a.EngineIdFile = Path.Combine(path, "beneath-a-file", "sim.state");     // no directory can be made here
                 }));
 
-            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => context.Agents.Create("sim"));
+            InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => fathom.Agents.Create("sim"));
 
             Assert.Contains("Fathom:Agents:sim:EngineIdFile", refused.Message, StringComparison.Ordinal);
             Assert.Contains("snmpEngineBoots", refused.Message, StringComparison.Ordinal);
@@ -493,11 +493,11 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served("closed"));
         try
         {
-            await using FathomContext context = FathomContext.From(new FathomConfiguration().Agent("sim", a => a
+            await using FathomHost fathom = FathomHost.From(new FathomConfig().Agent("sim", a => a
                 .WithBind("127.0.0.1:0").WithServes(path).WithWriteCommunity("private").WithNetworkCommunity("127.0.0.0/8", "public")));
-            ISnmpListener sim = context.Agents.Create("sim");
-            ISnmpChannel reader = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
-            ISnmpChannel writer = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private", Timeout = TimeSpan.FromMilliseconds(300), Retries = 0 });
+            ISnmpListener sim = fathom.Agents.Create("sim");
+            ISnmpChannel reader = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
+            ISnmpChannel writer = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private", Timeout = TimeSpan.FromMilliseconds(300), Retries = 0 });
 
             await Assert.ThrowsAnyAsync<SnmpException>(async () => await writer.SetAsync([new Varbind(SysName, SnmpValue.OctetString("opened"u8.ToArray()))]).ToListAsync());
 
@@ -520,11 +520,11 @@ public sealed class ConfigurationKeyTests
         string path = Saved(Served("closed"));
         try
         {
-            await using FathomContext context = FathomContext.From(new FathomConfiguration().Agent("sim", a => a
+            await using FathomHost fathom = FathomHost.From(new FathomConfig().Agent("sim", a => a
                 .WithBind("127.0.0.1:0").WithServes(path).WithNetworkCommunity("127.0.0.0/8", "public").WithNetworkWriteCommunity("127.0.0.0/8", "private")));
-            ISnmpListener sim = context.Agents.Create("sim");
-            ISnmpChannel reader = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
-            ISnmpChannel writer = context.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private" });
+            ISnmpListener sim = fathom.Agents.Create("sim");
+            ISnmpChannel reader = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "public" });
+            ISnmpChannel writer = fathom.Channels.Create(new SnmpTarget { Name = "sim", EndPoint = sim.EndPoint, Community = "private" });
             Varbind opened = new(SysName, SnmpValue.OctetString("opened"u8.ToArray()));
 
             SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(async () => await reader.SetAsync([opened]).ToListAsync());
@@ -543,10 +543,10 @@ public sealed class ConfigurationKeyTests
     [Fact]
     public void An_agents_write_community_never_leaves_in_a_readers_view()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Agent("sim", a => a
+        FathomConfig configuration = new FathomConfig().Agent("sim", a => a
             .WithBind("127.0.0.1:0").WithCommunity("public").WithWriteCommunity("wr1te-s3cret").WithNetworkWriteCommunity("10.0.0.0/8", "net-wr1te").WithWriteUsers("ops"));
 
-        string redacted = FathomConfiguration.ToRedactedJson(configuration);
+        string redacted = FathomConfig.ToRedactedJson(configuration);
 
         Assert.DoesNotContain("wr1te-s3cret", redacted, StringComparison.Ordinal);
         Assert.DoesNotContain("net-wr1te", redacted, StringComparison.Ordinal);

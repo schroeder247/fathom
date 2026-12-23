@@ -13,18 +13,18 @@ await using ISnmpListener core2 = Serve("core-2", 16162, interfaces: 3);
 await using ISnmpListener edge1 = Serve("edge-1", 16163, interfaces: 1);
 
 // ── 2. The deployment is a configuration. fathom.yaml binds to the one options graph; DI composes the tree ──
-IConfiguration configuration = new ConfigurationBuilder()
+IConfiguration config = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
     .AddYamlFile("fathom.yaml")
     .Build();
 
 await using ServiceProvider services = new ServiceCollection()
-    .AddFathom(configuration)
+    .AddFathom(config)
     .BuildServiceProvider();
 
 FathomEnvironment environment = services.GetRequiredService<FathomEnvironments>()["lab"];
 
-Section("The tree the configuration describes");
+Section("The tree the config describes");
 foreach (IFathomScope scope in environment.Scopes)
     Line($"{scope.Name,-5} interval={Describe(scope.PollOverrides?.Interval)}  targets: {string.Join(", ", scope.Targets.Select(node => node.Target).Select(t => $"{t.Name}@{t.EndPoint}"))}");
 

@@ -10,10 +10,10 @@ namespace Snippets.HowTo;
 internal static class CredentialsAtScale
 {
     [ConfigurationExample("credentials-at-scale-community")]
-    public static FathomConfiguration CommunityOnce()
+    public static FathomConfig CommunityOnce()
     {
         #region credentials-at-scale-community
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab
                 .WithCommunity("ops")                                               // said once, for everything beneath
                 .Scope("dc-a", dc => dc
@@ -21,7 +21,7 @@ internal static class CredentialsAtScale
                     .Target("core-2", "10.0.0.2")
                     .Target("legacy-1", "10.0.0.9", legacy => legacy.WithCommunity("public"))));   // the exception says its own
         #endregion
-        return configuration;
+        return config;
     }
 
     public static async Task DirectoryStoreAsync(SnmpVariableSet values, IPEndPoint bind, SnmpEngineIdentity identity)

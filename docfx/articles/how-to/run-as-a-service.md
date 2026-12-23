@@ -1,13 +1,13 @@
 # Run as a service
 
 A Fathom process that polls an environment is a long-running service, and .NET already has the shape for one:
-the generic host, with the configuration in `appsettings.json`, secrets laid over it from files, systemd's
+the generic host, with the config in `appsettings.json`, secrets laid over it from files, systemd's
 readiness and watchdog on Linux, and the service control manager on Windows. Nothing on this page is
 Fathom's own; it is the worker-service shape with `AddFathom()` in it.
 
 ## Prerequisites
 
-- The [Configure from a file](../tutorial/06-configure-from-a-file.md) tutorial step: the configuration under a `Fathom` section, bound by `AddFathom()`.
+- The [Configure from a file](../tutorial/06-configure-from-a-file.md) tutorial step: the config under a `Fathom` section, bound by `AddFathom()`.
 - The `Microsoft.Extensions.Hosting.Systemd` and `Microsoft.Extensions.Hosting.WindowsServices` packages, and `Microsoft.Extensions.Configuration.KeyPerFile` for secrets as files.
 
 ## 1. The host
@@ -30,9 +30,9 @@ await host.RunAsync();
 A target in a log record carries its community and passphrases as structured state, classified `[Secret]`;
 `AddFathom` registers the redactor that erases them, and enabling it is the host's call — add
 `builder.Logging.EnableRedaction();` (Microsoft.Extensions.Telemetry) before `Build()` so journald never sees
-them. (A `FathomContext`, the host the PowerShell module and the CLI run on, enables it itself.)
+them. (A `FathomHost`, which the PowerShell module and the CLI run on, enables it itself.)
 
-`AddSystemd` and `AddWindowsService` are context-aware: run by hand, they do nothing, and the same binary
+`AddSystemd` and `AddWindowsService` are host-aware: run by hand, they do nothing, and the same binary
 is the service. The tree composes when the host starts and its polls stop when the host stops, within the
 host's shutdown timeout.
 
@@ -45,7 +45,7 @@ info: Microsoft.Hosting.Lifetime[0]
       Application started. Press Ctrl+C to shut down.
 ```
 
-## 2. The configuration
+## 2. The config
 
 The host's `Fathom` section: `appsettings.json` is the file the generic host reads with nothing added. The same
 words in code take `.AddFathom()`'s place in §1, and layer over a file when both are said; as YAML, the host adds
@@ -142,7 +142,7 @@ stop; `WatchdogSec` keeps a hung process from looking alive. On Windows, `sc cre
 
 ## 5. Health
 
-`AddFathom()` registers one health check, `fathom`: unhealthy on a configuration that will not bind, healthy once
+`AddFathom()` registers one health check, `fathom`: unhealthy on a config that will not bind, healthy once
 every watched target has answered, degraded until then. Publish it the host's way — `AddHealthChecks()` is
 already called; a publisher (`Microsoft.Extensions.Diagnostics.HealthChecks` publishers, or an HTTP endpoint
 in a web host) reads it on a period.

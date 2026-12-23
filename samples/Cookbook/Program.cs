@@ -44,7 +44,7 @@ static ServiceProvider ComposeInCode()
     return services;
 }
 
-Recipe("2. Or from a configuration: the same tree, bound from YAML");
+Recipe("2. Or from a config: the same tree, bound from YAML");
 #region compose-from-yaml
 IConfiguration yaml = new ConfigurationBuilder()
     .SetBasePath(AppContext.BaseDirectory)
@@ -247,7 +247,7 @@ await foreach (var alert in plane
     Print($"anomaly {alert.score:0.00}: {alert.sample.Environment}/{alert.sample.Scope}/{alert.sample.Target} {alert.sample}");
 #endregion
 
-Recipe("21. The integration point: the data plane over the configuration's watch; every consumer plugs into the same poll");
+Recipe("21. The integration point: the data plane over the config's watch; every consumer plugs into the same poll");
 await using ServiceProvider hosted = IntegrationPoint();
 #region integration-point
 FathomDataPlane shared = hosted.GetRequiredService<FathomDataPlane>();                // the same instance for every consumer
@@ -318,7 +318,7 @@ Recipe("24. Logging policy is a word at a level: the level for a subtree, the wi
 await using (ServiceProvider policed = LoggingPolicy())
 {
     #region logging-policy-plane
-    await policed.GetRequiredService<FathomDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the configuration's rule
+    await policed.GetRequiredService<FathomDataPlane>().Take(2).ToListAsync();                          // the hosted plane applies the config's rule
     #endregion
 }                                                                                                      // disposed here, so the console flushes before the next recipe
 
@@ -346,11 +346,11 @@ static ServiceProvider LoggingPolicy()
     return policed;
 }
 
-Recipe("25. Fluent, top to bottom: the whole configuration in one expression, then the context over it, then the words where they landed");
+Recipe("25. Fluent, top to bottom: the whole config in one expression, then the host over it, then the words where they landed");
 #region fluent-top-to-bottom
-var configuration = new FathomConfiguration()
+var config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase");
-configuration.Environments.Add("lab", lab => lab                                            // the tree: reach, cadence, and what is pulled
+config.Environments.Add("lab", lab => lab                                            // the tree: reach, cadence, and what is pulled
     .WithInterval(TimeSpan.FromSeconds(2)).WithStagger(TimeSpan.FromSeconds(1))          // the cadence, and how the first ticks spread
     .WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(1)                                 // the wire: one attempt's timeout, one retransmit
     .WithDeadline(TimeSpan.FromSeconds(4)).WithInFlight(4).WithRate(50)                  // a whole exchange's bound, and the device's pace
@@ -369,18 +369,18 @@ configuration.Environments.Add("lab", lab => lab                                
         .Target("edge-1", "127.0.0.1:17163", t => t.WithInterval(TimeSpan.FromSeconds(3)).WithTags("role=edge"))));
 // The third layer: enforcement. A policy is a condition and an effect, in force wherever it is assigned
 // (lab, above) and nowhere else, applied over whatever a row said, so one line corrects an estate.
-configuration.Policies
+config.Policies
     .Add("loopback-community", p => p.Where("In(\"127.0.0.0/8\")").Modify(s => s.WithCommunity("public")))                                        // by where the device is
     .Add("edge-pace", p => p.Where(t => t.Tag("role") == "edge").Modify(s => s.WithInFlight(2)))                                        // by what it is
     .Add("odd-port", p => p.Where("ResolvedEndPoint.Port == 17162").Modify(s => s.WithTimeout(TimeSpan.FromMilliseconds(750))));
-configuration.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
-configuration.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
-configuration.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
+config.Target("vault", "127.0.0.1:17161", t => t.WithCommunity("public").WithDeadline(TimeSpan.FromSeconds(2)));   // a device outside lab: nothing there pulls it
+config.Receivers.Add("traps", r => r.WithBind("127.0.0.1:0").WithBuffer(256));
+config.Watches.Add("counters", w => w                                          // a subscription to what lab pulls: never polls
     .Rule("Object.Name == \"ifInOctets.1\" && Value > 18161", LogLevel.Warning, "busy port"));
 
-// A lambda condition lives in code, so this context is composed through the container rather than through a
+// A lambda condition lives in code, so this host is composed through the container rather than through a
 // dictionary -- a file would carry the same policy as text.
-await using FathomContext fluent = FathomContext.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(configuration, snmp)));
+await using FathomHost fluent = FathomHost.From(new Dictionary<string, object?>(), services => services.AddFathom(snmp => Copy(config, snmp)));
 await fluent.StartAsync();                                                               // the tree, the plane, the receiver
 
 foreach ((SnmpTarget target, FathomTargetResilience words) in fluent.Environments.Targets.Select(node => (node.Target, node.Resilience)))   // the words, where they landed
@@ -407,7 +407,7 @@ Console.WriteLine("COOKBOOK-DONE");
 
 // The chain's graph, layered into the container's: the same verbs write the same graph, so copying is
 // telling the container's options what the chain already said.
-static void Copy(FathomConfiguration from, FathomConfiguration into)
+static void Copy(FathomConfig from, FathomConfig into)
 {
     into.Security = from.Security;
     foreach ((string name, FathomEnvironmentOptions environment) in from.Environments) into.Environments[name] = environment;

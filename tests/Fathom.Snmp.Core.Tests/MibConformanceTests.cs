@@ -332,9 +332,9 @@ public sealed class MibConformanceTests
     {
         await using ISnmpListener agent = IdentityTests.Twin("core-1", Oid.Parse("1.3.6.1.2.1.31.2.2.3"))
             .With(SnmpVariableSet.From([new Varbind(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(4))], SnmpMib.Default)).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        await context.Environments.IdentifyAsync();
-        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        await fathom.Environments.IdentifyAsync();
+        IFathomTargetNode core = fathom.Environments["lab"].Targets["core-1"];
 
         Assert.True(core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces));
         await using (interfaces as IAsyncDisposable)
@@ -351,15 +351,15 @@ public sealed class MibConformanceTests
     {
         await using ISnmpListener compliant = IdentityTests.Twin("core-1", Oid.Parse("1.3.6.1.2.1.31.2.2.3")).Serve();
         await using ISnmpListener plain = IdentityTests.Twin("edge-1", Oid.Parse("1.3.6.1.2.1.31.2.1.11")).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.Assign("if-compliant", "if-general").Target("core-1", compliant.EndPoint.ToString()).Target("edge-1", plain.EndPoint.ToString()))
             .Policy("if-compliant", p => p.Where("Implements(\"ifCompliance3\")").Append(add => add.WithTags("if=compliant")))
             .Policy("if-general", p => p.Where("Implements(\"ifGeneralInformationGroup\")").Append(add => add.WithTags("general=yes"))));
 
-        await context.Environments.IdentifyAsync();
+        await fathom.Environments.IdentifyAsync();
 
-        SnmpTarget core = context.Environments["lab"].Targets["core-1"].Target;
-        SnmpTarget edge = context.Environments["lab"].Targets["edge-1"].Target;
+        SnmpTarget core = fathom.Environments["lab"].Targets["core-1"].Target;
+        SnmpTarget edge = fathom.Environments["lab"].Targets["edge-1"].Target;
         Assert.Equal(("compliant", "yes"), (core.Tag("if"), core.Tag("general")));          // the compliance, and a group it mandates
         Assert.Equal((null, null), (edge.Tag("if"), edge.Tag("general")));                  // ifStackGroup2 is neither
         Assert.True(edge.Implements("ifStackGroup2"));
@@ -375,8 +375,8 @@ public sealed class MibConformanceTests
     {
         await using ISnmpListener agent = IdentityTests.Twin("core-1")
             .With(SnmpVariableSet.From([new Varbind(IfMib.IfNumber.Instance.ToOid(), SnmpValue.Integer(4))], SnmpMib.Default)).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        IFathomTargetNode core = fathom.Environments["lab"].Targets["core-1"];
         Assert.False(core.Implements<IfMib.IIfGeneralInformationGroup>());
 
         await core.GetAsync(["ifNumber.0"]).ToListAsync();
@@ -389,7 +389,7 @@ public sealed class MibConformanceTests
 
     /// <summary>
     /// A vendor's compliance in the device's <c>sysORTable</c> claims its groups by the generated interface alone (beta
-    /// MIB-004): the context's MIB was never given the vendor's module, and the claim used to be lost with it.
+    /// MIB-004): the host's MIB was never given the vendor's module, and the claim used to be lost with it.
     /// </summary>
     [Theory]
     [InlineData("1.3.6.1.4.1.99999.11.2.2.1", true)]     // acmeConfCompliance, which mandates the group
@@ -415,8 +415,8 @@ public sealed class MibConformanceTests
                 new Varbind(Oid.Parse("1.3.6.1.4.1.99999.11.1.1.0"), SnmpValue.Integer(41)),
                 new Varbind(Oid.Parse("1.3.6.1.4.1.99999.11.1.2.0"), SnmpValue.Integer(7)),
             ], SnmpMib.Default)).Serve();
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
-        IFathomTargetNode core = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString())));
+        IFathomTargetNode core = fathom.Environments["lab"].Targets["core-1"];
 
         await core.GetAsync(["1.3.6.1.4.1.99999.11.1.1.0"]).ToListAsync();
 

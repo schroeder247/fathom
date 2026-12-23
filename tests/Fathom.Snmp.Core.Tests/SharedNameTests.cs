@@ -20,11 +20,11 @@ public sealed class SharedNameTests
         => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = name, SysContact = "nobody" }).Serve(community: "public", writeCommunity: "private");
 
     // Two devices called core-1, in two environments or in two scopes of one.
-    private static FathomContext Two(string apart, ISnmpListener acme, ISnmpListener globex) => FathomContext.From(apart == "environments"
-        ? new FathomConfiguration()
+    private static FathomHost Two(string apart, ISnmpListener acme, ISnmpListener globex) => FathomHost.From(apart == "environments"
+        ? new FathomConfig()
             .Environment("acme", level => level.WithCommunity("private").Target("core-1", acme.EndPoint.ToString()))
             .Environment("globex", level => level.WithCommunity("private").Target("CORE-1", globex.EndPoint.ToString()))
-        : new FathomConfiguration()
+        : new FathomConfig()
             .Environment("lab", lab => lab.WithCommunity("private")
                 .Scope("acme", scope => scope.Target("core-1", acme.EndPoint.ToString()))
                 .Scope("globex", scope => scope.Target("core-1", globex.EndPoint.ToString()))));
@@ -35,12 +35,12 @@ public sealed class SharedNameTests
     public async Task Each_set_a_scope_reads_holds_what_its_own_device_said(string apart)
     {
         await using ISnmpListener acme = Agent("acme's"), globex = Agent("globex's");
-        await using FathomContext context = Two(apart, acme, globex);
+        await using FathomHost fathom = Two(apart, acme, globex);
 
         foreach (SnmpVariableSetCollection read in new[]
         {
-            await context.Environments.GetVariablesAsync(["sysName"], cancellationToken: Stop),
-            await context.Environments.GetSubtreeAsync("system", cancellationToken: Stop),
+            await fathom.Environments.GetVariablesAsync(["sysName"], cancellationToken: Stop),
+            await fathom.Environments.GetSubtreeAsync("system", cancellationToken: Stop),
         })
         {
             Assert.Equal("acme's", Assert.Single(read, set => set.Target!.EndPoint.Equals(acme.EndPoint)).Get<string>("sysName"));
@@ -54,8 +54,8 @@ public sealed class SharedNameTests
     public async Task An_answer_by_name_is_refused_when_two_devices_have_the_name(string apart)
     {
         await using ISnmpListener acme = Agent("acme's"), globex = Agent("globex's");
-        await using FathomContext context = Two(apart, acme, globex);
-        FathomEnvironments root = context.Environments;
+        await using FathomHost fathom = Two(apart, acme, globex);
+        FathomEnvironments root = fathom.Environments;
 
         InvalidOperationException[] refused =
         [
@@ -80,14 +80,14 @@ public sealed class SharedNameTests
     public async Task A_name_two_devices_beneath_share_names_neither_and_a_scopes_own_target_is_itself()
     {
         await using ISnmpListener own = Agent("own"), deeper = Agent("deeper");
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab
                 .Scope("hq", hq => hq.Target("core-1", own.EndPoint.ToString()).Scope("rack", rack => rack.Target("core-1", deeper.EndPoint.ToString())))));
-        IFathomScope hq = context.Environments["lab"]["hq"];
+        IFathomScope hq = fathom.Environments["lab"]["hq"];
 
         Assert.Equal(own.EndPoint, hq["core-1"].Target.EndPoint);                          // hq/core-1, and not hq/rack/core-1
-        Assert.False(((IFathomScope)context.Environments["lab"]).TryGet("core-1", out _));
-        Assert.Contains("lab/hq/rack/core-1", Assert.Throws<InvalidOperationException>(() => ((IFathomScope)context.Environments["lab"])["core-1"]).Message, StringComparison.Ordinal);
+        Assert.False(((IFathomScope)fathom.Environments["lab"]).TryGet("core-1", out _));
+        Assert.Contains("lab/hq/rack/core-1", Assert.Throws<InvalidOperationException>(() => ((IFathomScope)fathom.Environments["lab"])["core-1"]).Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -96,9 +96,9 @@ public sealed class SharedNameTests
     public async Task A_target_held_as_a_scope_is_a_scope_of_one(string held)
     {
         await using ISnmpListener agent = Agent("core-1");
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab.WithCommunity("private").Target("core-1", agent.EndPoint.ToString())));
-        IFathomTargetNode node = context.Environments.Targets["core-1"];
+        IFathomTargetNode node = fathom.Environments.Targets["core-1"];
         IFathomScope scope = held == "guarded" ? node.WithinSubtree("system") : node;
 
         Assert.Equal("core-1", Assert.Single(scope.Targets).Target.Name);
@@ -125,15 +125,15 @@ public sealed class SharedNameTests
     public async Task Two_scopes_devices_of_one_name_are_identified_apart()
     {
         await using ISnmpListener acme = Vendor(9), globex = Vendor(2636);
-        await using FathomContext context = Two("scopes", acme, globex);
+        await using FathomHost fathom = Two("scopes", acme, globex);
 
-        Assert.Equal(2, await context.Environments.IdentifyAsync(Stop));
+        Assert.Equal(2, await fathom.Environments.IdentifyAsync(Stop));
 
         Assert.Equal(9u, Enterprise("acme"));
         Assert.Equal(2636u, Enterprise("globex"));
-        Assert.Null(context.Environments.Identity("lab", "core-1"));                       // the name says neither
+        Assert.Null(fathom.Environments.Identity("lab", "core-1"));                       // the name says neither
 
-        uint Enterprise(string scope) => context.Environments["lab"][scope]["core-1"].Target.Identity!.Enterprise!.Value;
+        uint Enterprise(string scope) => fathom.Environments["lab"][scope]["core-1"].Target.Identity!.Enterprise!.Value;
         static ISnmpListener Vendor(uint enterprise)
             => SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysDescr = "a router", SysObjectID = Oid.Parse($"1.3.6.1.4.1.{enterprise}.1") }).Serve(community: "private");
     }
@@ -142,8 +142,8 @@ public sealed class SharedNameTests
     public async Task A_monitors_current_holds_both_devices_of_one_name()
     {
         await using ISnmpListener acme = Agent("acme's"), globex = Agent("globex's");
-        await using FathomContext context = Two("environments", acme, globex);
-        await using FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan([SnmpV2Mib.SysName.Instance.ToOid()], TimeSpan.FromMilliseconds(100)));
+        await using FathomHost fathom = Two("environments", acme, globex);
+        await using FathomMonitor monitor = fathom.Environments.Watch(new FathomPollPlan([SnmpV2Mib.SysName.Instance.ToOid()], TimeSpan.FromMilliseconds(100)));
 
         for (int i = 0; i < 1500 && monitor.Current.Count(sample => sample.Failure is null) < 2; i++) await Task.Delay(10, Stop);
 

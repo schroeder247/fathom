@@ -11,7 +11,7 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed class PathTests
 {
-    private static FathomContext Context() => FathomContext.From(new FathomConfiguration()
+    private static FathomHost Context() => FathomHost.From(new FathomConfig()
         .Environment("lab", lab => lab
             .Scope("dallas", dallas => dallas.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2"))
             .Target("stray-1", "10.0.0.9")));
@@ -19,16 +19,16 @@ public sealed class PathTests
     [Fact]
     public void Each_level_is_indexed_by_the_names_directly_beneath_it()
     {
-        using FathomContext context = Context();
+        using FathomHost fathom = Context();
 
-        FathomEnvironment lab = context.Environments["lab"];
+        FathomEnvironment lab = fathom.Environments["lab"];
         IFathomScope dallas = lab["dallas"];
         IFathomTargetNode core1 = dallas["core-1"];
 
         Assert.Equal("lab", lab.Name);
         Assert.Equal("dallas", dallas.Name);
         Assert.Equal("core-1", core1.Target.Name);
-        Assert.Same(core1, context.Environments.Targets["core-1"]);                        // the same node either way
+        Assert.Same(core1, fathom.Environments.Targets["core-1"]);                        // the same node either way
         Assert.Same(core1, lab.Targets["core-1"]);
         Assert.Equal(["core-1", "core-2", "stray-1"], lab.Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
     }
@@ -36,22 +36,22 @@ public sealed class PathTests
     [Fact]
     public void Each_indexer_throws_and_has_a_soft_sibling()
     {
-        using FathomContext context = Context();
+        using FathomHost fathom = Context();
 
-        Assert.Throws<KeyNotFoundException>(() => context.Environments["prod"]);
-        Assert.False(context.Environments.TryGetValue("prod", out _));
-        Assert.True(context.Environments.TryGetValue("lab", out FathomEnvironment? lab));
+        Assert.Throws<KeyNotFoundException>(() => fathom.Environments["prod"]);
+        Assert.False(fathom.Environments.TryGetValue("prod", out _));
+        Assert.True(fathom.Environments.TryGetValue("lab", out FathomEnvironment? lab));
         Assert.True(lab.TryGetValue("dallas", out _));
         Assert.False(lab.TryGetValue("houston", out _));
-        Assert.False(context.Environments.Targets.TryGetValue("core-9", out _));
+        Assert.False(fathom.Environments.Targets.TryGetValue("core-9", out _));
     }
 
     [Fact]
     public void Asking_an_environment_for_a_target_by_the_site_indexer_says_where_targets_are()
     {
-        using FathomContext context = Context();
+        using FathomHost fathom = Context();
 
-        KeyNotFoundException refused = Assert.Throws<KeyNotFoundException>(() => context.Environments["lab"]["core-1"]);
+        KeyNotFoundException refused = Assert.Throws<KeyNotFoundException>(() => fathom.Environments["lab"]["core-1"]);
 
         Assert.Contains("Targets[\"core-1\"]", refused.Message, StringComparison.Ordinal);
         Assert.Contains("dallas", refused.Message, StringComparison.Ordinal);               // and which sites there are

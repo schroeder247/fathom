@@ -25,7 +25,7 @@ namespace Fathom;
 /// </summary>
 public static class FathomHashiCorpVaultServiceCollectionExtensions
 {
-    /// <summary>The kind a configuration names.</summary>
+    /// <summary>The kind a config names.</summary>
     public const string Kind = "hashicorp-vault";
 
     /// <summary>

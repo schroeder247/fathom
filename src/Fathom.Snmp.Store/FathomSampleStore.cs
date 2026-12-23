@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Fathom;
 
 /// <summary>
-/// How much history to keep, and how eagerly to write it: <c>Fathom:Store</c> in the one configuration, so a file, the
+/// How much history to keep, and how eagerly to write it: <c>Fathom:Store</c> in the one config, so a file, the
 /// environment or a secret says it as it says the rest (CONVENTIONS §2b) — <c>AddFathomStore</c> claims the section.
 /// </summary>
 [FathomSection("Store")]

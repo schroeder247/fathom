@@ -28,8 +28,8 @@ public sealed class OneShapeTests
     {
         Assert.True(typeof(IFathomScopeWords).IsAssignableFrom(typeof(FathomEnvironmentOptions)));
         Assert.True(typeof(IFathomScopeWords).IsAssignableFrom(typeof(FathomScopeOptions)));
-        Assert.False(typeof(IFathomScopeWords).IsAssignableFrom(typeof(FathomConfiguration)));
-        Assert.False(typeof(ISnmpReachWords).IsAssignableFrom(typeof(FathomConfiguration)));
+        Assert.False(typeof(IFathomScopeWords).IsAssignableFrom(typeof(FathomConfig)));
+        Assert.False(typeof(ISnmpReachWords).IsAssignableFrom(typeof(FathomConfig)));
         Assert.True(typeof(FathomEnvironment).IsAssignableTo(typeof(FathomScope)));
     }
 
@@ -56,7 +56,7 @@ public sealed class OneShapeTests
     [InlineData("WithBreaker", typeof(ISnmpWireWords))]
     public void A_word_both_levels_have_is_declared_once(string verb, Type declaredOn)
     {
-        MethodInfo[] named = [.. typeof(FathomConfigurationExtensions)
+        MethodInfo[] named = [.. typeof(FathomConfigExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(method => method.Name == verb)];
 
@@ -79,7 +79,7 @@ public sealed class OneShapeTests
     [Fact]
     public void A_shared_word_chains_from_either_receiver()
     {
-        var configuration = new FathomConfiguration();
+        var configuration = new FathomConfig();
         configuration.Environments.Add("acme", acme => acme
             .WithInterval(TimeSpan.FromSeconds(30))
             .WithTimeout(TimeSpan.FromSeconds(2))
@@ -111,7 +111,7 @@ public sealed class OneShapeTests
     public void A_With_verb_names_the_key_it_writes(Type options)
     {
         HashSet<string> keys = [.. options.GetProperties(BindingFlags.Public | BindingFlags.Instance).Select(p => p.Name)];
-        IEnumerable<string> verbs = typeof(FathomConfigurationExtensions)
+        IEnumerable<string> verbs = typeof(FathomConfigExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(method => method.Name.StartsWith("With", StringComparison.Ordinal))
             .Where(method => method.GetParameters()[0].ParameterType is { } receiver
@@ -132,26 +132,26 @@ public sealed class OneShapeTests
     [Fact]
     public void A_row_added_by_hand_and_by_the_chain_write_the_same_graph()
     {
-        var byHand = new FathomConfiguration();
+        var byHand = new FathomConfig();
         FathomEnvironmentOptions acme = byHand.Environments.Add("acme");
         FathomScopeOptions hq = acme.Scopes.Add("hq").WithCommunity("hq-ro");
         hq.Targets.Add("core-1", "10.40.1.1").WithTags("role=core");
         acme.Variable("sysUpTime.0");
         byHand.Watches.Add("system").Where("Object.Name == \"sysUpTime.0\"");
 
-        FathomConfiguration chained = new FathomConfiguration()
+        FathomConfig chained = new FathomConfig()
             .Environment("acme", a => a.Scope("hq", h => h.WithCommunity("hq-ro").Target("core-1", "10.40.1.1", t => t.WithTags("role=core"))))
             .Environment("acme", e => e.Variable("sysUpTime.0"))
             .Watch("system", w => w.Where("Object.Name == \"sysUpTime.0\""));
 
-        Assert.Equal(FathomConfiguration.ToJson(chained), FathomConfiguration.ToJson(byHand));
+        Assert.Equal(FathomConfig.ToJson(chained), FathomConfig.ToJson(byHand));
     }
 
     /// <summary>A second <c>Add</c> under one name continues that row — the <c>AddHttpClient</c> rule — in the chain as by hand.</summary>
     [Fact]
     public void A_row_named_twice_is_one_row()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", a => a.WithInterval(TimeSpan.FromSeconds(30)))
             .Environment("acme", a => a.Scope("hq", h => h.Target("core-1", "10.40.1.1")));
 
@@ -176,8 +176,8 @@ public sealed class OneShapeTests
                 .Scope("hq", hq => hq.Target("core-1", "10.0.0.1", t => t.WithTags("core"))));
         });
 
-        FathomConfiguration bound = services.BuildServiceProvider()
-            .GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue;
+        FathomConfig bound = services.BuildServiceProvider()
+            .GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue;
 
         FathomEnvironmentOptions production = bound.Environments["production"];
         Assert.Equal(TimeSpan.FromSeconds(30), production.Interval);
@@ -197,8 +197,8 @@ public sealed class OneShapeTests
         services.AddFathom(snmp => snmp.Environment("lab", lab => lab.Scope("hq", hq => hq.Target("core-1", "10.0.0.1"))));
         services.AddFathom(snmp => snmp.Environment("lab", lab => lab.Scope("branch", branch => branch.Target("edge-1", "10.1.0.1"))));
 
-        FathomConfiguration bound = services.BuildServiceProvider()
-            .GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue;
+        FathomConfig bound = services.BuildServiceProvider()
+            .GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue;
 
         Assert.Equal(["branch", "hq"], bound.Environments["lab"].Scopes.Keys.Order(StringComparer.Ordinal));
     }
@@ -207,9 +207,9 @@ public sealed class OneShapeTests
     [Fact]
     public void Only_the_roots_own_sections_are_reachable_at_the_root()
     {
-        HashSet<string> reachable = [.. typeof(FathomConfigurationExtensions)
+        HashSet<string> reachable = [.. typeof(FathomConfigExtensions)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Where(method => method.GetParameters()[0].ParameterType == typeof(FathomConfiguration))
+            .Where(method => method.GetParameters()[0].ParameterType == typeof(FathomConfig))
             .Select(method => method.Name)];
 
         Assert.Equal(

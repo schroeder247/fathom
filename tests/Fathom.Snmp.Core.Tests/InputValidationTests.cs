@@ -15,11 +15,11 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed class InputValidationTests
 {
-    private static ValidateOptionsResult Validate(FathomConfiguration options)
+    private static ValidateOptionsResult Validate(FathomConfig options)
         => new ServiceCollection()
             .AddFathom()
             .BuildValidated()
-            .GetServices<IValidateOptions<FathomConfiguration>>()
+            .GetServices<IValidateOptions<FathomConfig>>()
             .Select(validator => validator.Validate(null, options))
             .FirstOrDefault(result => result.Failed) ?? ValidateOptionsResult.Success;
 
@@ -29,7 +29,7 @@ public sealed class InputValidationTests
     [InlineData(-3)]
     public void Identify_Hops_outside_1_to_16_is_refused_naming_the_key(int hops)
     {
-        ValidateOptionsResult result = Validate(new FathomConfiguration { Identify = new SnmpIdentifyOptions { Hops = hops } });
+        ValidateOptionsResult result = Validate(new FathomConfig { Identify = new SnmpIdentifyOptions { Hops = hops } });
 
         Assert.True(result.Failed);
         Assert.Contains("Fathom:Identify:Hops", result.FailureMessage, StringComparison.Ordinal);
@@ -39,7 +39,7 @@ public sealed class InputValidationTests
     [InlineData(1)]
     [InlineData(16)]
     public void Identify_Hops_inside_the_range_is_taken(int hops)
-        => Assert.False(Validate(new FathomConfiguration { Identify = new SnmpIdentifyOptions { Hops = hops } }).Failed);
+        => Assert.False(Validate(new FathomConfig { Identify = new SnmpIdentifyOptions { Hops = hops } }).Failed);
 
     /// <summary>
     /// RFC 3414 §11.2: a passphrase is at least eight octets, and Net-SNMP refuses a shorter one locally. A
@@ -83,7 +83,7 @@ public sealed class InputValidationTests
     [Fact]
     public void A_configuration_user_with_a_short_passphrase_is_refused_naming_the_user()
     {
-        var options = new FathomConfiguration { Security = new SnmpSecurityOptions() };
+        var options = new FathomConfig { Security = new SnmpSecurityOptions() };
         options.Security.Users.Add(new SnmpUserOptions { Name = "ops", Auth = AuthProtocol.HmacSha1, AuthPassword = "short" });
 
         ValidateOptionsResult result = Validate(options);

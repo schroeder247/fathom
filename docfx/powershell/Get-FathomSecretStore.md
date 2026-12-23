@@ -10,17 +10,17 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The secret stores the context names.
+The secret stores the config names.
 
 ## SYNTAX
 
 ```
-Get-FathomSecretStore [[-Name] <String[]>] [-Context <FathomContext>] [<CommonParameters>]
+Get-FathomSecretStore [[-Name] <String[]>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-FathomSecretStore lists the secret stores the context names, every one or those whose names match -Name (wildcards allowed): where each is, never what it holds, each with its Name and its Context. Pipe one into Set-FathomSecretStore or Remove-FathomSecretStore to change it.
+Get-FathomSecretStore lists the secret stores the config names, every one or those whose names match -Name (wildcards allowed): where each is, never what it holds, each with its Name and its Config. Pipe one into Set-FathomSecretStore or Remove-FathomSecretStore to change it.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -57,17 +57,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: True
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

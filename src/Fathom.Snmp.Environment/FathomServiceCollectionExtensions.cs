@@ -16,14 +16,14 @@ namespace Fathom;
 /// (or any face of it) and never assembles anything.
 /// </summary>
 /// <remarks>
-/// Every verb writes the one <see cref="FathomConfiguration"/> graph, which is what makes the fluent face
+/// Every verb writes the one <see cref="FathomConfig"/> graph, which is what makes the fluent face
 /// and the file face the same face. The <c>FA1001</c> analyzer refuses to compile a composition verb that
 /// does not.
 /// </remarks>
 public static class FathomServiceCollectionExtensions
 {
     /// <summary>
-    /// Add the SDK, bound to a section of configuration — the configuration, wherever it lives. A bad key is a
+    /// Add the SDK, bound to a section of config — the config, wherever it lives. A bad key is a
     /// startup failure naming it, not a device that mysteriously never answers.
     /// </summary>
     /// <remarks>
@@ -34,11 +34,11 @@ public static class FathomServiceCollectionExtensions
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="section">
-    /// The configuration: a <c>Fathom</c> section, or a root that holds one (<c>builder.Configuration</c>, a file read
-    /// with its environment variables), which is read as that section — as <see cref="FathomContext.From(IConfiguration, Action{IServiceCollection}?)"/>
+    /// The config: a <c>Fathom</c> section, or a root that holds one (<c>builder.Configuration</c>, a file read
+    /// with its environment variables), which is read as that section — as <see cref="FathomHost.From(IConfiguration, Action{IServiceCollection}?)"/>
     /// reads it, so no caller writes <c>.GetSection("Fathom")</c>.
     /// </param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     public static IServiceCollection AddFathom(
         this IServiceCollection services,
         IConfiguration section,
@@ -51,7 +51,7 @@ public static class FathomServiceCollectionExtensions
     }
 
     /// <summary>
-    /// <b>Add SNMP, described in one chain.</b> The same door as the file overload, given the configuration in
+    /// <b>Add SNMP, described in one chain.</b> The same door as the file overload, given the config in
     /// code instead: the verbs write the graph <see cref="IConfiguration"/> binds into, so a chain and a file
     /// produce the identical container and may be mixed — a file for the estate, a chain for what the
     /// deployment adds to it.
@@ -73,9 +73,9 @@ public static class FathomServiceCollectionExtensions
     /// </remarks>
     /// <param name="services">The collection.</param>
     /// <param name="configuration">The chain: the environment, and everything beside it.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     public static IServiceCollection AddFathom(
-        this IServiceCollection services, Action<FathomConfiguration> configuration, Func<SnmpMib, SnmpMib>? mib = null)
+        this IServiceCollection services, Action<FathomConfig> configuration, Func<SnmpMib, SnmpMib>? mib = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -89,9 +89,9 @@ public static class FathomServiceCollectionExtensions
 
     /// <summary>
     /// <b>Add the environment: SNMP, and the tree on it.</b> Everything <see cref="SnmpServiceCollectionExtensions.AddSnmp(IServiceCollection, Func{SnmpMib, SnmpMib}?)"/>
-    /// adds, plus what composes the configuration's environments into a live tree: the targets as nodes, the data plane
+    /// adds, plus what composes the config's environments into a live tree: the targets as nodes, the data plane
     /// over what they pull, the watches, policies and sinks, the health check, and the hosted service that runs them.
-    /// In a host the host's own configuration is the configuration, under its <see cref="FathomConfiguration.Section"/>.
+    /// In a host, Fathom reads the host's own configuration, its <see cref="FathomConfig.Section"/>.
     /// </summary>
     /// <remarks>
     /// <para>
@@ -102,11 +102,11 @@ public static class FathomServiceCollectionExtensions
     /// <see cref="IAsyncDisposable"/> alone. <see cref="ServiceProvider.Dispose"/> refuses such a graph by the
     /// container's own design, naming the type and saying "Use DisposeAsync to dispose the container", so
     /// <c>await using ServiceProvider provider = …</c> is the disposal this supports. A host already disposes its
-    /// provider asynchronously, and so does <see cref="FathomContext"/>.
+    /// provider asynchronously, and so does <see cref="FathomHost"/>.
     /// </para>
     /// </remarks>
     /// <param name="services">The collection.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     public static IServiceCollection AddFathom(
         this IServiceCollection services, Func<SnmpMib, SnmpMib>? mib = null)
     {
@@ -114,7 +114,7 @@ public static class FathomServiceCollectionExtensions
         services.AddSnmp(mib);
 
         // The one sink every host has: the log. Others are registered by the packages that own them (the store,
-        // the analysis), and a configuration names them by kind.
+        // the analysis), and a config names them by kind.
         if (!services.Any(d => d.ServiceType == typeof(FathomSinkKind) && d.ImplementationInstance is FathomSinkKind { Kind: "log" }))
             services.AddFathomSink<FathomLogSink>();
         // The one health check, under the host's health service: composed, and every target answering. Once,
@@ -139,7 +139,7 @@ public static class FathomServiceCollectionExtensions
             ILoggerFactory? loggers = provider.GetService<ILoggerFactory>();
             ISnmpChannelFactory factory = provider.GetRequiredService<ISnmpChannelFactory>();
 
-            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            IOptionsMonitor<FathomConfig> options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
             FathomDiscovery discovery = provider.GetRequiredService<FathomDiscovery>();
             SnmpMibSource corpus = provider.GetRequiredService<SnmpMibSource>();
             FathomEnvironments root = FathomEnvironmentComposition.Compose(
@@ -153,15 +153,15 @@ public static class FathomServiceCollectionExtensions
                 (target, resilience, path) => factory.Create(target, path, resilience),
                 provider.GetService<TimeProvider>(),
                 loggers,
-                provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section),
+                provider.GetKeyedService<IConfiguration>(FathomConfig.Section),
                 discovery.Endpoints,
                 provider.GetService<FathomEnvironmentMetrics>(),
                 () => corpus.Current,
                 target => discovery.Resolve(target),
-                // Identities the configuration does not declare come from wherever the host said they do -- a
+                // Identities the config does not declare come from wherever the host said they do -- a
                 // directory, a keyring, systemd credentials -- so a passphrase need never be written into a plan.
                 provider.GetService<Fathom.Snmp.IUsmUserStore>() is { } identities ? identities.GetUsers : null);
-            // The tree follows the graph: a changed configuration re-composes what changed, and nothing else --
+            // The tree follows the graph: a changed config re-composes what changed, and nothing else --
             // and it follows discovery the same way, a service's endpoints being part of what the graph says.
             root.Follow(options);
             root.Following(discovery.OnChange(() => root.Reconcile(options.CurrentValue)));
@@ -171,14 +171,14 @@ public static class FathomServiceCollectionExtensions
             return root;
         });
 
-        // The integration point: the data plane over what the configuration's variables pull, started when the
+        // The integration point: the data plane over what the config's variables pull, started when the
         // first consumer asks for it and shared by every consumer after -- a cmdlet, a store, a detector and an
         // exporter all enumerate the same polls, each on its own bounded channel. The watches are named views of it.
         // The container disposes it, which ends the polls.
         services.TryAddSingleton(provider =>
         {
             FathomEnvironments root = provider.GetRequiredService<FathomEnvironments>();
-            IOptionsMonitor<FathomConfiguration> options = provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>();
+            IOptionsMonitor<FathomConfig> options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
             if (!FathomSettlement.Pulls(options.CurrentValue))
                 throw new InvalidOperationException(
                     "nothing is polled: no level of any environment declares a variable naming the objects to poll, so there "
@@ -189,20 +189,20 @@ public static class FathomServiceCollectionExtensions
             FathomDataPlane plane = new(root.Watch(FathomPollPlan.Declared), provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Polls, null)));
             provider.GetService<FathomEnvironmentMetrics>()?.Readers(() => plane.Readers);
             provider.GetService<FathomEnvironmentMetrics>()?.Dropped(() => plane.DroppedCount);
-            // The configuration's watches are the plane's subscriptions, and their rules are applied once by the plane,
+            // The config's watches are the plane's subscriptions, and their rules are applied once by the plane,
             // with every sample fully stamped.
             ILogger? rules = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null));
             IReadOnlyList<FathomWatch> watches = FathomEnvironmentComposition.Watches(options.CurrentValue);
             plane.Subscribe(watches);
             IDisposable? tap = Apply(watches);
-            // -- and the observed policies, which the plane applies sample by sample when the configuration has any.
+            // -- and the observed policies, which the plane applies sample by sample when the config has any.
             IDisposable? enforcing = Enforcing(options.CurrentValue);
-            // The watches follow the configuration too: changed rules or policies replace the taps.
+            // The watches follow the config too: changed rules or policies replace the taps.
             plane.Following(options.OnChange(next =>
             {
                 IReadOnlyList<FathomWatch> rewatched;
                 try { rewatched = FathomEnvironmentComposition.Watches(next); }
-                catch (InvalidOperationException) { return; }                // the tree refuses the same configuration, and says so
+                catch (InvalidOperationException) { return; }                // the tree refuses the same config, and says so
                 plane.Subscribe(rewatched);
                 tap?.Dispose();
                 tap = Apply(rewatched);
@@ -217,7 +217,7 @@ public static class FathomServiceCollectionExtensions
                 return parsed.Length > 0 && rules is not null ? plane.Log(rules, parsed) : null;
             }
 
-            IDisposable? Enforcing(FathomConfiguration configuration)
+            IDisposable? Enforcing(FathomConfig configuration)
                 => configuration.Policies.Values.Any(policy => policy.Observed is { Length: > 0 } || policy.ObservedCondition is not null)
                     ? plane.Enforce(root, provider.GetService<TimeProvider>(), rules)
                     : null;
@@ -228,7 +228,7 @@ public static class FathomServiceCollectionExtensions
         services.TryAddSingleton<IFathomNode>(provider => provider.GetRequiredService<FathomEnvironments>());
         services.TryAddSingleton<ISnmpQueryable>(provider => provider.GetRequiredService<FathomEnvironments>());
 
-        // What the configuration declares runs with the host: the plane watches, the agents bind, the receivers
+        // What the config declares runs with the host: the plane watches, the agents bind, the receivers
         // open, when the host starts -- never when the first consumer happens to ask.
         services.AddHostedService<FathomHostedConfiguration>();
 

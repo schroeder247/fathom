@@ -5,18 +5,18 @@ using Fathom.Snmp;
 namespace Fathom;
 
 /// <summary>
-/// Every secret word a configuration says, each with its key. Listed by hand beside the walk that validates the same
+/// Every secret word a config says, each with its key. Listed by hand beside the walk that validates the same
 /// graph; a test holds the list against the options types' <c>[Secret]</c> marks, so a secret added to the model and
 /// not here fails there.
 /// </summary>
 internal static class FathomSecretWords
 {
     /// <summary>The words, those not said left out.</summary>
-    /// <param name="options">The configuration.</param>
-    public static IEnumerable<(string Key, string Word)> In(FathomConfiguration options)
+    /// <param name="options">The config.</param>
+    public static IEnumerable<(string Key, string Word)> In(FathomConfig options)
         => All(options).Where(static said => said.Word is not null).Select(static said => (said.Key, said.Word!));
 
-    private static IEnumerable<(string Key, string? Word)> All(FathomConfiguration options)
+    private static IEnumerable<(string Key, string? Word)> All(FathomConfig options)
     {
         foreach ((string name, FathomPolicyOptions policy) in options.Policies)
             yield return ($"Fathom:Policies:{name}:Set:Community", policy.Set?.Community);

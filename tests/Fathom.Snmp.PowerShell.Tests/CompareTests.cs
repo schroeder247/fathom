@@ -36,7 +36,7 @@ public sealed class CompareTests : IDisposable
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript("param($r, $d) Compare-SnmpValue -ReferenceObject $r -DifferenceObject $d -IncludeEqual -Context (New-FathomContext)")
+        shell.AddScript("param($r, $d) Compare-SnmpValue -ReferenceObject $r -DifferenceObject $d -IncludeEqual -Config (New-FathomConfig)")
             .AddArgument(reference).AddArgument(difference);
         List<PSObject> rows = [.. shell.Invoke()];
         Assert.False(shell.HadErrors, string.Join("; ", shell.Streams.Error.Select(e => e.ToString())));

@@ -1,6 +1,6 @@
 # The components
 
-Most programs never meet these pieces one by one: they start from a configuration and a context, and read the
+Most programs never meet these pieces one by one: they start from a config and a host, and read the
 devices by name ([Read a device](../tutorial/01-read-a-device.md)). This page is for when you build on the layer
 underneath. Fathom is a ladder of components. Each rung is usable on its own with nothing above it, and each has one
 verb that lifts it onto the next. This page shows every component **alone** (the smallest complete use,
@@ -60,7 +60,7 @@ var target = new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0
 Console.WriteLine(target.Name);               // prints: core-1
 ```
 
-**Composes into** a channel (`engine.CreateChannel(target)`), a target row of the configuration, a sender
+**Composes into** a channel (`engine.CreateChannel(target)`), a target row of the config, a sender
 (`Senders.Create(target)`).
 
 ## 3. `ISnmpChannel`: one device on the wire
@@ -95,7 +95,7 @@ Console.WriteLine(mib.Describe(Oid.Parse("1.3.6.1.2.1.1.5.0")));  // prints: sys
 ```
 
 **Composes into** a channel (`channel.WithMib(mib)`, which every channel a container mints already carries), the
-tree (`WithNames`), the configuration (`Mibs:`), and `SnmpMibSource`, which follows its directories.
+tree (`WithNames`), the config (`Mibs:`), and `SnmpMibSource`, which follows its directories.
 
 ## 5. `SnmpVariableSet`: one device, one moment
 
@@ -125,13 +125,13 @@ foreach (SnmpRow row in table) Console.WriteLine($"{row.Index}: {row.Get<string>
 ## 7. `FathomEnvironment`, `FathomScope`, `FathomTargetNode`: the tree
 
 **Alone.** Nodes built in code with `FathomScope.Of` and `new FathomTargetNode(target, channel)`; or the whole
-tree from a configuration — written in code, or the YAML a file says for the same tree:
+tree from a config — written in code, or the YAML a file says for the same tree:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: components-tree -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2")));
 ```
 
@@ -151,13 +151,13 @@ Fathom:
 
 ---
 
-`FathomContext.From(configuration)` composes it:
+`FathomHost.From(config)` composes it:
 
-<!-- snippet: components-tree-context -->
+<!-- snippet: components-tree-host -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
-Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
-Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
+await using FathomHost fathom = FathomHost.From(config);
+Console.WriteLine(fathom.Environments.Targets.Count);           // prints: 2
+Console.WriteLine(fathom.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
 ```
 
 **Composes into** a read at any depth (`environment.GetAsync`, `environment.Targets["core-1"].GetAsync`), a poll
@@ -170,7 +170,7 @@ object (`Current`), the folded `Status`, `Readers`, `Leaves`.
 
 <!-- snippet: components-monitor -->
 ```csharp
-await using FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
+await using FathomMonitor monitor = fathom.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
 await foreach (SnmpVariableSample sample in monitor)
     Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
 ```
@@ -184,13 +184,13 @@ await foreach (SnmpVariableSample sample in monitor)
 
 <!-- snippet: components-plane -->
 ```csharp
-await using var plane = new FathomDataPlane(context.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
+await using var plane = new FathomDataPlane(fathom.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
 await foreach (SnmpVariableSample down in plane.Where("Value == 2"))
     Console.WriteLine($"{down.Target}: {down.Object.Name} is down");
 ```
 
-In a container the configuration's `Variables` declare what it pulls, its `Watches` are named views of it
-(`plane.Watch(name)`), and `FathomContext.Plane` hands it out.
+In a container the config's `Variables` declare what it pulls, its `Watches` are named views of it
+(`plane.Watch(name)`), and `FathomHost.Plane` hands it out.
 **Composes into** rules (`Log(logger, rules)`), served twins (`Serve(...)`), the health check, the status.
 
 ## 10. `ISnmpListener`: an agent
@@ -203,7 +203,7 @@ await using ISnmpListener agent = data.Serve(new IPEndPoint(IPAddress.Loopback, 
 Console.WriteLine(agent.EndPoint.Port > 0);                      // prints: True
 ```
 
-**Composes into** the configuration's `Agents:` (`AddSnmpAgent`), access control (`agent.WithVacm(vacm)`),
+**Composes into** the config's `Agents:` (`AddSnmpAgent`), access control (`agent.WithVacm(vacm)`),
 communities per source network (`SnmpNetworkCommunities`).
 
 ## 11. `SnmpTwin`, `SnmpServedTwins`: a device that follows a stream
@@ -230,7 +230,7 @@ bool acknowledged = await SnmpNotifications.Inform(Oid.Parse("1.3.6.1.6.3.1.1.5.
 await foreach (SnmpNotification notification in receiver) Console.WriteLine(notification.TrapOid);
 ```
 
-**Composes into** the configuration's `Receivers:` and the senders factory (`context.Senders`).
+**Composes into** the config's `Receivers:` and the senders factory (`fathom.Senders`).
 
 ## 13. Templates
 

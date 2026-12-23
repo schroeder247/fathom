@@ -9,7 +9,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>One configuration, every part of Fathom</b> (CONVENTIONS §2b) — the way .NET configures a library it hosts. A part
+/// <b>One config, every part of Fathom</b> (CONVENTIONS §2b) — the way .NET configures a library it hosts. A part
 /// beyond the core (the store, a directory, the server) claims its section of <c>Fathom</c> where it is added, with
 /// <c>AddFathomSection</c>, and binds its own options from it through the options pattern; the core binds the rest. So
 /// one file says both, and strictness holds on both sides: a typo in the core's keys and a typo in the claimed section
@@ -36,7 +36,7 @@ public sealed class SectionClaimTests
         await using ServiceProvider provider = Archive(new ServiceCollection().AddFathom(file.GetSection("Fathom"))).BuildServiceProvider();
 
         Assert.Equal(("/var/fathom", 30), (provider.GetRequiredService<IOptions<ArchiveOptions>>().Value.Path, provider.GetRequiredService<IOptions<ArchiveOptions>>().Value.Keep));
-        Assert.Equal("127.0.0.1:1161", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Environments["lab"].Targets.Values.First().Address);
+        Assert.Equal("127.0.0.1:1161", provider.GetRequiredService<IOptions<FathomConfig>>().Value.Environments["lab"].Targets.Values.First().Address);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class SectionClaimTests
         IConfigurationRoot file = File(("Fathom:Archive:Path", "/var/fathom"));
         await using ServiceProvider provider = new ServiceCollection().AddFathom(file.GetSection("Fathom")).BuildServiceProvider();
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<FathomConfiguration>>().Value);
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<FathomConfig>>().Value);
         Assert.Contains("'Archive'", refused.Message, StringComparison.Ordinal);
     }
 
@@ -54,7 +54,7 @@ public sealed class SectionClaimTests
     {
         IConfigurationRoot coreTypo = File(("Fathom:Archive:Path", "/var/fathom"), ("Fathom:Watchs:system:Objects:0", "sysName"));
         await using ServiceProvider core = Archive(new ServiceCollection().AddFathom(coreTypo.GetSection("Fathom"))).BuildServiceProvider();
-        Assert.Contains("'Watchs'", Assert.Throws<InvalidOperationException>(() => core.GetRequiredService<IOptions<FathomConfiguration>>().Value).Message, StringComparison.Ordinal);
+        Assert.Contains("'Watchs'", Assert.Throws<InvalidOperationException>(() => core.GetRequiredService<IOptions<FathomConfig>>().Value).Message, StringComparison.Ordinal);
 
         IConfigurationRoot ownerTypo = File(("Fathom:Archive:Pth", "/var/fathom"));
         await using ServiceProvider owner = Archive(new ServiceCollection().AddFathom(ownerTypo.GetSection("Fathom"))).BuildServiceProvider();
@@ -72,7 +72,7 @@ public sealed class SectionClaimTests
 
         IOptionsMonitor<ArchiveOptions> archive = host.Services.GetRequiredService<IOptionsMonitor<ArchiveOptions>>();
         Assert.Equal(30, archive.CurrentValue.Keep);
-        Assert.NotNull(host.Services.GetRequiredService<IOptions<FathomConfiguration>>().Value);
+        Assert.NotNull(host.Services.GetRequiredService<IOptions<FathomConfig>>().Value);
 
         builder.Configuration["Fathom:Archive:Keep"] = "60";
         ((IConfigurationRoot)builder.Configuration).Reload();                                  // announced, as a saved file is
@@ -80,17 +80,17 @@ public sealed class SectionClaimTests
         await Task.CompletedTask;
     }
 
-    /// <summary>A context reads a file that holds a claimed section when its services add the part that claims it — and only then.</summary>
+    /// <summary>A host reads a file that holds a claimed section when its services add the part that claims it — and only then.</summary>
     [Fact]
-    public async Task A_context_reads_a_claimed_section_when_its_services_claim_it()
+    public async Task A_host_reads_a_claimed_section_when_its_services_claim_it()
     {
         IConfigurationRoot file = File(("Fathom:Archive:Path", "/var/fathom"), ("Fathom:Archive:Keep", "30"));
 
-        await using FathomContext claimed = FathomContext.From(file, services => Archive(services));
+        await using FathomHost claimed = FathomHost.From(file, services => Archive(services));
         Assert.Equal(30, claimed.Services.GetRequiredService<IOptions<ArchiveOptions>>().Value.Keep);
         claimed.Set(new Dictionary<string, object?> { ["Watches:system:Where"] = "Object.Name == \"sysName\"" });   // a write, validated with the claim in force
 
-        Assert.Contains("'Archive'", Assert.Throws<InvalidOperationException>(() => FathomContext.From(file)).Message, StringComparison.Ordinal);
+        Assert.Contains("'Archive'", Assert.Throws<InvalidOperationException>(() => FathomHost.From(file)).Message, StringComparison.Ordinal);
     }
 
     /// <summary>An options type says which section it is; the core's own sections are not anyone else's, and one name has one owner.</summary>

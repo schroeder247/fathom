@@ -10,15 +10,15 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>What follows the configuration in force</b>: the SDK's own factories of the things a configuration declares and
-/// a host runs (agents, receivers). The host tells each when the configuration changes; a factory a host registered
+/// <b>What follows the config in force</b>: the SDK's own factories of the things a config declares and
+/// a host runs (agents, receivers). The host tells each when the config changes; a factory a host registered
 /// in place of ours is its own to keep current.
 /// </summary>
 internal interface IFathomFollowing
 {
     /// <summary>Make what is running what <paramref name="next"/> declares: open the new, reopen the changed, close the gone.</summary>
-    /// <param name="next">The configuration now in force.</param>
-    void Follow(FathomConfiguration next);
+    /// <param name="next">The config now in force.</param>
+    void Follow(FathomConfig next);
 }
 
 /// <summary>
@@ -38,7 +38,7 @@ public interface ISnmpAgentHostFactory : IAsyncDisposable
 
 internal sealed class SnmpAgentHostFactory(
     IServiceProvider provider,
-    IOptionsMonitor<FathomConfiguration> options,
+    IOptionsMonitor<FathomConfig> options,
     ISnmpCodec codec,
     FathomSecretReader secrets,
     ILoggerFactory? loggers = null) : ISnmpAgentHostFactory, IFathomFollowing
@@ -53,7 +53,7 @@ internal sealed class SnmpAgentHostFactory(
     {
         ArgumentNullException.ThrowIfNull(name);
 
-        FathomConfiguration graph = options.CurrentValue;
+        FathomConfig graph = options.CurrentValue;
         IDictionary<string, SnmpAgentOptions> declared = graph.Agents;
 
         if (!declared.TryGetValue(name, out SnmpAgentOptions? agent))
@@ -74,12 +74,12 @@ internal sealed class SnmpAgentHostFactory(
     }
 
     /// <summary>
-    /// <b>The agents follow the configuration.</b> An agent declared in it now is bound; one whose words changed is
+    /// <b>The agents follow the config.</b> An agent declared in it now is bound; one whose words changed is
     /// closed and bound again on them, as is one with an engine ID when the first USM user is declared; one no longer declared is closed. What cannot be bound is logged (1606) and the
     /// rest still serve, as a receiver's or a target's failure leaves the others running.
     /// </summary>
-    /// <param name="next">The configuration now in force.</param>
-    public void Follow(FathomConfiguration next)
+    /// <param name="next">The config now in force.</param>
+    public void Follow(FathomConfig next)
     {
         foreach ((string name, ISnmpListener listener) in _bound)
         {
@@ -104,12 +104,12 @@ internal sealed class SnmpAgentHostFactory(
     // Whether an agent has the identity v3 needs.
     private static bool Identified(SnmpAgentOptions options) => options.EngineId is { Length: > 0 } || options.EngineIdFile is { Length: > 0 };
 
-    // An agent's words as the configuration's keys say them, flattened in order: equal text, the same agent.
+    // An agent's words as the config's keys say them, flattened in order: equal text, the same agent.
     // The secrets among them count as what they are now, not as the reference: one that changed in its store is a new agent.
-    private string Words(FathomConfiguration configuration, string name)
+    private string Words(FathomConfig configuration, string name)
     {
         var said = new System.Text.StringBuilder();
-        IReadOnlyDictionary<string, object?> all = FathomConfiguration.ToDictionary(configuration);
+        IReadOnlyDictionary<string, object?> all = FathomConfig.ToDictionary(configuration);
         if (all.TryGetValue("Agents", out object? agents)
             && agents is IReadOnlyDictionary<string, object?> named
             && named.FirstOrDefault(pair => string.Equals(pair.Key, name, StringComparison.OrdinalIgnoreCase)).Value is { } agent)
@@ -160,7 +160,7 @@ internal sealed class SnmpAgentHostFactory(
             ? (options.Bind.Contains(':', StringComparison.Ordinal) ? literal : new IPEndPoint(literal.Address, 161))
             : new IPEndPoint(SnmpAddress.ResolveHost(options.Bind), 161);
 
-        // What it serves: what code supplied, or the saved variable set the configuration names. One or the
+        // What it serves: what code supplied, or the saved variable set the config names. One or the
         // other -- both would leave a reader guessing which one answers.
         if (options.Agent is not null && options.Serves is { Length: > 0 })
             throw new InvalidOperationException(
@@ -196,7 +196,7 @@ internal sealed class SnmpAgentHostFactory(
         foreach (Func<IServiceProvider, ISnmpAgent, ISnmpAgent> decorate in options.Decorators)
             agent = decorate(provider, agent);
 
-        // The configuration's community words are a decorator over whatever code supplied, because the inner
+        // The config's community words are a decorator over whatever code supplied, because the inner
         // agent arrives already built and cannot be told afterwards. Community was declared, documented as
         // "who may read it", marked [Secret] -- and read by nothing, so an operator who set it got an agent
         // anyone could read (AgentCompositionTests). A credential that does nothing is worse than none.
@@ -248,7 +248,7 @@ internal sealed class SnmpAgentHostFactory(
     }
 
     /// <summary>
-    /// <b>The v3 half of an agent.</b> Whatever store the host registered holds the identities — the configuration's
+    /// <b>The v3 half of an agent.</b> Whatever store the host registered holds the identities — the config's
     /// own security section, a directory, a keyring — and this is the engine that verifies against them. A host
     /// that registered no store, or whose store is empty, serves v1 and v2c and answers nothing in v3.
     /// </summary>
@@ -264,9 +264,9 @@ internal sealed class SnmpAgentHostFactory(
         // none, in the engine's own file under the process's state directory. Never a count that begins again
         // with the process: RFC 3414 §3.2 (7a) judges a request by boots and time, so an engine restarted at
         // the same boots accepts a captured request once its new clock is back within 150 s of the capture.
-        // No identity configured: serve v1 and v2c, and say how to serve v3. The users a configuration declares are
+        // No identity configured: serve v1 and v2c, and say how to serve v3. The users a config declares are
         // as often the manager's (the credentials it polls with) as an agent's, so their presence alone is no
-        // request to serve v3 -- refusing to start was what a configuration with v3 targets and a v2c simulator got.
+        // request to serve v3 -- refusing to start was what a config with v3 targets and a v2c simulator got.
         if (!Identified(options))
         {
             loggers?.CreateLogger($"Fathom.Agent.{name}").NoEngineIdentity(name);
@@ -294,19 +294,19 @@ internal sealed class SnmpAgentHostFactory(
 }
 
 /// <summary>
-/// The identity a configuration's <c>EngineId</c> describes, for an agent and for a receiver alike: that ID,
+/// The identity a config's <c>EngineId</c> describes, for an agent and for a receiver alike: that ID,
 /// and a boots count that outlives the process.
 /// </summary>
 internal static class SnmpConfiguredEngine
 {
     /// <summary>
-    /// This run's identity for an engine whose ID the configuration gives: the start is counted in the
+    /// This run's identity for an engine whose ID the config gives: the start is counted in the
     /// <c>EngineIdFile</c> beside it or, with none, in the engine's own file under the process's state
     /// directory (<see cref="SnmpEngineIdentity.StateFile"/>). An engine whose count cannot be kept does not
     /// start: serving v3 at a count that begins again with the process is the replay RFC 3414 §2.2 keeps
     /// the count to prevent, and it would look, from here, like working.
     /// </summary>
-    /// <param name="section">The configuration section that declares the engine, for the message a failure carries.</param>
+    /// <param name="section">The config section that declares the engine, for the message a failure carries.</param>
     /// <param name="engineId">The configured engine ID, as hex.</param>
     /// <param name="file">The configured state file, when there is one.</param>
     /// <param name="timeProvider">The clock the engine's time is counted on; the system clock if null.</param>

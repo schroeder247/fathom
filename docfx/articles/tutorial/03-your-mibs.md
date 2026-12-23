@@ -1,8 +1,8 @@
 # 3. Your MIBs
 
-Every read so far used names: `sysName`, `ifTable`. They come from the MIB, the corpus of modules every context
-carries as `context.Mib`. It turns names into OIDs on the way out and OIDs into names on the way in. The standard
-modules are already in it; this step adds your vendor's MIB in the configuration, reads its objects by name, and
+Every read so far used names: `sysName`, `ifTable`. They come from the MIB, the corpus of modules every host
+carries as `fathom.Mib`. It turns names into OIDs on the way out and OIDs into names on the way in. The standard
+modules are already in it; this step adds your vendor's MIB in the config, reads its objects by name, and
 then compiles the same MIB into C# types.
 
 ## Prerequisites
@@ -17,7 +17,7 @@ cp ../fathom/samples/Snippets/Mibs/ACME-FAN-MIB.mib Mibs/
 
 ## The names you already have
 
-`SnmpMib.Default` holds the standard modules, embedded: SNMPv2-MIB, IF-MIB and the rest of the base set. A context
+`SnmpMib.Default` holds the standard modules, embedded: SNMPv2-MIB, IF-MIB and the rest of the base set. A host
 with no `Mibs` section carries exactly this. `Reference` resolves a name to an object, and `Describe` goes the
 other way.
 
@@ -42,14 +42,14 @@ column's or a table's name is every row. `Get<T>` converts by the SMI type: `Tim
 
 ## Configure your vendor's MIB
 
-The configuration's `Mibs` section names the MIB text: `Modules` for files, `Directories` for folders or globs. It
-sits beside the environments, and the context imports it when it starts:
+The config's `Mibs` section names the MIB text: `Modules` for files, `Directories` for folders or globs. It
+sits beside the environments, and the host imports it when it starts:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-your-mibs-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithMibs(mibs => mibs.Modules.Add("Mibs/ACME-FAN-MIB.mib"))
     .Environment("lab", lab => lab.WithCommunity("public").Target("core-1", "127.0.0.1:17161"));
 ```
@@ -78,10 +78,10 @@ The vendor's names now work everywhere the standard ones do:
 
 <!-- snippet: tutorial-your-mibs-read-by-name -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
-IFathomTargetNode core = context.Environments.Targets["core-1"];
+await using FathomHost fathom = FathomHost.From(config);
+IFathomTargetNode core = fathom.Environments.Targets["core-1"];
 
-Console.WriteLine(context.Mib.Reference("acmeFanSpeed").Oid);
+Console.WriteLine(fathom.Mib.Reference("acmeFanSpeed").Oid);
 await foreach (SnmpVariableSample fan in core.WalkAsync("acmeFanSpeed"))
     Console.WriteLine($"{fan.Object.Name} = {fan.Value}");
 ```
@@ -139,7 +139,7 @@ tray 1, slot 2: 3900 rpm
 `core.GetClient<AcmeFanMib.Client>()`.
 
 **At run time.** With no build step, reference `Fathom.Snmp.Mib.Runtime` and register its compiler. Every MIB
-the configuration names is then compiled into a signed assembly when the context starts, cached, and loaded on later
+the config names is then compiled into a signed assembly when the host starts, cached, and loaded on later
 runs in milliseconds:
 
 ```bash
@@ -148,7 +148,7 @@ dotnet add reference ../fathom/src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runti
 
 <!-- snippet: tutorial-your-mibs-compile-at-run-time -->
 ```csharp
-await using FathomContext compiled = FathomContext.From(configuration, services => services.AddSnmpMibCompiler());
+await using FathomHost compiled = FathomHost.From(config, services => services.AddSnmpMibCompiler());
 ```
 
 The same compile runs from the command line as `fathom mib import ./vendor-mibs`, and from PowerShell as

@@ -10,7 +10,7 @@ namespace Fathom.Integration.Tests;
 /// <summary>
 /// <b>A community HashiCorp's own Vault holds, read by a role that may read nothing else.</b> compose.yaml runs a Vault
 /// server in development mode; this writes the lab's community into it, makes an AppRole whose policy is that one secret,
-/// and reads a lab agent through a configuration that names the secret.
+/// and reads a lab agent through a config that names the secret.
 /// </summary>
 public sealed class HashiCorpVaultLabTests
 {
@@ -37,7 +37,7 @@ public sealed class HashiCorpVaultLabTests
         string roleId = (await admin.GetFromJsonAsync<JsonElement>($"v1/auth/{mount}/role/fathom/role-id", TestContext.Current.CancellationToken)).GetProperty("data").GetProperty("role_id").GetString()!;
         string secretId = (await Post($"auth/{mount}/role/fathom/secret-id", new { })).GetProperty("data").GetProperty("secret_id").GetString()!;
 
-        FathomContext Context(string community) => FathomContext.From(
+        FathomHost Context(string community) => FathomHost.From(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "hashicorp-vault",
@@ -52,8 +52,8 @@ public sealed class HashiCorpVaultLabTests
         Environment.SetEnvironmentVariable("VAULT_SECRET_ID", secretId);
         try
         {
-            await using FathomContext context = Context($"secret://ops/{secret}/community");
-            await using ISnmpChannel channel = context.Channels.Create(context.Environments.Targets["agent-01"].Target);
+            await using FathomHost fathom = Context($"secret://ops/{secret}/community");
+            await using ISnmpChannel channel = fathom.Channels.Create(fathom.Environments.Targets["agent-01"].Target);
             Assert.Single(await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"], cancellationToken: TestContext.Current.CancellationToken));
 
             string refused = Assert.Throws<InvalidOperationException>(() => Context($"secret://ops/{secret}-other/community")).Message;

@@ -25,7 +25,7 @@ public sealed class AddSnmpOrderTests
         services.AddSingleton(File(("Fathom:Targets:core-1:Address", "192.0.2.1")));
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        Assert.Contains("core-1", provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Environments["default"].Targets.Keys);
+        Assert.Contains("core-1", provider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Environments["default"].Targets.Keys);
     }
 
     [Theory]
@@ -39,7 +39,7 @@ public sealed class AddSnmpOrderTests
         services.AddSnmpTarget("core-1", "192.0.2.1", target => target.Community = "from-code");
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        Assert.Equal("from-code", provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Environments["default"].Targets["core-1"].Community);
+        Assert.Equal("from-code", provider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Environments["default"].Targets["core-1"].Community);
     }
 
     [Fact]
@@ -53,10 +53,10 @@ public sealed class AddSnmpOrderTests
         // Each verb adds its own Configure and nothing else: what AddSnmp itself registers is said once.
         Assert.Equal(once.Count + 999, services.Count);
         Assert.Equal(
-            once.Count(descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>)),
-            services.Count(descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfiguration>)));
+            once.Count(descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfig>)),
+            services.Count(descriptor => descriptor.ServiceType == typeof(IValidateOptions<FathomConfig>)));
         using ServiceProvider provider = services.BuildServiceProvider();
-        Assert.Equal(1000, provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Environments["default"].Targets.Count);
+        Assert.Equal(1000, provider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Environments["default"].Targets.Count);
     }
 
     /// <summary>A section named explicitly is the one read and the one injected by name, also after a verb.</summary>
@@ -69,7 +69,7 @@ public sealed class AddSnmpOrderTests
         services.AddSnmp(section);
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        Assert.Same(section, provider.GetRequiredKeyedService<IConfiguration>(FathomConfiguration.Section));
-        Assert.Equal(["core-1", "core-9"], provider.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Environments["default"].Targets.Keys.Order());
+        Assert.Same(section, provider.GetRequiredKeyedService<IConfiguration>(FathomConfig.Section));
+        Assert.Equal(["core-1", "core-9"], provider.GetRequiredService<IOptionsMonitor<FathomConfig>>().CurrentValue.Environments["default"].Targets.Keys.Order());
     }
 }

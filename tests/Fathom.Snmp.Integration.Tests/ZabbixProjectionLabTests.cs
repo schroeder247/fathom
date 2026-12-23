@@ -25,7 +25,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
     [LabFact]
     public async Task The_environment_projected_into_zabbix_is_polled_on_every_device_and_reads_back_as_the_plan()
     {
-        FathomConfiguration configuration = Lab.Configuration()
+        FathomConfig configuration = Lab.Configuration()
             .Environment("lab", e => e.Variable("sysUpTime.0", v => v.WithObjects("sysName.0").WithInterval(TimeSpan.FromSeconds(30))))
             .Environment("lab", e => e.Variable("ifTable", v => v.WithInterval(TimeSpan.FromSeconds(30))))
             .Watch("ports", w => w.Rule("Object.Name == \"ifOperStatus\" && Value.ToInt64() == 2", LogLevel.Warning, "port is down"));
@@ -34,8 +34,8 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
         configuration.Environments.Remove("lab");
         configuration.Environments[HostGroup] = lab;
 
-        await using FathomContext context = FathomContext.From(configuration);
-        string yaml = new ZabbixTemplateExporter(TemplateName, TemplateGroup).Export(context.Environments, context.Options, context.Mib);
+        await using FathomHost fathom = FathomHost.From(configuration);
+        string yaml = new ZabbixTemplateExporter(TemplateName, TemplateGroup).Export(fathom.Environments, fathom.Options, fathom.Mib);
         output.WriteLine(yaml);
 
         using var api = new ZabbixApi(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, Lab.ZabbixUrl);
@@ -80,7 +80,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
                 await ExecuteNowAsync(api, await ItemIdsAsync(api, hostId));
                 List<JsonElement> items = await WaitAsync(() => ItemsAsync(api, hostId), found => found.Any(i => i.GetProperty("key_").GetString() == "sysName" && i.GetProperty("lastclock").GetString() != "0"), TimeSpan.FromMinutes(3), $"{name}: a value for sysName");
                 string theirs = items.Single(i => i.GetProperty("key_").GetString() == "sysName").GetProperty("lastvalue").GetString()!;
-                string ours = await context.Environments[HostGroup].Targets[name].GetAsync(SnmpV2Mib.SysName);
+                string ours = await fathom.Environments[HostGroup].Targets[name].GetAsync(SnmpV2Mib.SysName);
                 output.WriteLine($"{(theirs == ours ? "ok" : "MISMATCH"),-9} {name,-10} zabbix={theirs,-24} fathom={ours}");
                 if (theirs != ours) mismatches.Add($"{name}: zabbix={theirs} fathom={ours}");
             }
@@ -88,7 +88,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
             Assert.True(mismatches.Count == 0, "Zabbix and Fathom disagree:\n  " + string.Join("\n  ", mismatches));
 
             // The export read back is the plan: the same devices, the same objects, the same rule.
-            FathomConfiguration imported = ZabbixTemplateImporter.Import(yaml, context.Mib);
+            FathomConfig imported = ZabbixTemplateImporter.Import(yaml, fathom.Mib);
             Assert.Equal(Lab.Agents.Count, imported.Environments[HostGroup].Targets.Count);
             IList<SnmpVariableOptions> pulled = imported.Environments[HostGroup].Targets.Values.First().Variables;
             Assert.Equal(["ifTable", "system"], pulled.Select(v => v.Name!).Order(StringComparer.Ordinal));

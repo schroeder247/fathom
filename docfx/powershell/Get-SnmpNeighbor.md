@@ -16,16 +16,16 @@ Who is on each port of a device (LLDP), and how they are reached.
 
 ```
 Get-SnmpNeighbor [-Target] <Object> [-Community <string>] [-Timeout <timespan>] [-Retries <int>] [-Version <SnmpVersion>]
- [-User <string>] [-Context <FathomContext>] [<CommonParameters>]
+ [-User <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, and ManagementAddresses (the addresses the neighbour says it is managed at). A device without LLDP neighbours emits nothing.
 
-An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the context has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the context and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
+An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the config has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the config and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
-Beside a name in the context, the read takes the configuration's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
+Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -87,7 +87,7 @@ core-2             sysName.0                    core-2
 core-1             sysName.0                    core-1
 ```
 
-A neighbour piped onward is the device it names in the context: one cable out is core-2, two cables out is core-1 again.
+A neighbour piped onward is the device it names in the config: one cable out is core-2, two cables out is core-1 again.
 
 ### EXAMPLE 5
 ```powershell
@@ -100,7 +100,7 @@ SystemName : core-1
 PortId     : Gi1/0/1
 ```
 
-Read through an address, the local port is named by that address, since only a target of the context has a name to give it.
+Read through an address, the local port is named by that address, since only a target of the config has a name to give it.
 
 ### EXAMPLE 6
 ```powershell
@@ -115,22 +115,22 @@ A device that does not answer is a non-terminating error naming the address and 
 
 ### EXAMPLE 7
 ```powershell
-New-FathomContext | Set-FathomContext
+New-FathomConfig | Set-FathomConfig
 Get-SnmpNeighbor -Target 127.0.0.1:1162 | Get-SnmpNeighbor
 Get-SnmpNeighbor -Target 127.0.0.1:1161 | Get-SnmpNeighbor -Timeout 1s
 ```
 
 ```Output
-Get-SnmpNeighbor: neighbour 'core-1' is not a device in the context and reports no management address
+Get-SnmpNeighbor: neighbour 'core-1' is not a device in the config and reports no management address
 Get-SnmpNeighbor: '127.0.0.1:161' did not answer within 3s (3 attempts of 1s)
 ```
 
-In an empty context a neighbour is only its management address: core-2 is told none for core-1, and core-1's word for core-2 is 127.0.0.1 on port 161, where the lab does not listen.
+In an empty config a neighbour is only its management address: core-2 is told none for core-1, and core-1's word for core-2 is 127.0.0.1 on port 161, where the lab does not listen.
 
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -145,7 +145,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the context's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -160,7 +160,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.
 
 ```yaml
 Type: String
@@ -175,7 +175,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
 
 ```yaml
 Type: TimeSpan
@@ -190,7 +190,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -205,7 +205,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.
 
 ```yaml
 Type: String
@@ -219,17 +219,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -246,7 +246,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A node of the context's tree.
+A node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour another device heard: the device at the other end of the cable.
@@ -258,7 +258,7 @@ Local, ChassisId, ChassisIdSubtype, PortId, PortDescription, SystemName, SystemD
 
 ## NOTES
 
-The SDK's side is `node.NeighborsAsync()`, an extension on any ISnmpQueryable. Get-SnmpLink joins every device's neighbours to the devices of a scope; Find-SnmpDevice makes the neighbours of an `lldp://` seed targets of the context.
+The SDK's side is `node.NeighborsAsync()`, an extension on any ISnmpQueryable. Get-SnmpLink joins every device's neighbours to the devices of a scope; Find-SnmpDevice makes the neighbours of an `lldp://` seed targets of the config.
 
 ## RELATED LINKS
 

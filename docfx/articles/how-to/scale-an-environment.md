@@ -1,7 +1,7 @@
 # Scale an environment
 
 Tens of thousands of targets are one environment, polled on one cadence, and the numbers below are what
-the SDK measures for that on one machine. What scales is decided by the shape of the configuration, so this
+the SDK measures for that on one machine. What scales is decided by the shape of the config, so this
 page is about shape first and knobs second.
 
 ## Prerequisites
@@ -15,9 +15,9 @@ A row per target is fine to a few thousand. Beyond that the framework's configur
 every provider answers a section's children by scanning every key it holds, so binding twenty thousand rows
 is quadratic, and it happens again on every reload.
 
-| Stage at 20,000 targets | Rows in the configuration | Discovered service |
+| Stage at 20,000 targets | Rows in the config | Discovered service |
 | --- | --- | --- |
-| Bind the configuration | 15.1 s | 6 ms |
+| Bind the config | 15.1 s | 6 ms |
 | Resolve discovery | 15 ms | 173 ms |
 | Compose the tree | 1.2 s | 1.3 s |
 | Start | 0.5 s | 0.6 s |
@@ -26,14 +26,14 @@ is quadratic, and it happens again on every reload.
 | Memory | 8 KB per target | 7 KB per target |
 
 A scope that discovers its targets composes in about a second and reconciles in about a second, whatever
-the source: the `Services:` section of configuration (one key per endpoint), a swept network, or a
+the source: the `Services:` section of config (one key per endpoint), a swept network, or a
 provider the host adds.
 
 # [C#](#tab/csharp)
 
 <!-- snippet: scale-an-environment-discovered -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Variable("sysUpTime", counters => counters.WithObjects("ifHCInOctets"))
         .WithInterval(TimeSpan.FromMinutes(1))
@@ -83,7 +83,7 @@ matter at scale:
 
 <!-- snippet: scale-an-environment-exchange -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithExchange(exchange =>
     {
         exchange.Sockets = 4;                       // receive loops; more spread a burst of replies across cores

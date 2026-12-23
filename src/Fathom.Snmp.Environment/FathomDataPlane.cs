@@ -9,8 +9,8 @@ namespace Fathom;
 /// <b>The data plane: the integration point, and where processing begins.</b> Everything from the
 /// environment down is acquisition — a stateless pipe that, told to watch, yields
 /// <see cref="SnmpVariableSample"/>s named, typed and stamped. Everything done <i>with</i> the data starts
-/// here. The plane owns the one poll the configuration's variables declare (<see cref="FathomPollPlan.Declared"/>,
-/// observed at the root), or any watch it is given, and multiplexes it; the configuration's watches are named
+/// here. The plane owns the one poll the config's variables declare (<see cref="FathomPollPlan.Declared"/>,
+/// observed at the root), or any watch it is given, and multiplexes it; the config's watches are named
 /// views of it (<see cref="Watch"/>): a cmdlet, a store, a detector and an exporter all enumerate this same instance,
 /// each on its own bounded channel, and the tree is read once.
 /// </summary>
@@ -72,12 +72,12 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
     private IReadOnlyDictionary<string, FathomWatch> _watches = new Dictionary<string, FathomWatch>(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// The configuration's watches, by name: the subscriptions over this plane. A watch is a view, so it costs the devices
-    /// nothing — what is polled is the tree's variables — and the hosted plane follows the configuration's.
+    /// The config's watches, by name: the subscriptions over this plane. A watch is a view, so it costs the devices
+    /// nothing — what is polled is the tree's variables — and the hosted plane follows the config's.
     /// </summary>
     public IReadOnlyDictionary<string, FathomWatch> Watches => Volatile.Read(ref _watches);
 
-    /// <summary>Put these watches in place of the ones the plane had: what a changed configuration says.</summary>
+    /// <summary>Put these watches in place of the ones the plane had: what a changed config says.</summary>
     /// <param name="watches">The watches, read.</param>
     public void Subscribe(IEnumerable<FathomWatch> watches)
     {
@@ -101,7 +101,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 
     private IDisposable? _following;
 
-    /// <summary>What the plane follows — its subscription to the configuration — ended when the plane is.</summary>
+    /// <summary>What the plane follows — its subscription to the config — ended when the plane is.</summary>
     /// <param name="following">The subscription.</param>
     internal void Following(IDisposable? following) => _following = following;
 
@@ -321,7 +321,7 @@ public sealed class FathomDataPlane : IAsyncEnumerable<SnmpVariableSample>, IAsy
 /// <b>A watch: a subscription to the plane.</b> Which samples (<see cref="Where"/>), the sinks they feed, and the rules
 /// that log on them. A watch never causes a poll; what is polled is the tree's variables.
 /// </summary>
-/// <param name="Name">What the configuration calls it.</param>
+/// <param name="Name">What the config calls it.</param>
 /// <param name="Where">Which samples; every sample when <see langword="null"/>.</param>
 /// <param name="Sinks">The sinks it feeds, by name.</param>
 /// <param name="Rules">The rules on the samples it admits.</param>

@@ -57,7 +57,7 @@ public interface ISnmpReachWords : ISnmpWireWords
     string? User { get; set; }
 
     /// <summary>
-    /// The named resilience pipelines (the configuration's <c>Resilience</c> section) every exchange with the devices
+    /// The named resilience pipelines (the config's <c>Resilience</c> section) every exchange with the devices
     /// beneath is made through, outermost first. Like every reach word the nearest level that says it wins, the
     /// whole list; one that says nothing inherits the level above's.
     /// </summary>
@@ -76,7 +76,7 @@ public interface ISnmpReachWords : ISnmpWireWords
 /// </remarks>
 public interface IFathomScopeWords : IFathomLevelWords
 {
-    /// <summary>What to call it; the configuration key when this is not set.</summary>
+    /// <summary>What to call it; the config key when this is not set.</summary>
     string? Name { get; set; }
 
     /// <summary>The scopes beneath this one.</summary>

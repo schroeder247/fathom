@@ -35,10 +35,10 @@ public interface IAgentEstate
 public static class AgentEstates
 {
     /// <summary>The estate as a configuration: its agents as one scope, v2c, named <c>agent-01</c> onward.</summary>
-    public static FathomConfiguration Configuration(this IAgentEstate estate, TimeSpan? interval = null, TimeSpan? stagger = null)
+    public static FathomConfig Configuration(this IAgentEstate estate, TimeSpan? interval = null, TimeSpan? stagger = null)
     {
         ArgumentNullException.ThrowIfNull(estate);
-        return new FathomConfiguration().Environment("lab", lab =>
+        return new FathomConfig().Environment("lab", lab =>
         {
             lab.WithInterval(interval ?? TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(3)).WithRetries(1);
             if (stagger is { } spread) lab.WithStagger(spread);

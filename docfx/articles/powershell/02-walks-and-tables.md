@@ -10,7 +10,7 @@ a walk into rows by what the MIB says the table is.
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`.
 
 ## Walk a subtree
@@ -159,10 +159,10 @@ IfDescr  IfInOctets
 Gi1/0/24 7340032
 ```
 
-The context's tree pipes into a table read too, and every row says which device it came from:
+The config's tree pipes into a table read too, and every row says which device it came from:
 
 ```powershell
-(Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex | Format-Table -Property Target, ifDescr, ifOperStatus
+(Get-FathomConfig).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex | Format-Table -Property Target, ifDescr, ifOperStatus
 ```
 
 ```Output
@@ -202,6 +202,6 @@ Both are one walk on the wire.
 
 ## Next steps
 
-- [3. Targets and the context](03-targets-and-sessions.md)
+- [3. Targets and the config](03-targets-and-sessions.md)
 - Reference: [Invoke-SnmpWalk](../../powershell/Invoke-SnmpWalk.md) · [Get-SnmpTable](../../powershell/Get-SnmpTable.md)
 - The same in C#: [Walk and read tables](../how-to/walk-and-tables.md)

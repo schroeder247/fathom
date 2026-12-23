@@ -7,15 +7,15 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>Every view of a context withholds what the SDK classifies as secret (M12).</b> The context's
+/// <b>Every view of a host withholds what the SDK classifies as secret (M12).</b> The host's
 /// <c>Options</c>, its <c>ToDictionary()</c>, its indexer and anything serialised from them carry the
 /// <c>[Secret]</c> values as the registered redactor renders them; the paths that need the value -- the channel
-/// a target is read through, USM key derivation, a deliberate <c>FathomConfiguration.ToDictionary</c> for an
+/// a target is read through, USM key derivation, a deliberate <c>FathomConfig.ToDictionary</c> for an
 /// export with its secrets -- still have it.
 /// </summary>
-public sealed class ContextSecretTests
+public sealed class FathomHostSecretTests
 {
-    private static FathomContext Lab() => FathomContext.From(new Hashtable
+    private static FathomHost Lab() => FathomHost.From(new Hashtable
     {
         ["Environments"] = new Hashtable
         {
@@ -44,9 +44,9 @@ public sealed class ContextSecretTests
     [Fact]
     public async Task The_options_view_withholds_every_secret()
     {
-        await using FathomContext context = Lab();
+        await using FathomHost fathom = Lab();
 
-        FathomConfiguration options = context.Options;
+        FathomConfig options = fathom.Options;
 
         Assert.Equal("***", options.Environments["lab"].Community);
         Assert.Equal("***", options.Environments["lab"].Targets.Values.First().Community);
@@ -54,16 +54,16 @@ public sealed class ContextSecretTests
         Assert.Equal("***", options.Security.Users[0].PrivKey);
         Assert.Null(options.Security.Users[0].AuthKey);                                                  // unset stays unset
         Assert.Equal("***", options.Agents["sim"].Communities["10.0.0.0/8"]);
-        Assert.Equal("127.0.0.1", options.Environments["lab"].Targets.Values.First().Address);                       // the rest is the configuration
+        Assert.Equal("127.0.0.1", options.Environments["lab"].Targets.Values.First().Address);                       // the rest is the config
     }
 
     [Fact]
-    public async Task A_serialised_options_view_and_the_contexts_dictionary_carry_no_secret()
+    public async Task A_serialised_options_view_and_the_hosts_dictionary_carry_no_secret()
     {
-        await using FathomContext context = Lab();
+        await using FathomHost fathom = Lab();
 
-        string json = JsonSerializer.Serialize(context.Options, FathomConfigurationJson.Default.FathomConfiguration);
-        string dictionary = JsonSerializer.Serialize(context.ToDictionary());
+        string json = JsonSerializer.Serialize(fathom.Options, FathomConfigJson.Default.FathomConfig);
+        string dictionary = JsonSerializer.Serialize(fathom.ToDictionary());
 
         foreach (string secret in Secrets)
         {
@@ -75,24 +75,24 @@ public sealed class ContextSecretTests
     [Fact]
     public async Task The_indexer_withholds_a_secret_key_and_reads_every_other()
     {
-        await using FathomContext context = Lab();
+        await using FathomHost fathom = Lab();
 
-        Assert.Equal("***", context["Environments:lab:Community"]);
-        Assert.Equal("***", context["Environments:lab:Targets:core-1:Community"]);
-        Assert.Equal("***", context["Security:Users:0:AuthPassword"]);
-        Assert.Equal("***", context["Agents:sim:Communities:10.0.0.0/8"]);
-        Assert.Equal("127.0.0.1", context["Environments:lab:Targets:core-1:Address"]);
-        Assert.Null(context["Environments:lab:User"]);
+        Assert.Equal("***", fathom["Environments:lab:Community"]);
+        Assert.Equal("***", fathom["Environments:lab:Targets:core-1:Community"]);
+        Assert.Equal("***", fathom["Security:Users:0:AuthPassword"]);
+        Assert.Equal("***", fathom["Agents:sim:Communities:10.0.0.0/8"]);
+        Assert.Equal("127.0.0.1", fathom["Environments:lab:Targets:core-1:Address"]);
+        Assert.Null(fathom["Environments:lab:User"]);
     }
 
     [Fact]
     public async Task What_needs_the_secret_still_has_it()
     {
-        await using FathomContext context = Lab();
+        await using FathomHost fathom = Lab();
 
-        Assert.Equal("row-secret", context.Environments.Targets["core-1"].Target.Community.Reveal());     // the channel's credential
-        Assert.Equal("ops", context.Environments.Targets["vault-1"].Target.User?.UserName);                // USM keys derived
-        IReadOnlyDictionary<string, object?> working = FathomConfiguration.ToDictionary(context.Options);  // a deliberate export with secrets
+        Assert.Equal("row-secret", fathom.Environments.Targets["core-1"].Target.Community.Reveal());     // the channel's credential
+        Assert.Equal("ops", fathom.Environments.Targets["vault-1"].Target.User?.UserName);                // USM keys derived
+        IReadOnlyDictionary<string, object?> working = FathomConfig.ToDictionary(fathom.Options);  // a deliberate export with secrets
         Assert.Contains("row-secret", JsonSerializer.Serialize(working), StringComparison.Ordinal);
     }
 }

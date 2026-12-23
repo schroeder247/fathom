@@ -63,13 +63,13 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1046, Level = LogLevel.Information, Message = "Configuration key '{Key}' was written over HTTP by '{User}'")]
     public static partial void ConfigurationWritten(ILogger logger, string key, string user);
 
-    [LoggerMessage(EventId = 1047, Level = LogLevel.Warning, Message = "A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}")]
+    [LoggerMessage(EventId = 1047, Level = LogLevel.Warning, Message = "A write of config key '{Key}' over HTTP by '{User}' was refused: {Reason}")]
     public static partial void ConfigurationWriteRefused(ILogger logger, string key, string user, string reason);
 
-    [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
+    [LoggerMessage(EventId = 1008, Level = LogLevel.Information, Message = "{Node}: the config changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept")]
     public static partial void Reconciled(ILogger logger, string node, int targets, int added, int removed, int kept);
 
-    [LoggerMessage(EventId = 1009, Level = LogLevel.Error, Message = "{Node}: the configuration changed but the tree could not follow it; the tree is as it was")]
+    [LoggerMessage(EventId = 1009, Level = LogLevel.Error, Message = "{Node}: the config changed but the tree could not follow it; the tree is as it was")]
     public static partial void ReconcileFailed(ILogger logger, string node, Exception failure);
 
     [LoggerMessage(EventId = 1011, Level = LogLevel.Information, Message = "'{Service}' resolved to {Endpoints} endpoint(s)")]
@@ -108,7 +108,7 @@ internal static partial class FathomLog
     /// <para>
     /// <c>AddFathom</c> does not call <c>EnableRedaction()</c>: a library reconfiguring its host's logging
     /// pipeline would change the host's own records too. The SDK supplies the classification; the host
-    /// decides whether to redact. Where Fathom <i>is</i> the host -- a <c>FathomContext</c>, which is
+    /// decides whether to redact. Where Fathom <i>is</i> the host -- a <c>FathomHost</c>, which is
     /// what the PowerShell module and the CLI run on -- it enables redaction, so the shell's streams and the
     /// CLI's stderr only ever see the erased value.
     /// </para>
@@ -131,13 +131,13 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1025, Level = LogLevel.Information, Message = "sink '{Sink}' ({Kind}) is fed{Where}")]
     public static partial void SinkStarted(ILogger logger, string sink, string kind, string where);
 
-    [LoggerMessage(EventId = 1026, Level = LogLevel.Error, Message = "the changed configuration's sinks were refused; the sinks fed before stay as they were")]
+    [LoggerMessage(EventId = 1026, Level = LogLevel.Error, Message = "the changed config's sinks were refused; the sinks fed before stay as they were")]
     public static partial void SinksRefused(ILogger logger, Exception exception);
 
-    [LoggerMessage(EventId = 1027, Level = LogLevel.Warning, Message = "the followed configuration's change was not taken; the last good configuration stays live: {Reason}")]
+    [LoggerMessage(EventId = 1027, Level = LogLevel.Warning, Message = "the followed config's change was not taken; the last good config stays live: {Reason}")]
     public static partial void ConfigurationChangeRefused(ILogger logger, string reason);
 
-    [LoggerMessage(EventId = 1028, Level = LogLevel.Information, Message = "the followed configuration validates again; its change is taken")]
+    [LoggerMessage(EventId = 1028, Level = LogLevel.Information, Message = "the followed config validates again; its change is taken")]
     public static partial void ConfigurationChangeTaken(ILogger logger);
 
     [LoggerMessage(EventId = 1029, Level = LogLevel.Warning, Message = "'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}")]

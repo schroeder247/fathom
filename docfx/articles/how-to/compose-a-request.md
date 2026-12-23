@@ -8,13 +8,13 @@ and the shapes they return.
 ## Prerequisites
 
 The Setup block every how-to on this site starts from, with `using Fathom;` and `using Fathom.Snmp;`. The
-configuration is one target — in code, or the YAML a file says for the same thing:
+config is one target — in code, or the YAML a file says for the same thing:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: compose-a-request-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab.Target("core-1", "10.0.0.1", target => target.WithCommunity("public")));
 ```
 
@@ -31,15 +31,15 @@ Fathom:
 
 ---
 
-A context over it, and the names it answers in (from a file, `FathomContext.From(section)` takes the bound
+A host over it, and the names it answers in (from a file, `FathomHost.From(section)` takes the bound
 `Fathom` section instead — see [Configure from a file](../tutorial/06-configure-from-a-file.md)):
 
 <!-- snippet: compose-a-request-setup -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
+await using FathomHost fathom = FathomHost.From(config);
 
-IFathomTargetNode core = context.Environments.Targets["core-1"];   // the device, by its name
-SnmpMib mib = context.Mib;                                         // the names the context resolves against
+IFathomTargetNode core = fathom.Environments.Targets["core-1"];   // the device, by its name
+SnmpMib mib = fathom.Mib;                                         // the names the host resolves against
 ```
 
 A page that writes, decorates or builds transports works a layer down, on the channel the target reads
@@ -47,13 +47,13 @@ through (see [Channels by hand](../tutorial/10-channels-by-hand.md)):
 
 <!-- snippet: compose-a-request-setup-channel -->
 ```csharp
-ISnmpChannelFactory factory = context.Channels;        // mints channels over the context's one socket set
+ISnmpChannelFactory factory = fathom.Channels;        // mints channels over the host's one socket set
 SnmpTarget target = core.Target;
 await using ISnmpChannel channel = factory.Create(target);
 ```
 
-- **Minimum:** a context and one target node; §1 to §3 read one device.
-- **Fits into:** the same verbs on a scope and the environment (§4), which is where a configuration's
+- **Minimum:** a host and one target node; §1 to §3 read one device.
+- **Fits into:** the same verbs on a scope and the environment (§4), which is where a config's
   targets live — see [The environment](../tutorial/02-the-environment.md).
 
 ## 1. Read several objects in one PDU
@@ -74,7 +74,7 @@ Output:
 core-1 up 00:20:34.5600000
 ```
 
-A name resolves through the context's MIB, and means every instance it names: a scalar's
+A name resolves through the host's MIB, and means every instance it names: a scalar's
 name is its one instance (`sysName` reads `sysName.0`), a column's or a table's is every row. A dotted OID works
 anywhere a name does. The set is keyed by instance and looked up by the same names — `read.Get<string>("sysName")`
 finds the scalar's one instance, and a row is named by its index (`ifDescr.2`);
@@ -132,7 +132,7 @@ the same; the request fans out to every target beneath, and each sample is stamp
 
 <!-- snippet: compose-a-request-any-depth -->
 ```csharp
-FathomEnvironments environment = context.Environments;
+FathomEnvironments environment = fathom.Environments;
 
 await foreach (SnmpVariableSample sample in environment.GetAsync(["sysName"]))
     Console.WriteLine($"{sample.Environment}/{sample.Target}: {sample.Value}");
@@ -149,7 +149,7 @@ cookbook switch core-1
 ```
 
 `environment.Where(target => ...)` narrows to a scope with the same verbs, and `environment.Scopes["dc-a"]`
-is a scope the configuration declared — see the [Cookbook](../cookbook.md), recipes 4 and 5.
+is a scope the config declared — see the [Cookbook](../cookbook.md), recipes 4 and 5.
 
 ## Options
 
@@ -159,8 +159,8 @@ is a scope the configuration declared — see the [Cookbook](../cookbook.md), re
 | `Community`, `Version`, `User` | a target | how the target is spoken to |
 | `Mibs` | the configuration root | the corpus every name resolves against, beyond the embedded standard set |
 
-The words are the same in code (`.WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1)`) and in a configuration
-(`Timeout: 00:00:02`, `Retries: 1`) — see [the configuration file](../reference/config-file.md).
+The words are the same in code (`.WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1)`) and in a config
+(`Timeout: 00:00:02`, `Retries: 1`) — see [the config file](../reference/config-file.md).
 
 ## Next steps
 

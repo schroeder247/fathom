@@ -6,7 +6,7 @@ a log record, and this page is the three ways to get from that record to a perso
 
 ## Prerequisites
 
-- A configuration with a variable that pulls the object you care about; a rule can only match what is polled.
+- A config with a variable that pulls the object you care about; a rule can only match what is polled.
 - No C# is needed for the first two ways.
 
 ## 1. Say the condition as a rule
@@ -28,7 +28,7 @@ Fathom:
 ```
 
 In PowerShell the same watch is `Add-FathomWatch -Name ports-down -Where { ... } -Rules @{ When = { ... }; Level =
-'Warning'; Message = '...' }`; [Build a configuration in the shell](../powershell/12-build-a-configuration.md) shows it.
+'Warning'; Message = '...' }`; [Build a config in the shell](../powershell/12-build-a-config.md) shows it.
 
 A rule fires on every sample that matches, not once per change: a port that stays down fires each interval. Dedupe
 in whatever receives the alert, or make the interval the reminder period you want.
@@ -77,10 +77,10 @@ In your own service, a sink receives what a watch lets through, and the plane is
 
 ## 3. Verify
 
-Make the condition true on one device you control (shut a test port, or point the configuration at the lab, where
+Make the condition true on one device you control (shut a test port, or point the config at the lab, where
 `core-1`'s port 2 is down) and confirm one alert arrives within one interval.
 
 ## Next steps
 
 - [Monitor Fathom](monitor-fathom.md): alerts about Fathom itself, not the devices.
-- [The configuration file](../reference/config-file.md#watches): every key of a watch, a rule and a sink.
+- [The config file](../reference/config-file.md#watches): every key of a watch, a rule and a sink.

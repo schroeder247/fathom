@@ -95,7 +95,7 @@ public static class Lab
     }
 
     /// <summary>The configuration the lab is: the six agents as one scope, v2c.</summary>
-    public static FathomConfiguration Configuration(TimeSpan? interval = null, TimeSpan? stagger = null)
+    public static FathomConfig Configuration(TimeSpan? interval = null, TimeSpan? stagger = null)
         => new LabEstate().Configuration(interval, stagger);
 }
 

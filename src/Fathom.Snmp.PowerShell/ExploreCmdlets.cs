@@ -6,12 +6,12 @@ using Fathom.Snmp;
 
 namespace Fathom.PowerShell;
 
-/// <summary>What a device says it is, or what every device in the context says: <c>sysObjectID</c>, the enterprise, the modules it implements.</summary>
+/// <summary>What a device says it is, or what every device in the config says: <c>sysObjectID</c>, the enterprise, the modules it implements.</summary>
 [Cmdlet(VerbsCommon.Get, "SnmpIdentity", DefaultParameterSetName = "All")]
 [OutputType(typeof(PSObject))]
 public sealed class GetSnmpIdentityCommand : FathomCmdlet
 {
-    /// <summary>One device, by name in the context; every device when omitted — and the tree composes again with the answers.</summary>
+    /// <summary>One device, by name in the config; every device when omitted — and the tree composes again with the answers.</summary>
     [Parameter(Position = 0, ParameterSetName = "One", ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
     [Alias("Name")]
     [ArgumentCompleter(typeof(SnmpTargetCompleter))]
@@ -20,11 +20,11 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
+        FathomHost fathom = Session;
         if (Target is { } name)
         {
             IFathomTargetNode? node;
-            try { node = SnmpPaths.Target(context, name); }
+            try { node = SnmpPaths.Target(fathom, name); }
             catch (InvalidOperationException shared)
             {
                 WriteError(new ErrorRecord(shared, "AmbiguousTarget", ErrorCategory.InvalidArgument, name));
@@ -34,7 +34,7 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
             // Non-terminating, as in every read: the names piped after it are still identified.
             if (node is null)
             {
-                WriteError(new ErrorRecord(new ItemNotFoundException($"'{name}' is not a target in the context"), "TargetNotFound", ErrorCategory.ObjectNotFound, name));
+                WriteError(new ErrorRecord(new ItemNotFoundException($"'{name}' is not a target in the config"), "TargetNotFound", ErrorCategory.ObjectNotFound, name));
                 return;
             }
 
@@ -43,7 +43,7 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
                 SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
                 {
                     progress.Report(new ProgressRecord(1, $"Identifying {name}", "reading sysObjectID, sysDescr and sysORTable"));
-                    return node.IdentifyAsync(context.Mib, stopping).AsTask().GetAwaiter().GetResult();
+                    return node.IdentifyAsync(fathom.Mib, stopping).AsTask().GetAwaiter().GetResult();
                 });
                 WriteObject(View(name, who));
             }
@@ -56,16 +56,16 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
             return;
         }
 
-        int count = context.Environments.Targets.Count;
+        int count = fathom.Environments.Targets.Count;
         string activity = $"Identifying {count:N0} targets";
         SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
             progress.Report(new ProgressRecord(1, activity, "reading each target's sysObjectID, sysDescr and sysORTable, side by side"));
-            context.Environments.IdentifyAsync(stopping).AsTask().GetAwaiter().GetResult();
+            fathom.Environments.IdentifyAsync(stopping).AsTask().GetAwaiter().GetResult();
             return count;
         });
-        this.WriteLog(context);                                                          // who answered and who did not, as the context logged it
-        foreach (SnmpTarget target in context.Environments.Targets.Select(node => node.Target))
+        this.WriteLog(fathom);                                                          // who answered and who did not, as the config logged it
+        foreach (SnmpTarget target in fathom.Environments.Targets.Select(node => node.Target))
             WriteObject(View(target.Name, target.Identity));
     }
 
@@ -105,7 +105,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
 [OutputType(typeof(SnmpLink))]
 public sealed class GetSnmpLinkCommand : FathomCmdlet
 {
-    /// <summary>The scope: an environment, or a path <c>acme/hq</c>; the whole context when omitted.</summary>
+    /// <summary>The scope: an environment, or a path <c>acme/hq</c>; the whole config when omitted.</summary>
     [Parameter(Position = 0)]
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Scope { get; set; }
@@ -113,8 +113,8 @@ public sealed class GetSnmpLinkCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
-        IFathomScope at = SnmpPaths.Scope(context, Scope);
+        FathomHost fathom = Session;
+        IFathomScope at = SnmpPaths.Scope(fathom, Scope);
         string activity = $"Reading LLDP neighbours of {at.Targets.Count:N0} targets";
         IReadOnlyList<SnmpLink> links = SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
@@ -186,25 +186,25 @@ public sealed class FindSnmpDeviceCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
-        HashSet<string> before = [.. context.Environments.Targets.Select(t => t.Name)];
+        FathomHost fathom = Session;
+        HashSet<string> before = [.. fathom.Environments.Targets.Select(t => t.Name)];
         string activity = $"Exploring {Hops} hop(s) out from {before.Count:N0} targets";
         int hops = Hops;
         SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
             progress.Report(new ProgressRecord(1, activity, "reading LLDP neighbours, then identifying what they reach"));
-            context.Environments.ExploreAsync(hops, stopping).AsTask().GetAwaiter().GetResult();
+            fathom.Environments.ExploreAsync(hops, stopping).AsTask().GetAwaiter().GetResult();
             return hops;
         });
-        this.WriteLog(context);
-        foreach (SnmpTarget target in context.Environments.Targets.Select(node => node.Target))
+        this.WriteLog(fathom);
+        foreach (SnmpTarget target in fathom.Environments.Targets.Select(node => node.Target))
             if (!before.Contains(target.Name)) WriteObject(target);
     }
 }
 
 /// <summary>
 /// The data plane, live: every sample the plan's watches produce, until you stop it, filtered in the plane's
-/// grammar — and what the context logs meanwhile on the shell's streams: a rule at Warning is a warning record.
+/// grammar — and what the config logs meanwhile on the shell's streams: a rule at Warning is a warning record.
 /// </summary>
 [Cmdlet(VerbsCommon.Watch, "SnmpValue")]
 [OutputType(typeof(SnmpVariableSample))]
@@ -215,7 +215,7 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
     [PredicateTransformation]
     public string? Where { get; set; }
 
-    /// <summary>The configuration's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
+    /// <summary>The config's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
     [Parameter]
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Watch { get; set; }
@@ -227,15 +227,15 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
-        if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values");
+        FathomHost fathom = Session;
+        if (fathom.Plane is not { } plane) throw new PSInvalidOperationException("the config pulls nothing: give a level or target a variable (-Variables, or Variables: in the config) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : Admitted(watched, Where);
-        SnmpPipelineStream.Write(this, context, samples.GetAsyncEnumerator(PipelineStopToken), First,
+        SnmpPipelineStream.Write(this, fathom, samples.GetAsyncEnumerator(PipelineStopToken), First,
             "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
     }
 
-    // A name the configuration does not declare is the caller's argument, said with the names it does.
+    // A name the config does not declare is the caller's argument, said with the names it does.
     private static IAsyncEnumerable<SnmpVariableSample> Watched(FathomDataPlane plane, string name)
     {
         try { return plane.Watch(name); }
@@ -249,18 +249,18 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
     }
 }
 
-/// <summary>A scope path in the context: <c>acme</c>, <c>acme/hq</c>; the whole context for none.</summary>
+/// <summary>A scope path in the config: <c>acme</c>, <c>acme/hq</c>; the whole config for none.</summary>
 internal static class SnmpPaths
 {
     /// <summary>
-    /// The target the context holds by that name or path (<c>core-1</c>, <c>globex/core-1</c>, <c>globex/hq/core-1</c>), or
+    /// The target the config holds by that name or path (<c>core-1</c>, <c>globex/core-1</c>, <c>globex/hq/core-1</c>), or
     /// <see langword="null"/> when it holds none. A name two of them have says neither, and is refused naming where each
     /// is: the first would be another device's values, or another device's write.
     /// </summary>
     /// <exception cref="InvalidOperationException">Several targets have that name.</exception>
-    public static IFathomTargetNode? Target(FathomContext context, string name)
+    public static IFathomTargetNode? Target(FathomHost fathom, string name)
     {
-        FathomEnvironments root = context.Environments;
+        FathomEnvironments root = fathom.Environments;
         if (root.TryGet(name, out IFathomTargetNode? only)) return only;
         if (root.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) return root.Targets[name];
         string[] segments = name.Split('/');
@@ -268,14 +268,14 @@ internal static class SnmpPaths
     }
 
     /// <summary>The target a row names with where it is: <c>Get-SnmpTarget</c>'s items say their environment and scope.</summary>
-    /// <param name="context">The context.</param>
+    /// <param name="fathom">The config.</param>
     /// <param name="name">The target's name.</param>
-    /// <param name="environment">Its environment; a word the context has no environment by is the row's own, and says nothing here.</param>
+    /// <param name="environment">Its environment; a word the config has no environment by is the row's own, and says nothing here.</param>
     /// <param name="scope">Its scope's path under the environment.</param>
-    public static IFathomTargetNode? Target(FathomContext context, string name, string? environment, string? scope)
-        => environment is not null && context.Environments.TryGetValue(environment, out FathomEnvironment? at)
+    public static IFathomTargetNode? Target(FathomHost fathom, string name, string? environment, string? scope)
+        => environment is not null && fathom.Environments.TryGetValue(environment, out FathomEnvironment? at)
             ? In(at, scope?.Split('/', StringSplitOptions.RemoveEmptyEntries), name)
-            : Target(context, name);
+            : Target(fathom, name);
 
     private static IFathomTargetNode? In(FathomEnvironment environment, ReadOnlySpan<string> path, string name)
     {
@@ -292,12 +292,12 @@ internal static class SnmpPaths
     }
 
     /// <summary>The scope.</summary>
-    public static IFathomScope Scope(FathomContext context, string? path)
+    public static IFathomScope Scope(FathomHost fathom, string? path)
     {
-        if (string.IsNullOrWhiteSpace(path) || path is "*" or "/") return context.Environments;
+        if (string.IsNullOrWhiteSpace(path) || path is "*" or "/") return fathom.Environments;
         string[] segments = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
-        if (!context.Environments.TryGetValue(segments[0], out FathomEnvironment? environment))
-            throw FathomRefusals.Refused($"'{segments[0]}' is not an environment in the context; it declares {string.Join(", ", context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name))}", "ScopeNotFound", ErrorCategory.ObjectNotFound, path);
+        if (!fathom.Environments.TryGetValue(segments[0], out FathomEnvironment? environment))
+            throw FathomRefusals.Refused($"'{segments[0]}' is not an environment in the config; it declares {string.Join(", ", fathom.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name))}", "ScopeNotFound", ErrorCategory.ObjectNotFound, path);
         IFathomScope at = environment;
         for (int i = 1; i < segments.Length; i++)
         {
@@ -322,7 +322,7 @@ internal static class SnmpPaths
 [OutputType(typeof(FathomInForce))]
 public sealed class GetFathomInForceCommand : FathomCmdlet
 {
-    /// <summary>The devices, by name in the context; wildcards match; every device when omitted.</summary>
+    /// <summary>The devices, by name in the config; wildcards match; every device when omitted.</summary>
     [Parameter(Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
     [Alias("Name")]
     [ArgumentCompleter(typeof(SnmpTargetCompleter))]
@@ -337,10 +337,10 @@ public sealed class GetFathomInForceCommand : FathomCmdlet
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
-        FathomContext context = Session;
+        FathomHost fathom = Session;
         WildcardPattern[] patterns = [.. (Target ?? ["*"]).Select(name => WildcardPattern.Get(name, WildcardOptions.IgnoreCase))];
         bool any = false;
-        foreach (IFathomTargetNode node in context.Environments.Targets.Where(node => patterns.Any(pattern => pattern.IsMatch(node.Name))).OrderBy(node => node.Name, StringComparer.Ordinal))
+        foreach (IFathomTargetNode node in fathom.Environments.Targets.Where(node => patterns.Any(pattern => pattern.IsMatch(node.Name))).OrderBy(node => node.Name, StringComparer.Ordinal))
         {
             any = true;
             foreach (FathomInForce entry in node.InForce.Where(entry => Kind is null || entry.Kind == Kind))
@@ -353,6 +353,6 @@ public sealed class GetFathomInForceCommand : FathomCmdlet
 
         // A name with no wildcard that matches nothing is a mistake worth saying; a pattern that matches nothing is an answer.
         if (!any && Target is { } names && names.Any(name => !WildcardPattern.ContainsWildcardCharacters(name)))
-            WriteError(new ErrorRecord(new ItemNotFoundException($"'{string.Join("', '", names)}' is not a target in the context"), "TargetNotFound", ErrorCategory.ObjectNotFound, names));
+            WriteError(new ErrorRecord(new ItemNotFoundException($"'{string.Join("', '", names)}' is not a target in the config"), "TargetNotFound", ErrorCategory.ObjectNotFound, names));
     }
 }

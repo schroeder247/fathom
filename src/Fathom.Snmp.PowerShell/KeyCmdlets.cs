@@ -9,7 +9,7 @@ namespace Fathom.PowerShell;
 /// <b>The key a passphrase means.</b> RFC 3414 §2.6 expands a passphrase to a key before any engine is
 /// involved, and that key is what a secret store should hold: it authenticates as the user against every
 /// engine, and it is not the words somebody typed and may have typed elsewhere too. Put the hex in the
-/// directory's <c>fathomAuthKey</c>, or the configuration's <c>AuthKey</c>, and no passphrase is written anywhere.
+/// directory's <c>fathomAuthKey</c>, or the config's <c>AuthKey</c>, and no passphrase is written anywhere.
 /// </summary>
 /// <example>
 ///   <code>ConvertTo-SnmpUsmKey -Passphrase (Read-Host -Prompt 'passphrase' -AsSecureString) -Auth HmacSha256 -Priv Aes128</code>

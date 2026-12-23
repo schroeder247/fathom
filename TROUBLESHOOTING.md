@@ -7,7 +7,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 The troubleshooting guide lives on the documentation site, symptom first:
 
 - [Troubleshoot](https://schroeder247.github.io/fathom/articles/how-to/troubleshoot.html) — timeouts and connectivity, SNMPv3 authentication
-  failures, walks that behave oddly, notifications that do not arrive, configuration that does not bind,
+  failures, walks that behave oddly, notifications that do not arrive, config that does not bind,
   and how to reproduce a problem against a served fixture instead of the device.
 - [Errors and exceptions](https://schroeder247.github.io/fathom/articles/reference/errors.html) — what throws, what to catch, and what is a
   value rather than an exception.

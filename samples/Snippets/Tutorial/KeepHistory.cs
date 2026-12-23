@@ -19,10 +19,10 @@ internal static class KeepHistory
     }
     #endregion
 
-    public static async Task StartAsync(FathomContext context, FathomEnvironment environment, Func<SnmpMib, FathomDataPlane, Task> steps)
+    public static async Task StartAsync(FathomHost fathom, FathomEnvironment environment, Func<SnmpMib, FathomDataPlane, Task> steps)
     {
         #region tutorial-keep-history-start
-        SnmpMib mib = context.Mib;
+        SnmpMib mib = fathom.Mib;
         await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
         #endregion
         await steps(mib, plane);

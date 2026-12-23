@@ -10,7 +10,7 @@ the value it sends is typed by the MIB.
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`, so `core-1` and `core-2` are names ([step 3](03-targets-and-sessions.md)).
 
 ## Look before you write
@@ -105,7 +105,7 @@ is as it was. Without `-ErrorAction Stop` it is a non-terminating error, like a 
 The tree pipes into a write as it does into a read, and `-WhatIf` lists every target it would touch:
 
 ```powershell
-(Get-FathomContext).Environments | Set-SnmpValue -Object sysLocation -Value 'dc-a, rack 9' -WhatIf
+(Get-FathomConfig).Environments | Set-SnmpValue -Object sysLocation -Value 'dc-a, rack 9' -WhatIf
 ```
 
 ```Output
@@ -118,7 +118,7 @@ Each target is asked about in turn; `-Confirm:$false` writes them one after anot
 ## A community that permits it
 
 Most devices write under a community other than the one they read under. Beside a name, `-Community`
-overrides the configuration's word for that call. A community the agent does not know is met with silence, as
+overrides the config's word for that call. A community the agent does not know is met with silence, as
 SNMP requires, so a wrong one reads exactly like a device that is down:
 
 ```powershell
@@ -133,7 +133,7 @@ ConnectionError
 ```
 
 The lab answers `public` only, so `private` gets silence: a `ConnectionError` naming the address it waited
-on. In a configuration, give the target its write community and keep the read one on
+on. In a config, give the target its write community and keep the read one on
 the scope, or give the call `-Community`.
 
 ## Put the lab back

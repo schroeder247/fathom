@@ -70,8 +70,8 @@ public sealed class HashiCorpVaultTests : IDisposable
 
     private static object Held(object fields) => new { data = new { data = fields, metadata = new { version = 1, created_time = "2026-12-22T00:00:00Z", deletion_time = "", destroyed = false } } };
 
-    private FathomContext Context(string community = "secret://ops/lab", params (string Setting, string Value)[] settings)
-        => FathomContext.From(
+    private FathomHost Context(string community = "secret://ops/lab", params (string Setting, string Value)[] settings)
+        => FathomHost.From(
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "hashicorp-vault",
@@ -94,20 +94,20 @@ public sealed class HashiCorpVaultTests : IDisposable
     [Fact]
     public async Task A_field_is_the_last_part_and_a_secret_is_read_once_for_all_of_its_fields()
     {
-        await using FathomContext context = Context();
+        await using FathomHost fathom = Context();
 
-        Assert.Equal("community-from-the-vault", context.Environments.Targets["core-1"].Target.Community.Reveal());
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
-        Assert.Equal("priv-pass-2026", context.Environments.Targets["core-2"].Target.User!.PrivPassword.Reveal());
+        Assert.Equal("community-from-the-vault", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
+        Assert.Equal("priv-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.PrivPassword.Reveal());
         Assert.Equal(["/v1/secret/data/core-routers", "/v1/secret/data/lab"], _asked.Order(StringComparer.Ordinal));
     }
 
     [Fact]
     public async Task The_mount_and_the_namespace_are_where_it_reads()
     {
-        await using FathomContext context = Context("secret://ops/core-routers/auth", ("Mount", "network"), ("Namespace", "noc"));
+        await using FathomHost fathom = Context("secret://ops/core-routers/auth", ("Mount", "network"), ("Namespace", "noc"));
 
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
         Assert.Contains("noc/v1/network/data/core-routers", _asked);
     }
 
@@ -118,9 +118,9 @@ public sealed class HashiCorpVaultTests : IDisposable
         Assert.Contains("VAULT_SECRET_ID, which is not set", Refused(settings: ("RoleId", "fathom")), StringComparison.Ordinal);
 
         Environment.SetEnvironmentVariable("VAULT_SECRET_ID", "a-secret-id");
-        await using FathomContext context = Context(settings: ("RoleId", "fathom"));
+        await using FathomHost fathom = Context(settings: ("RoleId", "fathom"));
 
-        Assert.Equal("community-from-the-vault", context.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("community-from-the-vault", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
         Assert.Contains("/v1/auth/approle/login", _asked);
     }
 

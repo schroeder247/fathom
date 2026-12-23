@@ -27,7 +27,7 @@ Please include:
 - the Fathom version (`Get-Module -Name Fathom.Snmp`, `fathom --version`, or the package version) and your OS;
 - the face affected — SDK, PowerShell module or CLI — and the SNMP version (v1, v2c, v3) involved;
 - what an attacker can do, and from where (for example: an unauthenticated datagram to an agent, a crafted
-  reply to a manager, a configuration file);
+  reply to a manager, a config file);
 - the smallest reproduction you can give — ideally against an agent served on loopback (`samples/Lab`) — and,
   for a parser issue, the offending bytes as hex or a file.
 

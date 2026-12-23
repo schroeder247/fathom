@@ -10,18 +10,18 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Take a scope, with everything beneath it, out of the context.
+Take a scope, with everything beneath it, out of the config.
 
 ## SYNTAX
 
 ```
-Remove-FathomScope [-Environment] <String> [-Path] <String> [-Context <FathomContext>] [-WhatIf] [-Confirm]
+Remove-FathomScope [-Environment] <String> [-Path] <String> [-Config <FathomHost>] [-WhatIf] [-Confirm]
  [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Remove-FathomScope takes a scope, with everything beneath it, out of the context. A name the context does not have is an error. Each noun cmdlet writes the context in place: the whole pipeline is one change, validated as the configuration would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$ctx` stays the same object. A context read from a file holds the change over the file until Save-FathomContext writes it there.
+Remove-FathomScope takes a scope, with everything beneath it, out of the config. A name the config does not have is an error. Each noun cmdlet writes the config in place: the whole pipeline is one change, validated as the config would then stand and announced once, so the tree, the plane, the agents and the receivers follow it, and `$config` stays the same object. A config read from a file holds the change over the file until Save-FathomConfig writes it there.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -30,7 +30,7 @@ The lab the examples below run against is described in about_Fathom.
 ### EXAMPLE 1
 ```powershell
 Remove-FathomScope -Environment lab -Path dc-a
-(Get-FathomContext).Environments.Targets.Count
+(Get-FathomConfig).Environments.Targets.Count
 ```
 
 ```Output
@@ -71,17 +71,17 @@ Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item a noun cmdlet handed back carries its Context, and binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item a noun cmdlet handed back carries its Config, and binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

@@ -13,9 +13,9 @@ internal static class AddSnmp
     // The region builds a container; the pair is the configuration that container holds. Run off the caller's
     // synchronization context, since the region awaits.
     [ConfigurationExample("parts-add-snmp")]
-    public static FathomConfiguration Container() => Task.Run(ContainerAsync).GetAwaiter().GetResult();
+    public static FathomConfig Container() => Task.Run(ContainerAsync).GetAwaiter().GetResult();
 
-    private static async Task<FathomConfiguration> ContainerAsync()
+    private static async Task<FathomConfig> ContainerAsync()
     {
         #region parts-add-snmp
         var services = new ServiceCollection();
@@ -26,7 +26,7 @@ internal static class AddSnmp
             .ConfigureChannelDefaults(channel => channel.AsReadOnly());
         await using ServiceProvider provider = services.BuildServiceProvider();
         #endregion
-        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return provider.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 
     public static async Task ReadAsync(IServiceProvider provider)

@@ -28,7 +28,7 @@ namespace Fathom;
 /// </para>
 /// <para>
 /// <b>A live merge follows its tree.</b> The monitor the environment hands out is a merge whose children can
-/// be replaced while readers are attached: when the configuration changes, the environment routes the plan again
+/// be replaced while readers are attached: when the config changes, the environment routes the plan again
 /// and the merge keeps the leaves that are unchanged, starts the ones that are new and stops the ones that
 /// are gone — and every reader already enumerating sees the new leaves' samples on the channel it already
 /// holds. A live merge ends its readers only when it is disposed, never because it happens to have no leaves

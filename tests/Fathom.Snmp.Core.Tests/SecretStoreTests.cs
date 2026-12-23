@@ -14,7 +14,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>A configuration names a secret instead of holding it.</b> <c>secret://store/path</c> stands wherever a secret may:
+/// <b>A config names a secret instead of holding it.</b> <c>secret://store/path</c> stands wherever a secret may:
 /// the store is declared under <c>Secrets</c>, its kind is any configuration provider, the value is read when a target,
 /// a user or an agent is made, and everything a reader is shown carries the reference.
 /// </summary>
@@ -72,13 +72,13 @@ public sealed class SecretStoreTests
 
     private static IConfigurationRoot Built(Dictionary<string, string?> keys) => new ConfigurationBuilder().AddInMemoryCollection(keys).Build();
 
-    private static FathomContext Context(Vault vault, params (string Key, string? Value)[] more) => FathomContext.From(Built(Lab(more)), vault.Registered);
+    private static FathomHost Context(Vault vault, params (string Key, string? Value)[] more) => FathomHost.From(Built(Lab(more)), vault.Registered);
 
     [Fact]
     public async Task A_reference_is_read_wherever_a_secret_may_stand_and_the_store_is_asked_once()
     {
         var vault = new Vault();
-        await using FathomContext context = Context(vault,
+        await using FathomHost fathom = Context(vault,
             ("Environments:lab:Community", "secret://ops/level"),
             ("Environments:lab:Targets:inherits:Address", "127.0.0.1"),
             ("Environments:lab:Targets:policed:Address", "127.0.0.3"),
@@ -98,14 +98,14 @@ public sealed class SecretStoreTests
             ("Security:Users:1:Auth", "HmacSha256"),
             ("Security:Users:1:AuthKey", "secret://OPS/core-routers/ku"));
 
-        SnmpTarget Target(string name) => context.Environments.Targets[name].Target;
+        SnmpTarget Target(string name) => fathom.Environments.Targets[name].Target;
         Assert.Equal("level-secret", Target("inherits").Community.Reveal());
         Assert.Equal("row-secret", Target("own").Community.Reveal());
         Assert.Equal("policy-secret", Target("policed").Community.Reveal());
         Assert.Equal("auth-pass-2026", Target("words").User!.AuthPassword.Reveal());
         Assert.Equal("priv-pass-2026", Target("words").User!.PrivPassword.Reveal());
         Assert.Equal(Ku, Target("keys").User!.AuthKey.Reveal());
-        Assert.Equal("auth-pass-2026", context.Services.GetRequiredService<IUsmUserStore>().GetUsers()["words"].AuthPassword.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Services.GetRequiredService<IUsmUserStore>().GetUsers()["words"].AuthPassword.Reveal());
         Assert.Equal(1, vault.Asked);
         Assert.Equal(["core-routers:auth", "core-routers:ku", "core-routers:priv", "level", "policy", "row"], vault.Keys.Order(StringComparer.Ordinal));
     }
@@ -168,7 +168,7 @@ public sealed class SecretStoreTests
     [InlineData("Secrets:ops:Refresh", "00:00:00", "Fathom:Secrets:ops:Refresh: 00:00:00 is not a cadence")]
     [InlineData("Secrets:ops:Settings:Token", "secret://ops/row", "Fathom:Secrets:ops:Settings:Token: a store's settings cannot refer to a secret")]
     [InlineData("Environments:lab:Targets:own:Address", "secret://ops/row", "Fathom:Environments:lab:Targets:own:Address is not a secret, so it cannot refer to one")]
-    [InlineData("Secrets:ops:Allow:0", "core-routers/*", "is not among what Fathom:Secrets:ops:Allow lets this configuration read (core-routers/*)")]
+    [InlineData("Secrets:ops:Allow:0", "core-routers/*", "is not among what Fathom:Secrets:ops:Allow lets this config read (core-routers/*)")]
     public void A_store_or_a_reference_out_of_place_is_refused(string key, string value, string why)
     {
         InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => Context(new Vault(), (key, value)));
@@ -183,9 +183,9 @@ public sealed class SecretStoreTests
         var vault = new Vault();
         vault.Held["a:b:c"] = "deep-secret";
 
-        await using FathomContext context = Context(vault, ("Secrets:ops:Allow:0", "a/**"), ("Environments:lab:Targets:own:Community", "secret://ops/a/b/c"));
+        await using FathomHost fathom = Context(vault, ("Secrets:ops:Allow:0", "a/**"), ("Environments:lab:Targets:own:Community", "secret://ops/a/b/c"));
 
-        Assert.Equal("deep-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+        Assert.Equal("deep-secret", fathom.Environments.Targets["own"].Target.Community.Reveal());
         Assert.Throws<InvalidOperationException>(() => Context(vault, ("Secrets:ops:Allow:0", "a/*"), ("Environments:lab:Targets:own:Community", "secret://ops/a/b/c")));
     }
 
@@ -193,22 +193,22 @@ public sealed class SecretStoreTests
     [Fact]
     public async Task Every_view_and_export_shows_the_reference_and_never_the_value()
     {
-        await using FathomContext context = Context(new Vault(), ("Environments:lab:Community", "in-the-file"));
+        await using FathomHost fathom = Context(new Vault(), ("Environments:lab:Community", "in-the-file"));
 
-        FathomConfiguration raw = context.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfiguration>>().CurrentValue;
+        FathomConfig raw = fathom.Services.GetRequiredService<Microsoft.Extensions.Options.IOptionsMonitor<FathomConfig>>().CurrentValue;
         foreach (string shown in (string[])[
-            JsonSerializer.Serialize(context.Options, FathomConfigurationJson.Default.FathomConfiguration),
-            JsonSerializer.Serialize(context.ToDictionary()),
-            FathomConfiguration.ToRedactedJson(raw),
-            FathomConfiguration.ToJson(raw)])
+            JsonSerializer.Serialize(fathom.Options, FathomConfigJson.Default.FathomConfig),
+            JsonSerializer.Serialize(fathom.ToDictionary()),
+            FathomConfig.ToRedactedJson(raw),
+            FathomConfig.ToJson(raw)])
         {
             Assert.Contains("secret://ops/row", shown, StringComparison.Ordinal);
             Assert.DoesNotContain("row-secret", shown, StringComparison.Ordinal);
         }
 
-        Assert.Equal("secret://ops/row", context["Environments:lab:Targets:own:Community"]);
-        Assert.Equal("***", context["Environments:lab:Community"]);                                    // a secret in the file is still withheld
-        Assert.DoesNotContain(context.GetEffectiveSettings("own"), setting => $"{setting}".Contains("row-secret", StringComparison.Ordinal));
+        Assert.Equal("secret://ops/row", fathom["Environments:lab:Targets:own:Community"]);
+        Assert.Equal("***", fathom["Environments:lab:Community"]);                                    // a secret in the file is still withheld
+        Assert.DoesNotContain(fathom.GetEffectiveSettings("own"), setting => $"{setting}".Contains("row-secret", StringComparison.Ordinal));
     }
 
     /// <summary>A change that names a missing secret is refused and what was running stays; one added to the vault since is found.</summary>
@@ -216,15 +216,15 @@ public sealed class SecretStoreTests
     public async Task A_change_is_read_from_the_store_as_it_is_then()
     {
         var vault = new Vault();
-        await using FathomContext context = Context(vault);
+        await using FathomHost fathom = Context(vault);
 
-        Assert.Throws<InvalidOperationException>(() => context.Set("Environments:lab:Targets:own:Community", "secret://ops/new"));
-        Assert.Equal("row-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+        Assert.Throws<InvalidOperationException>(() => fathom.Set("Environments:lab:Targets:own:Community", "secret://ops/new"));
+        Assert.Equal("row-secret", fathom.Environments.Targets["own"].Target.Community.Reveal());
 
         vault.Held["new"] = "new-secret";
-        context.Set("Environments:lab:Targets:own:Community", "secret://ops/new");
+        fathom.Set("Environments:lab:Targets:own:Community", "secret://ops/new");
 
-        Assert.True(await Eventually.TrueAsync(() => context.Environments.Targets["own"].Target.Community.Reveal() == "new-secret"));
+        Assert.True(await Eventually.TrueAsync(() => fathom.Environments.Targets["own"].Target.Community.Reveal() == "new-secret"));
     }
 
     /// <summary>A file ends its line as whoever wrote it does, whatever this machine is, and the end is not the secret's.</summary>
@@ -234,10 +234,10 @@ public sealed class SecretStoreTests
     public async Task A_line_end_after_a_secret_is_not_part_of_it(string end)
     {
         using var folder = new Folder(("core__auth", "a-secret" + end));
-        await using FathomContext context = FathomContext.From(Built(Lab(
+        await using FathomHost fathom = FathomHost.From(Built(Lab(
             ("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", folder.Path), ("Environments:lab:Targets:own:Community", "secret://ops/core/auth"))));
 
-        Assert.Equal("a-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+        Assert.Equal("a-secret", fathom.Environments.Targets["own"].Target.Community.Reveal());
     }
 
     /// <summary>A store that moves to another place is another store, though every reference to it reads the same.</summary>
@@ -246,13 +246,13 @@ public sealed class SecretStoreTests
     {
         using var here = new Folder(("core__auth", "from-here\n"));
         using var there = new Folder(("core__auth", "from-there"));
-        await using FathomContext context = FathomContext.From(Built(Lab(
+        await using FathomHost fathom = FathomHost.From(Built(Lab(
             ("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", here.Path), ("Environments:lab:Targets:own:Community", "secret://ops/core/auth"))));
-        Assert.Equal("from-here", context.Environments.Targets["own"].Target.Community.Reveal());
+        Assert.Equal("from-here", fathom.Environments.Targets["own"].Target.Community.Reveal());
 
-        context.Set("Secrets:ops:Settings:Path", there.Path);
+        fathom.Set("Secrets:ops:Settings:Path", there.Path);
 
-        Assert.True(await Eventually.TrueAsync(() => context.Environments.Targets["own"].Target.Community.Reveal() == "from-there"));
+        Assert.True(await Eventually.TrueAsync(() => fathom.Environments.Targets["own"].Target.Community.Reveal() == "from-there"));
     }
 
     [Fact]
@@ -261,10 +261,10 @@ public sealed class SecretStoreTests
         Environment.SetEnvironmentVariable("FATHOM_SECRETSTORETESTS_core__auth", "from-the-environment");
         try
         {
-            await using FathomContext context = FathomContext.From(Built(Lab(
+            await using FathomHost fathom = FathomHost.From(Built(Lab(
                 ("Secrets:ops:Kind", "environment"), ("Secrets:ops:Settings:Prefix", "FATHOM_SECRETSTORETESTS_"), ("Environments:lab:Targets:own:Community", "secret://ops/core/auth"))));
 
-            Assert.Equal("from-the-environment", context.Environments.Targets["own"].Target.Community.Reveal());
+            Assert.Equal("from-the-environment", fathom.Environments.Targets["own"].Target.Community.Reveal());
         }
         finally { Environment.SetEnvironmentVariable("FATHOM_SECRETSTORETESTS_core__auth", null); }
     }
@@ -274,24 +274,24 @@ public sealed class SecretStoreTests
     [InlineData("/no/such/directory/anywhere", "cannot be read")]
     public void The_files_kind_says_what_is_wrong_with_its_directory(string? path, string why)
         => Assert.Contains(why, Assert.Throws<InvalidOperationException>(
-            () => FathomContext.From(Built(Lab(("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", path))))).Message, StringComparison.Ordinal);
+            () => FathomHost.From(Built(Lab(("Secrets:ops:Kind", "files"), ("Secrets:ops:Settings:Path", path))))).Message, StringComparison.Ordinal);
 
     // ── while it runs ────────────────────────────────────────────────────────────────────────────
 
     private static readonly TimeSpan Every = TimeSpan.FromMinutes(5);
 
-    private static async Task<(FathomContext Context, FakeTimeProvider Clock, FakeLogCollector Log)> StartedAsync(Vault vault, params (string Key, string? Value)[] more)
+    private static async Task<(FathomHost Context, FakeTimeProvider Clock, FakeLogCollector Log)> StartedAsync(Vault vault, params (string Key, string? Value)[] more)
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch.AddYears(56));
         var log = new FakeLogCollector();
-        FathomContext context = FathomContext.From(Built(Lab([("Secrets:ops:Refresh", "00:05:00"), .. more])), services =>
+        FathomHost fathom = FathomHost.From(Built(Lab([("Secrets:ops:Refresh", "00:05:00"), .. more])), services =>
         {
             vault.Registered(services);
             services.AddSingleton<TimeProvider>(clock);
             services.AddLogging(logging => logging.AddProvider(new FakeLoggerProvider(log)));
         });
-        await context.StartAsync();
-        return (context, clock, log);
+        await fathom.StartAsync();
+        return (fathom, clock, log);
     }
 
     // The refresh waits on the clock, from another thread: it is moved on until what it does shows.
@@ -307,24 +307,24 @@ public sealed class SecretStoreTests
     public async Task A_rotated_secret_reaches_the_target_that_uses_it_and_leaves_the_others_as_they_were()
     {
         var vault = new Vault();
-        (FathomContext context, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault,
+        (FathomHost fathom, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault,
             ("Environments:lab:Targets:other:Address", "127.0.0.3"), ("Environments:lab:Targets:other:Community", "secret://ops/level"),
             ("Environments:lab:Targets:v3:Address", "127.0.0.4"), ("Environments:lab:Targets:v3:User", "words"),
             ("Security:Users:0:Name", "words"), ("Security:Users:0:Auth", "HmacSha256"), ("Security:Users:0:AuthPassword", "secret://ops/core-routers/auth"));
-        await using (context)
+        await using (fathom)
         {
-            IFathomTargetNode other = context.Environments.Targets["other"], own = context.Environments.Targets["own"], v3 = context.Environments.Targets["v3"];
+            IFathomTargetNode other = fathom.Environments.Targets["other"], own = fathom.Environments.Targets["own"], v3 = fathom.Environments.Targets["v3"];
 
             vault.Held["row"] = "row-rotated";
-            Assert.True(await UntilAsync(clock, () => context.Environments.Targets["own"].Target.Community.Reveal() == "row-rotated"));
-            Assert.NotSame(own, context.Environments.Targets["own"]);
-            Assert.Same(other, context.Environments.Targets["other"]);
-            Assert.Same(v3, context.Environments.Targets["v3"]);
+            Assert.True(await UntilAsync(clock, () => fathom.Environments.Targets["own"].Target.Community.Reveal() == "row-rotated"));
+            Assert.NotSame(own, fathom.Environments.Targets["own"]);
+            Assert.Same(other, fathom.Environments.Targets["other"]);
+            Assert.Same(v3, fathom.Environments.Targets["v3"]);
 
             vault.Held["core-routers:auth"] = "auth-rotated-2026";
-            Assert.True(await UntilAsync(clock, () => context.Environments.Targets["v3"].Target.User!.AuthPassword.Reveal() == "auth-rotated-2026"));
-            Assert.Equal("auth-rotated-2026", context.Services.GetRequiredService<IUsmUserStore>().GetUsers()["words"].AuthPassword.Reveal());
-            Assert.Same(other, context.Environments.Targets["other"]);
+            Assert.True(await UntilAsync(clock, () => fathom.Environments.Targets["v3"].Target.User!.AuthPassword.Reveal() == "auth-rotated-2026"));
+            Assert.Equal("auth-rotated-2026", fathom.Services.GetRequiredService<IUsmUserStore>().GetUsers()["words"].AuthPassword.Reveal());
+            Assert.Same(other, fathom.Environments.Targets["other"]);
             Assert.Contains(log.GetSnapshot(), record => record.Id.Id == 1054);
             Assert.DoesNotContain(log.GetSnapshot(), record => record.Message.Contains("rotated", StringComparison.Ordinal));      // never a value
         }
@@ -336,13 +336,13 @@ public sealed class SecretStoreTests
         var vault = new Vault();
         using var captures = new Folder(("device.json", SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"u8.ToArray()))], SnmpMib.Default).ToJson()));
         string serves = System.IO.Path.Combine(captures.Path, "device.json");
-        (FathomContext context, FakeTimeProvider clock, _) = await StartedAsync(vault,
+        (FathomHost fathom, FakeTimeProvider clock, _) = await StartedAsync(vault,
             ("Agents:sim:Serves", serves), ("Agents:still:Serves", serves),
             ("Agents:sim:Bind", "127.0.0.1:0"), ("Agents:sim:Community", "secret://ops/policy"),
             ("Agents:still:Bind", "127.0.0.1:0"), ("Agents:still:Community", "secret://ops/level"));
-        await using (context)
+        await using (fathom)
         {
-            ISnmpAgentHostFactory agents = context.Services.GetRequiredService<ISnmpAgentHostFactory>();
+            ISnmpAgentHostFactory agents = fathom.Services.GetRequiredService<ISnmpAgentHostFactory>();
             ISnmpListener sim = agents.Create("sim"), still = agents.Create("still");
 
             vault.Held["policy"] = "policy-rotated";
@@ -357,17 +357,17 @@ public sealed class SecretStoreTests
     public async Task A_store_that_stops_answering_leaves_its_secrets_in_use_and_the_health_degraded()
     {
         var vault = new Vault();
-        (FathomContext context, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault);
-        await using (context)
+        (FathomHost fathom, FakeTimeProvider clock, FakeLogCollector log) = await StartedAsync(vault);
+        await using (fathom)
         {
-            HealthCheckService health = context.Services.GetRequiredService<HealthCheckService>();
+            HealthCheckService health = fathom.Services.GetRequiredService<HealthCheckService>();
             async Task<HealthReportEntry> FathomAsync() => (await health.CheckHealthAsync()).Entries[FathomHealthCheck.Name];
             Assert.Equal(HealthStatus.Healthy, (await FathomAsync()).Status);
 
             vault.Down = new IOException("the vault is sealed");
             int before = vault.Asked;
             Assert.True(await UntilAsync(clock, () => vault.Asked >= before + 3));
-            Assert.Equal("row-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+            Assert.Equal("row-secret", fathom.Environments.Targets["own"].Target.Community.Reveal());
             HealthReportEntry degraded = await FathomAsync();
             Assert.Equal(HealthStatus.Degraded, degraded.Status);
             Assert.Equal("the vault is sealed", degraded.Data["secrets:ops"]);
@@ -376,7 +376,7 @@ public sealed class SecretStoreTests
             vault.Down = null;
             vault.Held.Remove("row");                                                                        // answers, without it
             Assert.True(await UntilAsync(clock, () => log.GetSnapshot().Any(record => record.Id.Id == 1052 && record.Message.Contains("'row' is no longer there", StringComparison.Ordinal))));
-            Assert.Equal("row-secret", context.Environments.Targets["own"].Target.Community.Reveal());
+            Assert.Equal("row-secret", fathom.Environments.Targets["own"].Target.Community.Reveal());
 
             vault.Held["row"] = "row-secret";
             Assert.True(await UntilAsync(clock, () => log.GetSnapshot().Any(record => record.Id.Id == 1053)));
@@ -388,8 +388,8 @@ public sealed class SecretStoreTests
     public async Task A_store_without_a_refresh_is_not_asked_again()
     {
         var vault = new Vault();
-        (FathomContext context, FakeTimeProvider clock, _) = await StartedAsync(vault, ("Secrets:ops:Refresh", null));
-        await using (context)
+        (FathomHost fathom, FakeTimeProvider clock, _) = await StartedAsync(vault, ("Secrets:ops:Refresh", null));
+        await using (fathom)
         {
             for (int i = 0; i < 20; i++)
             {
@@ -397,7 +397,7 @@ public sealed class SecretStoreTests
                 await Task.Delay(5);
             }
 
-            context.Set("Environments:lab:Interval", "00:02:00");                                            // a change that refers to nothing new
+            fathom.Set("Environments:lab:Interval", "00:02:00");                                            // a change that refers to nothing new
             Assert.Equal(1, vault.Asked);
         }
     }
@@ -412,12 +412,12 @@ public sealed class SecretStoreTests
         }
     }
 
-    /// <summary>A sink's own words may be secrets too -- a webhook's token -- and the sink is given the secret, the configuration keeping the reference.</summary>
+    /// <summary>A sink's own words may be secrets too -- a webhook's token -- and the sink is given the secret, the config keeping the reference.</summary>
     [Fact]
     public async Task A_sink_setting_may_refer_to_a_secret()
     {
         var vault = new Vault();
-        await using FathomContext context = FathomContext.From(Built(Lab(
+        await using FathomHost fathom = FathomHost.From(Built(Lab(
             ("Environments:lab:Variables:0:Objects:0", "sysName.0"),
             ("Watches:all:Sinks:0", "hook"),
             ("Sinks:hook:Kind", "hook"), ("Sinks:hook:Settings:Token", "secret://ops/policy"), ("Sinks:hook:Settings:Level", "Warning"))), services =>
@@ -426,11 +426,11 @@ public sealed class SecretStoreTests
                 services.AddSingleton(new FathomSinkKind("hook", static (_, _, options) => new SecretSink(options)));
             });
 
-        await context.StartAsync();
+        await fathom.StartAsync();
 
         Assert.True(await Eventually.TrueAsync(() => { lock (SecretSink.Seen) return SecretSink.Seen.Contains("policy-secret|Warning"); }));
-        Assert.Equal("secret://ops/policy", context["Sinks:hook:Settings:Token"]);
-        Assert.Throws<InvalidOperationException>(() => context.Set("Sinks:hook:Settings:Token", "secret://ops/absent"));
+        Assert.Equal("secret://ops/policy", fathom["Sinks:hook:Settings:Token"]);
+        Assert.Throws<InvalidOperationException>(() => fathom.Set("Sinks:hook:Settings:Token", "secret://ops/absent"));
     }
 
     /// <summary>
@@ -440,7 +440,7 @@ public sealed class SecretStoreTests
     [Fact]
     public void Every_secret_word_of_the_configuration_may_be_a_reference()
     {
-        (Type Type, string Name)[] marked = [.. typeof(FathomConfiguration).Assembly.GetTypes()
+        (Type Type, string Name)[] marked = [.. typeof(FathomConfig).Assembly.GetTypes()
             .Where(type => type.IsPublic && type.Name.EndsWith("Options", StringComparison.Ordinal))
             .SelectMany(type => type.GetProperties().Where(property => property.IsDefined(typeof(SecretAttribute), true)).Select(property => (property.DeclaringType!, property.Name)))
             .Distinct().OrderBy(word => $"{word.Item1.Name}.{word.Name}", StringComparer.Ordinal)];

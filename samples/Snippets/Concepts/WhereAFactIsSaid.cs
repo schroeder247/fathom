@@ -8,10 +8,10 @@ namespace Snippets.Concepts;
 internal static class WhereAFactIsSaid
 {
     [ConfigurationExample("where-a-fact-is-said-tree")]
-    public static FathomConfiguration Tree()
+    public static FathomConfig Tree()
     {
         #region where-a-fact-is-said-tree
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("acme", acme => acme
                 .WithTimeout(TimeSpan.FromSeconds(5))
                 .Scope("hq", hq => hq
@@ -20,28 +20,28 @@ internal static class WhereAFactIsSaid
                     .Target("core-1", "10.40.1.1")
                     .Target("core-2", "10.40.1.2", core2 => core2.WithChannel(channel => channel.WithTimeout(TimeSpan.FromMilliseconds(500))))));
         #endregion
-        return configuration;
+        return config;
     }
 
     [ConfigurationExample("where-a-fact-is-said-watches")]
-    public static FathomConfiguration Watches()
+    public static FathomConfig Watches()
     {
         #region where-a-fact-is-said-watches
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("acme", acme => acme
                 .Variable("sysUpTime", system => system.WithObjects("sysName").WithInterval(TimeSpan.FromMinutes(5)))         // every target in acme pulls these
                 .Scope("hq", hq => hq
                     .Variable("ifHCInOctets", wan => wan.WithObjects("ifHCOutOctets").WithInterval(TimeSpan.FromSeconds(10))))) // hq's targets pull these too
             .Watch("core-ifs", ifs => ifs.Where("Object.Name == \"ifOperStatus\" && Scope == \"hq\""));  // a subscription: never polls
         #endregion
-        return configuration;
+        return config;
     }
 
     [ConfigurationExample("where-a-fact-is-said-policies")]
-    public static FathomConfiguration Policies()
+    public static FathomConfig Policies()
     {
         #region where-a-fact-is-said-policies
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
             .Policy("v3-for-core", policy => policy.Where("Tag(\"role\") == \"core\"").Modify(set => set.WithUser("ops")))
             .Policy("cisco-detail", policy => policy.Where("Tag(\"vendor\") == \"cisco\"").Append(add => add.Variable("cpmCPUTotalTable")))
@@ -52,19 +52,19 @@ internal static class WhereAFactIsSaid
                     .Assign("v3-for-core")
                     .Target("lab-1", "10.40.9.1", lab1 => lab1.Exempt("no-v1"))));
         #endregion
-        return configuration;
+        return config;
     }
 
     [ConfigurationExample("where-a-fact-is-said-identity")]
-    public static FathomConfiguration Identity()
+    public static FathomConfig Identity()
     {
         #region where-a-fact-is-said-identity
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Policy("lldp-detail", policy => policy.Where("Implements(\"LLDP-MIB\")").Append(add => add.Variable("lldpRemTable")))
             .Policy("cisco-memory", policy => policy.Where("Identity != null && Identity.Enterprise == 9").Append(add => add.Variable("ciscoMemoryPoolTable")))
             .Environment("acme", acme => acme.Assign("lldp-detail", "cisco-memory"));
         #endregion
-        return configuration;
+        return config;
     }
 
     public static async Task<int> TopologyAsync(FathomEnvironments root, FathomEnvironment acme)

@@ -8,12 +8,12 @@ pipeline. Nothing is wrapped by hand.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, plus
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `factory`, plus
 `using System.Net;`.
 
 - **Minimum:** an `SnmpTarget` and its `FathomTargetResilience` words — §1 needs no environment.
 - **Fits into:** the words at the environment, a scope, and a target's `Channel`, in code
-  or in a configuration (§2).
+  or in a config (§2).
 
 ## 1. The words, on one target
 
@@ -49,7 +49,7 @@ own `Channel` word wins:
 
 <!-- snippet: resilience-cascade -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+FathomConfig config = new FathomConfig().Environment("lab", lab => lab
     .WithTimeout(TimeSpan.FromSeconds(2)).WithRetries(1).WithDeadline(TimeSpan.FromSeconds(6))
     .WithBreaker(breaker => { breaker.FailureRatio = 0.5; breaker.BreakDuration = TimeSpan.FromSeconds(30); })
     .WithInFlight(2)
@@ -80,7 +80,7 @@ Fathom:
 
 ---
 
-`FathomConfiguration.Declared(configuration)` shows what each target ended up with. The words are validated at
+`FathomConfig.Declared(config)` shows what each target ended up with. The words are validated at
 start: a ratio outside 0..1, or a deadline shorter than one attempt's timeout, stops the process from
 starting rather than making one device silently mute.
 
@@ -112,7 +112,7 @@ Open
 ```
 
 `FathomTargetNode.Circuit` reads the same state for a target in the tree, and `FathomPollStatus.Broken` counts
-how many targets beneath a plane or a context are being left alone right now.
+how many targets beneath a plane or a host are being left alone right now.
 
 ## 4. Watch the wire
 

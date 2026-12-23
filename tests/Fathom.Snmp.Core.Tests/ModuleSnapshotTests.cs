@@ -32,7 +32,7 @@ public sealed class ModuleSnapshotTests
         Cell(IpMib.IpNetToPhysicalPhysAddress.Oid, "1.1.4.10.0.0.9", SnmpValue.OctetString([0x00, 0x1A, 0x2B, 0x3C, 0x4D, 0x5E])),
     ], SnmpMib.Default);
 
-    private static FathomConfiguration Site(params (string Name, IPEndPoint At)[] targets) => new FathomConfiguration()
+    private static FathomConfig Site(params (string Name, IPEndPoint At)[] targets) => new FathomConfig()
         .Environment("lab", lab => lab.Scope("dallas", site =>
         {
             foreach ((string name, IPEndPoint at) in targets) site.Target(name, at.ToString());
@@ -42,9 +42,9 @@ public sealed class ModuleSnapshotTests
     public async Task A_module_reads_into_one_object_of_typed_scalars_and_keyed_tables()
     {
         await using ISnmpListener agent = Switch("core-1", ports: 2).Serve();
-        using FathomContext context = FathomContext.From(Site(("core-1", agent.EndPoint)));
+        using FathomHost fathom = FathomHost.From(Site(("core-1", agent.EndPoint)));
 
-        IfMib.Snapshot ifMib = await context.Environments["lab"]["dallas"]["core-1"].GetAsync<IfMib.Snapshot>();
+        IfMib.Snapshot ifMib = await fathom.Environments["lab"]["dallas"]["core-1"].GetAsync<IfMib.Snapshot>();
 
         Assert.Equal(2, ifMib.IfNumber);
         Assert.Equal("eth2", ifMib.IfTable[2].IfDescr);                                            // keyed by ifIndex, an int
@@ -56,9 +56,9 @@ public sealed class ModuleSnapshotTests
     public async Task A_multi_part_index_is_a_typed_tuple_key()
     {
         await using ISnmpListener agent = Switch("core-1", ports: 1).Serve();
-        using FathomContext context = FathomContext.From(Site(("core-1", agent.EndPoint)));
+        using FathomHost fathom = FathomHost.From(Site(("core-1", agent.EndPoint)));
 
-        IpMib.Snapshot ipMib = await context.Environments.Targets["core-1"].GetAsync<IpMib.Snapshot>();
+        IpMib.Snapshot ipMib = await fathom.Environments.Targets["core-1"].GetAsync<IpMib.Snapshot>();
 
         IpMib.IpNetToPhysicalEntry arp = ipMib.IpNetToPhysicalTable[(1, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
         Assert.Equal(System.Net.NetworkInformation.PhysicalAddress.Parse("00-1A-2B-3C-4D-5E"), arp.IpNetToPhysicalPhysAddress);
@@ -69,9 +69,9 @@ public sealed class ModuleSnapshotTests
     {
         await using ISnmpListener core1 = Switch("core-1", ports: 2).Serve();
         await using ISnmpListener core2 = Switch("core-2", ports: 4).Serve();
-        using FathomContext context = FathomContext.From(Site(("core-1", core1.EndPoint), ("core-2", core2.EndPoint)));
+        using FathomHost fathom = FathomHost.From(Site(("core-1", core1.EndPoint), ("core-2", core2.EndPoint)));
 
-        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
+        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await fathom.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
 
         Assert.Equal(2, modules["core-1"].IfTable.Count);
         Assert.Equal(4, modules["core-2"].IfTable.Count);                                          // never merged across devices
@@ -88,9 +88,9 @@ public sealed class ModuleSnapshotTests
     {
         await using ISnmpListener core1 = Switch("core-1", ports: 2).Serve();
         using System.Net.Sockets.Socket silent = Silent();
-        using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
+        using FathomHost fathom = FathomHost.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
 
-        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+        IReadOnlyDictionary<string, IfMib.Snapshot> modules = await fathom.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
 
         Assert.Equal(["core-1"], modules.Keys);
         Assert.Equal(2, modules["core-1"].IfTable.Count);
@@ -106,9 +106,9 @@ public sealed class ModuleSnapshotTests
     {
         await using ISnmpListener core1 = Switch("core-1", ports: 2).Serve();
         using System.Net.Sockets.Socket silent = Silent();
-        using FathomContext context = FathomContext.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
+        using FathomHost fathom = FathomHost.From(SiteWithDark(silent, ("core-1", core1.EndPoint)));
 
-        await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
+        await fathom.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>(TestContext.Current.CancellationToken);
 
         int datagrams = 0;
         byte[] buffer = new byte[2048];
@@ -125,7 +125,7 @@ public sealed class ModuleSnapshotTests
     }
 
     // The site, with a dark target first: asked once, briefly, at the silent socket.
-    private static FathomConfiguration SiteWithDark(System.Net.Sockets.Socket silent, params (string Name, IPEndPoint At)[] targets) => new FathomConfiguration()
+    private static FathomConfig SiteWithDark(System.Net.Sockets.Socket silent, params (string Name, IPEndPoint At)[] targets) => new FathomConfig()
         .Environment("lab", lab => lab.Scope("dallas", site =>
         {
             site.Target("dark-1", silent.LocalEndPoint!.ToString()!, dark => dark.WithTimeout(TimeSpan.FromMilliseconds(200)).WithRetries(0));

@@ -18,8 +18,8 @@ public enum FathomOptionsCardinality
 /// <summary>
 /// <b>The shared shape.</b> An options type carrying this attribute <em>is</em> a section of Fathom's one
 /// configuration graph — that is the whole declaration, and it is the only one. From it the generator emits
-/// the property on <c>FathomConfiguration</c> (so the key exists), and the member of
-/// <c>FathomConfigurationSection</c> the composition root must switch over (so the section is composed).
+/// the property on <c>FathomConfig</c> (so the key exists), and the member of
+/// <c>FathomConfigSection</c> the composition root must switch over (so the section is composed).
 /// Neither can be forgotten, because neither is written by hand.
 /// <para>
 /// <b>Root sections only.</b> A nested options type — a scope inside <c>environments: named: scopes:</c>, a
@@ -48,7 +48,7 @@ public sealed class OptionsSectionAttribute(string key, FathomOptionsCardinality
     /// Where the section falls in composition order — the one thing about a section that the schema cannot
     /// derive, because it is domain knowledge (security before the targets that reference its users; MIB
     /// directories before the modules looked up under them). Stated once, on the section, and read by the
-    /// generator to order <c>FathomConfigurationSections.InOrder</c>.
+    /// generator to order <c>FathomConfigSections.InOrder</c>.
     /// </summary>
     public int Order { get; set; }
 }

@@ -45,7 +45,7 @@ says how to go on. `<version>` below is the release's, such as `0.1.0-alpha.7`.
 | Their source | `Program Files (x86)\NuGet\Config\Fathom.Snmp.Offline.config` | `/Library/Application Support/NuGet/Config/Fathom.Snmp.Offline.config` | `/etc/opt/NuGet/Config/Fathom.Snmp.Offline.config` |
 
 The module's folder is PowerShell's own all-users module path, so `Import-Module -Name Fathom.Snmp` finds it. The
-source's file sits in NuGet's machine-wide configuration folder, which every `dotnet restore` reads.
+source's file sits in NuGet's machine-wide config folder, which every `dotnet restore` reads.
 
 ### What an uninstall removes
 
@@ -247,23 +247,23 @@ A file `Mibs/ACME-FAN-MIB.mib` is then the class `Fathom.Mibs.AcmeFanMib`
 | --- | --- |
 | `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
 | `Fathom.Snmp.Core` | the SNMP parts, no container needed: one `SnmpEngine` per process, channels and their decorators, the MIB and typed module clients, resilience, agents, notification senders and receivers |
-| `Fathom.Snmp.Hosting` | devices in an application: `AddSnmp()`, the configuration, discovery, and every declared device as a keyed channel and module client |
-| `Fathom.Snmp.Environment` | the environment and its tree: `AddFathom()` and `FathomContext`, polls, the data plane, watches, sinks, metrics and health — **most applications want this one** |
+| `Fathom.Snmp.Hosting` | devices in an application: `AddSnmp()`, the config, discovery, and every declared device as a keyed channel and module client |
+| `Fathom.Snmp.Environment` | the environment and its tree: `AddFathom()` and `FathomHost`, polls, the data plane, watches, sinks, metrics and health — **most applications want this one** |
 | `Fathom.Snmp.Configuration` | `fathom.yaml` in your own host: `AddYamlFile` and `AddYamlStream`, as `AddJsonFile` and `AddJsonStream` are — any JSON document reads the same as YAML |
 | `Fathom.Snmp.Templates` | a Zabbix or Prometheus template exported from a variable set or a poll plan |
 | `Fathom.Snmp.Store` | a durable store of samples on EF Core (bring your own provider): `FathomSampleStore`, the `store` sink |
 | `Fathom.Snmp.Analysis` | spikes and change points over a measurement stream (`Spikes`, `ChangePoints`), the `spikes` sink |
-| `Fathom.Snmp.Secrets.AzureKeyVault` | the configuration's secrets in Azure Key Vault: the `azure-key-vault` secret store kind |
-| `Fathom.Snmp.Secrets.HashiCorpVault` | the configuration's secrets in HashiCorp Vault: the `hashicorp-vault` secret store kind |
-| `Fathom.Snmp.Secrets.Aws` | the configuration's secrets in AWS Secrets Manager: the `aws-secrets-manager` secret store kind |
-| `Fathom.Snmp.AspNetCore` | `MapFathom()`: the configuration, the tree and the plane as HTTP endpoints |
+| `Fathom.Snmp.Secrets.AzureKeyVault` | the config's secrets in Azure Key Vault: the `azure-key-vault` secret store kind |
+| `Fathom.Snmp.Secrets.HashiCorpVault` | the config's secrets in HashiCorp Vault: the `hashicorp-vault` secret store kind |
+| `Fathom.Snmp.Secrets.Aws` | the config's secrets in AWS Secrets Manager: the `aws-secrets-manager` secret store kind |
+| `Fathom.Snmp.AspNetCore` | `MapFathom()`: the config, the tree and the plane as HTTP endpoints |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, or served into another master as a subagent |
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
 
 `Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. The [C# quickstart](quickstart.md#0-a-project) creates the project and adds the reference in two commands. Then follow the [C# quickstart](quickstart.md).
 
-The SDK reads any configuration the host reads (`appsettings.json`, environment variables, the command
+The SDK reads any config the host reads (`appsettings.json`, environment variables, the command
 line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:
 `AddYamlFile` reads `fathom.yaml` as `AddJsonFile` reads JSON.
 
@@ -315,4 +315,4 @@ When something is off, [Troubleshoot](../how-to/troubleshoot.md).
 Fathom is open-source software, licensed under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). It is
 provided **"as is", without warranty of any kind**, and you use it **at your own risk**: the authors are not liable for
 any outage, data loss or misconfiguration that results from using it. Try it against a lab agent before you point it at
-production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live configuration.
+production devices — a write (`Set-SnmpValue`, a SET from the SDK) changes a device's live config.

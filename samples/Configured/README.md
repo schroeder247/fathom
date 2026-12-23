@@ -2,14 +2,14 @@
 This Source Code Form is subject to the terms of the Mozilla Public
 License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 -->
-# Configuration, all the way down
+# Config, all the way down
 
-One configuration, every section of the options graph, followed from the YAML text to the flat `IConfiguration` map, to the
-bound and validated `FathomConfiguration`, to the composed tree, to the plan every leaf ends up polling, and then to
-the named things the configuration declares — a device outside any environment, a receiver, an agent — asked for by name. The output under
+One config, every section of the options graph, followed from the YAML text to the flat `IConfiguration` map, to the
+bound and validated `FathomConfig`, to the composed tree, to the plan every leaf ends up polling, and then to
+the named things the config declares — a device outside any environment, a receiver, an agent — asked for by name. The output under
 each layer is from a run of `dotnet run --project samples/Configured`; timestamps and ephemeral ports vary.
 
-## The configuration
+## The config
 
 ```yaml
 # One configuration, every section the options graph has. Three things sit under the root, and they answer three
@@ -138,13 +138,13 @@ Fathom:
           Level: Warning
           Message: a busy port
 
-  Logging:                        # logging policy is a word at a level, like Interval: this is context-wide
+  Logging:                        # logging policy is a word at a level, like Interval: this is host-wide
     Level: Information
 ```
 
 ## The layers
 
-### 1. The configuration
+### 1. The config
 
 ```text
    Fathom:
@@ -210,7 +210,7 @@ Fathom:
 
 The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlConfiguration.cs`, shared with the tour); reload-on-change and path handling come with it.
 
-### 3. The options graph: Bind validates the whole configuration before anything starts
+### 3. The options graph: Bind validates the whole config before anything starts
 
 ```text
    environment 'lab': Interval=00:00:02 Timeout=00:00:01 Retries=1 Stagger=00:00:01
@@ -228,20 +228,20 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    api        (FathomApiOptions          ) ?
 ```
 
-`FathomConfigurationSections.InOrder`, `Key` and `OptionsType` are generated from the `[OptionsSection]` attributes on the options types, so the sections and their composition order are declared once, on the types.
+`FathomConfigSections.InOrder`, `Key` and `OptionsType` are generated from the `[OptionsSection]` attributes on the options types, so the sections and their composition order are declared once, on the types.
 
 ### 4. A typo stops the deployment, with the path to it
 
 ```text
-   'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomConfiguration: 'Scopes'
+   'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomConfig: 'Scopes'
 ```
 
-`FathomConfiguration.Bind` binds strictly — a key the graph does not have (here a `Scopes:` section at the root, where only `Environments:` may hold one) is refused by name before the graph validator runs; in DI the same binding and validation run under `ValidateOnStart`.
+`FathomConfig.Bind` binds strictly — a key the graph does not have (here a `Scopes:` section at the root, where only `Environments:` may hold one) is refused by name before the graph validator runs; in DI the same binding and validation run under `ValidateOnStart`.
 
-### 5. The host is the context: its own configuration is the configuration, AddFathom() binds it, and what the configuration declares starts with the host
+### 5. The host is the Fathom host: its own config is the config, AddFathom() binds it, and what the config declares starts with the host
 
 ```text
-   context fathom  (says nothing)
+   host fathom  (says nothing)
       environment lab  says: interval 2s stagger 1s
          scope east  says: interval 1s stagger 1s
             target core-1: 127.0.0.1:18161 V2c timeout 0.5s retries 1  (says nothing)
@@ -273,7 +273,7 @@ The YAML adapter is the framework's own `FileConfigurationProvider` seam (`YamlC
    core-1's own section of the configuration: Address = 127.0.0.1:18161, Interval = (inherited)
 ```
 
-The tree's shape is the configuration's shape: the context (`FathomEnvironments`, the root) holds the environment, the environment its scopes and targets. Variables add up: a level adds what it pulls to the levels above, because "what should this device be asked" is a set-valued question. core-1 pulls the environment's two counters and east's two branches; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces it to a second rather than pulling it twice. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
+The tree's shape is the config's shape: the host (`FathomEnvironments`, the root) holds the environment, the environment its scopes and targets. Variables add up: a level adds what it pulls to the levels above, because "what should this device be asked" is a set-valued question. core-1 pulls the environment's two counters and east's two branches; core-2 adds the enterprise subtree and names `ifTable` again, which re-paces it to a second rather than pulling it twice. A target's `Channel` block is a conversation fact and lands on the `SnmpTarget` (core-2's timeout is a quarter second); a policy's `Set` lands there too (every loopback target retries once, vault-1 is v3 with user `ops`); `Interval`/`Stagger` are polling words and land on the node.
 
 ### 5b. The logging policy, as the filter rules the framework applies: a level at a node is a rule on the categories under its path
 
@@ -337,14 +337,14 @@ Offsets come from each container's stagger width divided among its children, in 
    the secret file overrode the YAML's placeholder: True (the read above answered only because it did)
 ```
 
-### 9. The receiver the configuration declares, opened when the host started, resolved by its name
+### 9. The receiver the config declares, opened when the host started, resolved by its name
 
 ```text
    traps bound at 127.0.0.1:54461
    received linkUp: ifIndex.3 = 3
 ```
 
-### 10. The agent the configuration declares, bound when the host started, resolved by its name as a keyed service
+### 10. The agent the config declares, bound when the host started, resolved by its name as a keyed service
 
 ```text
    sim bound at 127.0.0.1:18170: sysName.0 = sim-1
@@ -359,7 +359,7 @@ Offsets come from each container's stagger width divided among its children, in 
    lab/east/core-1 ifDescr.1 = eth0
 ```
 
-The plane is everything the configuration's variables pull, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll, and the `counters` watch is a view of it that feeds its rule.
+The plane is everything the config's variables pull, started with the host; every consumer that asks for `FathomDataPlane` shares that one poll, and the `counters` watch is a view of it that feeds its rule.
 
 ### 12. Reload: edit the file, and the tree follows — the options re-bind, and the environment composes itself again, keeping what did not change
 

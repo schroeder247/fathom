@@ -27,7 +27,7 @@ internal static class ServeOverHttp
     }
 
     [ConfigurationExample("serve-over-http-api")]
-    public static FathomConfiguration Api()
+    public static FathomConfig Api()
     {
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         #region serve-over-http-api
@@ -41,7 +41,7 @@ internal static class ServeOverHttp
     }
 
     [ConfigurationExample("serve-over-http-anonymous")]
-    public static FathomConfiguration Anonymous()
+    public static FathomConfig Anonymous()
     {
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         #region serve-over-http-anonymous
@@ -51,12 +51,12 @@ internal static class ServeOverHttp
     }
 
     [ConfigurationExample("serve-over-http-writable")]
-    public static FathomConfiguration Writable()
+    public static FathomConfig Writable()
     {
         HostApplicationBuilder builder = Host.CreateEmptyApplicationBuilder(new HostApplicationBuilderSettings());
         #region serve-over-http-writable
         builder.Configuration["Fathom:Api:Writable"] = "true";
-        builder.AddFathom();                                // the host's Fathom section, written through the context over the host
+        builder.AddFathom();                                // the host's Fathom section, written through the Fathom host over it
         #endregion
         return Configured(builder.Services);
     }
@@ -69,9 +69,9 @@ internal static class ServeOverHttp
     }
 
     // The configuration the container holds once the line above has run: what the host resolves at start.
-    private static FathomConfiguration Configured(IServiceCollection services)
+    private static FathomConfig Configured(IServiceCollection services)
     {
         using ServiceProvider provider = services.BuildServiceProvider();
-        return provider.GetRequiredService<IOptions<FathomConfiguration>>().Value;
+        return provider.GetRequiredService<IOptions<FathomConfig>>().Value;
     }
 }

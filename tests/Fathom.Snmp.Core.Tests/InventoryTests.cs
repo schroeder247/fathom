@@ -9,7 +9,7 @@ namespace Fathom.Core.Tests;
 /// <b>An environment's targets are a set, and the identity is the conversation and the name.</b> A target is
 /// where it is reached, which version it speaks, which credential it answers to and what it is called — never
 /// its timing words. The same target declared twice in one address space is one target, composed once, on one
-/// channel, however many places in the configuration happened to name it; two names on one device are two targets,
+/// channel, however many places in the config happened to name it; two names on one device are two targets,
 /// each reachable by its name; a row that names nothing joins the target already at its conversation. The same
 /// address in two environments is two devices.
 /// </summary>
@@ -31,15 +31,15 @@ public sealed class InventoryTests
     [Fact]
     public void One_device_declared_in_several_places_is_composed_once()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Scope("east", east => east.Target("core-1", "10.0.0.1"))
             .Scope("west", west => west.Target("core-1", "10.0.0.1"))
             .Target("core-1", "10.0.0.1"));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Single(context.Environments);
-        Assert.Equal("core-1", Assert.Single(context.Environments.Targets).Name);
+        Assert.Single(fathom.Environments);
+        Assert.Equal("core-1", Assert.Single(fathom.Environments.Targets).Name);
     }
 
     /// <summary>
@@ -55,7 +55,7 @@ public sealed class InventoryTests
     [InlineData("Retries", 1)]
     public void Two_that_differ_in_the_conversation_stay_two_and_two_that_differ_in_timing_are_one(string difference, int expected)
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Target("core-1", "10.0.0.1")
             .Scope("dc-a", dcA => dcA.Target("core-1", difference == "Port" ? "10.0.0.1:1161" : "10.0.0.1", t =>   // the same name, a level down
             {
@@ -64,24 +64,24 @@ public sealed class InventoryTests
                 if (difference == "Retries") t.WithChannel(c => c.Retries = 9);
             })));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Equal(expected, context.Environments.Count);
+        Assert.Equal(expected, fathom.Environments.Count);
     }
 
     /// <summary>The same address in two environments is two devices: an environment is an address space.</summary>
     [Fact]
     public void The_same_address_in_two_environments_is_two_devices()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("acme", acme => acme.Target("core-1", "10.0.0.1"))
             .Environment("globex", globex => globex.Target("core-1", "10.0.0.1"));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Equal(2, context.Environments.Count);
-        Assert.Single(context.Environments["acme"]);
-        Assert.Single(context.Environments["globex"]);
+        Assert.Equal(2, fathom.Environments.Count);
+        Assert.Single(fathom.Environments["acme"]);
+        Assert.Single(fathom.Environments["globex"]);
     }
 
     /// <summary>
@@ -91,17 +91,17 @@ public sealed class InventoryTests
     [Fact]
     public void Rows_a_policy_settles_the_same_way_are_one_target()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Policy("settle", p => p.Where("Name.StartsWith(\"core-\")").Modify(s => s.Community = "settled"))
             .Environment("lab", lab => lab
                 .Assign("settle")
                 .Target("core-1", "10.0.0.1", t => t.WithCommunity("one"))
                 .Target("core-1", "10.0.0.1", t => t.WithCommunity("another")));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Single(context.Environments);
-        Assert.Equal("settled", Assert.Single(context.Environments.Targets.Select(node => node.Target)).Community.Reveal());
+        Assert.Single(fathom.Environments);
+        Assert.Equal("settled", Assert.Single(fathom.Environments.Targets.Select(node => node.Target)).Community.Reveal());
     }
 
     /// <summary>
@@ -111,51 +111,51 @@ public sealed class InventoryTests
     [Fact]
     public void A_device_keeps_the_place_it_was_first_declared()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Scope("east", east => east.Target("core-1", "10.0.0.1"))
             .Scope("west", west => west.Target("core-1", "10.0.0.1")));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Single(context.Environments["lab"].Scopes["east"]);
-        Assert.Empty(context.Environments["lab"].Scopes["west"]);
+        Assert.Single(fathom.Environments["lab"].Scopes["east"]);
+        Assert.Empty(fathom.Environments["lab"].Scopes["west"]);
     }
 
     /// <summary>
-    /// <b>A name is part of what a target is.</b> Two targets the configuration names differently are two targets,
+    /// <b>A name is part of what a target is.</b> Two targets the config names differently are two targets,
     /// even on one address: two views of one agent (one watching the system group, one the interfaces) are
-    /// what an operator meant, and each is reachable by the name the configuration gave it. Collapsing them by
+    /// what an operator meant, and each is reachable by the name the config gave it. Collapsing them by
     /// address silently lost the later one — its name, its variables, its watches.
     /// </summary>
     [Fact]
     public void Two_names_on_one_address_in_different_scopes_are_two_targets_each_reachable_by_its_name()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Scope("a", a => a.Target("ta", "127.0.0.1:20161"))
             .Scope("b", b => b.Target("tb", "127.0.0.1:20162"))
             .Scope("c", c => c.Target("tc", "127.0.0.1:20161")));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Equal(["ta", "tb", "tc"], context.Environments.Targets.Select(node => node.Name));
-        Assert.True(context.Environments.TryGet("tc", out IFathomTargetNode? tc));
+        Assert.Equal(["ta", "tb", "tc"], fathom.Environments.Targets.Select(node => node.Name));
+        Assert.True(fathom.Environments.TryGet("tc", out IFathomTargetNode? tc));
         Assert.Equal("127.0.0.1:20161", tc.Target.EndPoint.ToString());
-        Assert.Single(context.Environments["lab"].Scopes["c"]);
-        Assert.Equal(["ta", "tb", "tc"], FathomConfiguration.Declared(configuration).Select(target => target.Name));
+        Assert.Single(fathom.Environments["lab"].Scopes["c"]);
+        Assert.Equal(["ta", "tb", "tc"], FathomConfig.Declared(configuration).Select(target => target.Name));
     }
 
     /// <summary>And within one scope, the same: three names on one address are three targets.</summary>
     [Fact]
     public void Two_names_on_one_address_in_one_scope_are_two_targets()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Target("system-view", "10.0.0.1", t => t.Variable("system"))
             .Target("ports-view", "10.0.0.1", t => t.Variable("ifTable")));
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Equal(["ports-view", "system-view"], context.Environments.Targets.Select(node => node.Name));   // keyed, so in key order
-        Assert.Equal("1.3.6.1.2.1.2.2", Assert.Single(context.Environments.Targets["ports-view"].Variables).Branch.Oid.ToString());
+        Assert.Equal(["ports-view", "system-view"], fathom.Environments.Targets.Select(node => node.Name));   // keyed, so in key order
+        Assert.Equal("1.3.6.1.2.1.2.2", Assert.Single(fathom.Environments.Targets["ports-view"].Variables).Branch.Oid.ToString());
     }
 
     /// <summary>
@@ -167,15 +167,15 @@ public sealed class InventoryTests
     [Fact]
     public void A_row_that_names_nothing_is_the_target_declared_at_its_address()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab =>
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab =>
         {
             lab.Target("core-1", "10.0.0.1");
             lab.Targets["10.0.0.1"] = new SnmpTargetOptions();   // keyed by its address alone
         });
 
-        using FathomContext context = FathomContext.From(configuration);
+        using FathomHost fathom = FathomHost.From(configuration);
 
-        Assert.Equal("core-1", Assert.Single(context.Environments.Targets).Name);
+        Assert.Equal("core-1", Assert.Single(fathom.Environments.Targets).Name);
     }
 
     // ── a source of devices, rather than a device ──────────────────────────────────────────────────
@@ -192,18 +192,18 @@ public sealed class InventoryTests
     [Fact]
     public async Task A_swept_range_explodes_into_devices_that_carry_the_sources_labels()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab
             .Scope("branch", branch => branch.Discover("10.99.7.0/29", d => d.WithTags("candidate", "branch"))));
 
-        using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
+        using FathomHost fathom = FathomHost.From(configuration);
+        await fathom.StartAsync();
 
         // a /29 is eight addresses; the network and broadcast ones are not hosts
-        Assert.True(await Until(() => context.Environments.Targets.Count == 6), "the sweep did not resolve");
-        Assert.Contains(context.Environments.Targets, target => target.Name == "10.99.7.1");
-        Assert.All(context.Environments.Targets.Select(node => node.Target), target => Assert.Equal(["branch", "candidate"], target.Tags.Keys.Order(StringComparer.Ordinal)));
+        Assert.True(await Until(() => fathom.Environments.Targets.Count == 6), "the sweep did not resolve");
+        Assert.Contains(fathom.Environments.Targets, target => target.Name == "10.99.7.1");
+        Assert.All(fathom.Environments.Targets.Select(node => node.Target), target => Assert.Equal(["branch", "candidate"], target.Tags.Keys.Order(StringComparer.Ordinal)));
 
-        await context.StopAsync();
+        await fathom.StopAsync();
     }
 
     /// <summary>
@@ -213,21 +213,21 @@ public sealed class InventoryTests
     [Fact]
     public async Task A_swept_range_is_selectable_by_its_label()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab
                 .Target("core-1", "10.0.0.1", t => t.WithTags("core"))
                 .Scope("branch", branch => branch.Variable("sysUpTime.0").Discover("10.99.7.0/30", d => d.WithTags("candidate"))));
 
-        using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
+        using FathomHost fathom = FathomHost.From(configuration);
+        await fathom.StartAsync();
 
-        Assert.True(await Until(() => context.Environments.Where(t => t.Tags.ContainsKey("candidate")).Count == 2), "the sweep did not resolve");
+        Assert.True(await Until(() => fathom.Environments.Where(t => t.Tags.ContainsKey("candidate")).Count == 2), "the sweep did not resolve");
         Assert.Equal(
             ["10.99.7.1", "10.99.7.2"],
-            context.Environments.Where(t => t.Tags.ContainsKey("candidate")).Targets.Select(t => t.Name).Order(StringComparer.Ordinal));
-        Assert.Contains(context.Environments.Targets["10.99.7.1"].Pulls, pull => pull.Name == "sysUpTime.0");   // the branch's pull reaches what it discovered
-        Assert.DoesNotContain(context.Environments.Targets["core-1"].Pulls, pull => pull.Name == "sysUpTime.0");
+            fathom.Environments.Where(t => t.Tags.ContainsKey("candidate")).Targets.Select(t => t.Name).Order(StringComparer.Ordinal));
+        Assert.Contains(fathom.Environments.Targets["10.99.7.1"].Pulls, pull => pull.Name == "sysUpTime.0");   // the branch's pull reaches what it discovered
+        Assert.DoesNotContain(fathom.Environments.Targets["core-1"].Pulls, pull => pull.Name == "sysUpTime.0");
 
-        await context.StopAsync();
+        await fathom.StopAsync();
     }
 }

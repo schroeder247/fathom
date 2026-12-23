@@ -6,7 +6,7 @@ namespace Fathom;
 /// <summary>
 /// <b>A scope is named by its path.</b> A key under <c>Scopes</c> may be a path, <c>east/rack-3</c>, and is then the
 /// scope <c>rack-3</c> inside <c>east</c>: a deep tree is written flat, each level once, and a level a path passes
-/// through need not be declared. The separator is <c>/</c>, which no configuration key, host name or dotted OID uses
+/// through need not be declared. The separator is <c>/</c>, which no config key, host name or dotted OID uses
 /// for anything else, and which the <c>Fathom:</c> drive already spells as <c>\</c>.
 /// </summary>
 internal static class FathomScopePath

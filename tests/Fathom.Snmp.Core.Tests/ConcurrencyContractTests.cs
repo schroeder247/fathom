@@ -66,13 +66,13 @@ public sealed class ConcurrencyContractTests
 
     /// <summary>Writers on several threads never mix and none is lost: each write is validated whole and in force when it returns.</summary>
     [Fact]
-    public async Task A_context_takes_writes_from_many_threads_one_at_a_time_and_loses_none()
+    public async Task A_host_takes_writes_from_many_threads_one_at_a_time_and_loses_none()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-0", "192.0.2.1")));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-0", "192.0.2.1")));
 
         await Task.WhenAll(Enumerable.Range(1, 32).Select(device => Task.Run(() =>
-            context.Set($"Environments:lab:Targets:core-{device}:Address", $"192.0.2.{device + 1}"))));
+            fathom.Set($"Environments:lab:Targets:core-{device}:Address", $"192.0.2.{device + 1}"))));
 
-        Assert.Equal(33, context.Options.Environments["lab"].Targets.Count);
+        Assert.Equal(33, fathom.Options.Environments["lab"].Targets.Count);
     }
 }

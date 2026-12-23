@@ -27,7 +27,7 @@ public sealed class EndpointTests
     /// The lab host. Its operating routes are served to anyone (<c>AllowAnonymous</c>), as a loopback lab may;
     /// <paramref name="secured"/> instead composes ASP.NET Core authorization with a header scheme, and leaves the default posture.
     /// </summary>
-    private static async Task<(WebApplication App, HttpClient Client, FakeTimeProvider Clock)> HostAsync(ISnmpListener agent, Action<FathomConfiguration>? more = null, bool secured = false, ILoggerProvider? log = null)
+    private static async Task<(WebApplication App, HttpClient Client, FakeTimeProvider Clock)> HostAsync(ISnmpListener agent, Action<FathomConfig>? more = null, bool secured = false, ILoggerProvider? log = null)
     {
         var clock = new FakeTimeProvider();
         WebApplicationBuilder builder = WebApplication.CreateSlimBuilder();
@@ -114,9 +114,9 @@ public sealed class EndpointTests
             JsonElement target = await ReadAsync(client, "/snmp/targets/core-1");
             Assert.Contains("IF-MIB", target.GetProperty("identity").GetProperty("modules").EnumerateArray().Select(m => m.GetString()));
 
-            JsonElement configuration = await ReadAsync(client, "/snmp/configuration");
+            JsonElement configuration = await ReadAsync(client, "/snmp/config");
             Assert.True(configuration.GetProperty("Environments").TryGetProperty("lab", out _));
-            HttpResponseMessage refused = await client.PutAsync(new Uri("/snmp/configuration/Environments/lab/Interval", UriKind.Relative), new StringContent("\"00:00:05\"", System.Text.Encoding.UTF8, "application/json"));
+            HttpResponseMessage refused = await client.PutAsync(new Uri("/snmp/config/Environments/lab/Interval", UriKind.Relative), new StringContent("\"00:00:05\"", System.Text.Encoding.UTF8, "application/json"));
             Assert.Equal(HttpStatusCode.MethodNotAllowed, refused.StatusCode);
         }
     }
@@ -206,7 +206,7 @@ public sealed class EndpointTests
             using HttpClient client = app.GetTestClient();
             using var renamed = new StringContent("\"core-9\"", System.Text.Encoding.UTF8, "application/json");
 
-            HttpResponseMessage written = await client.PutAsync(new Uri("/snmp/configuration/Environments/lab/Scopes/hq/Targets/0/Name", UriKind.Relative), renamed);
+            HttpResponseMessage written = await client.PutAsync(new Uri("/snmp/config/Environments/lab/Scopes/hq/Targets/0/Name", UriKind.Relative), renamed);
 
             Assert.Equal(HttpStatusCode.NoContent, written.StatusCode);
             Assert.Equal(["core-9"], app.Services.GetRequiredService<FathomEnvironments>().Targets.Select(node => node.Target.Name));
@@ -252,7 +252,7 @@ public sealed class EndpointTests
             async Task<HttpStatusCode> PutAsync(string key, string json)
             {
                 using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
-                return (await client.PutAsync(new Uri("/snmp/configuration/" + key, UriKind.Relative), body)).StatusCode;
+                return (await client.PutAsync(new Uri("/snmp/config/" + key, UriKind.Relative), body)).StatusCode;
             }
 
             Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("Environments/lab/Targets/core-1/Community", $"\"{held}\""));
@@ -262,7 +262,7 @@ public sealed class EndpointTests
             Assert.Equal(HttpStatusCode.Forbidden, await PutAsync("secrets/mine", "{ \"Kind\": \"environment\" }"));
 
             Assert.Equal(HttpStatusCode.NoContent, await PutAsync("Environments/lab/Community", $"\"{held}\""));
-            string shown = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            string shown = await client.GetStringAsync(new Uri("/snmp/config", UriKind.Relative));
             Assert.Contains(held, shown, StringComparison.Ordinal);
             Assert.DoesNotContain("the-secret", shown, StringComparison.Ordinal);
         }
@@ -313,10 +313,10 @@ public sealed class EndpointTests
             async Task<HttpResponseMessage> PutAsync(string key, string json)
             {
                 using var body = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
-                return await client.PutAsync(new Uri("/snmp/configuration/Environments/" + key, UriKind.Relative), body);
+                return await client.PutAsync(new Uri("/snmp/config/Environments/" + key, UriKind.Relative), body);
             }
 
-            string before = await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative));
+            string before = await client.GetStringAsync(new Uri("/snmp/config", UriKind.Relative));
             foreach ((string key, string json) in ((string, string)[])
             [
                 ("lab/Targets/core-1/Address", "\"192.0.2.66\""),                                              // the device moved
@@ -340,7 +340,7 @@ public sealed class EndpointTests
                 Assert.DoesNotContain("held-by", said, StringComparison.Ordinal);
             }
 
-            Assert.Equal(before, await client.GetStringAsync(new Uri("/snmp/configuration", UriKind.Relative)));
+            Assert.Equal(before, await client.GetStringAsync(new Uri("/snmp/config", UriKind.Relative)));
             Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1047 && record.Message.Contains("Targets:core-1:Address", StringComparison.Ordinal));
             Assert.DoesNotContain(log.Collector.GetSnapshot(), record => record.Message.Contains("held-by", StringComparison.Ordinal));
 
@@ -382,7 +382,7 @@ public sealed class EndpointTests
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsync(new Uri("/snmp/explore", UriKind.Relative), content: null)).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/get?objects=sysName.0", UriKind.Relative))).StatusCode);
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri("/snmp/targets/core-1/table/ifTable", UriKind.Relative))).StatusCode);
-            foreach (string held in (string[])["/snmp/configuration", "/snmp/environments", "/snmp/environments/lab/targets", "/snmp/targets", "/snmp/targets/core-1", "/snmp/plane/status", "/snmp/plane"])
+            foreach (string held in (string[])["/snmp/config", "/snmp/environments", "/snmp/environments/lab/targets", "/snmp/targets", "/snmp/targets/core-1", "/snmp/plane/status", "/snmp/plane"])
                 Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(new Uri(held, UriKind.Relative))).StatusCode);
 
             using var reader = new HttpRequestMessage(HttpMethod.Get, "/snmp/targets/core-1") { Headers = { { "X-User", "ops" }, { "X-Role", "operator" } } };
@@ -426,15 +426,15 @@ public sealed class EndpointTests
                 return request;
             }
 
-            using HttpRequestMessage byReader = Put("/snmp/configuration/Environments/lab/Interval", "\"00:00:05\"", "operator");
+            using HttpRequestMessage byReader = Put("/snmp/config/Environments/lab/Interval", "\"00:00:05\"", "operator");
             Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(byReader)).StatusCode);
 
-            using HttpRequestMessage outside = Put("/snmp/configuration/Mibs/Modules/0", "\"/tmp/key.pem\"", "operator", "admin");
+            using HttpRequestMessage outside = Put("/snmp/config/Mibs/Modules/0", "\"/tmp/key.pem\"", "operator", "admin");
             HttpResponseMessage refused = await client.SendAsync(outside);
             Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
             Assert.Contains("Api:WritableSections", await refused.Content.ReadAsStringAsync(), StringComparison.Ordinal);
 
-            using HttpRequestMessage within = Put("/snmp/configuration/Environments/lab/Interval", "\"00:00:05\"", "operator", "admin");
+            using HttpRequestMessage within = Put("/snmp/config/Environments/lab/Interval", "\"00:00:05\"", "operator", "admin");
             HttpResponseMessage written = await client.SendAsync(within);
             // 204 where the host's configuration is writable, 409 where it was composed without one: the write was let through either way.
             Assert.Contains(written.StatusCode, (HttpStatusCode[])[HttpStatusCode.NoContent, HttpStatusCode.Conflict]);

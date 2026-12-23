@@ -26,8 +26,8 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public class RowIndexTests
 {
-    private static FathomConfiguration Reaching(string name, System.Net.IPEndPoint endpoint)
-        => new FathomConfiguration().Environment("lab", lab => lab.Target(name, endpoint.ToString()));
+    private static FathomConfig Reaching(string name, System.Net.IPEndPoint endpoint)
+        => new FathomConfig().Environment("lab", lab => lab.Target(name, endpoint.ToString()));
 
     /// <summary>
     /// One <c>ipAddressTable</c> row for 10.0.0.1. Its INDEX is <c>{ ipAddressAddrType, ipAddressAddr }</c>,
@@ -52,10 +52,10 @@ public class RowIndexTests
     public async Task A_row_carries_the_index_the_agent_never_sent()
     {
         await using ISnmpListener agent = OneAddress().Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
 
         IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
-            await context.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
+            await fathom.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
 
         IpMib.IpAddressEntry row = Assert.Single(rows).Value;
         Assert.Same(row, rows[(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"))]);   // keyed by the INDEX, typed
@@ -81,10 +81,10 @@ public class RowIndexTests
         ], SnmpMib.Default);
 
         await using ISnmpListener agent = two.Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
 
         IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
-            await context.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
+            await fathom.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
 
         Assert.Equal(2, rows.Count);
         Assert.Equal(2, rows.Values.Select(r => r.IpAddressAddr).Distinct().Count());
@@ -108,10 +108,10 @@ public class RowIndexTests
         ], SnmpMib.Default);
 
         await using ISnmpListener agent = five.Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
 
         IReadOnlyDictionary<(IpMib.InetAddressType, SnmpInetAddress), IpMib.IpAddressEntry> rows =
-            await context.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
+            await fathom.Environments["lab"].Targets["core-1"].GetAsync(IpMib.IpAddressTable);
 
         Assert.Equal(5, rows.Count);
         Assert.Equal(1, rows[(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"))].IpAddressIfIndex);
@@ -206,8 +206,8 @@ public class RowIndexTests
     public async Task A_row_and_a_cell_are_read_by_their_key()
     {
         await using ISnmpListener agent = OneAddress().Serve();
-        await using FathomContext context = FathomContext.From(Reaching("core-1", agent.EndPoint));
-        IFathomTargetNode core1 = context.Environments["lab"].Targets["core-1"];
+        await using FathomHost fathom = FathomHost.From(Reaching("core-1", agent.EndPoint));
+        IFathomTargetNode core1 = fathom.Environments["lab"].Targets["core-1"];
         MibRowKey<IpMib.IpAddressEntry> address = IpMib.IpAddressEntry.Key(IpMib.InetAddressType.Ipv4, System.Net.IPAddress.Parse("10.0.0.1"));
 
         IpMib.IpAddressEntry row = await core1.GetAsync(address);
@@ -232,9 +232,9 @@ public class RowIndexTests
         [
             new Varbind(BridgeMib.Dot1dTpFdbPort.Oid.Concat(key), SnmpValue.Integer(12)),
         ], SnmpMib.Default).Serve();
-        await using FathomContext context = FathomContext.From(Reaching("sw-1", agent.EndPoint));
+        await using FathomHost fathom = FathomHost.From(Reaching("sw-1", agent.EndPoint));
 
-        IReadOnlyDictionary<PhysicalAddress, BridgeMib.Dot1dTpFdbEntry> rows = await context.Environments["lab"].Targets["sw-1"].GetAsync(BridgeMib.Dot1dTpFdbTable);
+        IReadOnlyDictionary<PhysicalAddress, BridgeMib.Dot1dTpFdbEntry> rows = await fathom.Environments["lab"].Targets["sw-1"].GetAsync(BridgeMib.Dot1dTpFdbTable);
 
         BridgeMib.Dot1dTpFdbEntry learned = rows[mac];
         Assert.Equal(mac, learned.Dot1dTpFdbAddress);

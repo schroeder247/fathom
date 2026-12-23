@@ -13,7 +13,7 @@ namespace Fathom;
 /// <summary>
 /// <b>A rule: when a sample says this, log that.</b> A predicate over the sample and a message, at a level.
 /// "If this target's <c>ifOperStatus.1</c> comes back 2, warn" is one rule. Rules live at the data plane —
-/// declared under the configuration's <c>watch</c> section or handed to <c>FathomDataPlane.Log</c> — where
+/// declared under the config's <c>watch</c> section or handed to <c>FathomDataPlane.Log</c> — where
 /// every sample is fully stamped and everything done with data begins.
 /// </summary>
 /// <param name="When">Which samples.</param>
@@ -38,9 +38,9 @@ public sealed record FathomLogRule(Func<SnmpVariableSample, bool> When, LogLevel
 /// </summary>
 public static class FathomPredicates
 {
-    // Why the entry points that read a configuration (AddSnmp, AddFathom, FathomContext.From, FathomConfiguration.Bind)
-    // carry no RequiresDynamicCode of their own though a Where or When in the configuration is compiled from text.
-    // Not "a configuration without one compiles nothing", which is a statement about the user's data: the text
+    // Why the entry points that read a config (AddSnmp, AddFathom, FathomHost.From, FathomConfig.Bind)
+    // carry no RequiresDynamicCode of their own though a Where or When in the config is compiled from text.
+    // Not "a config without one compiles nothing", which is a statement about the user's data: the text
     // compiles and runs in a native AOT binary. The tree it parses to is interpreted where code cannot be emitted,
     // and what it may name is kept below by DynamicDependency. tools/aot-smoke publishes and runs a watch's Where,
     // a sink's Where and a policy's condition in CI, so this is checked on every change (design review AOT-01).

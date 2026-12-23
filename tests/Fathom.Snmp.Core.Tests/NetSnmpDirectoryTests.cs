@@ -66,8 +66,8 @@ public sealed class NetSnmpDirectoryTests
         Environment.SetEnvironmentVariable("MIBDIRS", folder);                                     // read only where the switch is on
         try
         {
-            using FathomContext on = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.NetSnmpDirectories = true));
-            using FathomContext off = FathomContext.From(new FathomConfiguration().WithMibs(mibs => mibs.Follow = false));
+            using FathomHost on = FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.NetSnmpDirectories = true));
+            using FathomHost off = FathomHost.From(new FathomConfig().WithMibs(mibs => mibs.Follow = false));
 
             Assert.True(on.Mib.TryResolve("netSnmpDirValue", out Snmp.Oid oid));
             Assert.Equal("1.3.6.1.4.1.9997.1", oid.ToString());

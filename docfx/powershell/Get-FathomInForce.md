@@ -15,7 +15,7 @@ List what is in force at a device, and the level that put it there.
 ## SYNTAX
 
 ```
-Get-FathomInForce [[-Target] <String[]>] [-Kind <FathomInForceKind>] [-Context <FathomContext>] [<CommonParameters>]
+Get-FathomInForce [[-Target] <String[]>] [-Kind <FathomInForceKind>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
@@ -81,7 +81,7 @@ Targets pipe in by name, and Group-Object counts what each one pulls.
 ## PARAMETERS
 
 ### -Target
-The devices, by their names in the context (`core-1`); wildcards match (`core-*`); every device when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here. A name without wildcards that matches no device is an error.
+The devices, by their names in the config (`core-1`); wildcards match (`core-*`); every device when not given. Names tab-complete. A string piped in, or the Target or Name property of a piped object, binds here. A name without wildcards that matches no device is an error.
 
 ```yaml
 Type: String[]
@@ -111,17 +111,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -141,11 +141,11 @@ One entry per variable pulled and policy in force, with the device's name as Tar
 
 ## NOTES
 
-The CLI says the same with `fathom config show --target <name>`, and Get-FathomConfiguration -Target shows a device's settled words with the level each came from.
+The CLI says the same with `fathom config show --target <name>`, and Get-FathomConfig -Target shows a device's settled words with the level each came from.
 
 ## RELATED LINKS
 
-[Get-FathomConfiguration](Get-FathomConfiguration.md)
+[Get-FathomConfig](Get-FathomConfig.md)
 
 [Get-SnmpTarget](Get-SnmpTarget.md)
 

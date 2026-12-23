@@ -15,16 +15,16 @@ Show what differs between two reads: one device across time, or two devices buil
 ## SYNTAX
 
 ```
-Compare-SnmpValue [-ReferenceObject] <PSObject[]> [-DifferenceObject] <PSObject[]> [-ExcludeCounter] [-IncludeEqual] [-Context <FathomContext>] [<CommonParameters>]
+Compare-SnmpValue [-ReferenceObject] <PSObject[]> [-DifferenceObject] <PSObject[]> [-ExcludeCounter] [-IncludeEqual] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Compare-SnmpValue takes two reads the way Compare-Object takes two sets of objects, with the same parameter names. It folds each side into one instant through the context's MIB, keyed by OID, and writes one row per object that differs. The SideIndicator says how: `<=` only the reference has the object, `=>` only the difference has it, `<>` both have it with different values.
+Compare-SnmpValue takes two reads the way Compare-Object takes two sets of objects, with the same parameter names. It folds each side into one instant through the config's MIB, keyed by OID, and writes one row per object that differs. The SideIndicator says how: `<=` only the reference has the object, `=>` only the difference has it, `<>` both have it with different values.
 
 Keyed by OID, the comparison works across time (a group read before and after a change) and across devices (two switches' `ifTable`, row by row at the same index). A side that holds several devices (`Get-SnmpValue -Target core-1, core-2`) is compared device by device: each target with the same target on the other side, and each row has a Target column saying which. A side is the samples a read wrote (Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable's cells) or a recording Import-SnmpSnapshot read, so a live device compares with the way it was recorded.
 
-The values are the operator's, as a sample's Value shows them: an enumeration's label, a counter's number, a TimeTicks' duration. -ExcludeCounter leaves out Counter32 and Counter64 objects, so the rows are configuration drift rather than traffic.
+The values are the operator's, as a sample's Value shows them: an enumeration's label, a counter's number, a TimeTicks' duration. -ExcludeCounter leaves out Counter32 and Counter64 objects, so the rows are config drift rather than traffic.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -112,7 +112,7 @@ Accept wildcard characters: False
 ```
 
 ### -ExcludeCounter
-Leave out Counter32 and Counter64 objects, so the rows are configuration drift, not traffic.
+Leave out Counter32 and Counter64 objects, so the rows are config drift, not traffic.
 
 ```yaml
 Type: SwitchParameter
@@ -141,17 +141,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

@@ -8,7 +8,7 @@ using Xunit;
 
 namespace Fathom.Store.Tests;
 
-/// <summary>History is a sink the configuration names: <c>Sinks: { history: { Kind: store } }</c>, and the plane's samples are kept.</summary>
+/// <summary>History is a sink the config names: <c>Sinks: { history: { Kind: store } }</c>, and the plane's samples are kept.</summary>
 public sealed class StoreSinkTests
 {
     [Fact]
@@ -18,8 +18,8 @@ public sealed class StoreSinkTests
         await using var connection = new Microsoft.Data.Sqlite.SqliteConnection("DataSource=:memory:");
         await connection.OpenAsync();
         await using ISnmpListener agent = SnmpVariableSet.From(new SnmpV2Mib.SystemGroup { SysName = "core-1", SysUpTime = TimeSpan.FromMinutes(1) }).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig()
                 .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
                 .Environment("lab", e => e.Variable("sysName.0", v => v.WithObjects("sysUpTime.0").WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("system", w => w.WithSinks("history"))
@@ -29,10 +29,10 @@ public sealed class StoreSinkTests
                 services.AddSingleton<TimeProvider>(clock);
                 services.AddFathomStore(db => db.UseSqlite(connection), store => store.BatchSize = 1);
             });
-        await context.StartAsync();
-        FathomSampleStore store = context.Services.GetRequiredService<FathomSampleStore>();
+        await fathom.StartAsync();
+        FathomSampleStore store = fathom.Services.GetRequiredService<FathomSampleStore>();
 
-        for (int i = 0; i < 300 && (context.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
         clock.Advance(TimeSpan.FromSeconds(10));
         for (int i = 0; i < 500 && store.Written == 0; i++) await Task.Delay(10);
 

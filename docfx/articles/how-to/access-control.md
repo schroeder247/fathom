@@ -19,9 +19,9 @@ SnmpVariableSet values = SnmpVariableSet.From(
 ```
 
 - **Minimum:** `new Vacm()` chained onto `new SnmpAgent(values).WithVacm(vacm).Serve()`.
-- **Fits into:** an agent the configuration names — `AddSnmpAgent("name", _ => agent).AddVacm(vacm => …)`, whose
+- **Fits into:** an agent the config names — `AddSnmpAgent("name", _ => agent).AddVacm(vacm => …)`, whose
   view names resolve through the container's MIB — see
-  [Serve an agent](serve-an-agent.md#4-serve-from-the-configuration).
+  [Serve an agent](serve-an-agent.md#4-serve-from-the-config).
 
 ## 1. Give two communities two different views
 
@@ -88,7 +88,7 @@ view holds every column of one interface's row:
 new Vacm().AddView("port3", view => view.Include("1.3.6.1.2.1.2.2.1.0.3", [0xFF, 0xA0]));     // every ifEntry column, interface 3
 ```
 
-## 4. Grant by context, security model and level
+## 4. Grant by host, security model and level
 
 A group can hold several grants, and each request is served by the one that fits it best: a grant for its
 own security model before one for any model, an exact context before a prefix, a longer prefix before a
@@ -110,7 +110,7 @@ The agent serves the default context, every context an exact grant names, and th
 request in any other context is counted in `vacm.UnknownContexts` and answered with a Report naming
 `snmpUnknownContexts`, as RFC 3413 says.
 
-## 5. Freeze the configuration deliberately
+## 5. Freeze the config deliberately
 
 A `Vacm` is built up and then used; the first request freezes it. `MakeReadOnly()` freezes it on purpose, and
 `IsReadOnly` says whether it has been. A later `AddView` on a frozen `Vacm` is an `InvalidOperationException`,

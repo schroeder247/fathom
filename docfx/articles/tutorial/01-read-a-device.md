@@ -1,7 +1,7 @@
 # 1. Read a device
 
-The first read goes through the front door: a configuration names the device, a context realises it, and the device
-is read by name. Every later step opens the same way: a configuration, then a context.
+The first read goes through the front door: a config names the device, a host realises it, and the device
+is read by name. Every later step opens the same way: a config, then a host.
 
 ## Prerequisites
 
@@ -9,14 +9,14 @@ A new `Program.cs` with the [Setup](index.md#setup) lines: `core-1` served on `1
 
 ## Name the device
 
-A configuration says where a device is and how it is reached. Here it is one environment, `lab`, whose community
+A config says where a device is and how it is reached. Here it is one environment, `lab`, whose community
 every target beneath inherits, and one target in it:
 
 # [C#](#tab/csharp)
 
 <!-- snippet: tutorial-read-a-device-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab.WithCommunity("public")
         .Target("core-1", "127.0.0.1:17161"));
 ```
@@ -38,14 +38,14 @@ Fathom:
 
 ## Read it by name
 
-`FathomContext.From` realises the configuration: the environment tree, the MIB that names every object, and the
-sockets every read shares. `context.Environments.Targets["core-1"]` is the device wherever the tree put it, and
+`FathomHost.From` realises the config: the environment tree, the MIB that names every object, and the
+sockets every read shares. `fathom.Environments.Targets["core-1"]` is the device wherever the tree put it, and
 `GetVariablesAsync` reads any objects by name in one request:
 
 <!-- snippet: tutorial-read-a-device-read -->
 ```csharp
-await using FathomContext context = FathomContext.From(configuration);
-IFathomTargetNode core = context.Environments.Targets["core-1"];
+await using FathomHost fathom = FathomHost.From(config);
+IFathomTargetNode core = fathom.Environments.Targets["core-1"];
 
 SnmpVariableSet system = await core.GetVariablesAsync(["sysName", "sysDescr", "sysUpTime"]);
 Console.WriteLine($"{system.Get<string>("sysName")}: {system.Get<string>("sysDescr")}, up {system.Get<TimeSpan>("sysUpTime")}");

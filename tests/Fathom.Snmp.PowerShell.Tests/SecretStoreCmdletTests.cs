@@ -8,7 +8,7 @@ using Xunit;
 namespace Fathom.PowerShell.Tests;
 
 /// <summary>
-/// <b>The session's vaults hold the configuration's secrets.</b> A store of the <c>powershell</c> kind is whatever
+/// <b>The session's vaults hold the config's secrets.</b> A store of the <c>powershell</c> kind is whatever
 /// <c>Get-Secret</c> reads: here a function of that name, which is all the kind asks of SecretManagement.
 /// </summary>
 public sealed class SecretStoreCmdletTests : IDisposable
@@ -22,7 +22,7 @@ public sealed class SecretStoreCmdletTests : IDisposable
         _runspace = RunspaceFactory.CreateRunspace(state);
         _runspace.Open();
         Run("""
-            New-FathomContext | Set-FathomContext
+            New-FathomConfig | Set-FathomConfig
             $global:asked = [System.Collections.Generic.List[string]]::new()
             $global:held = @{
                 'lab' = 'community-from-the-vault'
@@ -76,13 +76,13 @@ public sealed class SecretStoreCmdletTests : IDisposable
             Add-SnmpTarget -Environment lab -Name core-2 -Address 127.0.0.2 -User ops | Out-Null
             """);
 
-        var context = (FathomContext)Assert.Single(Run("Get-FathomContext")).BaseObject;
-        Assert.Equal("community-from-the-vault", context.Environments.Targets["core-1"].Target.Community.Reveal());
-        Assert.Equal("auth-pass-2026", context.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
+        var fathom = (FathomHost)Assert.Single(Run("Get-FathomConfig")).BaseObject;
+        Assert.Equal("community-from-the-vault", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
+        Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
         Assert.Equal(["Network/core-routers/auth", "Network/lab"], Run("$asked | Sort-Object -Unique").Select(line => line.ToString()));
 
         string file = Path.Combine(Directory.CreateTempSubdirectory("fathom-secrets-").FullName, "fathom.yaml");
-        string shown = string.Join('\n', Run($"Get-FathomConfiguration -Effective | ForEach-Object {{ \"$($_.Key)=$($_.Value)\" }}; Save-FathomContext -Path '{file}'; Get-Content '{file}'").Select(line => line?.ToString()));
+        string shown = string.Join('\n', Run($"Get-FathomConfig -Effective | ForEach-Object {{ \"$($_.Key)=$($_.Value)\" }}; Save-FathomConfig -Path '{file}'; Get-Content '{file}'").Select(line => line?.ToString()));
         Assert.Contains("secret://ops/lab", shown, StringComparison.Ordinal);
         Assert.Contains("secret://ops/core-routers/auth", File.ReadAllText(file), StringComparison.Ordinal);
         Assert.DoesNotContain("from-the-vault", shown, StringComparison.Ordinal);

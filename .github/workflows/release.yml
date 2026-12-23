@@ -47,7 +47,7 @@ jobs:
         run: dotnet test --solution Fathom.slnx --configuration Release --no-build
 
       # As in CI: the build is Release only, so the format workspace needs the source generators built, or
-      # FathomConfigurationSection and the MIB types are never emitted and format fails on CS0246.
+      # FathomConfigSection and the MIB types are never emitted and format fails on CS0246.
       - name: Build the source generators for the format workspace
         run: |
           dotnet build src/Fathom.Snmp.Configuration.Generator/Fathom.Snmp.Configuration.Generator.csproj --no-restore

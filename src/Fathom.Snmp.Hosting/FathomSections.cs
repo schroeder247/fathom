@@ -9,7 +9,7 @@ using Microsoft.Extensions.Primitives;
 namespace Fathom;
 
 /// <summary>
-/// <b>The section of the one configuration an options type is</b>: <c>[FathomSection("Store")]</c> on the store's
+/// <b>The section of the one config an options type is</b>: <c>[FathomSection("Store")]</c> on the store's
 /// options says they are <c>Fathom:Store</c>. The type declares it once, as the core's own options declare theirs with
 /// <c>[OptionsSection]</c> (CONVENTIONS §2a), and <c>AddFathomSection</c> claims it.
 /// </summary>
@@ -22,7 +22,7 @@ public sealed class FathomSectionAttribute(string name) : Attribute
 }
 
 /// <summary>
-/// <b>A section of the one configuration that a part of Fathom beyond the core reads</b> (CONVENTIONS §2b): the store's
+/// <b>A section of the one config that a part of Fathom beyond the core reads</b> (CONVENTIONS §2b): the store's
 /// <c>Fathom:Store</c>, a directory's, the server's. A part claims its section where it is added and binds its own
 /// options from it — the way .NET configures any library it hosts, the options pattern — and the core binds the rest of
 /// <c>Fathom</c> strictly, so one file says both and a typo on either side is refused naming the key.
@@ -31,7 +31,7 @@ public static class FathomSectionServiceCollectionExtensions
 {
     /// <summary>
     /// <b>Claim the section <typeparamref name="TOptions"/> declares</b> (<see cref="FathomSectionAttribute"/>): bound
-    /// from the same <c>Fathom</c> section the core binds — a host's, a context's, a file's — followed as it reloads, and
+    /// from the same <c>Fathom</c> section the core binds — a host's, a Fathom host's, a file's — followed as it reloads, and
     /// left out of the core's own strict binding.
     /// </summary>
     /// <remarks>
@@ -55,7 +55,7 @@ public static class FathomSectionServiceCollectionExtensions
         string name = (typeof(TOptions).GetCustomAttributes(typeof(FathomSectionAttribute), inherit: false).SingleOrDefault() as FathomSectionAttribute)?.Name
             ?? throw new InvalidOperationException($"{typeof(TOptions).Name} declares no section: mark it [FathomSection(\"Name\")] with the section under Fathom it is");
 
-        if (typeof(FathomConfiguration).GetProperties().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } core)
+        if (typeof(FathomConfig).GetProperties().FirstOrDefault(property => property.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } core)
             throw new InvalidOperationException($"{typeof(TOptions).Name} declares Fathom:{core.Name}, the core's own section; a part beyond the core claims a name of its own");
 
         if (FathomClaimedSection.In(services).FirstOrDefault(claim => claim.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) is { } claimed)
@@ -74,8 +74,8 @@ public static class FathomSectionServiceCollectionExtensions
     // The part's section of the Fathom section the core reads: the one AddFathom registered by name, else the host's.
     private static IConfiguration Section(IServiceProvider provider, string name)
     {
-        IConfiguration fathom = provider.GetKeyedService<IConfiguration>(FathomConfiguration.Section)
-            ?? (IConfiguration?)provider.GetService<IConfiguration>()?.GetSection(FathomConfiguration.Section)
+        IConfiguration fathom = provider.GetKeyedService<IConfiguration>(FathomConfig.Section)
+            ?? (IConfiguration?)provider.GetService<IConfiguration>()?.GetSection(FathomConfig.Section)
             ?? new ConfigurationBuilder().Build();
         return fathom.GetSection(name);
     }
@@ -96,12 +96,12 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
     /// operator writes one. The framework's strict binder refuses a child the graph has no property for, so a claimed
     /// section left in would be refused as a typo; and it reads a duration with <see cref="TimeSpan.Parse(string)"/>,
     /// to which <c>Timeout: 5</c> is five days and <c>30s</c> is nothing at all. A minimal view over
-    /// <see cref="IConfiguration"/>, because the framework has neither a filtered configuration nor a converter a
+    /// <see cref="IConfiguration"/>, because the framework has neither a filtered config nor a converter a
     /// library may register for a type it does not own.
     /// </summary>
     /// <remarks>
-    /// Which keys are durations is read from the graph's own generated contract (<see cref="FathomConfigurationJson"/>),
-    /// walked beside the configuration as it is bound, so no list of them exists to fall behind the graph.
+    /// Which keys are durations is read from the graph's own generated contract (<see cref="FathomConfigJson"/>),
+    /// walked beside the config as it is bound, so no list of them exists to fall behind the graph.
     /// </remarks>
     public static IConfiguration Unclaimed(IConfiguration section, IEnumerable<string> claimed)
         => new BoundView(section, new HashSet<string>(claimed, StringComparer.OrdinalIgnoreCase));
@@ -115,11 +115,11 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
         }
 
         public IEnumerable<IConfigurationSection> GetChildren()
-            => section.GetChildren().Where(child => !claimed.Contains(child.Key)).Select(child => new Bound(child, Bound.Child(typeof(FathomConfiguration), child.Key)));
+            => section.GetChildren().Where(child => !claimed.Contains(child.Key)).Select(child => new Bound(child, Bound.Child(typeof(FathomConfig), child.Key)));
 
         public IChangeToken GetReloadToken() => section.GetReloadToken();
 
-        public IConfigurationSection GetSection(string key) => Bound.Beneath(section, typeof(FathomConfiguration), key);
+        public IConfigurationSection GetSection(string key) => Bound.Beneath(section, typeof(FathomConfig), key);
     }
 
     // One section of the graph, with the type the graph gives it: a duration where that type is a TimeSpan.
@@ -161,7 +161,7 @@ internal sealed record FathomClaimedSection(string Name, Type Owner)
 
         /// <summary>The type of what a key holds beneath a value of <paramref name="type"/>: a property's, or an element's.</summary>
         public static Type? Child(Type? type, string key)
-            => type is not null && FathomConfigurationJson.Default.Options.TryGetTypeInfo(type, out System.Text.Json.Serialization.Metadata.JsonTypeInfo? contract)
+            => type is not null && FathomConfigJson.Default.Options.TryGetTypeInfo(type, out System.Text.Json.Serialization.Metadata.JsonTypeInfo? contract)
                 ? contract.Kind switch
                 {
                     System.Text.Json.Serialization.Metadata.JsonTypeInfoKind.Object

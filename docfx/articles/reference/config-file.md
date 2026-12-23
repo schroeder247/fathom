@@ -1,19 +1,19 @@
-# The configuration file
+# The config file
 
 Everything the fluent verbs compose in C# can come from a file, and a file can say everything a verb can,
-because both write the same graph: `FathomConfiguration` (`Fathom`), bound by the framework's
+because both write the same graph: `FathomConfig` (`Fathom`), bound by the framework's
 configuration binder from any provider — JSON ships with the runtime, YAML is the `Fathom.Snmp.Configuration` package
 (`AddYamlFile`, read as JSON is read: any JSON document is a valid `fathom.yaml`), environment variables, key-per-file
 secrets and the command line come free. XML is not supported: its reader turns the attribute that marks a one-item
 list into a `Name` key, which the binder refuses. This page is the complete schema: every key, its type, its default,
-and what it means. The source is `FathomConfiguration` in `Fathom.Snmp.Hosting`; a key not on this page is a
+and what it means. The source is `FathomConfig` in `Fathom.Snmp.Hosting`; a key not on this page is a
 key the binder refuses (`ErrorOnUnknownConfiguration` is on, so a typo is a startup failure that names itself).
 A key said in the wrong shape is refused the same way: `Discover: 10.0.0.0/30` where a section belongs, or
 `Rate: { PerSecond: 50 }` where one value does.
 
 ## A file to start from
 
-The smallest file names one device. `fathom get core-1 sysName --config fathom.yaml`, `Set-FathomContext` and
+The smallest file names one device. `fathom get core-1 sysName --config fathom.yaml`, `Set-FathomConfig` and
 `AddYamlFile("fathom.yaml")` all read it the same way:
 
 ```yaml
@@ -69,12 +69,12 @@ key those two files may hold, section by section in the order of the table under
 
 <!-- snippet: config-file-two-faces -->
 ```csharp
-// The host's own configuration is the configuration, under its Fathom section, followed as the host reloads it.
+// Fathom reads the host's own configuration, its Fathom section, followed as the host reloads it.
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddFathom();
 
-// Or a configuration given explicitly (its Fathom section is read); or one in code; or a hashtable from a shell.
-await using FathomContext context = FathomContext.From(configuration);
+// Or a config given explicitly (its Fathom section is read); or one in code; or a hashtable from a shell.
+await using FathomHost fathom = FathomHost.From(config);
 ```
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/06-configure-from-a-file.md).
@@ -87,7 +87,7 @@ each a failure naming the key.
 
 ## The schema, for your editor
 
-`docs/fathom.schema.json` describes this whole configuration, and it is **derived from the options types rather
+`docs/fathom.schema.json` describes this whole config, and it is **derived from the options types rather
 than written**: a test renders it from the same classes the binder fills, so a key the code does not have
 cannot appear in it and a key the code gains cannot be missing from it. Point an editor at it and the file
 completes and validates as you type, instead of at startup.
@@ -110,15 +110,15 @@ find out from the first run to the keystroke.
 
 ## The root: `Fathom`
 
-The root is the context — the access point. Beneath it, three sections answer three different questions
+The root is the host — the access point. Beneath it, three sections answer three different questions
 (`Environments` the tree and what it pulls, `Watches` the subscriptions, `Policies` enforcement) and the rest belong to the process.
 A file with no `Fathom:` at its root is refused, naming the file and what its root does hold — it is not read
-as an empty context.
+as an empty host.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
 | `Exchange` | section | defaults | the socket set every channel shares, below |
-| `Logging` | section | none | levels for everything the context does, below |
+| `Logging` | section | none | levels for everything the host does, below |
 | `Telemetry` | section | none | whether metrics name each device, below |
 | `Secrets` | map | empty | named secret stores, for a secret that is referred to instead of written, below |
 | `Security` | section | none | USM users, below |
@@ -132,7 +132,7 @@ as an empty context.
 | `Watches` | map | empty | named watches: a subscription over what the `Variables` collect (`Where`, `Sinks`, `Rules`); a watch polls nothing |
 | `Identify` | section | none | when the tree asks its devices what they are, below |
 | `Sinks` | map | empty | named sinks: where the data goes, below |
-| `Api` | section | none | the context over HTTP, below |
+| `Api` | section | none | the host over HTTP, below |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -156,7 +156,7 @@ Fathom:
 
 <!-- snippet: config-file-top-level -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .WithInterval(TimeSpan.FromSeconds(30))
         .WithTimeout(TimeSpan.FromSeconds(2))
@@ -186,7 +186,7 @@ an environment, a scope, a target's `Channel`, a `Discover`'s `Channel`, a polic
 
 The socket set every channel shares: one set per container, demultiplexed by request id — or one per
 environment that declares its own. Sized once, when the sockets open; a registration in code
-(`SnmpExchangeOptions`) wins over the configuration.
+(`SnmpExchangeOptions`) wins over the config.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -208,7 +208,7 @@ Fathom:
 
 <!-- snippet: config-file-exchange -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithExchange(exchange =>
     {
         exchange.Sockets = 4;
@@ -222,7 +222,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ## `Logging`
 
-May be said at the root (context-wide, category `Fathom.{Kind}`), an environment, a scope, a target, a
+May be said at the root (host-wide, category `Fathom.{Kind}`), an environment, a scope, a target, a
 variable branch. Categories are `Fathom.{Kind}.{environment}.{scope}.{target}`; a word
 here becomes filter rules on the host's logging for exactly those categories, and the longest prefix wins.
 
@@ -249,7 +249,7 @@ Fathom:
 
 <!-- snippet: config-file-logging -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithLogging(logging => logging
         .WithLevel(LogLevel.Information)
         .WithKind(FathomLogKind.Wire, LogLevel.Debug)
@@ -261,7 +261,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ## `Telemetry`
 
-What the context's metrics say beyond the defaults. Where they go is the host's: it adds the exporter and subscribes to
+What the Fathom host's metrics say beyond the defaults. Where they go is the host's: it adds the exporter and subscribes to
 the SDK's meters and sources ([Diagnostics](diagnostics.md#metrics-and-traces-beside-the-log)).
 
 | Key | Type | Default | Meaning |
@@ -280,7 +280,7 @@ Fathom:
 
 <!-- snippet: config-file-telemetry -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithTelemetry(telemetry => telemetry.PerDevice = true);
 ```
 
@@ -289,7 +289,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 ## `Secrets`
 
 **Where secrets are kept.** A store is a kind registered in code, as a sink's is, and named here. Any secret in the
-configuration may then be a reference to one, `secret://store/path`: a community at any level, in a policy or on an
+config may then be a reference to one, `secret://store/path`: a community at any level, in a policy or on an
 agent, and a user's passphrases and keys.
 
 # [fathom.yaml](#tab/yaml)
@@ -311,7 +311,7 @@ Fathom:
 
 <!-- snippet: config-file-secrets -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .SecretStore("ops", ops => ops
         .WithKind("files")
         .WithSetting("Path", "/run/secrets"))
@@ -324,8 +324,8 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Kind` | string, required | a registered kind: `files`, `environment`, or one registered with `AddFathomSecretStore(kind, add)` |
-| `Refresh` | duration | how often the store is read again while the host runs; when unset it is read again only when the configuration refers to a secret not read yet |
-| `Allow` | list | the only secrets this configuration may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath); every secret when empty |
+| `Refresh` | duration | how often the store is read again while the host runs; when unset it is read again only when the config refers to a secret not read yet |
+| `Allow` | list | the only secrets this config may read from the store, as paths with wildcards (`core-routers/*` for one level, `snmp/**` for everything beneath); every secret when empty |
 | `Settings` | map | the kind's own words, below; a store's settings cannot themselves refer to a secret |
 
 | Kind | Reads | Settings | `secret://ops/core-routers/auth` is |
@@ -343,7 +343,7 @@ and what was running stays. A line end after a secret is not part of it. A refer
 refused too; a sink's `Settings` may hold one.
 
 `azure-key-vault` signs in as the process is, with a managed or a workload identity or whoever is signed in on a
-developer's machine, and needs the `Key Vault Secrets User` role on the vault. It fetches the secrets the configuration
+developer's machine, and needs the `Key Vault Secrets User` role on the vault. It fetches the secrets the config
 refers to and no others.
 
 `hashicorp-vault` reads the last part of a reference as the field, so a user's two passphrases are one secret; a reference
@@ -360,7 +360,7 @@ With `Refresh`, a secret that changed in its store reaches the targets, users, a
 else is made again. A store that stops answering takes nothing away: the secrets read before stay in use, event 1052
 says why, and the health check is Degraded until it answers.
 
-Everything that shows the configuration (an export, a log, `GET /configuration`) shows the reference and never the value.
+Everything that shows the config (an export, a log, `GET /config`) shows the reference and never the value.
 
 ## `Security`
 
@@ -378,7 +378,7 @@ Fathom:
 
 <!-- snippet: config-file-security -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase");
 ```
 
@@ -417,7 +417,7 @@ Fathom:
 
 <!-- snippet: config-file-identify -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithIdentify(every: TimeSpan.FromHours(1), hops: 2);
 ```
 
@@ -426,7 +426,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Every` | duration | how often to ask again; once, at start, when unset |
-| `Hops` | 1–16 | how many cables out an exploration follows from each seed; 1 by default. Outside the range the configuration is refused at start, naming `Fathom:Identify:Hops` |
+| `Hops` | 1–16 | how many cables out an exploration follows from each seed; 1 by default. Outside the range the config is refused at start, naming `Fathom:Identify:Hops` |
 
 In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on demand.
 
@@ -456,7 +456,7 @@ Fathom:
 
 <!-- snippet: config-file-mibs -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .WithMibs(mibs =>
     {
         mibs.Directories.Add("/usr/share/snmp/mibs");
@@ -468,7 +468,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ---
 
-The embedded standard set is always beneath what a configuration adds. A module file, or a directory word's directory, that is not there is refused at start naming its key (`Fathom:Mibs:Modules:0`). A compiled assembly that is missing, stale or does not verify is not an error: it is logged (events 2011, 2012) and its module stays names only. The types the section makes are the context's `MibTypes` ([MIBs as types](mibs-as-types.md#compiled-at-run-time)); they follow the section: a changed `Mibs` section, or an edited MIB file under `Follow`, composes them again and swaps them in (event 2016), and a set that cannot be composed leaves the working one in place (event 2017).
+The embedded standard set is always beneath what a config adds. A module file, or a directory word's directory, that is not there is refused at start naming its key (`Fathom:Mibs:Modules:0`). A compiled assembly that is missing, stale or does not verify is not an error: it is logged (events 2011, 2012) and its module stays names only. The types the section makes are the host's `MibTypes` ([MIBs as types](mibs-as-types.md#compiled-at-run-time)); they follow the section: a changed `Mibs` section, or an edited MIB file under `Follow`, composes them again and swaps them in (event 2016), and a set that cannot be composed leaves the working one in place (event 2017).
 
 ## `Policies`
 
@@ -521,7 +521,7 @@ Fathom:
 
 <!-- snippet: config-file-policies -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha1, "ops-auth-passphrase", PrivProtocol.Aes128, "ops-priv-passphrase")
     .Policy("v3-for-core", policy => policy
         .Where("Tag(\"role\") == \"core\"")
@@ -575,11 +575,11 @@ and release is an event (1017–1019) under `Fathom.Rules`.
 
 A device addressed by a name nothing has resolved yet has no address, so `In(...)` and
 `ResolvedEndPoint` do not select it. A condition that does not parse, a `User` no `Security` declares, an
-effect without its payload, or an assignment of a name the configuration does not declare is a startup failure
+effect without its payload, or an assignment of a name the config does not declare is a startup failure
 naming the key.
 
 A condition a file cannot spell is a lambda in code: `snmp.Policies.Add("x", p => p.Where(t => …).Modify(…))`
-through `AddFathom`; `FathomContext.From(options)` refuses it by name, since it reads the graph as a configuration.
+through `AddFathom`; `FathomHost.From(options)` refuses it by name, since it reads the graph as a config.
 
 ## `Resilience`
 
@@ -623,7 +623,7 @@ Fathom:
 
 <!-- snippet: config-file-resilience -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Resilience("fragile", fragile =>
     {
         fragile.Retry = new() { MaxRetryAttempts = 4, BackoffType = DelayBackoffType.Exponential, Delay = TimeSpan.FromMilliseconds(200) };
@@ -637,7 +637,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ---
 
-`context.GetEffectiveSettings("edge-1")` reports `Resilience: fragile, from scope lab/dc-a/rack-4`. A name no
+`fathom.GetEffectiveSettings("edge-1")` reports `Resilience: fragile, from scope lab/dc-a/rack-4`. A name no
 `Resilience` entry declares, an entry that states no strategy, and a value Polly's own validation refuses (a
 `MaxRetryAttempts` below one, a `FailureRatio` above one) are each a startup failure naming the key.
 
@@ -657,7 +657,7 @@ its credential. Every word here cascades to the devices beneath, nearest wins.
 | `Timeout`, `Retries`, `MaxRepetitions`, `Deadline`, `InFlight`, `Rate`, `Breaker` | wire words | cascade to every device's channel |
 | `Resilience` | list of names | the resilience pipelines every device's exchanges go through; nearest level that names any wins |
 | `Interval`, `Stagger` | duration | the cadence a watch with none of its own falls back to, and how wide the first ticks spread |
-| `Exchange` | section | this environment's own socket set, `Bind` to the address that reaches its address space; unset, the context's one set |
+| `Exchange` | section | this environment's own socket set, `Bind` to the address that reaches its address space; unset, the host's one set |
 | `Logging` | section | levels for everything beneath |
 | `Variables` | list | branches every device beneath watches |
 | `Scopes` | map | scopes beneath, below |
@@ -686,7 +686,7 @@ Fathom:
 
 <!-- snippet: config-file-environments -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("acme", acme => acme
         .WithExchange(exchange => exchange.Bind = "10.200.1.5")   // this address space is reached from this interface
         .WithUser("ops")                                           // v3 as ops, unless a scope says otherwise
@@ -712,7 +712,7 @@ target wherever it sits. A site never
 changes the address space, and it never selects: what a class of device must have is a policy, what a class
 of device collects is a [watch](#watches).
 
-In code the path is the same: `context.Environments["lab"]["dc-a"]["rack-4"]["core-1"]`, and `Targets["core-1"]`
+In code the path is the same: `fathom.Environments["lab"]["dc-a"]["rack-4"]["core-1"]`, and `Targets["core-1"]`
 reaches a target wherever it sits.
 
 | Key | Type | Meaning |
@@ -749,7 +749,7 @@ Fathom:
 
 <!-- snippet: config-file-scopes -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Scope("dc-a", dc =>
         {
@@ -788,7 +788,7 @@ Fathom:
 
 <!-- snippet: config-file-scope-paths -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Scope("dc-a", dc => dc.WithInterval(TimeSpan.FromSeconds(30)))
         .Scope("dc-a/rack-4", rack => rack                                   // the scope rack-4, inside dc-a
@@ -803,7 +803,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 **What to pull.** A variable names objects, and every target beneath the level that says it pulls them, at the
 variable's cadence: this is the only thing that polls. Declarable on an environment, a scope and a target. How
 the wire behaves is the target's conversation, one channel for every variable on it, so a variable says how
-often and never how long. A configuration with no variable pulls nothing, and its context has no plane.
+often and never how long. A config with no variable pulls nothing, and its host has no plane.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
@@ -847,7 +847,7 @@ Fathom:
 
 <!-- snippet: config-file-variables -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("lab", lab => lab
         .Variable("system")                                                        // everything in lab pulls this
         .Scope("east", east => east
@@ -872,21 +872,21 @@ A scope whose targets come from a service instead of a list.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of configuration (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
-| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a configuration that does not say is refused where it is written |
+| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of config (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
+| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a config that does not say is refused where it is written |
 | `Community`, `User`, `Version` | as a target's | what every discovered target is spoken to with |
 | `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
 | `Channel` | section | the wire words for every discovered target |
 
 Discovered targets arrive and leave under a reader that is never restarted: the source's change token
-(a configuration reload, a DNS record's period) is the same reconcile a configuration change takes.
+(a config reload, a DNS record's period) is the same reconcile a config change takes.
 
 **Neighbours.** `lldp://<seed>` names nothing until the tree explores: `root.ExploreAsync(hops)` identifies
 every device, reads the seed's LLDP neighbours, and the management address each neighbour reports becomes a
 discovered target spoken to with this block's words — then the tree composes again, and the next hop starts
 from the devices that arrived. `Networks` is what keeps an exploration inside the address space it belongs to,
-and a neighbour source without it is refused when the configuration binds — `Identify:Hops` says how far out an
-exploration walks and never how wide, so the configuration states the width. A `Deny` policy over `In(...)` is a
+and a neighbour source without it is refused when the config binds — `Identify:Hops` says how far out an
+exploration walks and never how wide, so the config states the width. A `Deny` policy over `In(...)` is a
 different question: what a target may be asked, not what becomes one, since a denied device the tree holds is
 still a device it holds. The `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
 already holds — a target with the system name LLDP reports, one at the address and port the neighbour would be
@@ -961,7 +961,7 @@ Fathom:
 
 <!-- snippet: config-file-targets -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Target("lab-core-1", "127.0.0.1:18161", target => target
         .WithCommunity("public")
         .WithTimeout(TimeSpan.FromSeconds(1)));
@@ -982,7 +982,7 @@ service (`ISnmpNotificationReceiver`). An inform is acknowledged from the socket
 
 ## `Agents`
 
-An agent this process serves. A configuration names it, says where it binds, who may read and write it, and —
+An agent this process serves. A config names it, says where it binds, who may read and write it, and —
 with `Serves` — what it answers from: a variable set saved as JSON. Code can supply anything richer instead
 (`AddSnmpAgent("sim", provider => new SnmpAgent(values))`); an agent is given one or the other, and one with
 neither is refused when it binds, naming both ways.
@@ -1002,7 +1002,7 @@ neither is refused when it binds, naming both ways.
 | `Enterprise` | number | the IANA Private Enterprise Number an identity is minted under; the documentation's 99999 when unset |
 
 **Serving v3.** The agent's USM engine verifies against whatever `IUsmUserStore` the host registered — the
-configuration's own `Security:Users:`, a folder of
+config's own `Security:Users:`, a folder of
 credential files, a keyring — so the identities a manager uses and the identities an agent accepts are one set. A host that
 registered no store serves v1 and v2c and answers nothing in v3.
 
@@ -1025,7 +1025,7 @@ Fathom:
 
 <!-- snippet: config-file-agents -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Agent("sim", agent => agent
         .WithBind("0.0.0.0:161")
         .WithServes("captures/core-1.json")
@@ -1092,7 +1092,7 @@ Fathom:
 
 <!-- snippet: config-file-watches -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Environment("acme", acme => acme
         .Variable("ifTable", ifs => ifs.WithInterval(TimeSpan.FromSeconds(30)))   // pulled from every target in acme
         .Scope("branch", branch => branch
@@ -1107,7 +1107,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 
 ---
 
-A sink a watch names must be one the configuration declares. A sink no watch names receives nothing, and a
+A sink a watch names must be one the config declares. A sink no watch names receives nothing, and a
 policy no level assigns is in force nowhere: both are said at start (warning 1038), not refused, so a central
 library of definitions can sit beside the levels that use some of them.
 
@@ -1134,7 +1134,7 @@ Fathom:
 
 <!-- snippet: config-file-sinks -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .Watch("ports", ports => ports
         .Where("Object.Name.StartsWith(\"if\")")
         .WithSinks("audit", "history", "odd"))               // a sink is fed by the watches that name it
@@ -1169,35 +1169,35 @@ name and options (`IFathomSink`, `IFathomSinkKind`), registered with `AddFathomS
 
 ## `Api`
 
-**The context over HTTP, where the configuration says.** `app.MapFathom()` in an ASP.NET Core host mounts the control
+**The Fathom host over HTTP, where the config says.** `app.MapFathom()` in an ASP.NET Core host mounts the control
 plane and the data plane at `Path`.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Path` | string | where the routes are; `/snmp` by default |
-| `Writable` | bool | whether `PUT /configuration/{key}` writes the configuration; off by default |
+| `Writable` | bool | whether `PUT /config/{key}` writes the config; off by default |
 | `WritableSections` | list | the sections a write may reach, by the key's first word; `Environments` and `Watches` when none is named. A key anywhere else is `403` (event 1047) |
-| `WritePolicy` | string | the authorization policy `PUT /configuration/{key}` requires as well as `AuthorizationPolicy`; none when unset |
+| `WritePolicy` | string | the authorization policy `PUT /config/{key}` requires as well as `AuthorizationPolicy`; none when unset |
 | `Plane` | bool | whether `GET /plane` streams the data plane and `GET /plane/status` reports it; on by default |
 | `AuthorizationPolicy` | string | the ASP.NET Core authorization policy every route requires; the host's default policy when unset |
 | `AllowAnonymous` | bool | serve every route to anyone, without authorization (a loopback lab); off by default |
 
 | Route | What it is |
 | --- | --- |
-| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read (a secret as `***`, a reference to one as it is); written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, of a new reference to a secret, or that would send a community it does not itself say to a new address, is refused (`403`) |
+| `GET /config`, `PUT /config/{key}` | the config, read (a secret as `***`, a reference to one as it is); written when `Writable` and the container holds a `FathomHost`: one `FathomHost.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, of a new reference to a secret, or that would send a community it does not itself say to a new address, is refused (`403`) |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
 | `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; an unknown object is `400`, an unknown table `404`, as problem details naming it |
 | `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables |
 | `GET /plane?where=…`, `GET /plane/status` | the data plane as server-sent events, filtered in its own grammar |
 
-Every route requires authorization unless `AllowAnonymous`, the reads of the configuration, the tree and the plane
+Every route requires authorization unless `AllowAnonymous`, the reads of the config, the tree and the plane
 included, and a host without `AddAuthorization` cannot mount them: `MapFathom()` refuses at startup. It returns the
-route group, so the host's own conventions compose on it: [Serve the context over HTTP](../how-to/serve-over-http.md).
+route group, so the host's own conventions compose on it: [Serve the Fathom host over HTTP](../how-to/serve-over-http.md).
 
 ## Sections other parts of Fathom read
 
 The sections above are the core's. A part of Fathom beyond the core keeps its own words in a section of the same
-`Fathom` configuration, which it claims when it is added, so one file says the estate and every part of the process:
+`Fathom` config, which it claims when it is added, so one file says the estate and every part of the process:
 
 ```yaml
 Fathom:
@@ -1220,8 +1220,8 @@ the same way: mark its options type `[FathomSection("Name")]` and add it with
 
 ## How a file is read
 
-Every face reads a configuration file the same way, the way a host reads its `appsettings.json`: `fathom --config`,
-`Set-FathomContext -Path`, `New-FathomContext -Path`, and a host that adds `AddFathomConfiguration(path)` to
+Every face reads a config file the same way, the way a host reads its `appsettings.json`: `fathom --config`,
+`Set-FathomConfig -Path`, `New-FathomConfig -Path`, and a host that adds `AddFathomConfig(path)` to
 its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source winning the keys it holds:
 
 1. The file: YAML (`.yaml`, `.yml`), JSON, INI, or a directory of one file per key.
@@ -1232,26 +1232,26 @@ its own builder (`Fathom.Snmp.Configuration`). Farthest to closest, each source 
    Kubernetes hand a process its secrets.
 
 Every file is followed: a save reaches the tree without a restart, and a save that does not parse is not taken. The last
-good configuration stays live, and the context says why.
+good config stays live, and the host says why.
 
 ## What is in force, and who said it
 
-The configuration a process runs is every source laid over the next — a file, environment variables, a key-per-file
+The config a process runs is every source laid over the next — a file, environment variables, a key-per-file
 directory, keys written in place — plus the defaults nobody wrote. To read it back with each value's source, and one
 target's settled words with the level of the tree (or the policy) that settled each:
 
 | | Every key, with its source | One target, with each word's origin |
 | --- | --- | --- |
-| C# | `context.GetEffectiveConfiguration()` | `context.GetEffectiveSettings("core-1")` |
-| PowerShell | `Get-FathomConfiguration -Effective` | `Get-FathomConfiguration -Target core-1` |
+| C# | `fathom.GetEffectiveConfig()` | `fathom.GetEffectiveSettings("core-1")` |
+| PowerShell | `Get-FathomConfig -Effective` | `Get-FathomConfig -Target core-1` |
 | CLI | `fathom config show --config fathom.yaml` | `fathom config show --target core-1 --config fathom.yaml` |
 
 A source is `file <path>`, `environment variables`, `command line`, `set in place`, `code` (a graph, dictionary or
-hashtable the context was made from) or `default`; an origin is `default`, `environment <name>`, `scope <path>`,
+hashtable the host was made from) or `default`; an origin is `default`, `environment <name>`, `scope <path>`,
 `target row` or `policy <name>`. Secrets are withheld in every one. `fathom config validate --config fathom.yaml` exits
-`0` for a configuration that composes and `2` with the problem and its key for one that does not.
+`0` for a config that composes and `2` with the problem and its key for one that does not.
 
-The running tree says the same of a device as objects: `context.Environments.Targets["core-1"].InForce` lists each
+The running tree says the same of a device as objects: `fathom.Environments.Targets["core-1"].InForce` lists each
 variable it pulls and each policy in force there (`Kind`, `Name`, `AssignedAt`, and a variable's `Objects` and
 `Interval`, a policy's `Armed`), outermost first, each with the level that assigned it or the policy that appended it.
 
@@ -1260,11 +1260,11 @@ variable it pulls and each policy in force there (`Kind`, `Name`, `AssignedAt`, 
 Everything a file can carry is a key. Three things are not, deliberately, because they are code rather than data:
 
 - **A policy's or a watch's lambda.** `p.Where(t => …)` and a sample predicate written as a C# delegate. The
-  configuration form is the string (`When: Tag("role") == "core"`, `Observed: …`), which compiles to the
-  same predicate; `FathomContext.From(configuration)` refuses a lambda by name, since a file cannot hold one.
+  config form is the string (`When: Tag("role") == "core"`, `Observed: …`), which compiles to the
+  same predicate; `FathomHost.From(config)` refuses a lambda by name, since a file cannot hold one.
 - **A resilience pipeline's strategies in code.** `r.Strategies(builder => …)` works on Polly's own builder, so
-  it is code. The configuration form is the `Retry`, `Timeout`, `CircuitBreaker` and `RateLimiter` keys.
-  `FathomContext.From(configuration)` refuses strategies in code by name.
+  it is code. The config form is the `Retry`, `Timeout`, `CircuitBreaker` and `RateLimiter` keys.
+  `FathomHost.From(config)` refuses strategies in code by name.
 - **Channel decorators.** `AddSnmpChannelDecorator(...)` wraps every channel in a handler you wrote — a type,
   not a value. What a decorator is usually wanted for is already a key: the wire words (`Timeout`, `Retries`,
   `Breaker`, `Deadline`, `InFlight`, `Rate`), `Logging`, and a policy's `Set`.
@@ -1277,10 +1277,10 @@ An agent's richer state — a live twin, an implementation of your own, a VACM v
 Anything marked `[Secret]` (`FathomTaxonomy.Secret`) — communities, passphrases — is classified data.
 `AddFathom` registers the erasing redactor for that classification, so a host that enables redaction never
 logs one. Keep them out of the file: refer to a store ([`Secrets`](#secrets)), or lay them over it. A key-per-file directory (`AddKeyPerFile`, the way Docker, Kubernetes and
-systemd's `LoadCredential` mount secrets) or environment variables lay them over the configuration by the same
-keys: `Fathom__Security__Users__0__AuthPassword`. `Save-FathomContext` leaves them there: it writes the file's own keys and
-the ones written in place, never what another source supplies. In C#, `context.GetConfigurationToSave(out var elsewhere)`
-gives the same configuration, and the keys left out with the source of each.
+systemd's `LoadCredential` mount secrets) or environment variables lay them over the config by the same
+keys: `Fathom__Security__Users__0__AuthPassword`. `Save-FathomConfig` leaves them there: it writes the file's own keys and
+the ones written in place, never what another source supplies. In C#, `fathom.GetConfigToSave(out var elsewhere)`
+gives the same config, and the keys left out with the source of each.
 
 ## Next
 

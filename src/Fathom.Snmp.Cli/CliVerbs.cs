@@ -30,7 +30,7 @@ internal sealed partial class CliApp
     }, cancellationToken);
 
     /// <summary>
-    /// <c>get --next</c>'s answers. A GETNEXT is one PDU on the device's own channel: a name in the configuration reads
+    /// <c>get --next</c>'s answers. A GETNEXT is one PDU on the device's own channel: a name in the config reads
     /// that target's channel, a scope each of its targets'. It stays a loop over them because GETNEXT is a channel's verb
     /// and not a scope's (a scope answers GET, walks and queries), but it answers as the scope's own reads do: over a
     /// scope a target that does not answer is a failure in the stream, said and passed, so the command goes on to the
@@ -51,7 +51,7 @@ internal sealed partial class CliApp
             List<SnmpVariableSample> answered;
             try
             {
-                await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Context.Channels.Create(target);
+                await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(target);
                 answered = await channel.GetNextAsync(objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // over a scope whatever a target throws is its answer, said as samples; only the reader leaving ends the read
@@ -211,7 +211,7 @@ internal sealed partial class CliApp
             }
         }
 
-        await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Context.Channels.Create(target);
+        await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(target);
         await using CliRecordWriter output = Samples(parse);
         await foreach (SnmpVariableSample sample in channel.SetAsync([.. writes.Select(w => w.Write)], cancellationToken).ConfigureAwait(false))
             await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? target.Name }, at.Named)).ConfigureAwait(false);
@@ -257,7 +257,7 @@ internal sealed partial class CliApp
         {
             foreach (SnmpTarget target in targets)
             {
-                SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(target, reach.Context.Channels, cancellationToken: cancellationToken).ConfigureAwait(false);
+                SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(target, reach.Fathom.Channels, cancellationToken: cancellationToken).ConfigureAwait(false);
                 if (probe.Answers) answered++;
                 await output.WriteAsync(Record(probe)).ConfigureAwait(false);
             }
@@ -328,14 +328,14 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }, cancellationToken);
 
-    // ── the configuration's tree ────────────────────────────────────────────────────────────────────────
+    // ── the config's tree ────────────────────────────────────────────────────────────────────────
 
     /// <summary><c>identify</c>: ask every target of the scope what it is and implements.</summary>
     internal Task<int> IdentifyAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string scope = parse.GetValue(_syntax.Scope) ?? "*";
         _ = reach.Named(scope);                  // a typo is refused before anything is asked
-        await reach.Context.Environments.IdentifyAsync(cancellationToken).ConfigureAwait(false);
+        await reach.Fathom.Environments.IdentifyAsync(cancellationToken).ConfigureAwait(false);
 
         // The tree recomposes with the answers, so the targets are read again from the scope's name.
         List<string> dark = [];
@@ -419,12 +419,12 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }, cancellationToken);
 
-    /// <summary><c>watch</c>: print every sample the configuration's variables pull, or one watch's, until Ctrl-C.</summary>
+    /// <summary><c>watch</c>: print every sample the config's variables pull, or one watch's, until Ctrl-C.</summary>
     internal Task<int> WatchAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        if (reach.Context.Plane is not { } plane) throw new InvalidOperationException("watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)");
+        if (reach.Fathom.Plane is not { } plane) throw new InvalidOperationException("watch: the config pulls nothing; give an environment, scope or target Variables: (the objects to pull)");
         IAsyncEnumerable<SnmpVariableSample> watched = parse.GetValue(_syntax.WatchName) is { } name ? plane.Watch(name) : plane;   // an unknown name is refused before anything polls
-        await reach.Context.StartAsync(cancellationToken).ConfigureAwait(false);
+        await reach.Fathom.StartAsync(cancellationToken).ConfigureAwait(false);
         IAsyncEnumerable<SnmpVariableSample> samples = parse.GetValue(_syntax.Predicate) is { } predicate ? watched.Where(predicate) : watched;
         await using CliRecordWriter output = Samples(parse);
         try
@@ -445,7 +445,7 @@ internal sealed partial class CliApp
     }, cancellationToken);
 
     /// <summary>
-    /// <c>export</c>: a scope of the configuration exports what the configuration says of it -- hosts, groups, templates and
+    /// <c>export</c>: a scope of the config exports what the config says of it -- hosts, groups, templates and
     /// triggers; a device exports what it implements, walked.
     /// </summary>
     internal Task<int> ExportAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
@@ -460,7 +460,7 @@ internal sealed partial class CliApp
             ISnmpTemplateExporter planned = format == "prometheus"
                 ? new PrometheusTemplateExporter(scope.Name)
                 : new ZabbixTemplateExporter(template ?? "Fathom");
-            await _out.WriteLineAsync(planned.Export(scope, reach.Context.Options, reach.Mib)).ConfigureAwait(false);
+            await _out.WriteLineAsync(planned.Export(scope, reach.Fathom.Options, reach.Mib)).ConfigureAwait(false);
             return CliExit.Done;
         }
 
@@ -487,15 +487,15 @@ internal sealed partial class CliApp
 
     /// <summary>
     /// <c>config show</c>: every key in force with the source that supplied it, or with <c>--target</c> one
-    /// target's settled words with their origins (<c>Get-FathomConfiguration -Effective</c> / <c>-Target</c>). Secrets
-    /// are the context's to withhold, and it does.
+    /// target's settled words with their origins (<c>Get-FathomConfig -Effective</c> / <c>-Target</c>). Secrets
+    /// are the host's to withhold, and it does.
     /// </summary>
     internal Task<int> ConfigShowAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         if (parse.GetValue(_syntax.ShowTarget) is { } target)
         {
-            // A name the configuration does not hold is a word of the command: the context says which names it has.
-            IReadOnlyList<FathomEffectiveSetting> settled = reach.Context.GetEffectiveSettings(target);
+            // A name the config does not hold is a word of the command: the host says which names it has.
+            IReadOnlyList<FathomEffectiveSetting> settled = reach.Fathom.GetEffectiveSettings(target);
             await using CliRecordWriter settings = CliRecordWriter.Create(Format(parse), _out, ["setting", "value", "origin"]);
             foreach (FathomEffectiveSetting setting in settled)
                 await settings.WriteAsync(new CliRecord($"{setting.Setting} = {setting.Value}  ({setting.Origin})", setting.Setting, setting.Value, setting.Origin)).ConfigureAwait(false);
@@ -503,21 +503,21 @@ internal sealed partial class CliApp
         }
 
         await using CliRecordWriter keys = CliRecordWriter.Create(Format(parse), _out, ["key", "value", "source"]);
-        foreach (FathomEffectiveValue key in reach.Context.GetEffectiveConfiguration())
+        foreach (FathomEffectiveValue key in reach.Fathom.GetEffectiveConfig())
             await keys.WriteAsync(new CliRecord($"{key.Key} = {key.Value}  ({key.Source})", key.Key, key.Value, key.Source)).ConfigureAwait(false);
         return CliExit.Done;
     }, cancellationToken);
 
     /// <summary>
-    /// <c>config validate</c>: the configuration composes, or it does not. Opening it is the whole check -- the binder and
-    /// the validator run before the context exists -- so a refusal leaves as every refusal does, 2 with the validator's words.
+    /// <c>config validate</c>: the config composes, or it does not. Opening it is the whole check -- the binder and
+    /// the validator run before the host exists -- so a refusal leaves as every refusal does, 2 with the validator's words.
     /// </summary>
     internal Task<int> ConfigValidateAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        int targets = reach.Context.Environments.Targets.Count;
-        int environments = reach.Context.Options.Environments.Count;
+        int targets = reach.Fathom.Environments.Targets.Count;
+        int environments = reach.Fathom.Options.Environments.Count;
         // What was not checked is said: a secret that is missing would stop the host this file is for.
-        string secrets = reach.Context.Options.Secrets.Count == 0 ? string.Empty
+        string secrets = reach.Fathom.Options.Secrets.Count == 0 ? string.Empty
             : parse.GetValue(_syntax.Resolve) ? "; every secret it refers to was read"
             : "; the secrets it refers to were not read (--resolve reads them)";
         await _out.WriteLineAsync($"{reach.Configuration}: valid -- {targets} target(s) in {environments} environment(s){secrets}").ConfigureAwait(false);
@@ -526,7 +526,7 @@ internal sealed partial class CliApp
 
     // ── shared ─────────────────────────────────────────────────────────────────────────────────────
 
-    /// <summary>The configuration a command reads when <c>--config</c> names none: the environment's, else the per-user file's.</summary>
+    /// <summary>The config a command reads when <c>--config</c> names none: the environment's, else the per-user file's.</summary>
     internal string? DefaultConfiguration => CliReach.DefaultConfiguration(_environment, _userConfiguration);
 
     /// <summary>
@@ -615,7 +615,7 @@ internal sealed partial class CliApp
 
     /// <summary>
     /// A sample as a record: its text is <c>name = value</c>, the value rendered by its MIB (a PhysAddress by its
-    /// DISPLAY-HINT, an enumeration by its label, an OID by its name), prefixed by the target when the configuration
+    /// DISPLAY-HINT, an enumeration by its label, an OID by its name), prefixed by the target when the config
     /// named it; its columns add the OID, the type, the raw value where the rendering is not it, and when it was read.
     /// </summary>
     private static CliRecord Record(CliReach reach, SnmpVariableSample sample, bool named)

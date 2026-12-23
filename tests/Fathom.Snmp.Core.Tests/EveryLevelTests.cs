@@ -10,7 +10,7 @@ namespace Fathom.Core.Tests;
 /// <summary>
 /// <b>The same verbs at every level, against real agents.</b> A channel, a module client, a branch, a target, a scope and
 /// an environment read and write one MIB object the same way, each reaching everything beneath it — composed from YAML, and
-/// composed by hand with no configuration at all.
+/// composed by hand with no config at all.
 /// </summary>
 public sealed class EveryLevelTests
 {
@@ -21,7 +21,7 @@ public sealed class EveryLevelTests
     {
         private readonly List<ISnmpListener> _agents = [];
         private readonly UdpSnmpExchange _exchange = new();
-        private FathomContext? _context;
+        private FathomHost? _context;
 
         public ISnmpListener Serve(string name, bool writable = true)
         {
@@ -60,7 +60,7 @@ public sealed class EveryLevelTests
                           core-2: { Address: "{{agents[1].EndPoint}}" }
                 """;
             using var text = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(yaml));
-            _context = FathomContext.From(new ConfigurationBuilder().AddYamlStream(text).Build());
+            _context = FathomHost.From(new ConfigurationBuilder().AddYamlStream(text).Build());
             return _context.Environments["lab"];
         }
 
@@ -360,7 +360,7 @@ public sealed class EveryLevelTests
         Assert.True(asked.Gets > before);
     }
 
-    /// <summary>The plane, a site's watch and a target's are one poll of the device, because the configuration declared one.</summary>
+    /// <summary>The plane, a site's watch and a target's are one poll of the device, because the config declared one.</summary>
     [Fact]
     public async Task Everyone_watching_what_the_configuration_polls_shares_the_planes_poll()
     {

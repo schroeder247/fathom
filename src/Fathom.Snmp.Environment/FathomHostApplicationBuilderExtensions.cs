@@ -8,58 +8,58 @@ using Microsoft.Extensions.Hosting;
 namespace Fathom;
 
 /// <summary>
-/// <b>Fathom on a host an application builds, with a context of its own.</b> <c>services.AddFathom()</c> binds the host's
-/// <c>Fathom</c> configuration as the host layers it; <c>builder.AddFathom()</c> also lays the context's writable layer
-/// over it and registers the <see cref="FathomContext"/> over the built host, borrowed — so the API's configuration
-/// write, a shell attached to the host, and code holding the context write one configuration, through one provider
+/// <b>Fathom on a host an application builds, with a Fathom host of its own.</b> <c>services.AddFathom()</c> binds the host's
+/// <c>Fathom</c> config as the host layers it; <c>builder.AddFathom()</c> also lays the Fathom host's writable layer
+/// over it and registers the <see cref="FathomHost"/> over the built host, borrowed — so the API's config
+/// write, a shell attached to the host, and code holding the Fathom host write one config, through one provider
 /// (design/SERVER-DESIGN.md §13).
 /// </summary>
 public static class FathomHostApplicationBuilderExtensions
 {
     /// <summary>
-    /// Add the SDK to the host over its own <c>Fathom</c> configuration, writable through the context over the host
-    /// (<see cref="FathomContext.Over"/>), which this registers as a service; the host's configuration is followed from
-    /// the host's start. The layer is over the configuration as the host is built: a source the builder gains after this
+    /// Add the SDK to the host over its own <c>Fathom</c> config, writable through the Fathom host over it
+    /// (<see cref="FathomHost.Over"/>), which this registers as a service; the host's config is followed from
+    /// the host's start. The layer is over the config as the host is built: a source the builder gains after this
     /// call is beneath it too.
     /// </summary>
     /// <remarks>
-    /// The writable layer is not added to the host's own configuration, which layers key by key: a list's keys are its
-    /// indices, so one target written over two would leave the second. It sits in a configuration of Fathom's own over the
-    /// host's <c>Fathom</c> section — the layering <see cref="FathomContext.From(IConfiguration, Action{IServiceCollection}?)"/>
+    /// The writable layer is not added to the host's own config, which layers key by key: a list's keys are its
+    /// indices, so one target written over two would leave the second. It sits in a config of Fathom's own over the
+    /// host's <c>Fathom</c> section — the layering <see cref="FathomHost.From(IConfiguration, Action{IServiceCollection}?)"/>
     /// gives a followed file — and the SDK binds from that: a list written replaces the host's whole, and a change to the
-    /// host's configuration that would not validate leaves the last good one live, said as event 1027. The context, the
+    /// host's config that would not validate leaves the last good one live, said as event 1027. The Fathom host, the
     /// keyed <c>[FromKeyedServices("Fathom")] IConfiguration</c> and every part of the SDK read the layered whole.
     /// </remarks>
     /// <param name="builder">The host's builder: <c>HostApplicationBuilder</c>, <c>WebApplicationBuilder</c>.</param>
-    /// <param name="mib">What shapes the MIB corpus beyond what the configuration declares.</param>
+    /// <param name="mib">What shapes the MIB corpus beyond what the config declares.</param>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
-        Justification = "the container owns the configuration and disposes it with the host -- registered through a factory, which is what the container disposes")]
+        Justification = "the container owns the config and disposes it with the host -- registered through a factory, which is what the container disposes")]
     public static IHostApplicationBuilder AddFathom(this IHostApplicationBuilder builder, Func<SnmpMib, SnmpMib>? mib = null)
     {
         ArgumentNullException.ThrowIfNull(builder);
-        var writable = new FathomConfigurationSource();
+        var writable = new FathomConfigSource();
         var configuration = new ConfigurationManager();
-        configuration.Sources.Add(new FathomLayeredSource(builder.Configuration.GetSection(FathomConfiguration.Section), writable, builder.Configuration as IConfigurationRoot));
+        configuration.Sources.Add(new FathomLayeredSource(builder.Configuration.GetSection(FathomConfig.Section), writable, builder.Configuration as IConfigurationRoot));
         configuration.Sources.Add(writable);
 
-        // Owned by the container through a factory, so disposing the host ends its following of the host's configuration.
-        builder.Services.TryAddKeyedSingleton<IConfiguration>(FathomConfiguration.Section, (_, _) => configuration);
+        // Owned by the container through a factory, so disposing the host ends its following of the host's config.
+        builder.Services.TryAddKeyedSingleton<IConfiguration>(FathomConfig.Section, (_, _) => configuration);
         builder.Services.AddFathom(configuration, mib).AddSnmpNotificationSender();
-        builder.Services.TryAddSingleton(provider => FathomContext.Over(provider.GetRequiredService<IHost>()));
-        // The accessor the API writes through is the context, structurally: no start order can leave it empty.
-        builder.Services.TryAddSingleton(provider => new FathomContextAccessor { Context = provider.GetRequiredService<FathomContext>() });
-        builder.Services.AddHostedService<FathomConfigurationFollowing>();
+        builder.Services.TryAddSingleton(provider => FathomHost.Over(provider.GetRequiredService<IHost>()));
+        // The accessor the API writes through is the host, structurally: no start order can leave it empty.
+        builder.Services.TryAddSingleton(provider => new FathomHostAccessor { Host = provider.GetRequiredService<FathomHost>() });
+        builder.Services.AddHostedService<FathomConfigFollowing>();
         return builder;
     }
 
-    // The host's own configuration followed from before the host starts anything, not from whenever something first
-    // asks for the context: a change is validated with the sections the host's parts claim, and a refused one is said
+    // The host's own config followed from before the host starts anything, not from whenever something first
+    // asks for the Fathom host: a change is validated with the sections the host's parts claim, and a refused one is said
     // (event 1027). StartingAsync is the host's hook for "before every StartAsync" -- the server's included.
-    private sealed class FathomConfigurationFollowing(FathomContext context) : IHostedLifecycleService
+    private sealed class FathomConfigFollowing(FathomHost fathom) : IHostedLifecycleService
     {
         public Task StartingAsync(CancellationToken cancellationToken)
         {
-            context.Follow();
+            fathom.Follow();
             return Task.CompletedTask;
         }
 

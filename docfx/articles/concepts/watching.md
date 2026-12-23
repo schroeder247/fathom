@@ -22,7 +22,7 @@ flowchart LR
 
 | You have | You write | How often |
 | --- | --- | --- |
-| a node the configuration composed: an environment, a scope, a target, a branch | `site.Watch(IfMib.IfTable)` | what its `Variables` say |
+| a node the config composed: an environment, a scope, a target, a branch | `site.Watch(IfMib.IfTable)` | what its `Variables` say |
 | a part used by itself: a channel, a module client, a tree composed by hand | `channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30))` | what the call says |
 
 A scalar or a cell yields `SnmpValueSample<T>`, a table `SnmpRowSample<TRow>`, a name or an OID `SnmpVariableSample`,
@@ -45,7 +45,7 @@ and the last to leave ends it.
 | `Offset` | 0 | how long after `Watch` the first tick fires |
 
 `plan.With(overrides)` applies an `FathomPollOverrides` (interval, stagger; each optional).
-Every node has `PollOverrides`, written by `Interval` and `Stagger` in the configuration (`Timeout` and `Retries` are the wire's words and reach the channel, not the plan), and the
+Every node has `PollOverrides`, written by `Interval` and `Stagger` in the config (`Timeout` and `Retries` are the wire's words and reach the channel, not the plan), and the
 plan cascades: the environment's overrides first, then the scope's, then the target's, then the variable
 scope's. The nearest word wins, and a node that says nothing passes the plan through.
 
@@ -109,10 +109,10 @@ through which scope. That is what `SnmpVariableSampleBatch.For(target)` groups b
 
 An environment has one thing worth polling and many consumers who want it. `FathomDataPlane` is one monitor shared:
 constructed over a pollable and a plan (`new FathomDataPlane(environment, plan)`), or over any stream
-(`FathomDataPlane.Over(samples)`) for a replay. In a container, the configuration's variables declare it — the plane is
+(`FathomDataPlane.Over(samples)`) for a replay. In a container, the config's variables declare it — the plane is
 `root.Watch(FathomPollPlan.Declared)`, every target pulling what the levels above it say — and
-`FathomContext.Plane` hands it out; `IFathomPollable.Watch(plan)` on any node still
-starts a poll of its own beside it, for a plan the configuration does not declare.
+`FathomHost.Plane` hands it out; `IFathomPollable.Watch(plan)` on any node still
+starts a poll of its own beside it, for a plan the config does not declare.
 
 The plane adds the operators an environment needs and nothing else: `Where(predicate)` and `Select(selector)`
 take Dynamic LINQ text (`Object.Name == "ifOperStatus.1" && Value == 2`), `Windows(width)` batches
@@ -126,7 +126,7 @@ written as text. A watch polls nothing; reading one does not add a poll.
 A poll starts at `Watch` and stops when the last monitor over it is disposed. In a container the plane watches when the
 host starts (`FathomHostedConfiguration`) and stops when it stops. A reload that adds a target adds a leaf to the
 running monitor; one that removes a target retires its poll; readers stay attached throughout. The health
-check `fathom` reads the environment: unhealthy when the configuration is invalid, degraded while some targets have
+check `fathom` reads the environment: unhealthy when the config is invalid, degraded while some targets have
 not answered yet, healthy when every target has.
 
 ## Next

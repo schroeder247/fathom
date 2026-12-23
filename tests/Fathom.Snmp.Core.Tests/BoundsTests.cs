@@ -56,10 +56,10 @@ public sealed class BoundsTests
     [Fact]
     public void The_in_flight_word_cascades_like_the_others()
     {
-        FathomConfiguration configuration = new FathomConfiguration().Environment("lab", lab => lab.WithInFlight(4)
+        FathomConfig configuration = new FathomConfig().Environment("lab", lab => lab.WithInFlight(4)
             .Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2", t => t.WithChannel(c => c.InFlight = 1))));
 
-        FathomTargetResilience[] words = [.. FathomConfiguration.Settled(configuration).Select(settled => settled.Resilience)];
+        FathomTargetResilience[] words = [.. FathomConfig.Settled(configuration).Select(settled => settled.Resilience)];
 
         Assert.Equal(4, words[0].InFlight);
         Assert.Equal(1, words[1].InFlight);
@@ -84,9 +84,9 @@ public sealed class BoundsTests
     [Fact]
     public void A_user_with_privacy_but_no_authentication_is_refused_where_it_is()
     {
-        FathomConfiguration configuration = new FathomConfiguration().AddUser("ops", priv: PrivProtocol.Aes128, privPassword: "priv-pass-2026");
+        FathomConfig configuration = new FathomConfig().AddUser("ops", priv: PrivProtocol.Aes128, privPassword: "priv-pass-2026");
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(configuration)));
 
         Assert.Contains("Fathom:Security:Users:0", refused.Message, StringComparison.Ordinal);
         Assert.Contains("'ops'", refused.Message, StringComparison.Ordinal);
@@ -96,11 +96,11 @@ public sealed class BoundsTests
     [Fact]
     public void A_bad_exchange_or_channel_word_is_refused_where_it_is()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1", t => t.WithChannel(c => c.InFlight = 0))));
         configuration.Exchange = new SnmpExchangeOptions { Sockets = 0 };
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind((System.Collections.IDictionary)FathomConfiguration.ToDictionary(configuration)));
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind((System.Collections.IDictionary)FathomConfig.ToDictionary(configuration)));
 
         Assert.Contains("Fathom:Exchange", refused.Message, StringComparison.Ordinal);
         Assert.Contains("Sockets", refused.Message, StringComparison.Ordinal);

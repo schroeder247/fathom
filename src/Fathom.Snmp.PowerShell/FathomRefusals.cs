@@ -21,10 +21,10 @@ internal static class FathomRefusals
     public static RuntimeException Refused(string message, string id, ErrorCategory category, object? item, Exception? inner = null)
         => new(message, inner, new ErrorRecord(new PSArgumentException(message, inner), id, category, item));
 
-    /// <summary>Read a configuration, its failures under the module's ids: the file is not there, it cannot be read, or what it says is refused.</summary>
-    /// <param name="path">What is read; the empty configuration when <see langword="null"/>.</param>
+    /// <summary>Read a config, its failures under the module's ids: the file is not there, it cannot be read, or what it says is refused.</summary>
+    /// <param name="path">What is read; the empty config when <see langword="null"/>.</param>
     /// <param name="read">The read.</param>
-    public static FathomContext Read(string? path, Func<FathomContext> read)
+    public static FathomHost Read(string? path, Func<FathomHost> read)
     {
         try
         {
@@ -36,11 +36,11 @@ internal static class FathomRefusals
         }
         catch (Exception unread) when (unread is IOException or InvalidDataException or UnauthorizedAccessException or ArgumentException or FormatException)
         {
-            throw Carried(unread, "ConfigurationNotReadable", ErrorCategory.InvalidData, path);
+            throw Carried(unread, "ConfigNotReadable", ErrorCategory.InvalidData, path);
         }
         catch (Exception refused) when (refused is InvalidOperationException or OptionsValidationException)
         {
-            throw Carried(refused, "ConfigurationRefused", ErrorCategory.InvalidData, path);
+            throw Carried(refused, "ConfigRefused", ErrorCategory.InvalidData, path);
         }
     }
 

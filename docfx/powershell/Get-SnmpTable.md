@@ -10,18 +10,18 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Read a conceptual table as rows: its compiled records when the context knows the table as a type, else the SDK's generic rows.
+Read a conceptual table as rows: its compiled records when the config knows the table as a type, else the SDK's generic rows.
 
 ## SYNTAX
 
 ```
 Get-SnmpTable [-Target] <Object> [-Table] <String> [-AsDictionary] [-ThrottleLimit <Int32>]
- [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Context <FathomContext>] [<CommonParameters>]
+ [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpTable walks the table -Table names and shapes what came back. A table the context knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `GetTableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A column the device did not answer is `$null`, never `0`; one it answered with another type than the MIB declares is `$null` too, and the row's `Unreadable` property holds what it sent. Octets the MIB does not call text are a byte array. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
+Get-SnmpTable walks the table -Table names and shapes what came back. A table the config knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `GetTableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A column the device did not answer is `$null`, never `0`; one it answered with another type than the MIB declares is `$null` too, and the row's `Unreadable` property holds what it sent. Octets the MIB does not call text are a byte array. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
 Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
@@ -92,7 +92,7 @@ The table as the one keyed collection: the row of interface 2 by its INDEX, and 
 ### EXAMPLE 5
 
 ```powershell
-$rows = (Get-FathomContext).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex
+$rows = (Get-FathomConfig).Environments | Get-SnmpTable -Table ifTable | Sort-Object -Property Target, IfIndex
 $rows | Format-Table -Property Target, IfIndex, IfDescr, IfOperStatus, IfInOctets
 ($rows | ForEach-Object { $_.IfInOctets.Value } | Measure-Object -Sum).Sum / 1MB
 ```
@@ -108,7 +108,7 @@ core-2       2 Gi1/0/23           Up 1048576
 13
 ```
 
-Every target of the context's tree piped in, the rows sorted by target and by the typed INDEX, and ifInOctets summed across both switches through the counter's Value.
+Every target of the config's tree piped in, the rows sorted by target and by the typed INDEX, and ifInOctets summed across both switches through the counter's Value.
 
 ### EXAMPLE 6
 
@@ -143,7 +143,7 @@ The rows leave the shell as rows; Export-Csv writes the same lines to a file.
 ## PARAMETERS
 
 ### -Retries
-How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the context it overrides the configuration's retries for this call. A `Retries` column in piped rows binds to it.
+How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.
 
 ```yaml
 Type: Int32
@@ -158,7 +158,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the context (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the context's tree (`(Get-FathomContext).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the context has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -173,7 +173,7 @@ Accept wildcard characters: False
 ```
 
 ### -Table
-The table: its descriptor (`ifTable`, `IF-MIB::ifTable`) or its OID (`1.3.6.1.2.1.2.2`). Tab-completes from the context's MIB. A name the MIB defines as something other than a table — a scalar such as `sysName`, a row or a column — is refused with an error saying what it is, before anything is sent.
+The table: its descriptor (`ifTable`, `IF-MIB::ifTable`) or its OID (`1.3.6.1.2.1.2.2`). Tab-completes from the config's MIB. A name the MIB defines as something other than a table — a scalar such as `sysName`, a row or a column — is refused with an error saying what it is, before anything is sent.
 
 ```yaml
 Type: String
@@ -203,7 +203,7 @@ Accept wildcard characters: False
 ```
 
 ### -Community
-The community string, for an address given inline (`public` when not given); beside a name in the context it overrides the configuration's community for this call.
+The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.
 
 ```yaml
 Type: String
@@ -218,7 +218,7 @@ Accept wildcard characters: False
 ```
 
 ### -Timeout
-How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the context it overrides the configuration's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
+How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.
 
 ```yaml
 Type: TimeSpan
@@ -233,7 +233,7 @@ Accept wildcard characters: False
 ```
 
 ### -Version
-The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the configuration. A `Version` column in piped rows binds to it.
+The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.
 
 ```yaml
 Type: SnmpVersion
@@ -248,7 +248,7 @@ Accept wildcard characters: False
 ```
 
 ### -User
-For SNMPv3: the name of a user the context declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the context knows.
+For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.
 
 ```yaml
 Type: String
@@ -277,17 +277,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -304,7 +304,7 @@ A target's name or address.
 A target.
 
 ### Fathom.IFathomTargetNode
-A target node of the context's tree.
+A target node of the config's tree.
 
 ### Fathom.SnmpNeighbor
 A neighbour heard over LLDP, from Get-SnmpNeighbor.
@@ -315,7 +315,7 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 ## OUTPUTS
 
 ### Fathom.Mibs.IfMib+IfEntry (and every compiled row type)
-For a table the context knows as a type, one compiled record per row, with a Target property.
+For a table the config knows as a type, one compiled record per row, with a Target property.
 
 ### Fathom.SnmpRow
 For a table with no compiled type, one generic row per row, with Target, Index and a property per column.

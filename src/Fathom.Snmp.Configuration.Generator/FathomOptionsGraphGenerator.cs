@@ -12,22 +12,22 @@ namespace Fathom.Configuration.Generator;
 
 /// <summary>
 /// <b>The one config object, generated from the classes.</b> Every options type carrying
-/// <c>[OptionsSection("targets", …)]</c> becomes a property of <c>FathomConfiguration</c> and a member of
-/// the <c>FathomConfigurationSection</c> enum. Nothing lists the sections: the set of types carrying the
+/// <c>[OptionsSection("targets", …)]</c> becomes a property of <c>FathomConfig</c> and a member of
+/// the <c>FathomConfigSection</c> enum. Nothing lists the sections: the set of types carrying the
 /// attribute IS the list, and it is read at compile time.
 /// <para>
 /// Two artifacts, doing two jobs. The <b>partial class</b> means a section type that exists has a key — you
 /// cannot declare one and forget the property. The <b>enum</b> means a section that exists must be composed:
 /// the composition root switches over it exhaustively, so a new member stops the file-composition path
-/// compiling until somebody says what builds it. Between them, "a configurable thing with no configuration
-/// key" and "a configuration key nothing composes" are both unrepresentable rather than checkable.
+/// compiling until somebody says what builds it. Between them, "a configurable thing with no config
+/// key" and "a config key nothing composes" are both unrepresentable rather than checkable.
 /// </para>
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
 {
     internal const string AttributeName = "Fathom.OptionsSectionAttribute";
-    internal const string RootName = "Fathom.FathomConfiguration";
+    internal const string RootName = "Fathom.FathomConfig";
 
     /// <summary>
     /// A section type exists but the root has no property for it, so nothing can bind or compose it.
@@ -40,14 +40,14 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
     private static readonly DiagnosticDescriptor MissingSection = new(
         id: "FA1002",
         title: "An [OptionsSection] type needs a property on the options graph",
-        messageFormat: "'{0}' declares itself a configuration section, but FathomConfiguration has no '{1}' property, so nothing can bind or compose it. Add the property to FathomConfiguration.",
+        messageFormat: "'{0}' declares itself a config section, but FathomConfig has no '{1}' property, so nothing can bind or compose it. Add the property to FathomConfig.",
         category: "Fathom.Configuration",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
         helpLinkUri: "https://schroeder247.github.io/fathom/articles/reference/conventions.html");
 
     /// <summary>Wire the pipeline: every <c>[OptionsSection]</c> type, folded into the root and the enum.</summary>
-    /// <param name="context">The generator initialization context.</param>
+    /// <param name="context">The generator initialization host.</param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
         IncrementalValuesProvider<Section?> sections = context.SyntaxProvider
@@ -75,7 +75,7 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
                 if (!input.Root.Properties.Contains(section.Property))
                     spc.ReportDiagnostic(Diagnostic.Create(MissingSection, section.Location, section.Bare, section.Property));
 
-            spc.AddSource("FathomConfigurationSection.g.cs", SourceText.From(Sections(all), Encoding.UTF8));
+            spc.AddSource("FathomConfigSection.g.cs", SourceText.From(Sections(all), Encoding.UTF8));
         });
     }
 
@@ -154,7 +154,7 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
         text.AppendLine("/// that exists is a member here, and a composition root switching over this exhaustively cannot");
         text.AppendLine("/// silently skip one: adding a section stops it compiling until somebody says what builds it.");
         text.AppendLine("/// </summary>");
-        text.AppendLine("public enum FathomConfigurationSection");
+        text.AppendLine("public enum FathomConfigSection");
         text.AppendLine("{");
         foreach (Section section in sections)
         {
@@ -164,33 +164,33 @@ public sealed class FathomOptionsGraphGenerator : IIncrementalGenerator
         text.AppendLine("}");
         text.AppendLine();
         text.AppendLine("/// <summary>The sections as data: their order, their file keys, and the type each one binds.</summary>");
-        text.AppendLine("public static class FathomConfigurationSections");
+        text.AppendLine("public static class FathomConfigSections");
         text.AppendLine("{");
         text.AppendLine("    /// <summary>Every section, in the order the composition root applies them.</summary>");
-        text.AppendLine("    public static global::System.Collections.Generic.IReadOnlyList<FathomConfigurationSection> InOrder { get; } = new[]");
+        text.AppendLine("    public static global::System.Collections.Generic.IReadOnlyList<FathomConfigSection> InOrder { get; } = new[]");
         text.AppendLine("    {");
         foreach (Section section in sections)
-            text.AppendLine("        FathomConfigurationSection." + section.Property + ",");
+            text.AppendLine("        FathomConfigSection." + section.Property + ",");
         text.AppendLine("    };");
         text.AppendLine();
         text.AppendLine("    /// <summary>The section's key inside the <c>snmp</c> section of a config file.</summary>");
         text.AppendLine("    /// <param name=\"section\">The section.</param>");
         text.AppendLine("    /// <returns>The file key.</returns>");
-        text.AppendLine("    public static string Key(FathomConfigurationSection section) => section switch");
+        text.AppendLine("    public static string Key(FathomConfigSection section) => section switch");
         text.AppendLine("    {");
         foreach (Section section in sections)
-            text.AppendLine("        FathomConfigurationSection." + section.Property + " => \"" + section.Key + "\",");
-        text.AppendLine("        _ => throw new global::System.ComponentModel.InvalidEnumArgumentException(nameof(section), (int)section, typeof(FathomConfigurationSection)),");
+            text.AppendLine("        FathomConfigSection." + section.Property + " => \"" + section.Key + "\",");
+        text.AppendLine("        _ => throw new global::System.ComponentModel.InvalidEnumArgumentException(nameof(section), (int)section, typeof(FathomConfigSection)),");
         text.AppendLine("    };");
         text.AppendLine();
         text.AppendLine("    /// <summary>The options type the section binds — the class the shape is declared on.</summary>");
         text.AppendLine("    /// <param name=\"section\">The section.</param>");
         text.AppendLine("    /// <returns>The options type.</returns>");
-        text.AppendLine("    public static global::System.Type OptionsType(FathomConfigurationSection section) => section switch");
+        text.AppendLine("    public static global::System.Type OptionsType(FathomConfigSection section) => section switch");
         text.AppendLine("    {");
         foreach (Section section in sections)
-            text.AppendLine("        FathomConfigurationSection." + section.Property + " => typeof(" + section.Type + "),");
-        text.AppendLine("        _ => throw new global::System.ComponentModel.InvalidEnumArgumentException(nameof(section), (int)section, typeof(FathomConfigurationSection)),");
+            text.AppendLine("        FathomConfigSection." + section.Property + " => typeof(" + section.Type + "),");
+        text.AppendLine("        _ => throw new global::System.ComponentModel.InvalidEnumArgumentException(nameof(section), (int)section, typeof(FathomConfigSection)),");
         text.AppendLine("    };");
         text.AppendLine("}");
         return text.ToString();

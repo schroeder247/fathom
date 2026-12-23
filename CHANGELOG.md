@@ -6,13 +6,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`Test-FathomConfig`** says whether a file would load, true or false, with what is wrong and where, and starts nothing:
+  `fathom config validate` for a script. `FathomConfigFile.UserFolder` and `InFolder` are the folder both shells read from.
+
 - **`WithBuffer(n)` on the plane and a monitor, and `Buffer` on a sink**: how many samples may wait for that reader, in place of
   the default. `-Buffer` on `Add-FathomSink` and `Set-FathomSink`.
 
 - **`SnmpVersion.ParseName`** reads a version as snmpget's `-v` takes it (`1`, `2c`, `3`), and **`SnmpText.Escape`** makes a device's
-  text safe to print. **`FathomContext.ReleaseListeners()`** closes a context's agents and receivers for the one taking its place.
+  text safe to print. **`FathomHost.ReleaseListeners()`** closes a context's agents and receivers for the one taking its place.
 
-- **`FathomContext.GetConfigurationToSave(out elsewhere)`**: the configuration to write into the file a context follows,
+- **`FathomHost.GetConfigToSave(out elsewhere)`**: the configuration to write into the file a context follows,
   and the keys left out because another source supplies them, each with that source.
 
 - **Docs: the C# pages are programs you can follow.** The quickstart's device answers `sysUpTime`, so its watch prints
@@ -174,7 +177,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   agent's `Serves` takes an snmpsim `.snmprec` recording as well as a saved variable set, and `SecurityLevel` is the
   least level it answers at (`AuthPriv`: signed and encrypted v3 only, v1 and v2c silenced; `SnmpSecurityFloor`).
 
-- **`FathomContext.Types`** (the modules the context knows as types) and **`SnmpTable["3"]`** (a row by its index as text).
+- **`FathomHost.Types`** (the modules the context knows as types) and **`SnmpTable["3"]`** (a row by its index as text).
 
 - **A v3 manager's time synchronization is not a refusal.** The `usmStatsNotInTimeWindows` report that answers a request
   at boots and time zero (RFC 3414 §4's second discovery step) is no longer logged as event 1603, as discovery's
@@ -194,8 +197,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **The context, a noun at a time.** `Get-`, `Add-`, `Set-` and `Remove-` for every section a configuration holds:
   `FathomEnvironment`, `FathomScope`, `SnmpTarget`, `SnmpUser`, `FathomWatch`, `FathomPolicy` and `FathomSink`. Each
-  writes straight into the session's context (or `-Context`), validated and announced once per pipeline, so what is
-  running follows at once; `Save-FathomContext` keeps it. `Add` refuses a name that is there, `Set` changes only the
+  writes straight into the session's context (or `-Config`), validated and announced once per pipeline, so what is
+  running follows at once; `Save-FathomConfig` keeps it. `Add` refuses a name that is there, `Set` changes only the
   words it is given (a list given is the whole list), `Remove` takes the item out, and removing a policy or a sink also
   unassigns it everywhere it was named. Items pipe between them (`Get-SnmpTarget -Environment lab | Set-SnmpTarget
   -Timeout 5s`), never carrying a redacted community back.
@@ -205,9 +208,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **One context per session, started from your own file, and others beside it.** A PowerShell session's context
   starts from `$env:FATHOM_CONFIG`, else `fathom.yaml`/`.yml`/`.json` in the user's Fathom folder (`~/.config/fathom`,
-  `%APPDATA%\Fathom`), else empty. Every cmdlet that works in a context takes `-Context` (bound by property name too);
-  `New-FathomContext [-Path]` makes one beside the session's, and `Save-FathomContext [-Path]` writes what was written in
-  place into the followed file and reads it back. In the SDK, `FathomContext.Set(key, null)` over a followed file now
+  `%APPDATA%\fathom-snmp`), else empty. Every cmdlet that works in a context takes `-Config` (bound by property name too);
+  `New-FathomConfig [-Path]` makes one beside the session's, and `Save-FathomConfig [-Path]` writes what was written in
+  place into the followed file and reads it back. In the SDK, `FathomHost.Set(key, null)` over a followed file now
   hides the file's key, `Reload()` reads the followed file again and drops what was written over it, and `IsModified`
   says whether anything is.
 
@@ -325,11 +328,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   first baseline.
 - **A host an application builds has a context of its own.** `builder.AddFathom()` on a `HostApplicationBuilder` or a
   `WebApplicationBuilder` composes the SDK over the host's own `Fathom` configuration, with a writable layer over it, and
-  registers `FathomContext.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
+  registers `FathomHost.Over(host)`: the context over that host, borrowed, so it never starts, stops or disposes it.
   A write through it is validated as the configuration would then stand, the tree follows, and a list written replaces
   the host's whole; what is in force names the host's own sources beneath the layer. `PUT /configuration/{key}` writes
   through it in such a host, where it answered `409`; a change to the host's own configuration that would not compose is
-  refused and said (event 1027) from the host's start. `FathomContext.Over` refuses a host composed with
+  refused and said (event 1027) from the host's start. `FathomHost.Over` refuses a host composed with
   `services.AddFathom()`, naming the fix (design/SERVER-DESIGN.md §13, phase 0a).
 - **AgentX (RFC 2741), both ways: `Fathom.Snmp.AgentX`.** A Fathom agent is the master that net-snmp's subagents, and
   any other, register with, and a Fathom agent can be served into another master as a subagent.
@@ -357,12 +360,12 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`ISnmpAgentExtension`: what a bound agent serves, extended in the container**, beneath its decorators.
   HttpClientFactory's handler filters are the precedent. `SnmpAnswerBuilder` is public, for any `ISnmpAgent` to hold its
   answer to the requester's size budget.
-- **`Get-FathomContext` shows a summary; `FathomContext.Files` names the files it reads.** With no view, a context
+- **`Get-FathomConfig` shows a summary; `FathomHost.Files` names the files it reads.** With no view, a context
   printed every property: the MIB's first nodes as record text, the service provider, the configuration's sources.
   It now shows its files, any configuration error, its environments and targets, how its polls are going, its
   receivers and agents, and how many modules its MIB has (`Format-List *` still shows everything). `Files` is the
   configuration's files as full paths, for code as for the view.
-- **`Get-Help Set-FathomContext -Parameter Security` answers.** The thirteen section parameters (`-Environments`,
+- **`Get-Help Set-FathomConfig -Parameter Security` answers.** The thirteen section parameters (`-Environments`,
   `-Security`, `-Watches`, ...) were documented under one combined heading, which the help compiler read as one
   parameter, so each had no help of its own. Each now has its own, saying what its section holds.
 - **A USM protocol reads by the name an administrator gives it, on every face.** The names are net-snmp's (`MD5`,
@@ -380,7 +383,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Telemetry from the tree and the host, one source and one meter per package.** `Fathom.Snmp.Environment` and
   `Fathom.Snmp.Hosting` have their own, so `AddSource("Fathom.Snmp.*")` and `AddMeter("Fathom.Snmp.*")`
   (`FathomTelemetryNames.All`) hear everything. New spans: `fathom.identify`, `fathom.explore`, `fathom.reconcile`,
-  `fathom.discovery`, `fathom.configuration.reload`, `fathom.mib.import`, the last four with a duration beside them. New
+  `fathom.discovery`, `fathom.config.reload`, `fathom.mib.import`, the last four with a duration beside them. New
   counters: `fathom.sink.samples` and `fathom.sink.failures`. A tree built without a host now reports too.
   - `snmp.poll` is `fathom.poll`, and always a trace of its own: a poll started by a request, or by the reload that added
     its target, used to put every later tick into that one trace.
@@ -445,7 +448,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   The difference is wrap-safe, under `checked` too (RFC 2578 gives a counter meaning only as a difference). Through
   the implicit conversion to an integer it was a plain subtraction, which throws in a checked context at the wrap
   a counter is defined to make.
-- **`Export-FathomConfiguration -NoClobber`, `-WhatIf` and `-Confirm`.** An export says what it would write and
+- **`Export-FathomConfig -NoClobber`, `-WhatIf` and `-Confirm`.** An export says what it would write and
   whether credentials are in it, and keeps a file it is told to keep. A file written with `-IncludeSecret` is
   created owner-only (0600) on macOS and Linux, and an existing file is narrowed before the credentials go in.
 - **Every RFC 3416 error-status has a name.** `SnmpErrorStatus` named 8 of the 19. `WrongType`, `WrongLength`,
@@ -548,7 +551,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Discovery knows a device by its chassis.** An LLDP exploration recognises a device it already holds by the
   chassis id it claims, whatever it is named or whichever address a neighbour advertises, and discovers a new device
   two seeds hear at two addresses once.
-- **Discovered targets in the effective view.** `config show --target` and `Get-FathomConfiguration -Target` settle a
+- **Discovered targets in the effective view.** `config show --target` and `Get-FathomConfig -Target` settle a
   target a sweep, a service or an exploration found, its words attributed to `discovery <service>`.
 
 - **The docs' C# cannot drift from the code.** A page's C# fence headed `<!-- snippet: name -->` is checked word for
@@ -578,7 +581,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   sysLocation` and `fathom set … sysLocation` write `sysLocation.0`, and their `-WhatIf` and `--what-if` say so.
   Writing `.0` is no longer needed anywhere; the documentation, samples and CLI help now say names.
 - **`Fathom.Snmp.Configuration`: every source a configuration is read from — `fathom.yaml` for any host, JSON-compliant, and
-  one way to read a file.** `FathomConfigurationFile.Read` and `builder.AddFathomConfiguration(path)` lay the file in any format, its environment's overlay (`fathom.Production.yaml` beside `fathom.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names, farthest to closest as a host lays its own, and follow every file as it is saved; a file saved broken
+  one way to read a file.** `FathomConfigFile.Read` and `builder.AddFathomConfig(path)` lay the file in any format, its environment's overlay (`fathom.Production.yaml` beside `fathom.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names, farthest to closest as a host lays its own, and follow every file as it is saved; a file saved broken
   is not thrown on the watcher, and a following context keeps its last good configuration. The CLI's `--config` and the
   module's `-Path` read through it, so they now take INI and a key-per-file directory, layer the environment over the
   file, and follow it (the CLI read once and alone).
@@ -592,11 +595,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   refused — and YAML 1.1's `on`, `yes`, `0123` and `1:30` stay text. XML is not supported. A sink's switch is written
   as a file gives it, `WithSetting("Rates", true)`.
 - **The module takes and gives the configuration however PowerShell holds it.** A hashtable, in the configuration's own
-  shape, wherever a configuration is taken (`Set-FathomContext -Properties`, `Import-FathomConfiguration -Properties`,
-  piped into a builder verb or an export) — and splatted onto `Set-FathomContext`, whose parameters are the
+  shape, wherever a configuration is taken (`Set-FathomConfig -Properties`, `Import-FathomConfig -Properties`,
+  piped into a builder verb or an export) — and splatted onto `Set-FathomConfig`, whose parameters are the
   configuration's keys; JSON text with `-Json`; a file in any format with `-Path`. Out again,
-  `Get-FathomConfiguration -AsHashtable [-IncludeSecret]` is that hashtable, for `ConvertTo-Json` and
-  `ConvertFrom-Json -AsHashtable`, and `Export-FathomConfiguration` writes the session's configuration (or one given)
+  `Get-FathomConfig -AsHashtable [-IncludeSecret]` is that hashtable, for `ConvertTo-Json` and
+  `ConvertFrom-Json -AsHashtable`, and `Export-FathomConfig` writes the session's configuration (or one given)
   as YAML, JSON, INI, an environment file (`.env`, for `docker run --env-file`) or a key-per-file directory
   (`-Format KeyPerFile`).
 - **The README's quickstart is one configuration, three faces**: the lab's `lab.yaml` read from C#, PowerShell and the
@@ -612,7 +615,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `Fathom:Store` (`BatchSize`, `FlushInterval`, `Retention`), in the same file as the estate.
 - **Every configuration the documentation shows, shown both ways** (DOCS-PLAN §3, rule 10). Wherever a page
   configures Fathom it shows the C# that does it without a file and the `fathom.yaml` that says the same, as two tabs;
-  a PowerShell page exports what its cmdlets built with `Export-FathomConfiguration`. `ConfigurationPairTests` binds
+  a PowerShell page exports what its cmdlets built with `Export-FathomConfig`. `ConfigurationPairTests` binds
   every YAML face through the product's own reader and strict binder and holds it to its C# region — the
   configuration it built, or the one the container it composed holds — so neither face can drift alone. The
   cookbook's recipes are paired too, and `samples/Cookbook/README.md` now shows the same fences as the cookbook
@@ -622,7 +625,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A user is a verb in the shell, and its secrets are never text.** `Add-SnmpUser` writes `Security:Users` as the
   other builder verbs write their sections, with every secret a `SecureString` (`-AuthPassword`, `-AuthKey`,
   `-PrivPassword`, `-PrivKey`) or the user's name and authentication passphrase together as `-Credential`. A
-  `SecureString` or a `PSCredential` anywhere in a configuration hashtable (`Set-FathomContext -Security @{ … }`) is the
+  `SecureString` or a `PSCredential` anywhere in a configuration hashtable (`Set-FathomConfig -Security @{ … }`) is the
   passphrase it holds, and `-Community` takes one too.
 - **A read says its retries.** `-Retries` on every cmdlet that reads or writes a target, as the command line's
   `--retries`: `-Retries 0` asks once, so a silent target costs one timeout rather than three.
@@ -677,7 +680,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **CI fails when the build or the tests change the tree.** Generated files (help, notices, the Debian copyright file) are committed, so a step that rewrites or adds one is drift. A test also holds the module manifest's `ModuleVersion` and `Prerelease` to the version the module is built as.
 - **Every package version is written once, in `Directory.Packages.props`** (central package management). Restore uses nuget.org only: `nuget.config` clears every other source. `LangVersion` (14) and `AnalysisLevel` (`10.0-all`) are pinned, so an SDK that rolls forward cannot bring a new rule that fails an unchanged build.
 
-- **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomContext.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
+- **`AddFathom(configuration)` reads a root's `Fathom` section, as `FathomHost.From` does.** `builder.Services.AddFathom(builder.Configuration)` and `AddFathom(yaml)` bind without `.GetSection("Fathom")`, which every caller wrote. A section given directly binds as before.
 
 - **The direct `Microsoft.Extensions.*` runtime packages are aligned on 10.0.14.** Every shipped closure now holds
   one version of each package Fathom references. `Features`, `Http` and `ObjectPool` stay at the 10.0.11 floor the
@@ -686,9 +689,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 ## Fixed
 
 - **What a PowerShell session reads and hears is what it asked for** (beta round 3, PowerShell). Four faults in the module:
-  - `Import-SnmpMib -Context $other` replaced the session's context with `$other`, so the next command read a different device. The
+  - `Import-SnmpMib -Config $other` replaced the session's context with `$other`, so the next command read a different device. The
     import now goes into the context it names. It changes that context in place, so its file is still followed and
-    `Save-FathomContext` works after it, and a trap waiting in a receiver is kept. A module edited and imported again is read again.
+    `Save-FathomConfig` works after it, and a trap waiting in a receiver is kept. A module edited and imported again is read again.
   - A receiver or an agent opened before the first v3 user was declared never took that user's messages, in any host. It does now.
   - A context a script disposed kept its file watchers and logging. They end with it.
   - `Get-SnmpNeighbor` and `Get-SnmpArpEntry` ignored `-Community`, `-Timeout`, `-Version` and `-User` beside a name in the context.
@@ -709,7 +712,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Text from a device cannot reverse the line it is shown in.** `SnmpText.Escape` shows Unicode's direction overrides as escapes too
   (`\u202E`), as it does control characters.
 
-- **More of the module fits the pipeline and the Tab key** (beta round 3). Names complete for every noun, and from `-Context` when it is given;
+- **More of the module fits the pipeline and the Tab key** (beta round 3). Names complete for every noun, and from `-Config` when it is given;
   a sample or a node pipes into `Get-SnmpMibNode` and `Resolve-SnmpName`; a rule's warning comes from the `Watch-SnmpValue -First`
   that saw the sample; and `ConvertTo-Xml` works on a configuration that has an agent. `NeighborsAsync` on a channel names its target.
 
@@ -723,7 +726,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   a held community to a new address is now `403` (event 1047) unless it says that community itself. This covers a new device
   that inherits one, a cleared `Community`, a v3 device taken down to v2c, a policy and a `Discover`.
 
-- **A PowerShell session that listens on a fixed port can be changed.** `Import-SnmpMib` and `Set-FathomContext -Path` failed with
+- **A PowerShell session that listens on a fixed port can be changed.** `Import-SnmpMib` and `Set-FathomConfig -Path` failed with
   "Address already in use", the holder being the session itself. The ports are handed over, and taken back when the new
   configuration cannot start. A port another program holds is named in the message, in C# and the CLI too.
 - **A received trap's community is withheld in every view**, as a target's is. `Format-List *`, `ConvertTo-Json` and `Export-Clixml`
@@ -736,7 +739,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`Test-SnmpTarget` survives an odd device**: a `sysUpTime` that is no time leaves `UpTime` empty, with the reason in `Error`,
   where it ended the whole pipeline.
 - **`ConvertTo-Json` of a sample carries its number**, in `Value.Number`, where it wrote `{}`.
-- **Sessions that change one shared context at once lose nothing**: `Add-SnmpTarget -Context $shared` in parallel runspaces dropped targets.
+- **Sessions that change one shared context at once lose nothing**: `Add-SnmpTarget -Config $shared` in parallel runspaces dropped targets.
 - **`-Version 1` is SNMPv1** in PowerShell. It was v2c.
 
 - **What you hold follows a reload.** A target, a scope, an environment or a typed client taken before the configuration
@@ -753,7 +756,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   save of a followed file ended the shell or the service.
 - **`Remove-FathomScope` takes the scopes written by path beneath it** (`dc-a/rack-4` with `dc-a`). They stayed, and their
   devices were polled with another level's community.
-- **`Get-FathomConfiguration -AsHashtable` keeps whole numbers whole**, so `ConvertTo-Json` writes `1` and not `1.0`, which
+- **`Get-FathomConfig -AsHashtable` keeps whole numbers whole**, so `ConvertTo-Json` writes `1` and not `1.0`, which
   Fathom would not read back.
 
 - **A host disposed without being stopped ends quietly.** A short program that started a host with `AddFathom()` and let it go
@@ -767,9 +770,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **Octets read are the octets written back** (beta DEV-002). A binary column was a `string` such as `"0xDEADBEEF"`, and writing or serving it
   put those ten letters on the device. A module compiled from a `.mib` file also keeps its conventions' DISPLAY-HINT (DEV-005).
 
-- **`Save-FathomContext` never loses somebody else's change** (beta PSX-002). It reads the file again first and keeps what
+- **`Save-FathomConfig` never loses somebody else's change** (beta PSX-002). It reads the file again first and keeps what
   changed there beside what the session wrote; when both changed the same key, or the file as it stands does not validate,
-  it refuses and names what would be lost. `-Force` writes over it. `FathomContext.GetConflicts()` is the same question in C#.
+  it refuses and names what would be lost. `-Force` writes over it. `FathomHost.GetConflicts()` is the same question in C#.
 - **A configuration file is replaced whole or not at all** (beta PSX-029): a full disk used to leave it cut in the middle.
 - **A change the tree could not follow is refused, not half taken** (beta PSX-019). A target naming a USM user nobody declares, or a
   variable naming an unknown object, was accepted; the tree then ignored every later change, and Save wrote a file nothing could
@@ -836,7 +839,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A reload that does not validate no longer stops what was injected.** With `services.AddSnmp(...)` or
   `services.AddFathom(...)` over a configuration that reloads, one typo in the file used to make every injected channel,
   client, agent and receiver throw from every call until the file was fixed. The last configuration that validated now
-  stays in force for every reader of `IOptionsMonitor<FathomConfiguration>`: the refusal is said once (event 1027), the
+  stays in force for every reader of `IOptionsMonitor<FathomConfig>`: the refusal is said once (event 1027), the
   change that validates again is taken (1028), and the health check is `Degraded` with the reason in between. A host that
   starts on an invalid configuration is still refused at once.
 
@@ -853,8 +856,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   v3 passphrase or key was accepted and its ciphertext used as the passphrase, so every exchange failed to
   authenticate. Communities (levels, targets, discovery, policies, agents) and USM passphrases and keys now all go
   through one reader, which opens the token or refuses it at start naming the key; a reload or a write that brings in a
-  token nothing can open is refused and the last good configuration stays. `FathomConfiguration.Declared`,
-  `FathomConfiguration.Settled`, `SnmpSecurityOptions.ToUsers` and `FathomEnvironments.Build` take the protector where
+  token nothing can open is refused and the last good configuration stays. `FathomConfig.Declared`,
+  `FathomConfig.Settled`, `SnmpSecurityOptions.ToUsers` and `FathomEnvironments.Build` take the protector where
   there is no container.
 - **Predicate text is bounded before it is parsed** (CFG-S05). A `where` on `GET /plane`, a watch's or rule's predicate
   and a policy's `When` are refused past 2,048 characters or 32 nested brackets, so the text's author does not choose
@@ -934,7 +937,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `SnmpTlsCertificateMap.Anchors`; before, the CA had to be in the operating system's trust store.
 
 - **The docs name the package a first program needs.** Install, the C# quickstart and "Inject devices" pointed at
-  `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomContext` and `AddFathom()`, which have lived in
+  `Fathom.Snmp.Core` (or a `Fathom` package that never existed) for `FathomHost` and `AddFathom()`, which have lived in
   `Fathom.Snmp.Environment` since the layers were split; the install table now has the Hosting and Environment rows.
   Also corrected: four different cmdlet counts, a watch described as what is collected (the `Variables` are; a watch
   subscribes), two snapshot cmdlets missing from the module page, a broken cookbook anchor, a second `## Targets`
@@ -997,7 +1000,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   requester's word alone, so its answer is capped at 1,472 octets as a community's is; 109 octets in had come back as
   65,448 at a forged source.
 
-- **A configuration that does not parse says why and where.** The CLI, the module and `FathomConfigurationFile.Read`
+- **A configuration that does not parse says why and where.** The CLI, the module and `FathomConfigFile.Read`
   printed only "Failed to load configuration from file"; they now say the parser's reason with its line and column
   (an unclosed `{` or `[`, a tab used to indent, a key said twice), and a followed file saved broken says the same
   rather than that it is "now empty".
@@ -1257,7 +1260,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the sink failing, logged with its name (event 1024).
 - **The documentation reached a target in a way that throws.** Six pages wrote `environment["core-1"]`, but an
   environment's indexer is by site and throws `KeyNotFoundException` naming the fix. They now write
-  `environment.Targets["core-1"]`. Every example also disposes a `FathomContext` with `await using`, never
+  `environment.Targets["core-1"]`. Every example also disposes a `FathomHost` with `await using`, never
   `using`, which blocked a thread on its asynchronous shutdown.
 - **BITS read backwards, showed as raw bytes and could not be written.** RFC 3417 §8(3) puts bit 0 in the high-order
   bit of the first octet; `As<BitArray>()` numbered from the low-order bit, so LLDP's bridge(2) and router(4) read as
@@ -1521,6 +1524,31 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **It is called a config, everywhere.** One thing had three names: a "context" in PowerShell and C#, a "configuration" in
+  types and commands, and `--config` at the command line; and SNMPv3 already means something else by "context" (RFC 3411), which
+  is now the only thing the word means here. The old names are gone, with no alias. The file itself is unchanged: a `fathom.yaml`,
+  `--config`, `fathom config` and `FATHOM_CONFIG` all work as they did.
+
+  | Was | Is |
+  |---|---|
+  | `Set-`, `New-`, `Save-FathomContext` | `Set-`, `New-`, `Save-FathomConfig` |
+  | `Get-FathomContext`, and `Get-FathomConfiguration` with `-Effective`, `-Target` or `-AsHashtable` | `Get-FathomConfig`, with the same switches |
+  | `Get-FathomConfiguration` alone | `(Get-FathomConfig).Options` |
+  | `Export-FathomConfiguration -Configuration` | `Export-FathomConfig -InputObject`; it also takes what `Get-FathomConfig` returns |
+  | `-Context` on every cmdlet | `-Config` |
+  | the `Context` property of what a cmdlet returns | `Config` |
+  | error ids `Configuration…` | `ConfigNotReadable`, `ConfigRefused`, `ConfigNotWritten`, `ConfigExists`, `ConfigChanged` |
+  | `FathomContext` | `FathomHost` |
+  | `FathomConfiguration`, `FathomConfigurationFile`, `AddFathomConfiguration` | `FathomConfig`, `FathomConfigFile`, `AddFathomConfig` |
+  | `GetEffectiveConfiguration()`, `GetConfigurationToSave()` | `GetEffectiveConfig()`, `GetConfigToSave()` |
+  | `GET` and `PATCH /configuration` | `/config` |
+  | the metric and span `fathom.configuration.reload…` | `fathom.config.reload…` |
+
+- **PowerShell starts from the same file as the command line.** With `FATHOM_CONFIG` unset, a session looked for `fathom.yaml` in a
+  folder named `fathom` and the CLI in one named `fathom-snmp`, so a config kept for one was invisible to the other. Both now read
+  `fathom-snmp`: `~/.config/fathom-snmp` on Linux, `~/Library/Application Support/fathom-snmp` on macOS and
+  `%APPDATA%\fathom-snmp` on Windows. Move a file kept for PowerShell there.
+
 - **`SnmpNotification.Community` is a `ProtectedSecret`**, not a string: `notification.Community.Reveal()` reads it, and `IsEmpty` is
   what `null` was. `SnmpValue.Number` is a `decimal?`, not an `Int128?`.
 - **A typed read of a scope throws `SnmpOverloadedException`** when this process had no room to ask one of its devices, where
@@ -1530,9 +1558,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   number for a word that is one of a few names are refused by their key. All of them were ignored, or misread, without a
   word. `Version` takes `1`, `2c` and `3` as snmpget does; `Version: 1` used to speak v2c, and `Version: 2` put a version
   that does not exist on the wire.
-- **`Save-FathomContext` writes the file's own keys and the ones written in place**, and no longer what an environment
+- **`Save-FathomConfig` writes the file's own keys and the ones written in place**, and no longer what an environment
   variable, the credentials directory or an `X.Production.yaml` lays over the file: those secrets were copied into it.
-  `Export-FathomConfiguration -IncludeSecret` still writes everything in force.
+  `Export-FathomConfig -IncludeSecret` still writes everything in force.
 
 - **Every property of a generated row, group, snapshot and notification is nullable**, INDEX parts excepted: `port.IfInOctets` is a
   `Counter32?`. Write `?? 0` where a missing value may count as zero. `SnmpNeighbor.ChassisIdSubtype` is nullable for the same reason.
@@ -1544,7 +1572,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `PrivPassword` and no `Priv`, was taken and spoken to unauthenticated or in clear; `Add-SnmpUser`, a file and
   `UsmUser.Validate` now say which word is missing.
 - **`FathomConfigurationSource.Tree` is no longer public**: it held the credentials as written, where any serializer found
-  them. Read the configuration through `FathomContext.Options` or `GetSection`.
+  them. Read the configuration through `FathomHost.Options` or `GetSection`.
 
 - **A name that fits more than one device is refused.** `scope["core-1"]`, a typed read or write across a scope,
   `GetClients<T>()`, `SnapshotAsync` of a module, a CLI word and a PowerShell `-Target` used to pick one of the devices that
@@ -1635,7 +1663,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   applications, resilience) and takes no hosting dependency; `Fathom.Snmp.Hosting` holds the options graph, `AddSnmp`
   and keyed clients; `Fathom.Snmp.Environment` holds the tree, the plane, watches, policies, sinks and `AddFathom`. All
   three keep the `Fathom` namespace: reference `Fathom.Snmp.Environment` for everything you had before.
-  `FathomConfiguration.Build(...)` is now `FathomEnvironments.Build(...)`; the scope and target-node overloads of
+  `FathomConfig.Build(...)` is now `FathomEnvironments.Build(...)`; the scope and target-node overloads of
   `SnmpSnapshot` moved to `FathomSnapshots`; the `Resolve` and `Instance` extensions moved from `SnmpNaming` to `SnmpMibReferences`.
   `AddSnmpAgentX` adds SNMP (`AddSnmp()`), not the tree.
 - **The `AddSnmp*` verbs add SNMP, not the tree.** `AddSnmpAgent`, `AddSnmpNotificationReceiver`,
@@ -1649,8 +1677,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   or `services.AddSnmpTarget("bench", "10.9.0.5").AddDecorator(…)` (`ISnmpTargetBuilder`). Top-level targets are the
   `default` environment's, so they appear in the tree there. `AddSnmpClient<T>(name, address, configure)` takes the
   address instead of a profile delegate. `ISnmpChannelFactory.Create(name)` mints a channel to any declared target, and
-  AgentX `NotificationTargets` name targets. `FathomConfiguration.Targets(...)` (the static listing) is now
-  `FathomConfiguration.Declared(...)`, since `Targets` is the section.
+  AgentX `NotificationTargets` name targets. `FathomConfig.Targets(...)` (the static listing) is now
+  `FathomConfig.Declared(...)`, since `Targets` is the section.
 - **A keyed channel or module client is one view per name.** `[FromKeyedServices(name)] ISnmpChannel` and a keyed module
   client are now container singletons that follow the live configuration on every call (a reload that moves the device
   is followed by the instance you hold), not a transient minted per resolution. They own nothing; disposing one is
@@ -1659,7 +1687,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   SNMP's, so they now travel beside the target as `FathomTargetResilience` (`Breaker`, `Deadline`, `InFlight`, `Rate`,
   `Pipelines`); `SnmpTarget` keeps what RFC 3413 says of a target (address, version, credentials, timeout, retries).
   `FathomBreaker` moved from the Wire assembly to Core. A target node says its words as `node.Resilience`;
-  `FathomConfiguration.Settled(...)` gives each settled target beside its words; `ISnmpChannelFactory.Create`,
+  `FathomConfig.Settled(...)` gives each settled target beside its words; `ISnmpChannelFactory.Create`,
   `SnmpEngine.CreateChannel`, `FathomResilience.For/Wanted/Named` and `FathomRateLimits.AcquireAsync` take them. The
   configuration keys are unchanged. A channel profile's words no longer show on `channel.Target`.
 
@@ -1667,18 +1695,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   (`dc-a/rack-3`), not the innermost scope's name alone, so racks of one name under two sites are told apart; a
   predicate tests a whole path with `Scope == "hq/rack-1"` or a subtree with `InScope("hq")`.
 
-- **One way into the context, and the drive is gone.** `Set-FathomContext` takes a file (`-Path`) or a context piped in
-  (`New-FathomContext | Set-FathomContext`); its `-Properties` hashtable, `-Json` text and per-section key parameters
-  (`-Environments`, `-Watches`, `-Security`…) are removed, and so is `Import-FathomConfiguration` (use
-  `New-FathomContext -Path`) and the `Fathom:` drive (use `Get-SnmpTarget`, `Get-SnmpNeighbor`, `Get-SnmpArpEntry`,
+- **One way into the context, and the drive is gone.** `Set-FathomConfig` takes a file (`-Path`) or a context piped in
+  (`New-FathomConfig | Set-FathomConfig`); its `-Properties` hashtable, `-Json` text and per-section key parameters
+  (`-Environments`, `-Watches`, `-Security`…) are removed, and so is `Import-FathomConfig` (use
+  `New-FathomConfig -Path`) and the `Fathom:` drive (use `Get-SnmpTarget`, `Get-SnmpNeighbor`, `Get-SnmpArpEntry`,
   `Get-SnmpIdentity`). Each section is written with its noun cmdlets; one with no noun by its key path through the
   context, `$ctx['Receivers:traps:Bind'] = '127.0.0.1:0'`.
 
-- **`New-FathomConfiguration` is gone, and the `Add-*` cmdlets write the context.** The builder verbs no longer take or
+- **`New-FathomConfig` is gone, and the `Add-*` cmdlets write the context.** The builder verbs no longer take or
   pipe a `-Configuration` object: `Add-FathomEnvironment`, `Add-FathomScope`, `Add-SnmpTarget`, `Add-SnmpUser`,
-  `Add-FathomWatch`, `Add-FathomPolicy` and `Add-FathomSink` write the session's context (or `-Context`), and
-  `Set-SnmpIdentify` too. Start a new configuration with `New-FathomContext`, build it with the nouns, and write it with
-  `Save-FathomContext`. The unused-definition warning (1038) is now said once, when a definition becomes unused.
+  `Add-FathomWatch`, `Add-FathomPolicy` and `Add-FathomSink` write the session's context (or `-Config`), and
+  `Set-SnmpIdentify` too. Start a new configuration with `New-FathomConfig`, build it with the nouns, and write it with
+  `Save-FathomConfig`. The unused-definition warning (1038) is now said once, when a definition becomes unused.
 
 - **Targets are keyed by name.** A level's `Targets` is a map, not a list: `Targets: { core-1: { Address: 10.0.0.1 } }`.
   The key is the device's name, unique at its level, and its address when the row states none, so a device known by

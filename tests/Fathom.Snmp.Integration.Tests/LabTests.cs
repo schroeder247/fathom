@@ -18,52 +18,52 @@ public sealed class LabTests(ITestOutputHelper output)
     [LabFact]
     public async Task A_policy_and_the_root_branches_reach_every_swept_agent()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("lab", lab => lab
                 .WithInterval(TimeSpan.FromSeconds(3)).WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(0)
                 .Variable("system")                                                        // what every agent is asked
                 .Assign("lab-net")                                                         // a policy holds only where it is assigned
                 .Scope("net", scope => scope.Discover(Lab.Network)))                       // the Discover block names no community
             .Policy("lab-net", p => p.Where($"In(\"{Lab.Network}\")").Modify(set => { set.Community = Lab.Community; set.Retries = 1; }));
-        using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
+        using FathomHost fathom = FathomHost.From(configuration);
+        await fathom.StartAsync();
 
         // Every swept target took the policy's community and retries, and the root's one branch.
-        IFathomTargetNode anAgent = context.Environments.Targets[Lab.Agents[0]];
+        IFathomTargetNode anAgent = fathom.Environments.Targets[Lab.Agents[0]];
         Assert.Equal(Lab.Community, anAgent.Target.Community.Reveal());
         Assert.Equal(1, anAgent.Target.Retries);
         Assert.Equal(["1.3.6.1.2.1.1"], anAgent.Variables.Select(branch => branch.Branch.Oid.ToString()));
 
-        // And they answer, which they would not with the default community the configuration never states. Waited for
+        // And they answer, which they would not with the default community the config never states. Waited for
         // as asserted, agent by agent: the sweep also finds the legacy agent, so a count of six was reached once with
         // one of these still to answer.
         Assert.True(
-            await Eventually.TrueAsync(() => Lab.Agents.All(agent => context.Plane!.Current.Any(sample => sample.Target == agent))),
-            $"{context.Status}; answering: {string.Join(", ", context.Plane!.Current.Select(sample => sample.Target).Distinct())}");
-        output.WriteLine(context.Status.ToString());
-        await context.StopAsync();
+            await Eventually.TrueAsync(() => Lab.Agents.All(agent => fathom.Plane!.Current.Any(sample => sample.Target == agent))),
+            $"{fathom.Status}; answering: {string.Join(", ", fathom.Plane!.Current.Select(sample => sample.Target).Distinct())}");
+        output.WriteLine(fathom.Status.ToString());
+        await fathom.StopAsync();
     }
 
     [LabFact]
     public async Task A_sweep_of_the_lab_network_finds_exactly_the_agents()
     {
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig configuration = new FathomConfig()
             .Environment("sweep", sweep => sweep.WithInterval(TimeSpan.FromSeconds(3)).WithTimeout(TimeSpan.FromSeconds(1)).WithRetries(0)
                 .Scope("net", scope => scope.Discover(Lab.Network, d => d.Community = Lab.Community)))
             .Environment("sweep", e => e.Variable("sysName.0"));
-        using FathomContext context = FathomContext.From(configuration);
-        await context.StartAsync();
+        using FathomHost fathom = FathomHost.From(configuration);
+        await fathom.StartAsync();
 
-        Assert.True(await Eventually.TrueAsync(() => context.Status.Answering >= Lab.Agents.Count && context.Status.Ticks >= context.Status.Polls), context.Status.ToString());
-        output.WriteLine(context.Status.ToString());
-        HashSet<string> answering = [.. context.Plane!.Current.Select(sample => sample.Target!)];
+        Assert.True(await Eventually.TrueAsync(() => fathom.Status.Answering >= Lab.Agents.Count && fathom.Status.Ticks >= fathom.Status.Polls), fathom.Status.ToString());
+        output.WriteLine(fathom.Status.ToString());
+        HashSet<string> answering = [.. fathom.Plane!.Current.Select(sample => sample.Target!)];
         // The six that exist answered (and so did anything else started in the network for other facts, such as
         // the legacy agent); every other address in the sweep was asked and stayed silent.
         Assert.True(Lab.Agents.All(agent => answering.Contains(agent)), string.Join(", ", answering));
-        Assert.Equal(answering.Count, context.Status.Answering);
-        Assert.True(context.Status.Polls > context.Status.Answering, "a sweep asks every address in the network");
-        Assert.Equal(context.Status.Polls - context.Status.Answering, context.Status.Failures);
-        await context.StopAsync();
+        Assert.Equal(answering.Count, fathom.Status.Answering);
+        Assert.True(fathom.Status.Polls > fathom.Status.Answering, "a sweep asks every address in the network");
+        Assert.Equal(fathom.Status.Polls - fathom.Status.Answering, fathom.Status.Failures);
+        await fathom.StopAsync();
     }
 
     /// <summary>net-snmp's own <c>snmptrap</c> and <c>snmpinform</c>, from this namespace, into Fathom's receiver: the other implementation's bytes, and its verdict on the acknowledgement.</summary>

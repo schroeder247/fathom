@@ -24,11 +24,11 @@ public sealed partial class PrometheusLabTests(ITestOutputHelper output)
         output.WriteLine($"scraped {series.Count} series from {agent} through snmp_exporter");
 
         // Fathom's reading of the same table, after the scrape, so a counter has only moved forward.
-        using FathomContext context = FathomContext.From(Lab.Configuration());
-        await using ISnmpChannel channel = context.Channels.Create(context.Environments.Targets["agent-01"].Target);
+        using FathomHost fathom = FathomHost.From(Lab.Configuration());
+        await using ISnmpChannel channel = fathom.Channels.Create(fathom.Environments.Targets["agent-01"].Target);
         var walk = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in channel.WalkAsync(context.Mib.Reference("ifTable"))) walk.Add(sample);
-        SnmpTable table = SnmpTable.Shape(context.Mib, "ifTable", walk);
+        await foreach (SnmpVariableSample sample in channel.WalkAsync(fathom.Mib.Reference("ifTable"))) walk.Add(sample);
+        SnmpTable table = SnmpTable.Shape(fathom.Mib, "ifTable", walk);
         Assert.True(table.Count >= 1, "a container has at least a loopback interface");
 
         var mismatches = new List<string>();

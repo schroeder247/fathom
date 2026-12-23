@@ -10,21 +10,21 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Put an agent in the context: it serves from then on.
+Put an agent in the config: it serves from then on.
 
 ## SYNTAX
 
 ```
-Add-SnmpAgent [-Name] <String> [-Bind <String>] [-Serves <String>] [-SecurityLevel <SnmpSecurityLevel>] [-WriteUsers <String[]>] [-Community <String>] [-WriteCommunity <String>] [-EngineIdFile <String>] [-EngineId <String>] [-Concurrency <Int32>] [-Context <FathomContext>] [<CommonParameters>]
+Add-SnmpAgent [-Name] <String> [-Bind <String>] [-Serves <String>] [-SecurityLevel <SnmpSecurityLevel>] [-WriteUsers <String[]>] [-Community <String>] [-WriteCommunity <String>] [-EngineIdFile <String>] [-EngineId <String>] [-Concurrency <Int32>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Add-SnmpAgent puts an agent in the context's `Agents` section, and the context binds it at once: a running context follows its configuration, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers. An agent that cannot bind, its port taken or its recording unreadable, is an error, and the context is left as it was.
+Add-SnmpAgent puts an agent in the config's `Agents` section, and it is bound at once: a running config follows what is written into it, so the agent answers from the moment the command returns and stops when Remove-SnmpAgent takes it out. What it serves is a recording (-Serves), where it listens is -Bind, and who may read and write it are its communities and -WriteUsers. An agent that cannot bind, its port taken or its recording unreadable, is an error, and the config is left as it was.
 
-It serves v3 to the context's users (Add-SnmpUser) once it has an engine identity: -EngineIdFile mints one and keeps its count of starts, as RFC 3414 requires. -SecurityLevel is the least level it answers at, so an agent meant for v3 only says `AuthPriv` and v1 and v2c go unanswered.
+It serves v3 to the config's users (Add-SnmpUser) once it has an engine identity: -EngineIdFile mints one and keeps its count of starts, as RFC 3414 requires. -SecurityLevel is the least level it answers at, so an agent meant for v3 only says `AuthPriv` and v1 and v2c go unanswered.
 
-The item it writes carries the EndPoint the agent answers at, which is how a port 0 bind is found again. A name already in the context is an error; Set-SnmpAgent changes one.
+The item it writes carries the EndPoint the agent answers at, which is how a port 0 bind is found again. A name already in the config is an error; Set-SnmpAgent changes one.
 
 The lab the examples below run against is described in about_Fathom.
 
@@ -65,7 +65,7 @@ sysName.0 core-1
 ConnectionError
 ```
 
-The same recording served to the context's v3 user, signed and encrypted. A v2c read of it goes unanswered, because the agent's floor is AuthPriv.
+The same recording served to the config's v3 user, signed and encrypted. A v2c read of it goes unanswered, because the agent's floor is AuthPriv.
 
 ## PARAMETERS
 
@@ -220,17 +220,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```
@@ -246,7 +246,7 @@ An agent's name, from the Name property of a piped object.
 ## OUTPUTS
 
 ### Fathom.SnmpAgentOptions
-The agent as the context holds it, its communities withheld, with its Name, the EndPoint it answers at, and the Context it lives in.
+The agent as the config holds it, its communities withheld, with its Name, the EndPoint it answers at, and the Config it lives in.
 
 ## NOTES
 

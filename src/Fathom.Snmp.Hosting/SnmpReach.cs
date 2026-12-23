@@ -39,7 +39,7 @@ internal sealed record SnmpReach(
     /// <c>environment lab</c>, <c>scope lab/dc-a</c>, <c>target row</c>. Carried through <see cref="Over"/> beside the
     /// words themselves, so the cascade that settles a word is the one that remembers where it came from, and an
     /// operator asking why a device has a timeout reads the answer composition already reached
-    /// (<c>FathomContext.GetEffectiveSettings</c>). A word no level said has no entry: its origin is the default.
+    /// (<c>FathomHost.GetEffectiveSettings</c>). A word no level said has no entry: its origin is the default.
     /// </summary>
     public ImmutableDictionary<string, string> Origins { get; init; } = ImmutableDictionary<string, string>.Empty;
 

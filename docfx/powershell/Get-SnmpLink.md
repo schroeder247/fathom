@@ -15,14 +15,14 @@ The cables between the devices of a scope: every device's neighbours joined to t
 ## SYNTAX
 
 ```
-Get-SnmpLink [[-Scope] <string>] [-Context <FathomContext>] [<CommonParameters>]
+Get-SnmpLink [[-Scope] <string>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
 Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims: A (the port it was heard on), B (the port at the other end) and Source (`lldp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has no LLDP, contributes no links and the rest still do.
 
--Scope is a path in the context's tree: an environment (`lab`), a scope beneath it (`lab/dc-a`), or a target (`lab/dc-a/core-1`), which on its own has no other device to be cabled to. The whole context when not given.
+-Scope is a path in the config's tree: an environment (`lab`), a scope beneath it (`lab/dc-a`), or a target (`lab/dc-a/core-1`), which on its own has no other device to be cabled to. The whole config when not given.
 
 Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -84,7 +84,7 @@ Get-SnmpLink -Scope dc-a
 ```
 
 ```Output
-Get-SnmpLink: 'dc-a' is not an environment in the context; it declares lab
+Get-SnmpLink: 'dc-a' is not an environment in the config; it declares lab
 ```
 
 A path starts at an environment, and the error names the environments there are.
@@ -92,7 +92,7 @@ A path starts at an environment, and the error names the environments there are.
 ## PARAMETERS
 
 ### -Scope
-Where to look for links: a path in the context's tree from an environment down — `lab`, `lab/dc-a`, `lab/dc-a/core-1` (either slash). The whole context when not given, or given as `*` or `/`.
+Where to look for links: a path in the config's tree from an environment down — `lab`, `lab/dc-a`, `lab/dc-a/core-1` (either slash). The whole config when not given, or given as `*` or `/`.
 
 ```yaml
 Type: String
@@ -106,17 +106,17 @@ Accept pipeline input: False
 Accept wildcard characters: False
 ```
 
-### -Context
-The context to work in: one New-FathomContext made, or any other FathomContext. The session's context when not given. An item that carries a Context property binds it by name.
+### -Config
+The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.
 
 ```yaml
-Type: FathomContext
+Type: FathomHost
 Parameter Sets: (All)
 Aliases:
 
 Required: False
 Position: Named
-Default value: The session's context
+Default value: The session's config
 Accept pipeline input: True (ByPropertyName)
 Accept wildcard characters: False
 ```

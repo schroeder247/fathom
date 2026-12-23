@@ -2,21 +2,21 @@
   href: Fathom.md
 - name: about_Fathom
   href: about_Fathom.md
-- name: The context
+- name: The config
   items:
-    - name: Set-FathomContext
-      href: Set-FathomContext.md
-    - name: Get-FathomContext
-      href: Get-FathomContext.md
-    - name: New-FathomContext
-      href: New-FathomContext.md
-    - name: Save-FathomContext
-      href: Save-FathomContext.md
-    - name: Get-FathomConfiguration
-      href: Get-FathomConfiguration.md
+    - name: Set-FathomConfig
+      href: Set-FathomConfig.md
+    - name: Get-FathomConfig
+      href: Get-FathomConfig.md
+    - name: New-FathomConfig
+      href: New-FathomConfig.md
+    - name: Save-FathomConfig
+      href: Save-FathomConfig.md
+    - name: Test-FathomConfig
+      href: Test-FathomConfig.md
     - name: Get-FathomInForce
       href: Get-FathomInForce.md
-- name: The configuration, a noun at a time
+- name: The config, a noun at a time
   items:
     - name: Get-FathomEnvironment
       href: Get-FathomEnvironment.md
@@ -92,8 +92,8 @@
       href: Remove-SnmpAgent.md
     - name: Set-SnmpIdentify
       href: Set-SnmpIdentify.md
-    - name: Export-FathomConfiguration
-      href: Export-FathomConfiguration.md
+    - name: Export-FathomConfig
+      href: Export-FathomConfig.md
 - name: Read and write
   items:
     - name: Get-SnmpValue

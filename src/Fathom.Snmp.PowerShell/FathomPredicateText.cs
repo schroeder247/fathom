@@ -8,7 +8,7 @@ using System.Management.Automation.Language;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// <b>A scriptblock predicate, written as the grammar the configuration stores.</b> In the shell a predicate is a
+/// <b>A scriptblock predicate, written as the grammar the config stores.</b> In the shell a predicate is a
 /// scriptblock — <c>{ $_.Value -gt 90 -and $_.Target.Tags.role -eq 'core' }</c> — and in a file it is the text the SDK
 /// already compiles (<see cref="FathomPredicates"/>): <c>Value &gt; 90 &amp;&amp; Tag("role") == "core"</c>. This walks the
 /// scriptblock's own syntax tree (<see cref="System.Management.Automation.Language"/>, which the shell parsed already)
@@ -271,7 +271,7 @@ internal static class FathomPredicateText
 
 /// <summary>
 /// <b>A predicate parameter takes a scriptblock or the grammar's text.</b> A scriptblock is written as the text the
-/// configuration stores (<see cref="FathomPredicateText"/>); text is the grammar already, for whoever writes it directly.
+/// config stores (<see cref="FathomPredicateText"/>); text is the grammar already, for whoever writes it directly.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
 public sealed class PredicateTransformationAttribute : ArgumentTransformationAttribute

@@ -8,13 +8,13 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>The SDK's one health check</b>, registered by <c>AddFathom</c> under the name <c>fathom</c>: the configuration
-/// binds and the tree is composed (unhealthy otherwise); the data plane, when the configuration watches, has polled
+/// <b>The SDK's one health check</b>, registered by <c>AddFathom</c> under the name <c>fathom</c>: the config
+/// binds and the tree is composed (unhealthy otherwise); the data plane, when the config watches, has polled
 /// every target at least once (degraded until it has); every secret store answered when it was last read (degraded
 /// while one did not, what it gave before being in use). The host's publisher runs it on its period, the
 /// host's endpoint answers it — nothing here schedules or serves anything.
 /// </summary>
-public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> options, FathomEnvironments root, IServiceProvider plane) : IHealthCheck
+public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfig> options, FathomEnvironments root, IServiceProvider plane) : IHealthCheck
 {
     /// <summary>The name the check is registered under.</summary>
     public const string Name = "fathom";
@@ -22,19 +22,19 @@ public sealed class FathomHealthCheck(IOptionsMonitor<FathomConfiguration> optio
     /// <inheritdoc/>
     public Task<HealthCheckResult> CheckHealthAsync(HealthCheckContext context, CancellationToken cancellationToken = default)
     {
-        FathomConfiguration configuration;
+        FathomConfig configuration;
         try
         {
-            configuration = options.CurrentValue;                                                // binds and validates; a bad configuration throws here
+            configuration = options.CurrentValue;                                                // binds and validates; a bad config throws here
         }
         catch (OptionsValidationException invalid)
         {
-            return Task.FromResult(HealthCheckResult.Unhealthy("the configuration is invalid", invalid));
+            return Task.FromResult(HealthCheckResult.Unhealthy("the config is invalid", invalid));
         }
 
-        // A change that did not validate is not in force: the last good configuration is, and everything runs on it.
-        if (plane.GetService<IOptionsFactory<FathomConfiguration>>() is FathomOptionsFactory { Refused: { } refused })
-            return Task.FromResult(HealthCheckResult.Degraded("the configuration's latest change is invalid and was not taken; the last good configuration is in force", refused));
+        // A change that did not validate is not in force: the last good config is, and everything runs on it.
+        if (plane.GetService<IOptionsFactory<FathomConfig>>() is FathomOptionsFactory { Refused: { } refused })
+            return Task.FromResult(HealthCheckResult.Degraded("the config's latest change is invalid and was not taken; the last good config is in force", refused));
 
         var data = new Dictionary<string, object>(StringComparer.Ordinal)
         {

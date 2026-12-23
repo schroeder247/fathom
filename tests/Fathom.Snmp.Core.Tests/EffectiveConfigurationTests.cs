@@ -10,7 +10,7 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>The running configuration, and where each value came from.</b> A context answers two questions an operator
+/// <b>The running config, and where each value came from.</b> A host answers two questions an operator
 /// asks of a deployment that does not do what they expected: which value is in force for this key, and who said
 /// it (a file, the environment, a write in place, a default); and for one target, which level of the tree — or
 /// which policy — settled each of its words. Neither answer ever carries a secret.
@@ -45,10 +45,10 @@ public sealed class EffectiveConfigurationTests
         try
         {
             IConfigurationRoot root = new ConfigurationBuilder().AddJsonFile(path).AddEnvironmentVariables(prefix).Build();
-            await using FathomContext context = FathomContext.From(root);
-            context.Set("Environments:lab:Retries", 4);
+            await using FathomHost fathom = FathomHost.From(root);
+            fathom.Set("Environments:lab:Retries", 4);
 
-            Dictionary<string, FathomEffectiveValue> keys = context.GetEffectiveConfiguration().ToDictionary(entry => entry.Key, StringComparer.OrdinalIgnoreCase);
+            Dictionary<string, FathomEffectiveValue> keys = fathom.GetEffectiveConfig().ToDictionary(entry => entry.Key, StringComparer.OrdinalIgnoreCase);
 
             Assert.Equal(("00:00:10", $"file {path}"), (keys["Environments:lab:Interval"].Value, keys["Environments:lab:Interval"].Source));
             Assert.Equal(("00:00:02", "environment variables"), (keys["Environments:lab:Timeout"].Value, keys["Environments:lab:Timeout"].Source));
@@ -67,24 +67,24 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public async Task A_value_nobody_said_is_named_a_default()
     {
-        await using FathomContext context = FathomContext.From(new Hashtable
+        await using FathomHost fathom = FathomHost.From(new Hashtable
         {
             ["Policies"] = new Hashtable { ["core"] = new Hashtable { ["When"] = "Tag(\"role\") == \"core\"", ["Set"] = new Hashtable { ["Interval"] = "00:00:30" } } },
             ["Environments"] = new Hashtable { ["lab"] = new Hashtable { ["Policies"] = new object[] { "core" } } },
         });
 
-        FathomEffectiveValue effect = Assert.Single(context.GetEffectiveConfiguration(), entry => entry.Key == "Policies:core:Effect");
+        FathomEffectiveValue effect = Assert.Single(fathom.GetEffectiveConfig(), entry => entry.Key == "Policies:core:Effect");
 
         Assert.Equal(("Modify", "default"), (effect.Value, effect.Source));
     }
 
-    /// <summary>A context made from a graph, a dictionary or a hashtable names that as its source.</summary>
+    /// <summary>A host made from a graph, a dictionary or a hashtable names that as its source.</summary>
     [Fact]
     public async Task A_configuration_given_in_code_is_named_so()
     {
-        await using FathomContext context = FathomContext.From(new Hashtable { ["Environments"] = new Hashtable { ["lab"] = new Hashtable { ["Interval"] = "00:00:30" } } });
+        await using FathomHost fathom = FathomHost.From(new Hashtable { ["Environments"] = new Hashtable { ["lab"] = new Hashtable { ["Interval"] = "00:00:30" } } });
 
-        FathomEffectiveValue interval = Assert.Single(context.GetEffectiveConfiguration(), entry => entry.Key == "Environments:lab:Interval");
+        FathomEffectiveValue interval = Assert.Single(fathom.GetEffectiveConfig(), entry => entry.Key == "Environments:lab:Interval");
 
         Assert.Equal("code", interval.Source);
     }
@@ -98,7 +98,7 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public async Task A_targets_settled_words_name_their_origin_in_the_cascade()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("lab", lab => lab
                 .WithInterval(TimeSpan.FromSeconds(10)).WithTimeout(TimeSpan.FromSeconds(5))
                 .Assign("lldp", "pages")
@@ -108,7 +108,7 @@ public sealed class EffectiveConfigurationTests
             .Policy("lldp", p => p.Where("Tag(\"role\") == \"core\"").Append(add => add.WithTags("lldp=yes")))
             .Policy("pages", p => p.Where("Tag(\"role\") == \"core\"").Modify(set => set.WithMaxRepetitions(7))));
 
-        Dictionary<string, FathomEffectiveSetting> words = context.GetEffectiveSettings("core-1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
+        Dictionary<string, FathomEffectiveSetting> words = fathom.GetEffectiveSettings("core-1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
 
         Assert.Equal(("00:00:02", "scope lab/dc-a"), (words["Timeout"].Value, words["Timeout"].Origin));
         Assert.Equal(("***", "scope lab/dc-a"), (words["Community"].Value, words["Community"].Origin));
@@ -129,20 +129,20 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public async Task A_discovered_target_is_settled_with_the_discovery_as_its_origin()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
             .WithTimeout(TimeSpan.FromSeconds(5))
             .Scope("branch", branch => branch.Discover("10.99.7.0/30", d => { d.Community = "sweep-s3cret"; d.WithTags("candidate"); }))));
-        await context.StartAsync();
-        Assert.True(await Eventually.TrueAsync(() => context.Environments.Targets.Count == 2), "the sweep did not resolve");
+        await fathom.StartAsync();
+        Assert.True(await Eventually.TrueAsync(() => fathom.Environments.Targets.Count == 2), "the sweep did not resolve");
 
-        Dictionary<string, FathomEffectiveSetting> words = context.GetEffectiveSettings("10.99.7.1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
+        Dictionary<string, FathomEffectiveSetting> words = fathom.GetEffectiveSettings("10.99.7.1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
 
         Assert.Equal("lab/branch/10.99.7.1", words["Path"].Value);
         Assert.Equal("discovery 10.99.7.0/30", words["Address"].Origin);
         Assert.Equal(("***", "discovery 10.99.7.0/30"), (words["Community"].Value, words["Community"].Origin));
         Assert.Equal(("00:00:05", "environment lab"), (words["Timeout"].Value, words["Timeout"].Origin));
         Assert.Equal("discovery 10.99.7.0/30", words["Tags:candidate"].Origin);
-        await context.StopAsync();
+        await fathom.StopAsync();
     }
 
     /// <summary>
@@ -162,10 +162,10 @@ public sealed class EffectiveConfigurationTests
                     "Variables": [ { "Name": "ports", "Objects": [ "ifOperStatus" ], "Interval": "00:00:15" } ],
                     "Targets": { "t1": { "Address": "127.0.0.1:20601" } } } } } }
             """;
-        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)));
+        await using FathomHost fathom = FathomHost.From(FathomConfig.Bind(Section(Json)));
 
-        FathomInForce ports = Assert.Single(context.Environments.Targets["t1"].InForce, entry => entry.Name == "ports");
-        FathomEffectiveSetting pulled = context.GetEffectiveSettings("t1").Single(setting => setting.Setting == "Variables:ifOperStatus");
+        FathomInForce ports = Assert.Single(fathom.Environments.Targets["t1"].InForce, entry => entry.Name == "ports");
+        FathomEffectiveSetting pulled = fathom.GetEffectiveSettings("t1").Single(setting => setting.Setting == "Variables:ifOperStatus");
 
         Assert.Equal((TimeSpan.FromSeconds(2), "policy fast"), (ports.Interval, ports.IntervalBy));
         Assert.Equal("every 00:00:02 (policy fast; the variable says every 00:00:15)", pulled.Value);
@@ -187,9 +187,9 @@ public sealed class EffectiveConfigurationTests
                     "Policies": [ "cisco-v3" ],
                     "Targets": { "c1": { "Address": "10.0.0.1", "Tags": { "vendor": "cisco" } } } } } } }
             """;
-        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)));
+        await using FathomHost fathom = FathomHost.From(FathomConfig.Bind(Section(Json)));
 
-        Dictionary<string, FathomEffectiveSetting> words = context.GetEffectiveSettings("c1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
+        Dictionary<string, FathomEffectiveSetting> words = fathom.GetEffectiveSettings("c1").ToDictionary(setting => setting.Setting, StringComparer.Ordinal);
 
         Assert.Equal(("V3", "policy cisco-v3"), (words["Version"].Value, words["Version"].Origin));
         Assert.Equal("not used: v3 as netops (policy cisco-v3)", words["Community"].Origin);
@@ -209,18 +209,18 @@ public sealed class EffectiveConfigurationTests
                     "hq":  { "Targets": { "rtr-1": { "Address": "10.0.0.1" } } },
                     "nyc": { "Targets": { "rtr-1": { "Address": "10.0.1.1" } } } } } } } }
             """;
-        await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(Json)), services => services.AddLogging(logging => logging.AddFakeLogging()));
+        await using FathomHost fathom = FathomHost.From(FathomConfig.Bind(Section(Json)), services => services.AddLogging(logging => logging.AddFakeLogging()));
 
-        InvalidOperationException indexed = Assert.Throws<InvalidOperationException>(() => context.Environments.Targets["rtr-1"]);
+        InvalidOperationException indexed = Assert.Throws<InvalidOperationException>(() => fathom.Environments.Targets["rtr-1"]);
         Assert.Contains("hq", indexed.Message, StringComparison.Ordinal);
         Assert.Contains("nyc", indexed.Message, StringComparison.Ordinal);
-        Assert.False(context.Environments.Targets.TryGetValue("rtr-1", out _));
+        Assert.False(fathom.Environments.Targets.TryGetValue("rtr-1", out _));
 
-        KeyNotFoundException asked = Assert.Throws<KeyNotFoundException>(() => context.GetEffectiveSettings("rtr-1").ToList());
+        KeyNotFoundException asked = Assert.Throws<KeyNotFoundException>(() => fathom.GetEffectiveSettings("rtr-1").ToList());
         Assert.Contains("corp/nyc/rtr-1", asked.Message, StringComparison.Ordinal);
-        Assert.Equal("10.0.1.1:161", context.GetEffectiveSettings("corp/nyc/rtr-1").Single(setting => setting.Setting == "Address").Value);
+        Assert.Equal("10.0.1.1:161", fathom.GetEffectiveSettings("corp/nyc/rtr-1").Single(setting => setting.Setting == "Address").Value);
 
-        FakeLogRecord said = Assert.Single(context.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1039);
+        FakeLogRecord said = Assert.Single(fathom.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), r => r.Id.Id == 1039);
         Assert.Equal(LogLevel.Warning, said.Level);
         Assert.Contains("corp/hq/rtr-1 and corp/nyc/rtr-1", said.Message, StringComparison.Ordinal);
     }
@@ -248,8 +248,8 @@ public sealed class EffectiveConfigurationTests
     {
         Exception refused = await Assert.ThrowsAnyAsync<Exception>(async () =>
         {
-            await using FathomContext context = FathomContext.From(FathomConfiguration.Bind(Section(json)));
-            _ = context.Environments.Targets.Count;
+            await using FathomHost fathom = FathomHost.From(FathomConfig.Bind(Section(json)));
+            _ = fathom.Environments.Targets.Count;
         });
 
         Assert.True(refused.Message.Contains(said, StringComparison.Ordinal), refused.ToString());
@@ -262,9 +262,9 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public async Task A_target_nobody_declares_is_refused_naming_the_declared_ones()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("core-1", "10.0.0.1")));
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", "10.0.0.1")));
 
-        KeyNotFoundException refused = Assert.Throws<KeyNotFoundException>(() => context.GetEffectiveSettings("core-9"));
+        KeyNotFoundException refused = Assert.Throws<KeyNotFoundException>(() => fathom.GetEffectiveSettings("core-9"));
 
         Assert.Contains("core-1", refused.Message, StringComparison.Ordinal);
     }
@@ -273,14 +273,14 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public async Task No_secret_leaves_in_either_view()
     {
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .AddUser("ops", Fathom.Snmp.AuthProtocol.HmacSha1, "auth-s3cret-pass")
             .Environment("lab", lab => lab.WithCommunity("file-s3cret").Target("core-1", "10.0.0.1", row => row.WithCommunity("row-s3cret")))
             .Agent("sim", agent => agent.WithBind("127.0.0.1:0").WithWriteCommunity("row-s3cret")));
 
         IEnumerable<string?> seen = [
-            .. context.GetEffectiveConfiguration().Select(entry => entry.Value),
-            .. context.GetEffectiveSettings("core-1").Select(setting => setting.Value),
+            .. fathom.GetEffectiveConfig().Select(entry => entry.Value),
+            .. fathom.GetEffectiveSettings("core-1").Select(setting => setting.Value),
         ];
 
         Assert.DoesNotContain(seen, value => Secrets.Any(secret => value?.Contains(secret, StringComparison.Ordinal) == true));
@@ -309,16 +309,16 @@ public sealed class EffectiveConfigurationTests
                     ["Fathom:Environments:lab:Targets:core-1:Community"] = "from-the-environment",
                     ["Fathom:Security:Users:0:AuthPassword"] = "a-passphrase-from-the-environment",
                 }).Build();
-            await using FathomContext context = FathomContext.From(root);
-            context.Set(new Dictionary<string, object?>
+            await using FathomHost fathom = FathomHost.From(root);
+            fathom.Set(new Dictionary<string, object?>
             {
                 ["Environments:lab:Targets:core-2:Community"] = "written-here",
                 ["Environments:lab:Interval"] = "00:00:30",
                 ["Security:Users:1:Name"] = "second",
             });
 
-            FathomConfiguration view = context.GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere);
-            string saved = FathomConfiguration.ToJson(view);
+            FathomConfig view = fathom.GetConfigToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere);
+            string saved = FathomConfig.ToJson(view);
 
             Assert.DoesNotContain("from-the-environment", saved, StringComparison.Ordinal);
             Assert.Contains("written-here", saved, StringComparison.Ordinal);
@@ -336,16 +336,16 @@ public sealed class EffectiveConfigurationTests
         }
     }
 
-    /// <summary>A context made from code follows nothing: it is its own source, and saves whole.</summary>
+    /// <summary>A host made from code follows nothing: it is its own source, and saves whole.</summary>
     [Fact]
-    public async Task A_context_that_follows_nothing_saves_whole()
+    public async Task A_host_that_follows_nothing_saves_whole()
     {
-        await using FathomContext context = FathomContext.From(new Dictionary<string, object?>
+        await using FathomHost fathom = FathomHost.From(new Dictionary<string, object?>
         {
             ["Targets"] = new Dictionary<string, object?> { ["core-1"] = new Dictionary<string, object?> { ["Address"] = "10.0.0.1", ["Community"] = "mine" } },
         });
 
-        Assert.Contains("\"mine\"", FathomConfiguration.ToJson(context.GetConfigurationToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)), StringComparison.Ordinal);
+        Assert.Contains("\"mine\"", FathomConfig.ToJson(fathom.GetConfigToSave(out IReadOnlyList<FathomEffectiveValue> elsewhere)), StringComparison.Ordinal);
         Assert.Empty(elsewhere);
     }
 
@@ -353,10 +353,10 @@ public sealed class EffectiveConfigurationTests
     [Fact]
     public void A_whole_number_is_a_whole_number_in_the_dictionary()
     {
-        var configuration = new FathomConfiguration();
+        var configuration = new FathomConfig();
         configuration.Environments["lab"] = new FathomEnvironmentOptions { Retries = 1 };
 
-        var lab = (IReadOnlyDictionary<string, object?>)((IReadOnlyDictionary<string, object?>)FathomConfiguration.ToDictionary(configuration)["Environments"]!)["lab"]!;
+        var lab = (IReadOnlyDictionary<string, object?>)((IReadOnlyDictionary<string, object?>)FathomConfig.ToDictionary(configuration)["Environments"]!)["lab"]!;
 
         Assert.Equal(1L, Assert.IsType<long>(lab["Retries"]));
     }

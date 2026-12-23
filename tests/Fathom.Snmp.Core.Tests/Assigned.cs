@@ -9,7 +9,7 @@ namespace Fathom.Core.Tests;
 /// </summary>
 internal static class Assigned
 {
-    public static FathomConfiguration Everywhere(this FathomConfiguration configuration)
+    public static FathomConfig Everywhere(this FathomConfig configuration)
     {
         var named = new HashSet<string>(StringComparer.Ordinal);
         foreach (FathomEnvironmentOptions environment in configuration.Environments.Values) Collect(environment, named);

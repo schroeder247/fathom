@@ -226,11 +226,11 @@ public sealed class BuilderTests
     {
         var services = new ServiceCollection();
         services.AddSnmp(configuration => configuration
-            .Environment(FathomConfiguration.DefaultEnvironment, held => held.Target("core-1", "127.0.0.1:16102"))
+            .Environment(FathomConfig.DefaultEnvironment, held => held.Target("core-1", "127.0.0.1:16102"))
             .Target("core-1", "127.0.0.1:16103"));
         await using ServiceProvider provider = services.BuildServiceProvider();
 
-        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<FathomConfiguration>>().Value);
+        InvalidOperationException refused = Assert.Throws<InvalidOperationException>(() => provider.GetRequiredService<IOptions<FathomConfig>>().Value);
 
         Assert.Contains("Fathom:Targets:core-1", refused.Message, StringComparison.Ordinal);
     }
@@ -243,7 +243,7 @@ public sealed class BuilderTests
         await using ServiceProvider provider = services.BuildValidated();
 
         Assert.Equal("traps", receiver.Name);
-        Assert.Equal("127.0.0.1:0", provider.GetRequiredService<IOptions<FathomConfiguration>>().Value.Receivers["traps"].Bind);
+        Assert.Equal("127.0.0.1:0", provider.GetRequiredService<IOptions<FathomConfig>>().Value.Receivers["traps"].Bind);
     }
 
     private sealed class Marked(ISnmpChannel inner) : SnmpChannelDecorator(inner);

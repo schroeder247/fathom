@@ -2,13 +2,13 @@
 # 5. SNMPv3
 
 SNMPv3 replaces the community with a **user**: a name, an authentication protocol and passphrase, and
-optionally a privacy protocol and passphrase. In Fathom a user is a word in the configuration's `Security`
-section, and a target names it — so a v3 target is a target in the context, never an address with
+optionally a privacy protocol and passphrase. In Fathom a user is a word in the config's `Security`
+section, and a target names it — so a v3 target is a target in the config, never an address with
 credentials on the call.
 
 ## Prerequisites
 
-- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's context is
+- The lab from [step 0](00-install-and-lab-agent.md) is running, and the session's config is
   `./samples/Lab/lab.yaml`.
 - The lab's switches speak v1 and v2c only, so this step serves a v3 agent of its own from the prompt, from
   a recording of core-1.
@@ -21,11 +21,11 @@ credentials on the call.
 | authNoPriv | `Auth` + `AuthPassword` | every message signed; a forged or replayed one is dropped |
 | authPriv | both passphrases | signed and encrypted |
 
-Privacy without authentication is not a level RFC 3414 has, and the configuration refuses a user shaped that way.
+Privacy without authentication is not a level RFC 3414 has, and the config refuses a user shaped that way.
 
 ## The user
 
-`Add-SnmpUser` puts a user in the context's `Security.Users`, in place beside the lab's two switches; the
+`Add-SnmpUser` puts a user in the config's `Security.Users`, in place beside the lab's two switches; the
 agent below serves it, and the target after that reads as it. A passphrase is a secure string, so it is never
 text in the shell's history or a transcript: at a prompt it comes from `Read-Host -AsSecureString` or a vault,
 and this page builds its own from text only so that it runs unattended:
@@ -46,7 +46,7 @@ PrivPassword : ***
 
 ## Serve a v3 agent
 
-An agent is a section of the context too. `Add-SnmpAgent` puts one in and it serves from then on: what it
+An agent is a section of the config too. `Add-SnmpAgent` puts one in and it serves from then on: what it
 serves is a recording (here core-1's `system` group, read over v2c), `-Bind` is where it listens (port 0 takes
 any free one), and `-EngineIdFile` is where its engine identity is minted once and kept, with the count of its
 starts that v3's replay protection rests on. `-SecurityLevel AuthPriv` is the least it answers at: signed and
@@ -91,7 +91,7 @@ The agent answers with core-1's values, because those are what it serves. The fi
 engine (its id, boots and time) and the rest were signed and encrypted; `core-1` beside it is still v2c. The credential is sealed in every view:
 
 ```powershell
-(Get-FathomContext).Environments.Targets['core-1-v3'].Target.User | Format-List
+(Get-FathomConfig).Environments.Targets['core-1-v3'].Target.User | Format-List
 ```
 
 ```Output
@@ -157,16 +157,16 @@ can carry keys instead of passphrases (`AuthKey`, `PrivKey`), so no passphrase i
 
 A known user with the wrong passphrase is answered with a `usmStatsWrongDigests` report — RFC 3414 has the
 engine say that the digest did not verify — so it reads as a refused credential, not a dead agent. The agent
-serves the session context's users, so the wrong passphrase goes in a second context, made beside it with
-`New-FathomContext` and named with `-Context`, the way a manager elsewhere would hold its own:
+serves the session config's users, so the wrong passphrase goes in a second config, made beside it with
+`New-FathomConfig` and named with `-Config`, the way a manager elsewhere would hold its own:
 
 ```powershell
-$other = New-FathomContext
+$other = New-FathomConfig
 $wrong = ConvertTo-SecureString -String 'wrong-pass-2026' -AsPlainText -Force
-Add-SnmpUser -Context $other -Name operator -Auth HmacSha256 -AuthPassword $wrong -Priv Aes128 -PrivPassword $priv | Out-Null
-Add-FathomEnvironment -Context $other -Name lab -Timeout 1s | Out-Null
-Add-SnmpTarget -Context $other -Name core-1-v3 -Address $agent.EndPoint.ToString() -Environment lab -Version V3 -User operator | Out-Null
-Get-SnmpValue -Context $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
+Add-SnmpUser -Config $other -Name operator -Auth HmacSha256 -AuthPassword $wrong -Priv Aes128 -PrivPassword $priv | Out-Null
+Add-FathomEnvironment -Config $other -Name lab -Timeout 1s | Out-Null
+Add-SnmpTarget -Config $other -Name core-1-v3 -Address $agent.EndPoint.ToString() -Environment lab -Version V3 -User operator | Out-Null
+Get-SnmpValue -Config $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable failed -ErrorAction SilentlyContinue
 $failed.CategoryInfo.Category
 $failed.Exception.GetType().Name
 ```
@@ -180,9 +180,9 @@ A user the engine does not know is a `usmStatsUnknownUserNames` report, which ar
 `SnmpAuthenticationException` too:
 
 ```powershell
-Add-SnmpUser -Context $other -Name nobody -Auth HmacSha256 -AuthPassword $wrong | Out-Null
-Set-SnmpTarget -Context $other -Name core-1-v3 -User nobody | Out-Null
-Get-SnmpValue -Context $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
+Add-SnmpUser -Config $other -Name nobody -Auth HmacSha256 -AuthPassword $wrong | Out-Null
+Set-SnmpTarget -Config $other -Name core-1-v3 -User nobody | Out-Null
+Get-SnmpValue -Config $other -Target core-1-v3 -Object sysName -Timeout 1s -ErrorVariable refused -ErrorAction SilentlyContinue
 $refused.CategoryInfo.Category
 $refused.Exception.GetType().Name
 ```
@@ -197,15 +197,15 @@ The categories are the ones [about_Fathom](../../powershell/about_Fathom.md) lis
 
 ## Clean up
 
-Take the agent out, which closes its socket, and point the session at the lab's own configuration again:
+Take the agent out, which closes its socket, and point the session at the lab's own config again:
 
 ```powershell
 Remove-SnmpAgent -Name lab-v3 -Confirm:$false -WarningAction SilentlyContinue
-Set-FathomContext -Path ./samples/Lab/lab.yaml
+Set-FathomConfig -Path ./samples/Lab/lab.yaml
 ```
 
 ## Next steps
 
 - [6. Traps and informs](06-traps.md)
-- Reference: [Set-FathomContext](../../powershell/Set-FathomContext.md); the `Security` section: [Configuration file](../reference/config-file.md)
+- Reference: [Set-FathomConfig](../../powershell/Set-FathomConfig.md); the `Security` section: [Config file](../reference/config-file.md)
 - The same in C#: [SNMPv3](../how-to/snmpv3.md) · [Credentials at scale](../how-to/credentials-at-scale.md)

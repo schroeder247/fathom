@@ -7,11 +7,11 @@ using Fathom.Snmp;
 namespace Fathom.Cli;
 
 /// <summary>
-/// <b><c>fathom trap</c> and <c>fathom traps</c>: notifications, sent and heard.</b> The sender is the context's own
+/// <b><c>fathom trap</c> and <c>fathom traps</c>: notifications, sent and heard.</b> The sender is the host's own
 /// (<see cref="ISnmpNotificationSenderFactory"/>), reached with the same words every read takes -- community, version,
-/// v3 user -- and the receiver the context's too (<see cref="ISnmpNotificationReceiverFactory"/>): a configuration's
+/// v3 user -- and the receiver the host's too (<see cref="ISnmpNotificationReceiverFactory"/>): a config's
 /// <c>Receivers:</c>, or the one <c>--listen</c> describes, which acknowledges each inform and speaks v3 for the users
-/// the configuration's <c>Security:</c> declares. Net-SNMP's <c>snmptrap</c> and <c>snmptrapd</c>, in one tool.
+/// the config's <c>Security:</c> declares. Net-SNMP's <c>snmptrap</c> and <c>snmptrapd</c>, in one tool.
 /// </summary>
 internal sealed partial class CliApp
 {
@@ -57,7 +57,7 @@ internal sealed partial class CliApp
 
         SnmpTarget manager = await reach.ManagerAsync(parse.GetRequiredValue(_syntax.Manager), cancellationToken).ConfigureAwait(false);
         bool inform = parse.GetValue(_syntax.Inform);
-        ISnmpNotificationSender sender = reach.Context.Senders.Create(manager);
+        ISnmpNotificationSender sender = reach.Fathom.Senders.Create(manager);
         SnmpNotification notification = (inform ? sender.Inform(identity) : sender.Trap(identity)).Add(payload).Build();
         if (!await sender.SendAsync(notification, cancellationToken).ConfigureAwait(false))
         {
@@ -71,34 +71,34 @@ internal sealed partial class CliApp
 
     /// <summary>
     /// <c>traps</c>: every notification the receiver hears, a record each, written as it arrives -- until Ctrl-C, or until
-    /// <c>--first</c> have. The receiver is the configuration's (the one it declares, or the one named), or the one
+    /// <c>--first</c> have. The receiver is the config's (the one it declares, or the one named), or the one
     /// <c>--listen</c> describes; with neither it listens where a manager does, on port 162 of every address.
     /// </summary>
     internal Task<int> TrapsAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        ICollection<string> declared = reach.Context.Options.Receivers.Keys;
+        ICollection<string> declared = reach.Fathom.Options.Receivers.Keys;
         string? named = parse.GetValue(_syntax.Receiver);
         string? listen = parse.GetValue(_syntax.TrapListen);
         string name = named ?? declared.Count switch
         {
             0 => "traps",
             1 => declared.Single(),
-            _ => throw new ArgumentException($"the configuration declares {declared.Count} receivers ({string.Join(", ", declared.Order(StringComparer.OrdinalIgnoreCase))}): say which, fathom traps <receiver>"),
+            _ => throw new ArgumentException($"the config declares {declared.Count} receivers ({string.Join(", ", declared.Order(StringComparer.OrdinalIgnoreCase))}): say which, fathom traps <receiver>"),
         };
-        // The command line's address is the receiver's Bind, written into the context as any key is: the receiver it
-        // opens is the configuration's with that one word changed, its buffer and v3 engine as declared.
-        if (listen is not null) reach.Context.Set($"Receivers:{name}:Bind", listen);
-        else if (named is null && declared.Count == 0) reach.Context.Set($"Receivers:{name}:Bind", $"0.0.0.0:{CliReach.NotificationPort}");
+        // The command line's address is the receiver's Bind, written into the host as any key is: the receiver it
+        // opens is the config's with that one word changed, its buffer and v3 engine as declared.
+        if (listen is not null) reach.Fathom.Set($"Receivers:{name}:Bind", listen);
+        else if (named is null && declared.Count == 0) reach.Fathom.Set($"Receivers:{name}:Bind", $"0.0.0.0:{CliReach.NotificationPort}");
 
         ISnmpNotificationReceiver receiver;
         try
         {
-            receiver = reach.Context.Receivers.Create(name);
+            receiver = reach.Fathom.Receivers.Create(name);
         }
         catch (SocketException refused)
         {
             // The two an operator causes: a port another program (snmptrapd) holds, and port 162 without the privilege.
-            return await FailedAsync(CliExit.Failed, $"cannot listen at {listen ?? reach.Context.Options.Receivers[name].Bind}: {CliExit.Describe(refused)} --listen says where (0.0.0.0:162 when omitted).").ConfigureAwait(false);
+            return await FailedAsync(CliExit.Failed, $"cannot listen at {listen ?? reach.Fathom.Options.Receivers[name].Bind}: {CliExit.Describe(refused)} --listen says where (0.0.0.0:162 when omitted).").ConfigureAwait(false);
         }
 
         int? first = parse.GetValue(_syntax.First);

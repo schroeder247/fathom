@@ -6,8 +6,8 @@ schedule.
 
 ## Prerequisites
 
-A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
-configuration and context blocks, which make `context` and `environment`: dc-a every 5 s, its
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
+config and host blocks, which make `fathom` and `environment`: dc-a every 5 s, its
 ifTable branch every 2 s, dc-b inheriting 10 s. The last section writes to a log, which needs one package,
 `dotnet add package Microsoft.Extensions.Logging.Console`, and these lines at the top:
 
@@ -108,8 +108,8 @@ Output:
 filtered core-2 ifInOctets.1 = 18162
 ```
 
-In a configuration, the levels' `Variables` are this plane — what every target beneath pulls — started with the
-host and handed to every consumer that asks (`context.Plane`, or `FathomDataPlane` from the container). A watch is
+In a config, the levels' `Variables` are this plane — what every target beneath pulls — started with the
+host and handed to every consumer that asks (`fathom.Plane`, or `FathomDataPlane` from the container). A watch is
 a named view of it that polls nothing: its `Where` narrows the samples, it feeds the sinks it names, and its
 `Rules` log a matching sample at a level, a `LogLevel` from `Microsoft.Extensions.Logging`. Both are said in code
 or in the file:
@@ -118,7 +118,7 @@ or in the file:
 
 <!-- snippet: tutorial-watch-rules -->
 ```csharp
-FathomConfiguration watched = new FathomConfiguration()
+FathomConfig watched = new FathomConfig()
     .Environment("lab", lab => lab.WithCommunity("public")
         .Variable("ifOperStatus.1", port => port.WithInterval(TimeSpan.FromMilliseconds(500)))   // port 1: this rule is about one row
         .Scope("dc-b", dc => dc.Target("edge-1", "127.0.0.1:17163")))
@@ -152,13 +152,13 @@ Fathom:
 
 ---
 
-`StartAsync` starts what the configuration declares: the polls, and the rules over them. A context you only read from
+`StartAsync` starts what the config declares: the polls, and the rules over them. A host you only read from
 needs no start, so without this line the rule never runs. A host started with `AddFathom()` in it does this for you. A rule
-speaks through the log, so the context is given one that writes to the console:
+speaks through the log, so the host is given one that writes to the console:
 
 <!-- snippet: tutorial-watch-start -->
 ```csharp
-await using FathomContext watching = FathomContext.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
+await using FathomHost watching = FathomHost.From(watched, services => services.AddLogging(logging => logging.AddConsole()));
 await watching.StartAsync();                 // the polls begin, and the rules with them
 await Task.Delay(TimeSpan.FromSeconds(1));   // a service runs until it is stopped; this program, for a second
 ```
@@ -172,4 +172,4 @@ warn: Fathom.Rules[1010]
 
 ## Next steps
 
-[6. Configure from a file](06-configure-from-a-file.md): the same configuration, as a file.
+[6. Configure from a file](06-configure-from-a-file.md): the same config, as a file.

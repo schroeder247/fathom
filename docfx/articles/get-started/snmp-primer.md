@@ -90,7 +90,7 @@ SNMP ends at one device. Fathom's own vocabulary starts where you have many:
 | **scope**, **environment** | a named group of targets, and the settings they share |
 | **variable** | what to pull from the targets beneath a level, and how often |
 | **watch** | a subscription to what the variables pull: a filter, rules, and where the results go |
-| **context** | the running root that holds all of the above, built from one configuration |
+| **host** | the running root that holds all of the above, built from one config |
 
 Every other word is in the [glossary](../reference/glossary.md).
 

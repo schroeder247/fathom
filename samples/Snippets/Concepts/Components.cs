@@ -73,37 +73,37 @@ internal static class Components
     }
 
     [ConfigurationExample("components-tree")]
-    public static FathomConfiguration Tree()
+    public static FathomConfig Tree()
     {
         #region components-tree
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1").Target("core-2", "10.0.0.2")));
         #endregion
-        return configuration;
+        return config;
     }
 
-    public static async Task TreeContextAsync(FathomConfiguration configuration)
+    public static async Task TreeContextAsync(FathomConfig config)
     {
-        #region components-tree-context
-        await using FathomContext context = FathomContext.From(configuration);
-        Console.WriteLine(context.Environments.Targets.Count);           // prints: 2
-        Console.WriteLine(context.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
+        #region components-tree-host
+        await using FathomHost fathom = FathomHost.From(config);
+        Console.WriteLine(fathom.Environments.Targets.Count);           // prints: 2
+        Console.WriteLine(fathom.Environments["lab"]["dc-a"]["core-1"].Target.Name);   // prints: core-1
         #endregion
     }
 
-    public static async Task MonitorAsync(FathomContext context, SnmpMib mib)
+    public static async Task MonitorAsync(FathomHost fathom, SnmpMib mib)
     {
         #region components-monitor
-        await using FathomMonitor monitor = context.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
+        await using FathomMonitor monitor = fathom.Environments.Watch(new FathomPollPlan([mib.Reference("sysUpTime")], TimeSpan.FromSeconds(10)));
         await foreach (SnmpVariableSample sample in monitor)
             Console.WriteLine($"{sample.Target}: {sample.Object.Name} = {sample.Value}");   // prints: core-1: sysUpTimeInstance = 00:00:42
         #endregion
     }
 
-    public static async Task PlaneAsync(FathomContext context, SnmpMib mib)
+    public static async Task PlaneAsync(FathomHost fathom, SnmpMib mib)
     {
         #region components-plane
-        await using var plane = new FathomDataPlane(context.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
+        await using var plane = new FathomDataPlane(fathom.Environments, new FathomPollPlan([mib.Reference("ifOperStatus")], TimeSpan.FromSeconds(30)));
         await foreach (SnmpVariableSample down in plane.Where("Value == 2"))
             Console.WriteLine($"{down.Target}: {down.Object.Name} is down");
         #endregion

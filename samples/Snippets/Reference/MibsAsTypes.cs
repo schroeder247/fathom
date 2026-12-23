@@ -51,15 +51,15 @@ internal static class MibsAsTypes
         #endregion
     }
 
-    public static async Task ScopeReadsAsync(FathomContext context, IFathomScope site)
+    public static async Task ScopeReadsAsync(FathomHost fathom, IFathomScope site)
     {
         #region mibs-as-types-scope-reads
-        IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
+        IReadOnlyDictionary<string, string> names = await fathom.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
         IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.GetAsync(IfMib.IfTable);
         #endregion
     }
 
-    public static async Task SnapshotAsync(IFathomTargetNode core1, FathomContext context)
+    public static async Task SnapshotAsync(IFathomTargetNode core1, FathomHost fathom)
     {
         #region mibs-as-types-snapshot
         IfMib.Snapshot ifMib = await core1.GetAsync<IfMib.Snapshot>();
@@ -69,7 +69,7 @@ internal static class MibsAsTypes
         IpMib.Snapshot ipMib = await core1.GetAsync<IpMib.Snapshot>();
         var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
 
-        IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
+        IReadOnlyDictionary<string, IfMib.Snapshot> site = await fathom.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
         #endregion
     }
 
@@ -84,7 +84,7 @@ internal static class MibsAsTypes
     public static void ClientServices(IServiceCollection services)
     {
         #region mibs-as-types-client-services
-        services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the configuration declares, by its name
+        services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the config declares, by its name
         services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")                // one declared here: Targets:bench
             .AddDecorator(channel => channel.AsReadOnly());
         #endregion
@@ -97,10 +97,10 @@ internal static class MibsAsTypes
     }
     #endregion
 
-    public static async Task<int?> ConformanceAsync(FathomContext context)
+    public static async Task<int?> ConformanceAsync(FathomHost fathom)
     {
         #region mibs-as-types-conformance
-        IFathomTargetNode core = context.Environments.Targets["core-1"];
+        IFathomTargetNode core = fathom.Environments.Targets["core-1"];
         bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
         if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
             return await interfaces.GetIfNumberAsync();
@@ -108,18 +108,18 @@ internal static class MibsAsTypes
         return compliant ? 0 : null;
     }
 
-    public static AcmeFanMib.Client ClientFromTheTree(FathomContext context)
+    public static AcmeFanMib.Client ClientFromTheTree(FathomHost fathom)
     {
         #region mibs-as-types-client-tree
-        AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+        AcmeFanMib.Client fan = fathom.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
         #endregion
         return fan;
     }
 
-    public static async Task ClientsOfAScopeAsync(FathomContext context)
+    public static async Task ClientsOfAScopeAsync(FathomHost fathom)
     {
         #region mibs-as-types-client-scope
-        IFathomScope dallas = context.Environments["lab"]["dallas"];
+        IFathomScope dallas = fathom.Environments["lab"]["dallas"];
         IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();   // a client per target
         IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
         #endregion

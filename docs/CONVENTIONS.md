@@ -114,7 +114,7 @@ fights the wire. Efficiency on the transport and ergonomics for the caller are t
   the response bubbles *back up* — so a handler sees the call **out and in**. Handlers are therefore a
   **channel** concern; provide them on the channel (decorators today; a full out/in pipeline is the same seam).
 - **Events come after, above the channel.** The monitor (`node.Watch(plan)` → `FathomMonitor`, and the
-  configuration's `Variables:` as the `FathomDataPlane`, its `Watches:` named views of it) sits on top and turns the results the handlers let
+  config's `Variables:` as the `FathomDataPlane`, its `Watches:` named views of it) sits on top and turns the results the handlers let
   through into a **stream of samples** that merges up the tree; a consumer reads it with `await foreach` and
   the BCL's async LINQ (`Where`/`GroupBy`) and `Windows`, bridging to Rx itself if it wants push. An event can't
   precede an exchange — the handler chain runs first, the sample is derived from its outcome.
@@ -178,7 +178,7 @@ an implicit conversion to `SnmpObjectReference` instead, in the assembly that ow
 
 A name isn't self-resolving — it needs the MIB — so, exactly as `Oid : IParsable<Oid>` parses against an
 `IFormatProvider`, an `SnmpObjectReference` resolves against a caller-supplied resolver: `SnmpObjectReference.Resolve(Func<string,Oid>)`.
-Each builder passes the resolver that carries **its** intent, so one reference resolves differently by context:
+Each builder passes the resolver that carries **its** intent, so one reference resolves differently by host:
 a plan's objects resolve against the MIB of the branch that polls them (`SnmpMib.Resolve`), a view uses a
 subtree resolver (`system` → the `1.3.6.1.2.1.1` subtree). A literal `Oid` is always used as-is. The MIB layer
 wires the resolver in (the variable branch, for a plan; for views, `AddVacm` on an agent's builder resolves through the container's MIB,
@@ -192,7 +192,7 @@ services.AddSnmpAgent("sim", _ => agent).AddVacm(v => v.AddView("ops", mib.Where
 
 ### Selection is LINQ; strategy is a policy type
 
-When configuration answers **"which items does this apply to?"**, express it as **LINQ** — a lambda, an
+When config answers **"which items does this apply to?"**, express it as **LINQ** — a lambda, an
 `Expression<Func<T,bool>>`, or a Dynamic LINQ string. When it answers **"what does the engine do?"**, express it
 as a **closed policy type** the engine can implement. Getting this backwards is the repo's most repeated
 mistake: it produced the deleted rule-engine, and then a `KeepFor(TimeSpan)` retention knob that had to be
@@ -233,7 +233,7 @@ Dynamic LINQ form).
   `AddHttpMessageHandler` analog).
 - Resolve dependencies **at composition**, never `GetService` per operation.
 - **Top-down config has two halves, and both apply to every target the environment composes**: the *handler*
-  half (`AddSnmpChannelDecorator` — what wraps the channel) and the *policy* half (the configuration's
+  half (`AddSnmpChannelDecorator` — what wraps the channel) and the *policy* half (the config's
   `Policies:`, `FathomPolicyOptions` — what shapes the target). They must cover the same ground, or "declared once" is false for whichever path skips
   one; a policy is therefore required to be **idempotent**, since a target can meet the rules more than once
   (`HttpClientFactoryOptions.HttpClientActions` carries the same requirement).
@@ -246,7 +246,7 @@ Dynamic LINQ form).
 - **The container is disposed asynchronously, and ownership follows what is handed over** (added 2026-11-29).
   A container holding the graph is disposed with `await using`: the framework's own `ServiceEndpointResolver`,
   which `AddFathom` composes, implements `IAsyncDisposable` alone, so `ServiceProvider.Dispose` refuses the graph
-  whatever Fathom's own types implement (`HostingTests` pins that fact; a host and `FathomContext` already
+  whatever Fathom's own types implement (`HostingTests` pins that fact; a host and `FathomHost` already
   dispose asynchronously). A type still says what its release is: a synchronous release is `IDisposable`
   (`FathomDiscovery`, `SnmpMibSource`), an awaited one `IAsyncDisposable`. Whoever is handed a disposable owns it —
   a decorator its inner channel (`DelegatingHandler`'s rule), a target node its channel — and the BCL's
@@ -261,7 +261,7 @@ Dynamic LINQ form).
   builder/service that names objects resolves through it — a plan's `"sysName"` resolves against the polling
   branch's MIB, VACM binds `AddView("ops", "system")` through the container's MIB, all with **no** `WithMib(mib)`.
   Corollary: keep references **unresolved until run** (an `FathomPollPlan` holds `SnmpObjectReference`s until a
-  branch polls it) so names bind to the registered MIB at execution, not at configuration when no MIB is in
+  branch polls it) so names bind to the registered MIB at execution, not at config when no MIB is in
   scope yet. `WithMib(mib)` remains as an explicit per-channel override for non-DI use.
 - **Credential/identity sources are pluggable stores behind an interface, defined fluently and swapped through
   DI** — never hard-code where secrets come from. The agent's SNMPv3/USM users are an `IUsmUserStore`: defined
@@ -270,7 +270,7 @@ Dynamic LINQ form).
   implementations (a caching/refreshing store is a decorator over it). USM stays a provisioned pre-shared-key
   model; OS-account/PAM *login* auth belongs to a transport security model (SSHTM/TLSTM), not USM.
 
-## 2a. Configuration is derived from the components, never maintained beside them
+## 2a. Config is derived from the components, never maintained beside them
 
 **The rule.** A configurable component declares its options through **one shape** — an options type carrying
 `[OptionsSection("watches", …)]` — and everything else is generated from, or checked against, that. There is no list of sections,
@@ -291,23 +291,23 @@ public sealed class SnmpArchiveOptions
 }
 ```
 
-From it, `FathomConfigurationSection.Archive` is generated (with its key and order in
-`FathomConfigurationSections`), and the build fails with `FA1002` until `FathomConfiguration` has an `Archive`
+From it, `FathomConfigSection.Archive` is generated (with its key and order in
+`FathomConfigSections`), and the build fails with `FA1002` until `FathomConfig` has an `Archive`
 property — so `archive:` is a key a file can say and a verb can write.
 
 **Three things follow; the first and third are build errors rather than tests.**
 
-1. **A section that exists has a key.** The root's section properties are written by hand — the configuration
+1. **A section that exists has a key.** The root's section properties are written by hand — the config
    binding generator cannot see another generator's output — and `FA1002` refuses the build when an
    `[OptionsSection]` type has no property, so declaring an options type still forces its key. There is no
    property to forget.
 2. **A section that exists is composed.** The composition root (`FathomEnvironmentComposition.cs`) walks
-   `FathomConfigurationSections.InOrder` and switches over the generated `FathomConfigurationSection` with no
+   `FathomConfigSections.InOrder` and switches over the generated `FathomConfigSection` with no
    default, one named arm per section — including "nothing here" as a named method. It is a switch
    *statement*, which `CS8509` does not check: `Identify`, `Sinks` and `Api` have no arm today, so for now
    this one is a review item.
 3. **A composition verb writes the graph** (`FA1001`). A public static `Add*`/`With*`/`Require*` extension on
-   `IServiceCollection` or an `ISnmp*Builder` must write `FathomConfiguration`, directly or through
+   `IServiceCollection` or an `ISnmp*Builder` must write `FathomConfig`, directly or through
    something in the same assembly that does. A verb whose every argument is code is exempt **by its
    signature** — it takes no arguments, it is generic, or it takes a delegate — and never by being named in
    a list. If a verb legitimately takes code that must still be recorded (a prepared Polly pipeline), the
@@ -315,15 +315,15 @@ property — so `archive:` is a key a file can say and a verb can write.
 
 **The public/internal rule that makes it work.** A member the *file* can carry is public; a payload only
 *code* can hand over — a built `SnmpTarget`, a policy delegate, a pipeline — is internal. So the public
-leaves of the graph are exactly the configuration keys.
+leaves of the graph are exactly the config keys.
 
-**Corollary: do not add a key by hand.** Adding a section property to `FathomConfiguration` with no
+**Corollary: do not add a key by hand.** Adding a section property to `FathomConfig` with no
 `[OptionsSection]` type behind it, or restating a section's key as a string anywhere, is the drift this rule
 exists to delete. The sanctioned exceptions are the root's process-wide settings `exchange:` and `logging:`
 (`SnmpExchangeOptions`, `FathomLoggingOptions`), which carry no attribute and are already keys by virtue of
 being on the root.
 
-## 2b. One configuration, every assembly — the server included (2026-11-30)
+## 2b. One config, every assembly — the server included (2026-11-30)
 
 **The rule.** Every Fathom assembly that is configured reads the one `Fathom` section of the host's `IConfiguration`:
 the SDK and its tiers (Store, Analysis, AspNetCore), the CLI, the PowerShell module, and the server. So the same
@@ -340,9 +340,9 @@ keys work from every source `Microsoft.Extensions.Configuration` layers — a YA
   address, the name of a connection string — is a key.
 - **A library Fathom hosts keeps its own keys.** `Orleans:`, `ConnectionStrings:`, `Logging:` are those libraries'
   conventions and stay where the library reads them; Fathom names them (`ConnectionName: fathom`) and never copies them.
-- **One way to read a file, a host's.** `FathomConfigurationFile` (`Fathom.Snmp.Configuration`) is the stack every face reads
-  a configuration file with, and `AddFathomConfiguration` adds it to any builder: the file in any format, its environment's overlay (`fathom.Production.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names — the generic host's order, farthest to closest, each by the framework's own provider, and
-  every file followed (reload on). `fathom --config`, `Set-FathomContext -Path` and `New-FathomContext -Path`
+- **One way to read a file, a host's.** `FathomConfigFile` (`Fathom.Snmp.Configuration`) is the stack every face reads
+  a config file with, and `AddFathomConfig` adds it to any builder: the file in any format, its environment's overlay (`fathom.Production.yaml`), the environment's `Fathom__…` variables, and the credentials directory `CREDENTIALS_DIRECTORY` names — the generic host's order, farthest to closest, each by the framework's own provider, and
+  every file followed (reload on). `fathom --config`, `Set-FathomConfig -Path` and `New-FathomConfig -Path`
   read through it; a host has its own builder and adds it there. A face never composes sources of its own.
 - **Every format is a provider; YAML is JSON-compliant; XML is not supported.** JSON, INI, environment variables, the
   command line and key-per-file are .NET's own providers. YAML, which .NET has no reader for, is `Fathom.Snmp.Configuration`: the
@@ -355,7 +355,7 @@ keys work from every source `Microsoft.Extensions.Configuration` layers — a YA
 **A part beyond the core claims its section — the way .NET configures a library it hosts.** Its options type says which
 section it is, `[FathomSection("Store")]`, as the core's say theirs with `[OptionsSection]` (§2a), and the part claims it
 where it is added: `services.AddFathomSection<FathomStoreOptions>((section, options) => section.Bind(options, …))`. The
-options pattern does the rest — bound from the same `Fathom` section the core binds (a host's, a context's, a file's),
+options pattern does the rest — bound from the same `Fathom` section the core binds (a host's, a Fathom host's, a file's),
 followed as it reloads, validated with `ValidateOnStart` — and the core binds every section but the claimed ones, so
 strictness holds on both sides. The owner binds its own type in the delegate because binding is generated at the call
 that names the type. A section no part of the process claims is refused naming it, as a typo is. `SectionClaimTests` and
@@ -404,7 +404,7 @@ the verb through `VerbsCommon`, so an unapproved PowerShell verb is a **compile 
 review checklist, no runtime warning at import time. A string literal there would have moved the whole rule
 into someone's memory.
 
-The worked examples in this repo are the configuration graph (CONVENTIONS' own dogfood):
+The worked examples in this repo are the config graph (CONVENTIONS' own dogfood):
 
 - **A target is its conversation.** Each settled row is added to a `HashSet` of `SnmpIdentity` records
   (address space, endpoint, version, credential, name), so the same target declared on two rows, or in code
@@ -441,7 +441,7 @@ collection is wrong.
   Never route a reply as a message through a bounded Dataflow block — it deadlocks. The transport is a
   correlation circuit (TCS keyed by request-id).
 - **A stream** (traps, walks, polling) is an `IAsyncEnumerable<T>`; a query over it is the BCL's async LINQ;
-  push is the consumer's own bridge. `node.Watch(plan)` is a running `FathomMonitor`, the configuration's
+  push is the consumer's own bridge. `node.Watch(plan)` is a running `FathomMonitor`, the config's
   `Variables:` are the `FathomDataPlane` (its `Watches:` views of it), and the notification receiver (`ISnmpNotificationReceiver`) *is* an
   `IAsyncEnumerable<SnmpNotification>` — there is no ambient `Samples` stream. Every reader has its own bounded
   `System.Threading.Channels` channel: a monitor's reader holds up to 1,048,576 samples, `DropOldest`; a receiver's is
@@ -475,12 +475,12 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
   says whose concept it is. A thing that exists because SNMP defines it — a target (RFC 3413), a value, a varbind, a
   table, a trap or inform, an agent, a channel to one, USM and VACM, the MIB — is `Snmp*`. A concept that is Fathom's
   own and would mean the same over any protocol — the composite tree, the data plane, monitors and polls as a
-  schedule, policies, sinks, rules, problems, alerts, compute, the cluster, the configuration and its context — is
-  `Fathom*`, as `FathomContext` and `FathomConfiguration` already are. Still qualified either way (never a bare
+  schedule, policies, sinks, rules, problems, alerts, compute, the cluster, the config and its host — is
+  `Fathom*`, as `FathomHost` and `FathomConfig` already are. Still qualified either way (never a bare
   `Aggregate` or `Node`), and the RFC or Microsoft word inside the qualifier as the two rules above say. A Fathom
   concept is never called a *notification*: in SNMP that word is a trap or an inform (RFC 3416). The SDK's
   own product types were renamed to it on 2026-11-29.
-- SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context*, *VACM*.
+- SNMP vocabulary, never HTTP: *agent*/*manager*, *varbind*, *PDU*, *community*/*USM*, *context* (SNMPv3's contextName, and nothing else), *VACM*.
 - **A specific SNMP endpoint is a *target*, never a *device* — in the API.** Use `SnmpTarget`,
   `IFathomTargetNode`, `.Target(...)`: no "device" in an identifier, a namespace, or the XML doc comment on an
   API member, because it is a networking-vendor word whose meaning we do not own.
@@ -518,9 +518,9 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     The final shape is the **conventional** one: the element that flows is a `SnmpVariableSample`, the shape of
     "a thing that arrives over time" is the language's async stream, and `Watch` returns it running.
     **`Watch` is the one word for a continuous read, at every level**: `site.Watch(IfMib.IfTable)` joins the poll the
-    configuration's `Variables:` declare, `channel.Watch(IfMib.IfTable, every)` says the cadence itself because nothing else
+    config's `Variables:` declare, `channel.Watch(IfMib.IfTable, every)` says the cadence itself because nothing else
     does, and watchers of the same objects share one poll. The shell and the file say it too: PowerShell's `Watch-SnmpValue` (`Watch` is an approved verb, "continually inspects or monitors a
-    resource for changes"), the CLI's `fathom watch`, and the configuration's `Watches:` section, named views of the
+    resource for changes"), the CLI's `fathom watch`, and the config's `Watches:` section, named views of the
     `FathomDataPlane` its `Variables:` pull; *watching* is the practice, and *watcher* is never a type. `IOptionsMonitor<T>` is the
     BCL's, untouched. **Reach for the BCL name before minting your own** — a filter is `Where`, a per-key feed is
     `GroupBy`, over the BCL's async LINQ; a change feed (`DistinctUntilChanged`) or a cooldown (`Throttle`) is
@@ -530,7 +530,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     `IHttpClientBuilder` verbatim — it carries `Name` as well as `Services`, and each verb writes named state
     (`builder.Services.Configure<HttpClientFactoryOptions>(builder.Name, …)`). This rule previously said the
     interface carries *only* the continuation point, citing the same source; that was wrong about the source,
-    and it made per-name configuration impossible, which is why `AddSnmpAgent` could register exactly one
+    and it made per-name config impossible, which is why `AddSnmpAgent` could register exactly one
     agent (corrected 2026-08-24). The state itself stays **container-held and DI-inspectable**, not captured
     in builder closures, so every verb is an extension and a third-party builder gets the whole vocabulary
     free — that half of the old rule was right and still holds. There are no unnamed overloads: every builder
@@ -563,7 +563,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     nullable for a reason the *write* side does not have. Where removing a null return leaves a caller
     without a way to ask, add the sibling. The **one** permitted exception is an indexer implementing a BCL
     interface whose own contract says otherwise: `IConfiguration.this[string]` returns `null`, and
-    `FathomContext` (an `IConfigurationManager`) honours that rather than the rule above.
+    `FathomHost` (an `IConfigurationManager`) honours that rather than the rule above.
   - **Sanctioned Fathom-local idioms** (recorded decisions, not drift): `As<T>()` on
     *values, entries and tables* is the established value-conversion verb (`SnmpValue.As<T>`, `entry.As<T>`,
     `table.As<TRow>()`); `SnmpVariableSetCollection.One` is the single-target unwrap (it reads as "the one
@@ -586,7 +586,7 @@ A protocol concept keeps its spec term (`Varbind`, `Pdu`, `GetNextRequest`, `Com
     scan when the receiver is sorted (it is a range).
   - **Watch the loaded words.** "Scope" already means target-set (`IFathomScope`), subtree confinement
     (`WithinSubtree`), and the RFC 3412 `ScopedPdu`; "set" means the object dictionary
-    (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the configuration verb (`FathomContext.Set(...)`). All are individually
+    (`SnmpVariableSet`), the SNMP SET verb (`SetAsync`), and the config verb (`FathomHost.Set(...)`). All are individually
     correct (RFC terms and entrenched types stay), but do not deepen either collision with a new name.
   - Fluent sugar lives on the **natural receiver** (`plane.Serve()`, `table.As<TRow>()`), with the row
     type's own static `Bind` (`IMibRowBound<TRow>`) as the front door — both faces delegate to one

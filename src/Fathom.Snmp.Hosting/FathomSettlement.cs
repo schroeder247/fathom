@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging;
 namespace Fathom;
 
 /// <summary>
-/// <b>The graph, settled.</b> The one walk that turns a <see cref="FathomConfiguration"/>'s rows into devices: the
+/// <b>The graph, settled.</b> The one walk that turns a <see cref="FathomConfig"/>'s rows into devices: the
 /// reach words cascade (<see cref="SnmpReach"/>), the policies in force apply (<see cref="FathomPolicies"/>), what each
 /// device pulls is decided, and a target declared twice in one address space — the same name on the same conversation —
 /// is settled once.
 /// </summary>
 /// <remarks>
 /// Everything that asks "which devices, spoken to how" reads this walk: the channel factory minting a declared target
-/// by name, the list of a configuration's targets (<see cref="FathomConfiguration.Declared(FathomConfiguration, IFathomSecretProtector)"/>), the
+/// by name, the list of a config's targets (<see cref="FathomConfig.Declared(FathomConfig, IFathomSecretProtector)"/>), the
 /// validator, and the tree, which hands the walk what to make of each level. There is no second walk to disagree with
 /// the first, and nothing here builds a node: the tree is the layer above.
 /// </remarks>
@@ -46,7 +46,7 @@ internal static class FathomSettlement
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("AOT", "IL3050", Justification = FathomPredicates.TextRunsUnderAot)]
         [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage("Trimming", "IL2026", Justification = FathomPredicates.GrammarIsKept)]
         public static Composing Of(
-            FathomConfiguration options,
+            FathomConfig options,
             SnmpMib mib,
             IConfiguration configuration,
             Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered,
@@ -74,7 +74,7 @@ internal static class FathomSettlement
     internal readonly record struct SnmpIdentity(string Environment, string EndPoint, SnmpVersion Version, ProtectedSecret Community, string? User, string? Context, string? Name);
 
     /// <summary>
-    /// One level of the path above a device: what it assigns and exempts, where it is in the configuration, its
+    /// One level of the path above a device: what it assigns and exempts, where it is in the config, its
     /// cadence words, and what to call it when asked where a word came from (<c>environment lab</c>,
     /// <c>scope lab/dc-a</c>, <c>target row</c>).
     /// </summary>
@@ -89,13 +89,13 @@ internal static class FathomSettlement
     /// <summary>One device, settled: everything the walk decided about it before a node is built.</summary>
     /// <param name="Environment">The address space it is in.</param>
     /// <param name="Parent">The dotted path of the level above it.</param>
-    /// <param name="Here">Where its row is in the configuration.</param>
+    /// <param name="Here">Where its row is in the config.</param>
     /// <param name="Row">Its row.</param>
     /// <param name="Inherited">The branches the levels above it watch.</param>
     /// <param name="Reach">The reach words as the tree settled them.</param>
     /// <param name="Shaped">The device as the policies in force left it.</param>
     /// <param name="Levels">The path above it, for the branches' own assignments.</param>
-    /// <param name="Section">Its live section of the configuration.</param>
+    /// <param name="Section">Its live section of the config.</param>
     internal sealed record SnmpSettled(
         string Environment,
         string Parent,
@@ -120,13 +120,13 @@ internal static class FathomSettlement
     /// <summary>
     /// The walk: every environment, its scopes and its rows, each row settled — reach cascaded, policies
     /// applied, identity checked — and handed to <paramref name="leaf"/>, which makes of it what the caller wants: a
-    /// node for the tree, a listing for the configuration. A level is handed to <paramref name="scope"/> and
+    /// node for the tree, a listing for the config. A level is handed to <paramref name="scope"/> and
     /// <paramref name="environment"/> with what was made beneath it, its cadence words and its live section.
     /// </summary>
     /// <typeparam name="TNode">What a row or a scope becomes.</typeparam>
     /// <typeparam name="TEnvironment">What an environment becomes.</typeparam>
     internal static IReadOnlyList<TEnvironment> Walk<TNode, TEnvironment>(
-        FathomConfiguration options,
+        FathomConfig options,
         Composing context,
         Func<SnmpSettled, Composing, TNode?> leaf,
         Func<string, IReadOnlyList<TNode>, FathomPollOverrides?, IConfiguration, TNode> scope,
@@ -134,7 +134,7 @@ internal static class FathomSettlement
         where TNode : class
     {
         // A graph written without the container -- by hand, then composed -- folds its top-level targets here.
-        FathomConfiguration.Fold(options);
+        FathomConfig.Fold(options);
         List<TEnvironment> environments = [];
         foreach ((string key, FathomEnvironmentOptions declared) in options.Environments)
         {
@@ -218,7 +218,7 @@ internal static class FathomSettlement
     /// <param name="Rest">The path left to descend, its segments separated by <see cref="FathomScopePath.Separator"/>.</param>
     /// <param name="Scope">The scope the key declares.</param>
     /// <param name="Section">The section the key was written in.</param>
-    /// <param name="Here">Where the key is in the configuration, for a problem to name.</param>
+    /// <param name="Here">Where the key is in the config, for a problem to name.</param>
     internal readonly record struct ScopeKey(string Rest, FathomScopeOptions Scope, IConfiguration Section, string Here);
 
     /// <summary>
@@ -226,7 +226,7 @@ internal static class FathomSettlement
     /// <c>Scopes: { east: {...}, east/rack-3: {...} }</c> composes exactly as <c>east</c> holding <c>rack-3</c>, so a
     /// deep tree is written flat. A level a path passes through but nobody declared says nothing and costs nothing,
     /// as an undeclared word does; it is there so the tree has the shape the paths describe. Levels keep the order
-    /// the configuration lists their keys in, a level appearing where its first key does.
+    /// the config lists their keys in, a level appearing where its first key does.
     /// </summary>
     private static List<(string Key, FathomScopeOptions Scope, IConfiguration Section, string Here, IReadOnlyList<ScopeKey> Below)> Arrange(
         IDictionary<string, FathomScopeOptions> declared, IReadOnlyList<ScopeKey> carried, IConfiguration section, string here)
@@ -288,7 +288,7 @@ internal static class FathomSettlement
         // them reported the same values, so nothing downstream could tell there was a problem. Identity is the
         // conversation -- where, which version, which credential -- never the timing words.
         //
-        // And a name is part of what a target is (SnmpTarget's equality compares it), so two rows the configuration
+        // And a name is part of what a target is (SnmpTarget's equality compares it), so two rows the config
         // names differently are two targets even on one address -- two views of one agent, each reachable by
         // its name. Collapsing by address alone dropped the later name, its variables and its watches, silently.
         // A row that names nothing (a discovered address, a row with only an Address) is the device by its
@@ -378,7 +378,7 @@ internal static class FathomSettlement
     /// <summary>Every target a graph declares, at whatever depth, settled exactly as the tree settles them — without building the tree.</summary>
     /// <param name="options">The graph.</param>
     /// <param name="secrets">What reads the graph's secrets.</param>
-    internal static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Targets(FathomConfiguration options, FathomSecretReader secrets)
+    internal static IEnumerable<(SnmpTarget Target, FathomTargetResilience Resilience)> Targets(FathomConfig options, FathomSecretReader secrets)
     {
         List<(SnmpTarget, FathomTargetResilience)> targets = [];
         Composing context = Composing.Of(options, SnmpMib.Default, new ConfigurationBuilder().Build(), null, null, null, secrets);
@@ -391,7 +391,7 @@ internal static class FathomSettlement
     }
 
     /// <summary>
-    /// <b>Whether the tree could follow a configuration, asked before it is taken</b>: the tree's own walk, with every
+    /// <b>Whether the tree could follow a config, asked before it is taken</b>: the tree's own walk, with every
     /// object its devices pull resolved, and nothing built. What binds can still name a USM user nobody declares or an
     /// object no MIB has, and only the walk finds that. A <c>Discover</c> is settled for one stand-in address, so its
     /// words are read without asking the network.
@@ -399,9 +399,9 @@ internal static class FathomSettlement
     /// <param name="options">The graph.</param>
     /// <param name="mib">The corpus the graph would be composed over.</param>
     /// <param name="secrets">What reads the graph's secrets.</param>
-    /// <param name="identities">Where a USM user the configuration does not declare is found.</param>
+    /// <param name="identities">Where a USM user the config does not declare is found.</param>
     /// <exception cref="InvalidOperationException">The tree could not follow it; the message names what and where.</exception>
-    internal static void Check(FathomConfiguration options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
+    internal static void Check(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
     {
         Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), static _ => StandIn, null, null, secrets, identities);
         Walk<object, object>(options, context, (settled, composing) =>
@@ -434,7 +434,7 @@ internal static class FathomSettlement
     /// What each Discover answers now -- the running tree's own lookup (<c>FathomEnvironments.Discovered</c>) --
     /// so the targets a sweep, a service or an exploration found are settled beside the declared ones.
     /// </param>
-    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfiguration options, SnmpMib mib, FathomSecretReader secrets, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
+    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
     {
         List<(string, SnmpSettled)> settled = [];
         Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null, secrets);
@@ -452,12 +452,12 @@ internal static class FathomSettlement
     // that shape every target whatever its row says. Change any and no target is the node it was. As a
     // digest, computed once a composition, so every target's key carries sixty-four characters of it rather than
     // the sections themselves -- the Security section's passphrases included.
-    internal static string Version(FathomConfiguration options)
-        => Digest(JsonSerializer.Serialize(options.Security, FathomConfigurationJson.Default.SnmpSecurityOptions)
-           + JsonSerializer.Serialize(options.Policies, FathomConfigurationJson.Default.IDictionaryStringFathomPolicyOptions)
+    internal static string Version(FathomConfig options)
+        => Digest(JsonSerializer.Serialize(options.Security, FathomConfigJson.Default.SnmpSecurityOptions)
+           + JsonSerializer.Serialize(options.Policies, FathomConfigJson.Default.IDictionaryStringFathomPolicyOptions)
            + options.Policies.Values.Count(policy => policy.Condition is not null)
            + options.Policies.Values.Count(policy => policy.ObservedCondition is not null)
-           + JsonSerializer.Serialize(options.Resilience, FathomConfiguration.DataOf<IDictionary<string, FathomResilienceOptions>>())
+           + JsonSerializer.Serialize(options.Resilience, FathomConfig.DataOf<IDictionary<string, FathomResilienceOptions>>())
            + options.Resilience.Values.Count(resilience => resilience.Strategies is not null));
 
     internal static string Digest(string words) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(words)));
@@ -514,7 +514,7 @@ internal static class FathomSettlement
         return target;
     }
 
-    /// <summary>The breaker a configuration's words describe, as the value record the wire carries.</summary>
+    /// <summary>The breaker a config's words describe, as the value record the wire carries.</summary>
     /// <param name="options">The words; <see langword="null"/> for no breaker.</param>
     internal static FathomBreaker? ToBreaker(FathomBreakerOptions? options)
         => options is null ? null : new FathomBreaker(options.FailureRatio, options.MinimumThroughput, options.SamplingDuration, options.BreakDuration);
@@ -525,8 +525,8 @@ internal static class FathomSettlement
     // ── the pull, and the watches ──────────────────────────────────────────────────────────────────
 
     /// <summary>Whether anything is polled: a variable declared on some level of some environment, or one a policy appends.</summary>
-    /// <param name="options">The configuration.</param>
-    internal static bool Pulls(FathomConfiguration options)
+    /// <param name="options">The config.</param>
+    internal static bool Pulls(FathomConfig options)
     {
         ArgumentNullException.ThrowIfNull(options);
         return options.Policies.Values.Any(policy => policy.Add?.Variables.Any(Names) is true)
@@ -544,13 +544,13 @@ internal static class FathomSettlement
     /// <summary>The USM users a security section declares, by name, each localized once.</summary>
     /// <param name="security">The section; none when <see langword="null"/>.</param>
     /// <param name="secrets">What reads their passphrases and keys.</param>
-    /// <param name="identities">Where a name the configuration does not declare is looked for; the configuration wins on a name in both.</param>
+    /// <param name="identities">Where a name the config does not declare is looked for; the config wins on a name in both.</param>
     internal static IReadOnlyDictionary<string, UsmUser> Users(SnmpSecurityOptions? security, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities = null)
     {
         IReadOnlyDictionary<string, UsmUser> declared = Documented(security, secrets);
         if (identities?.Invoke() is not { Count: > 0 } elsewhere) return declared;
 
-        // The configuration is the nearer of the two: a user it declares is the one used, and the store answers
+        // The config is the nearer of the two: a user it declares is the one used, and the store answers
         // for every name it does not -- which is how a passphrase lives in a directory and never in a plan.
         var users = new Dictionary<string, UsmUser>(declared, StringComparer.Ordinal);
         foreach ((string name, UsmUser user) in elsewhere) users.TryAdd(name, user);
@@ -574,7 +574,7 @@ internal static class FathomSettlement
             UserName = user.Name,
             Auth = user.Auth,
             Priv = user.Priv,
-            // A key outright where the configuration gives one, the passphrase it came from otherwise -- read whatever the
+            // A key outright where the config gives one, the passphrase it came from otherwise -- read whatever the
             // protocol says, so one with no protocol to use it is refused rather than dropped (Validate).
             AuthKey = Word(user.AuthKey, nameof(user.AuthKey)),
             AuthPassword = user.AuthKey is not { Length: > 0 } ? Word(user.AuthPassword, nameof(user.AuthPassword)) : default,

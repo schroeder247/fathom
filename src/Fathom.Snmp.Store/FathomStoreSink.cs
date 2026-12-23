@@ -9,7 +9,7 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>History as a sink.</b> <c>Sinks: { history: { Kind: store, Where: … } }</c> in the configuration, and every
+/// <b>History as a sink.</b> <c>Sinks: { history: { Kind: store, Where: … } }</c> in the config, and every
 /// sample the plane admits is written in batches to the store the host registered with
 /// <see cref="FathomStoreServiceCollectionExtensions.AddFathomStore"/> — the same store <see cref="FathomSampleStore.ReadAsync"/>
 /// replays, so an analysis over history is the same code as an analysis over the plane.
@@ -20,8 +20,8 @@ public sealed class FathomStoreSink : IFathomSink, IFathomSinkKind
     private readonly int _batchSize;
     private readonly TimeSpan _flushInterval;
 
-    /// <summary>Create the sink, as the container does from the configuration.</summary>
-    /// <param name="name">The sink's name in the configuration.</param>
+    /// <summary>Create the sink, as the container does from the config.</summary>
+    /// <param name="name">The sink's name in the config.</param>
     /// <param name="options">
     /// Its options; <c>Settings: { BatchSize, FlushInterval }</c> override the store's own for this sink — how
     /// many samples make a write, and the longest one waits in a partial batch (<c>10s</c>, <c>1m</c>).
@@ -63,19 +63,19 @@ public static class FathomStoreServiceCollectionExtensions
 {
     /// <summary>
     /// The store over a database the host configures — <c>AddFathomStore(db =&gt; db.UseSqlite("Data Source=history.db"))</c>
-    /// — and the <c>store</c> sink kind a configuration may then name. Its own words are <c>Fathom:Store</c>
-    /// (<c>BatchSize</c>, <c>FlushInterval</c>, <c>Retention</c>), bound from the same configuration as the rest of
-    /// <c>Fathom</c>; <paramref name="configure"/> runs over what the configuration said, as every options delegate does.
+    /// — and the <c>store</c> sink kind a config may then name. Its own words are <c>Fathom:Store</c>
+    /// (<c>BatchSize</c>, <c>FlushInterval</c>, <c>Retention</c>), bound from the same config as the rest of
+    /// <c>Fathom</c>; <paramref name="configure"/> runs over what the config said, as every options delegate does.
     /// </summary>
     /// <param name="services">The services.</param>
     /// <param name="database">How the store reaches its database: the provider and its connection — code, not a key.</param>
-    /// <param name="configure">How much to keep and how eagerly to write it, over the configuration's <c>Fathom:Store</c>.</param>
+    /// <param name="configure">How much to keep and how eagerly to write it, over the config's <c>Fathom:Store</c>.</param>
     public static IServiceCollection AddFathomStore(this IServiceCollection services, Action<DbContextOptionsBuilder> database, Action<FathomStoreOptions>? configure = null)
     {
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(database);
         services.AddDbContextFactory<FathomStoreDbContext>(database);
-        // The store's section of the one configuration, strict as the core's is; a wrong value is refused naming its key.
+        // The store's section of the one config, strict as the core's is; a wrong value is refused naming its key.
         services.AddFathomSection<FathomStoreOptions>((section, options) => section.Bind(options, binder => binder.ErrorOnUnknownConfiguration = true))
             .Validate(options => options.BatchSize > 0, "Fathom:Store:BatchSize must be a positive count of samples")
             .Validate(options => options.FlushInterval > TimeSpan.Zero, "Fathom:Store:FlushInterval must be a positive duration")

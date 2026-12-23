@@ -20,7 +20,7 @@ The `Fathom.Snmp.AgentX` package, `using Fathom;`, `using Fathom.Snmp;` and
 
 Add the master to the agent that owns the SNMP port. Subagents connect where snmpd's master listens by default —
 the Unix socket `/var/agentx/master` (loopback TCP 705 on Windows) — so a subagent written for snmpd finds it with no
-configuration of its own:
+config of its own:
 
 <!-- snippet: agentx-master -->
 ```csharp
@@ -40,7 +40,7 @@ write grants, `AddVacm` — whatever order they were registered in, so a subagen
 the principals that may read and write `main`'s. AgentX itself carries no principal, and a subagent never learns who
 asked.
 
-The same master from the configuration file, beside the agent it extends — `Master` with no `Agent` extends the only
+The same master from the config file, beside the agent it extends — `Master` with no `Agent` extends the only
 agent declared:
 
 ```yaml
@@ -170,7 +170,7 @@ await using ISnmpListener agent = master.Extend(new SnmpAgent(values)).Serve(new
 `fathom serve <recording> --agentx-master` serves a recording as a master, and `fathom serve <recording> --subagent-of
 unix:/var/agentx/master --subtree <oid>` serves one into snmpd: [The command line](cli.md#serve-it-with-agentx). The
 service host (`samples/Service`) reads `Fathom:AgentX` from its `appsettings.json`, so a master or a subagent there is
-configuration alone.
+config alone.
 
 ## When it does not work
 

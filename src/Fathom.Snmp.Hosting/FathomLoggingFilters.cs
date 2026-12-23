@@ -6,21 +6,21 @@ using Microsoft.Extensions.Options;
 namespace Fathom;
 
 /// <summary>
-/// <b>The configuration's logging blocks as the framework's own filter rules.</b> A <c>Level</c>, a kind or a
+/// <b>The config's logging blocks as the framework's own filter rules.</b> A <c>Level</c>, a kind or a
 /// provider named at a node becomes a <see cref="LoggerFilterRule"/> on the categories under that node's
 /// path — <c>Fathom.{Kind}.{path}</c> — and the framework applies them with its own precedence: a rule on
 /// a specific provider beats one on all, and the longest category prefix wins, so a target's word beats
-/// its scope's beats the environment's beats the context's, like every other word in the configuration. Nothing here is a logging
+/// its scope's beats the environment's beats the host's, like every other word in the config. Nothing here is a logging
 /// engine: it is a few rules added to the options the host already configures, live-reloaded with them.
 /// </summary>
-internal sealed class FathomLoggingFilters(IOptionsMonitor<FathomConfiguration> options) : IConfigureOptions<LoggerFilterOptions>
+internal sealed class FathomLoggingFilters(IOptionsMonitor<FathomConfig> options) : IConfigureOptions<LoggerFilterOptions>
 {
     /// <inheritdoc/>
     public void Configure(LoggerFilterOptions filters)
     {
         ArgumentNullException.ThrowIfNull(filters);
-        FathomConfiguration configuration = options.CurrentValue;
-        // The context's word covers every category; an environment's covers its subtree, by the path prefix.
+        FathomConfig configuration = options.CurrentValue;
+        // The host's word covers every category; an environment's covers its subtree, by the path prefix.
         Add(filters, configuration.Logging, null);
         foreach ((string name, FathomEnvironmentOptions environment) in configuration.Environments) Scope(filters, environment, environment.Name ?? name);
     }

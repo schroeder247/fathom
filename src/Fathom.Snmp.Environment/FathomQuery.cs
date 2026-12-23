@@ -153,7 +153,7 @@ public sealed class FathomQuery : IAsyncEnumerable<SnmpVariableSample>
     /// <remarks>
     /// A name test that no node in the tree carried a corpus to answer falls back to the shipped one here, so
     /// <c>Object.Name.StartsWith("if")</c> means the same thing against a tree built in code as against one
-    /// composed from a configuration. A node with its own corpus has already expanded the test by the time this is
+    /// composed from a config. A node with its own corpus has already expanded the test by the time this is
     /// read, and answers from that instead — a vendor module loaded at a scope is not lost to the fallback.
     /// </remarks>
     public IReadOnlyList<SnmpObjectReference> Objects

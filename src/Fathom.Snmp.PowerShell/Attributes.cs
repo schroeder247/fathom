@@ -96,7 +96,7 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
     }
 
     // No interval runs backwards. As text a -1 was refused; as a number or a [timespan] it went through to the timer it
-    // set, which refused it in its own words, or into the configuration (beta PSB-010).
+    // set, which refused it in its own words, or into the config (beta PSB-010).
     private static TimeSpan Ahead(TimeSpan span, object given) => span >= TimeSpan.Zero ? span : throw NotAnInterval(given);
 
     private static ArgumentTransformationMetadataException NotAnInterval(object given)
@@ -119,8 +119,8 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
     internal static string? Suffixed(string text)
         => text.Length >= 2 && char.IsDigit(text[0]) && text[^1] is 's' or 'm' or 'h' or 'd' ? FathomDuration.Normalized(text) : null;   // `500ms` ends in `s` too
 
-    // A bare number is seconds -- the one form a configuration does not take, because there a number is as likely a
-    // count -- and every written unit is the SDK's own rule (FathomDuration), so the shell and a configuration agree
+    // A bare number is seconds -- the one form a config does not take, because there a number is as likely a
+    // count -- and every written unit is the SDK's own rule (FathomDuration), so the shell and a config agree
     // on what `500ms` and `5m` mean.
     internal static TimeSpan Parse(string text)
     {
@@ -132,27 +132,27 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
 }
 
 /// <summary>
-/// <b>A <see cref="FathomConfiguration"/> parameter takes any configuration the shell holds</b> — the object itself, as
-/// it is (so a verb that writes on it writes on the caller's), or a hashtable, a context, a section, each through the
+/// <b>A <see cref="FathomConfig"/> parameter takes any config the shell holds</b> — the object itself, as
+/// it is (so a verb that writes on it writes on the caller's), or a hashtable, a config, a section, each through the
 /// one <see cref="IConfiguration"/> they all become and the binder and validator a file goes through.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
-public sealed class FathomConfigurationTransformationAttribute : ArgumentTransformationAttribute
+public sealed class FathomConfigTransformationAttribute : ArgumentTransformationAttribute
 {
     private static readonly ConfigurationTransformationAttribute Read = new();
 
     /// <inheritdoc/>
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData)
-        => ConfigurationTransformationAttribute.Plain(inputData) is FathomConfiguration configuration
-            ? configuration
-            : Read.Transform(engineIntrinsics, inputData) is IConfiguration given ? FathomConfiguration.Bind(given) : inputData;
+        => ConfigurationTransformationAttribute.Plain(inputData) is { } plain && (plain as FathomConfig ?? (plain as FathomHost)?.Options) is { } config
+            ? config
+            : Read.Transform(engineIntrinsics, inputData) is IConfiguration given ? FathomConfig.Bind(given) : inputData;
 }
 
 /// <summary>
-/// Bind a configuration in whatever form the shell holds it. A hashtable — the form PowerShell writes — becomes
-/// the framework's own configuration through the one flattening every form goes through
-/// (<see cref="FathomConfiguration.ToConfiguration"/>); a <see cref="FathomContext"/> already <i>is</i> one, so
-/// <c>Get-FathomContext | Export-FathomConfiguration</c> writes the current configuration. Values the shell
+/// Bind a config in whatever form the shell holds it. A hashtable — the form PowerShell writes — becomes
+/// the framework's own config through the one flattening every form goes through
+/// (<see cref="FathomConfig.ToConfiguration"/>); a <see cref="FathomHost"/> already <i>is</i> one, so
+/// <c>Get-FathomConfig | Export-FathomConfig</c> writes the current config. Values the shell
 /// wrapped in <see cref="PSObject"/> are unwrapped on the way, so the SDK only ever sees plain values.
 /// </summary>
 [AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
@@ -162,8 +162,8 @@ public sealed class ConfigurationTransformationAttribute : ArgumentTransformatio
     public override object Transform(EngineIntrinsics engineIntrinsics, object inputData) => Plain(inputData) switch
     {
         IConfiguration configuration => configuration,
-        FathomConfiguration built => FathomConfiguration.ToConfiguration((IDictionary)FathomConfiguration.ToDictionary(built)),   // the builder's own object
-        IDictionary hashtable => FathomConfiguration.ToConfiguration(hashtable),
+        FathomConfig built => FathomConfig.ToConfiguration((IDictionary)FathomConfig.ToDictionary(built)),   // the builder's own object
+        IDictionary hashtable => FathomConfig.ToConfiguration(hashtable),
         _ => inputData,                                        // let the binder reject it against IConfiguration
     };
 
@@ -174,7 +174,7 @@ public sealed class ConfigurationTransformationAttribute : ArgumentTransformatio
         // A secret the shell holds securely is the secret it holds: flattened as any other object it became the
         // text "System.Security.SecureString", and a user declared the careful way could never authenticate.
         System.Security.SecureString or PSCredential => SecretTextTransformationAttribute.Reveal(value),
-        // A duration written with its unit, wherever in the configuration it sits: `Interval = '30s'` under an
+        // A duration written with its unit, wherever in the config it sits: `Interval = '30s'` under an
         // environment binds as thirty seconds, not as the thirty days the binder would read a bare "30" as.
         string text => IntervalTransformationAttribute.Suffixed(text) ?? text,
         IDictionary dictionary => Copy(dictionary),

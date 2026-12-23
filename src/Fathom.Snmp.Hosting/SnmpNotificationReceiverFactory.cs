@@ -26,7 +26,7 @@ public interface ISnmpNotificationReceiverFactory : IAsyncDisposable
 }
 
 internal sealed class SnmpNotificationReceiverFactory(
-    IOptionsMonitor<FathomConfiguration> options,
+    IOptionsMonitor<FathomConfig> options,
     ISnmpCodec codec,
     ILoggerFactory? loggers = null,
     TimeProvider? time = null,
@@ -35,7 +35,7 @@ internal sealed class SnmpNotificationReceiverFactory(
     FathomMetrics? metrics = null) : ISnmpNotificationReceiverFactory, IFathomFollowing
 {
     // Each name's listener beside the words it was opened from: a name whose words change in place (a new Bind
-    // written into the context in place) describes another socket, and is reopened on it.
+    // written into the host in place) describes another socket, and is reopened on it.
     private readonly ConcurrentDictionary<string, (Words Words, UdpSnmpNotificationReceiver Receiver)> _open =
         new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _opening = new();
@@ -73,7 +73,7 @@ internal sealed class SnmpNotificationReceiverFactory(
                 if (held.Words == words && !held.Receiver.IsDisposed) return held.Receiver;
 
                 // The old socket is let go first: the new words may name the same port with other settings.
-                // Its reader sees its stream end, which is what a receiver the configuration no longer describes does.
+                // Its reader sees its stream end, which is what a receiver the config no longer describes does.
                 held.Receiver.DisposeAsync().AsTask().GetAwaiter().GetResult();
                 _open.TryRemove(name, out _);
             }
@@ -118,7 +118,7 @@ internal sealed class SnmpNotificationReceiverFactory(
     }
 
     /// <summary>
-    /// <b>The v3 half of a receiver</b>, under the users the host registered — the configuration's own security
+    /// <b>The v3 half of a receiver</b>, under the users the host registered — the config's own security
     /// section, a directory, a keyring — exactly as an agent's is. No store, or an empty one, receives v1 and
     /// v2c only, until it has a user. Unlike an agent, a receiver with users but no configured identity still speaks v3: a trap
     /// needs no identity of the receiver's, and an inform is answered under one minted for the process.
@@ -146,12 +146,12 @@ internal sealed class SnmpNotificationReceiverFactory(
     private const uint DocumentationEnterprise = 99999;
 
     /// <summary>
-    /// <b>The receivers follow the configuration</b>, as the agents do: one declared now is open; one whose words changed
+    /// <b>The receivers follow the config</b>, as the agents do: one declared now is open; one whose words changed
     /// is closed and opened again on them; one no longer declared is closed, and its readers see their stream end.
     /// What cannot be opened is logged (1509) and the rest still receive (design review DI-03).
     /// </summary>
-    /// <param name="next">The configuration now in force.</param>
-    public void Follow(FathomConfiguration next)
+    /// <param name="next">The config now in force.</param>
+    public void Follow(FathomConfig next)
     {
         foreach ((string name, (Words words, UdpSnmpNotificationReceiver receiver)) in _open)
         {

@@ -26,28 +26,28 @@ public sealed class ScopeTypedReadTests
         }),
     ], SnmpMib.Default);
 
-    private static async Task<(FathomContext Context, ISnmpListener[] Agents)> SiteAsync()
+    private static async Task<(FathomHost Context, ISnmpListener[] Agents)> SiteAsync()
     {
         ISnmpListener core1 = Device("core-1", interfaces: 2).Serve();
         ISnmpListener core2 = Device("core-2", interfaces: 3, hasLocation: false).Serve();
-        FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab
+        FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
             .Scope("dallas", dallas => dallas
                 .Target("core-1", core1.EndPoint.ToString())
                 .Target("core-2", core2.EndPoint.ToString()))));
         await Task.CompletedTask;
-        return (context, [core1, core2]);
+        return (fathom, [core1, core2]);
     }
 
     [Fact]
     public async Task A_scalar_read_across_a_site_is_one_typed_value_per_target()
     {
-        (FathomContext context, ISnmpListener[] agents) = await SiteAsync();
+        (FathomHost fathom, ISnmpListener[] agents) = await SiteAsync();
         await using var _1 = agents[0];
         await using var _2 = agents[1];
-        using FathomContext __ = context;
+        using FathomHost __ = fathom;
 
-        IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
-        IReadOnlyDictionary<string, TimeSpan> uptimes = await context.Environments["lab"].GetAsync(SnmpV2Mib.SysUpTime);
+        IReadOnlyDictionary<string, string> names = await fathom.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
+        IReadOnlyDictionary<string, TimeSpan> uptimes = await fathom.Environments["lab"].GetAsync(SnmpV2Mib.SysUpTime);
 
         Assert.Equal("core-1", names["core-1"]);
         Assert.Equal("core-2", names["core-2"]);
@@ -57,12 +57,12 @@ public sealed class ScopeTypedReadTests
     [Fact]
     public async Task A_target_without_the_object_is_a_missing_key_not_a_failed_read()
     {
-        (FathomContext context, ISnmpListener[] agents) = await SiteAsync();
+        (FathomHost fathom, ISnmpListener[] agents) = await SiteAsync();
         await using var _1 = agents[0];
         await using var _2 = agents[1];
-        using FathomContext __ = context;
+        using FathomHost __ = fathom;
 
-        IReadOnlyDictionary<string, string> locations = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysLocation);
+        IReadOnlyDictionary<string, string> locations = await fathom.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysLocation);
 
         Assert.Equal("rack 4", locations["core-1"]);
         Assert.False(locations.ContainsKey("core-2"));                                         // core-2 does not implement it
@@ -71,12 +71,12 @@ public sealed class ScopeTypedReadTests
     [Fact]
     public async Task A_table_read_across_a_site_is_each_targets_rows()
     {
-        (FathomContext context, ISnmpListener[] agents) = await SiteAsync();
+        (FathomHost fathom, ISnmpListener[] agents) = await SiteAsync();
         await using var _1 = agents[0];
         await using var _2 = agents[1];
-        using FathomContext __ = context;
+        using FathomHost __ = fathom;
 
-        IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> interfaces = await context.Environments["lab"]["dallas"].GetAsync(IfMib.IfTable);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> interfaces = await fathom.Environments["lab"]["dallas"].GetAsync(IfMib.IfTable);
 
         Assert.Equal(2, interfaces["core-1"].Count);
         Assert.Equal(3, interfaces["core-2"].Count);                                            // never merged by index
@@ -86,13 +86,13 @@ public sealed class ScopeTypedReadTests
     [Fact]
     public async Task A_single_target_keeps_its_single_typed_answer()
     {
-        (FathomContext context, ISnmpListener[] agents) = await SiteAsync();
+        (FathomHost fathom, ISnmpListener[] agents) = await SiteAsync();
         await using var _1 = agents[0];
         await using var _2 = agents[1];
-        using FathomContext __ = context;
+        using FathomHost __ = fathom;
 
-        string name = await context.Environments.Targets["core-1"].GetAsync(SnmpV2Mib.SysName);
-        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await context.Environments["lab"]["dallas"]["core-2"].GetAsync(IfMib.IfTable);
+        string name = await fathom.Environments.Targets["core-1"].GetAsync(SnmpV2Mib.SysName);
+        IReadOnlyDictionary<int, IfMib.IfEntry> rows = await fathom.Environments["lab"]["dallas"]["core-2"].GetAsync(IfMib.IfTable);
 
         Assert.Equal("core-1", name);
         Assert.Equal(3, rows.Count);

@@ -24,8 +24,8 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
     [LabFact]
     public async Task A_plan_exported_to_zabbix_polls_the_same_values_fathom_reads()
     {
-        using FathomContext context = FathomContext.From(Lab.Configuration());
-        SnmpMib mib = context.Mib;
+        using FathomHost fathom = FathomHost.From(Lab.Configuration());
+        SnmpMib mib = fathom.Mib;
         var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
         string yaml = new ZabbixTemplateExporter(TemplateName, TemplateGroup).Export(plan, mib);
 
@@ -97,8 +97,8 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
             items = await WaitAsync(() => ItemsAsync(api, hostId), found => found.All(i => i.GetProperty("lastclock").GetString() != "0"), TimeSpan.FromMinutes(4), "a value on every item");
 
             // Fathom's own reading of the same plan on the same agent: scalars by name, the table by walk.
-            SnmpTarget target = context.Environments.Targets.Select(node => node.Target).Single(t => t.Name == $"agent-{Lab.Agents.ToList().IndexOf(address) + 1:00}");
-            await using ISnmpChannel channel = context.Channels.Create(target);
+            SnmpTarget target = fathom.Environments.Targets.Select(node => node.Target).Single(t => t.Name == $"agent-{Lab.Agents.ToList().IndexOf(address) + 1:00}");
+            await using ISnmpChannel channel = fathom.Channels.Create(target);
             SnmpVariableSet scalars = await channel.GetVariablesAsync(["sysUpTime.0", "sysName.0"]);
             var rows = new List<SnmpVariableSample>();
             await foreach (SnmpVariableSample sample in channel.WalkAsync(mib.Reference("ifTable"))) rows.Add(sample);

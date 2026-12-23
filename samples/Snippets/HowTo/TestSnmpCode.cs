@@ -29,8 +29,8 @@ internal static class TestSnmpCode
 
     public static async Task ContextOverAFixtureAsync(ISnmpListener device)
     {
-        #region test-snmp-code-context-over-a-fixture
-        await using FathomContext context = FathomContext.From(new FathomConfiguration()
+        #region test-snmp-code-host-over-a-fixture
+        await using FathomHost fathom = FathomHost.From(new FathomConfig()
             .Environment("test", test => test.Target("fixture", $"127.0.0.1:{device.EndPoint.Port}", t => t.WithCommunity("public"))));
         #endregion
     }

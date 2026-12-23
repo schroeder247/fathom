@@ -9,11 +9,11 @@ using Microsoft.Extensions.Logging;
 namespace Fathom.PowerShell;
 
 /// <summary>
-/// One record the session's context logged — a rule that matched, an audit, the <c>log</c> sink, a poll that
+/// One record the session's config logged — a rule that matched, an audit, the <c>log</c> sink, a poll that
 /// failed — as a Fathom cmdlet hands it to the shell. It is the <c>MessageData</c> of an information record;
 /// the warning, debug and verbose streams carry its <see cref="Message"/>. The shape of the framework's own
 /// captured record (<c>FakeLogRecord</c>): level, event id, category, message, exception, structured state —
-/// the state already redacted, because the context enables redaction before any provider sees a record.
+/// the state already redacted, because the config enables redaction before any provider sees a record.
 /// </summary>
 /// <param name="Timestamp">When it was logged.</param>
 /// <param name="Level">Its level.</param>
@@ -36,17 +36,17 @@ public sealed record FathomLogRecord(
 }
 
 /// <summary>
-/// <b>The shell as a logging provider.</b> A context's log is written on whatever thread polled, and a
+/// <b>The shell as a logging provider.</b> A config's log is written on whatever thread polled, and a
 /// PowerShell stream can only be written from the pipeline thread of the cmdlet that owns it — so this
 /// provider does not write: it queues, on a bounded <see cref="Channel{T}"/>, and a Fathom cmdlet drains the
 /// queue into its own streams (<see cref="PowerShellLog.WriteLog"/>): live while <c>Watch-SnmpValue</c> waits,
-/// at the end of <c>Get-FathomContext</c>, <c>Set-FathomContext</c>, <c>Get-SnmpIdentity</c> and
+/// at the end of <c>Get-FathomConfig</c>, <c>Set-FathomConfig</c>, <c>Get-SnmpIdentity</c> and
 /// <c>Find-SnmpDevice</c>. What is logged while nothing runs waits for the next of them, the most recent
 /// <see cref="Capacity"/> records; older ones are dropped and counted, and the count is said.
 /// </summary>
 /// <remarks>
-/// Named <c>PowerShell</c> for the configuration's provider words (<c>Logging: { Providers: { PowerShell: Debug } }</c>),
-/// and filtered by the host's <see cref="LoggerFilterOptions"/>, which the configuration's <c>Logging</c> sections
+/// Named <c>PowerShell</c> for the config's provider words (<c>Logging: { Providers: { PowerShell: Debug } }</c>),
+/// and filtered by the host's <see cref="LoggerFilterOptions"/>, which the config's <c>Logging</c> sections
 /// write — so the default is Information and up, as in any host.
 /// </remarks>
 [ProviderAlias("PowerShell")]
@@ -117,7 +117,7 @@ internal sealed class PowerShellLoggerProvider : ILoggerProvider
     }
 }
 
-/// <summary>The shell's half of logging: the provider a context gets, and a cmdlet writing what it queued.</summary>
+/// <summary>The shell's half of logging: the provider a config gets, and a cmdlet writing what it queued.</summary>
 internal static class PowerShellLog
 {
     // A read's wire (a request, a retransmit, an error-status), its span and the resilience pipeline's telemetry.
@@ -125,7 +125,7 @@ internal static class PowerShellLog
         [FathomLogKind.Category(FathomLogKind.Wire, null), FathomLogKind.Category(FathomLogKind.Reads, null), "Polly"];
 
     /// <summary>
-    /// What every context the module makes holds: the shell's logging provider — quiet, unless a cmdlet runs with
+    /// What every config the module makes holds: the shell's logging provider — quiet, unless a cmdlet runs with
     /// <c>-Verbose</c>, about the records a cmdlet already reports as its own outcome. A read's wire, its span and the
     /// resilience pipeline's telemetry (<see cref="Quiet"/>) are the error record the cmdlet writes, said again, and
     /// replayed by a later cmdlet they would be noise; asked for with <c>-Verbose</c> they are how a read went, and
@@ -133,12 +133,12 @@ internal static class PowerShellLog
     /// </summary>
     public static void Compose(IServiceCollection services)
     {
-        // The session compiles its configuration's MIB text into types, as Import-SnmpMib does.
+        // The session compiles its config's MIB text into types, as Import-SnmpMib does.
         services.AddSnmpMibCompiler();
-        // The session's own vaults, as Get-Secret reads them, are a place a configuration's secrets may be.
+        // The session's own vaults, as Get-Secret reads them, are a place a config's secrets may be.
         services.AddFathomSecretStore(PowerShellSecretStore.Kind, PowerShellSecretStore.Add);
         services.AddSingleton<PowerShellLoggerProvider>();
-        services.AddSingleton<FathomContextEnding>();                                     // what the module ends with the context
+        services.AddSingleton<FathomHostEnding>();                                     // what the module ends with the config
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());
         // Every level reaches the provider for these, and the provider is what keeps them quiet outside -Verbose:
         // the host's filter is per category, and -Verbose is per invocation.
@@ -158,19 +158,19 @@ internal static class PowerShellLog
         return false;
     }
 
-    /// <summary>The queue of the context's records, or <see langword="null"/> for a context the module did not make.</summary>
-    public static PowerShellLoggerProvider? Of(FathomContext context) => context.Services.GetService<PowerShellLoggerProvider>();
+    /// <summary>The queue of the config's records, or <see langword="null"/> for a config the module did not make.</summary>
+    public static PowerShellLoggerProvider? Of(FathomHost fathom) => fathom.Services.GetService<PowerShellLoggerProvider>();
 
     /// <summary>
-    /// Write what the context logged to this cmdlet's streams: Warning, Error and Critical as warnings,
+    /// Write what the config logged to this cmdlet's streams: Warning, Error and Critical as warnings,
     /// Information as information records (tagged <c>Fathom</c> and the category), Debug as debug, Trace as verbose.
     /// Only from the cmdlet's pipeline thread.
     /// </summary>
-    public static void WriteLog(this Cmdlet cmdlet, FathomContext context)
+    public static void WriteLog(this Cmdlet cmdlet, FathomHost fathom)
     {
-        if (Of(context) is not { } log) return;
+        if (Of(fathom) is not { } log) return;
         if (log.TakeDropped() is > 0 and long dropped)
-            cmdlet.WriteWarning($"{dropped} log record(s) were dropped: the context keeps the latest {PowerShellLoggerProvider.Capacity} until a Fathom cmdlet reports them");
+            cmdlet.WriteWarning($"{dropped} log record(s) were dropped: the config keeps the latest {PowerShellLoggerProvider.Capacity} until a Fathom cmdlet reports them");
         while (log.Records.TryRead(out FathomLogRecord? record))
         {
             // Asked for with -Verbose, a read's wire is how it went -- even its warnings, which the cmdlet's own

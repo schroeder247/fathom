@@ -28,7 +28,7 @@ public class OptionsGraphTests
     [Fact]
     public void The_configuration_binds_to_the_graph_by_property_name()
     {
-        FathomConfiguration graph = FathomConfiguration.Bind(Config("""
+        FathomConfig graph = FathomConfig.Bind(Config("""
         { "Fathom": { "Environments": { "lab": {
             "Interval": "00:01:00",
             "Scopes": { "dc-a": { "Stagger": "00:00:08",
@@ -54,13 +54,13 @@ public class OptionsGraphTests
         Assert.Equal(
             // The declared Order, which is the one thing a schema cannot derive: the stores and security before the
             // policies and targets that name its users, MIBs before the names looked up in them.
-            [FathomConfigurationSection.Secrets, FathomConfigurationSection.Security, FathomConfigurationSection.Mibs, FathomConfigurationSection.Identify, FathomConfigurationSection.Policies,
-             FathomConfigurationSection.Resilience, FathomConfigurationSection.Environments, FathomConfigurationSection.Targets, FathomConfigurationSection.Receivers,
-             FathomConfigurationSection.Agents, FathomConfigurationSection.Watches, FathomConfigurationSection.Sinks, FathomConfigurationSection.Api],
-            FathomConfigurationSections.InOrder);
+            [FathomConfigSection.Secrets, FathomConfigSection.Security, FathomConfigSection.Mibs, FathomConfigSection.Identify, FathomConfigSection.Policies,
+             FathomConfigSection.Resilience, FathomConfigSection.Environments, FathomConfigSection.Targets, FathomConfigSection.Receivers,
+             FathomConfigSection.Agents, FathomConfigSection.Watches, FathomConfigSection.Sinks, FathomConfigSection.Api],
+            FathomConfigSections.InOrder);
 
-        Assert.Equal("mibs", FathomConfigurationSections.Key(FathomConfigurationSection.Mibs));
-        Assert.Equal(typeof(FathomEnvironmentOptions), FathomConfigurationSections.OptionsType(FathomConfigurationSection.Environments));
+        Assert.Equal("mibs", FathomConfigSections.Key(FathomConfigSection.Mibs));
+        Assert.Equal(typeof(FathomEnvironmentOptions), FathomConfigSections.OptionsType(FathomConfigSection.Environments));
     }
 
     // ── validation ─────────────────────────────────────────────────────────────────────────────────
@@ -73,7 +73,7 @@ public class OptionsGraphTests
     public void A_bad_row_fails_at_startup_naming_where_it_is()
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
-            FathomConfiguration.Bind(Config("""
+            FathomConfig.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Scopes": { "dc-a": { "Scopes": { "rack-3": {
                 "Targets": { "core-9": { "Address": "10.0.0.9:not-a-port" } } } } } } } } } }
             """).GetSection("Fathom")));
@@ -87,7 +87,7 @@ public class OptionsGraphTests
     public void An_unparseable_address_is_caught_before_anything_is_polled()
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
-            FathomConfiguration.Bind(Config("""
+            FathomConfig.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Targets": { "core-1": { "Address": "10.0.0.1:not-a-port" } } } } } }
             """).GetSection("Fathom")));
 
@@ -98,7 +98,7 @@ public class OptionsGraphTests
     public void A_variable_with_no_object_is_caught()
     {
         InvalidOperationException failed = Assert.Throws<InvalidOperationException>(() =>
-            FathomConfiguration.Bind(Config("""
+            FathomConfig.Bind(Config("""
             { "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { "Variables": [ { "Interval": "00:00:05" } ] } } } } } }
             """).GetSection("Fathom")));
 
@@ -108,7 +108,7 @@ public class OptionsGraphTests
     [Fact]
     public void A_valid_configuration_validates()
     {
-        FathomConfiguration graph = FathomConfiguration.Bind(Config("""
+        FathomConfig graph = FathomConfig.Bind(Config("""
         { "Fathom": { "Environments": { "lab": { "Targets": { "10.0.0.1": { } } } } } }
         """).GetSection("Fathom"));
 
@@ -117,11 +117,11 @@ public class OptionsGraphTests
 
     private sealed class FathomEnvironmentGraphValidatorProbe
     {
-        public static ValidateOptionsResult Validate(FathomConfiguration options)
+        public static ValidateOptionsResult Validate(FathomConfig options)
             => new ServiceCollection()
                 .AddFathom()
                 .BuildValidated()
-                .GetServices<IValidateOptions<FathomConfiguration>>()
+                .GetServices<IValidateOptions<FathomConfig>>()
                 .Select(validator => validator.Validate(null, options))
                 .FirstOrDefault(result => result.Failed) ?? ValidateOptionsResult.Success;
     }

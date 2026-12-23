@@ -55,9 +55,9 @@ public interface ISnmpTemplateExporter
     /// that has them overrides this to write hosts, groups, templates and triggers.
     /// </summary>
     /// <param name="scope">The scope — the environment, a site, one device.</param>
-    /// <param name="configuration">The configuration the tree was composed from: the watches and their rules, the policies.</param>
+    /// <param name="configuration">The config the tree was composed from: the watches and their rules, the policies.</param>
     /// <param name="mib">How the objects are named and classified.</param>
-    string Export(IFathomScope scope, FathomConfiguration configuration, SnmpMib mib)
+    string Export(IFathomScope scope, FathomConfig configuration, SnmpMib mib)
     {
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(configuration);

@@ -15,7 +15,7 @@ namespace Fathom.PowerShell;
 [OutputType(typeof(string))]
 public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
 {
-    /// <summary>A scope of the context to project — <c>acme</c>, <c>acme/hq</c>, <c>*</c>: hosts, groups, the templates their watches make, triggers from their rules.</summary>
+    /// <summary>A scope of the config to project — <c>acme</c>, <c>acme/hq</c>, <c>*</c>: hosts, groups, the templates their watches make, triggers from their rules.</summary>
     [Parameter(Mandatory = true, ParameterSetName = "Scope")]
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Scope { get; set; } = string.Empty;
@@ -62,7 +62,7 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
         if (!read || walked is null) return;
 
         // A Prometheus module is named for what the device is, never where: -TemplateName, a target's name in the
-        // context, else the device's own sysName.
+        // config, else the device's own sysName.
         ISnmpTemplateExporter exporter = Format switch
         {
             "prometheus" => new PrometheusTemplateExporter(TemplateName

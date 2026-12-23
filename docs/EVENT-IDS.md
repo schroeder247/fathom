@@ -12,8 +12,8 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1005 | Information | `FathomLog.Watching` | `{Node}: watching {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
 | Fathom.Snmp.Hosting | 1006 | Warning | `FathomLog.PollFailed` | `{Node}: tick {Tick} failed; the cadence continues and the objects are asked again next tick` |
 | Fathom.Snmp.Hosting | 1007 | Information | `FathomLog.Polling` | `{Node}: polling {Objects} object(s) every {Interval:0.#}s, offset {Offset:0.#}s` |
-| Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the configuration changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
-| Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the configuration changed but the tree could not follow it; the tree is as it was` |
+| Fathom.Snmp.Hosting | 1008 | Information | `FathomLog.Reconciled` | `{Node}: the config changed; {Targets} target(s), polls: {Added} started, {Removed} stopped, {Kept} kept` |
+| Fathom.Snmp.Hosting | 1009 | Error | `FathomLog.ReconcileFailed` | `{Node}: the config changed but the tree could not follow it; the tree is as it was` |
 | Fathom.Snmp.Hosting | 1010 | None | `FathomLog.Rule` | `{Message}: {Environment}/{Scope}/{Target} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1011 | Information | `FathomLog.Discovered` | `'{Service}' resolved to {Endpoints} endpoint(s)` |
 | Fathom.Snmp.Hosting | 1012 | Warning | `FathomLog.DiscoveryFailed` | `'{Service}' could not be resolved; its last known endpoints stand` |
@@ -30,9 +30,9 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1023 | None | `FathomLog.Sample` | `{Environment}/{Scope}/{Target}: {ObjectName} = {Value} at {At}` |
 | Fathom.Snmp.Hosting | 1024 | Error | `FathomLog.SinkFailed` | `sink '{Sink}' ({Kind}) stopped on a failure; the plane continues without it` |
 | Fathom.Snmp.Hosting | 1025 | Information | `FathomLog.SinkStarted` | `sink '{Sink}' ({Kind}) is fed{Where}` |
-| Fathom.Snmp.Hosting | 1026 | Error | `FathomLog.SinksRefused` | `the changed configuration's sinks were refused; the sinks fed before stay as they were` |
-| Fathom.Snmp.Hosting | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed configuration's change was not taken; the last good configuration stays live: {Reason}` |
-| Fathom.Snmp.Hosting | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed configuration validates again; its change is taken` |
+| Fathom.Snmp.Hosting | 1026 | Error | `FathomLog.SinksRefused` | `the changed config's sinks were refused; the sinks fed before stay as they were` |
+| Fathom.Snmp.Hosting | 1027 | Warning | `FathomLog.ConfigurationChangeRefused` | `the followed config's change was not taken; the last good config stays live: {Reason}` |
+| Fathom.Snmp.Hosting | 1028 | Information | `FathomLog.ConfigurationChangeTaken` | `the followed config validates again; its change is taken` |
 | Fathom.Snmp.Hosting | 1029 | Warning | `FathomLog.SeedUnknown` | `'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}` |
 | Fathom.Snmp.Hosting | 1030 | Warning | `FathomLog.RuleFailed` | `rule '{Message}' could not be judged against {Target} {ObjectName}; the other rules continue, and this one is still asked of every sample, its later failures unsaid` |
 | Fathom.Snmp.Hosting | 1031 | Error | `FathomLog.ReaderFailed` | `the plane's {Reader} stopped on a failure; the plane and its other readers continue` |
@@ -50,7 +50,7 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1043 | Information | `FathomLog.ReadRecovered` | `{Node}: {Verb} {What} answered again, after {Failures} failed read(s)` |
 | Fathom.Snmp.Core | 1045 | Error | `NotificationLog.NotificationFailed` | `The receiver failed handling a datagram from {Source} and it was dropped` |
 | Fathom.Snmp.Hosting | 1046 | Information | `FathomLog.ConfigurationWritten` | `Configuration key '{Key}' was written over HTTP by '{User}'` |
-| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of configuration key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
+| Fathom.Snmp.Hosting | 1047 | Warning | `FathomLog.ConfigurationWriteRefused` | `A write of config key '{Key}' over HTTP by '{User}' was refused: {Reason}` |
 | Fathom.Snmp.Core | 1050 | Warning | `ExchangeLog.SendFailed` | `A datagram to '{Target}' could not be sent from this host ({Error})` |
 | Fathom.Snmp.Core | 1051 | Warning | `V3Log.V3ReplyDiscarded` | `A reply from {EndPoint} (message-id {MessageId}) failed USM authentication and was discarded; still waiting for one that authenticates` |
 | Fathom.Snmp.Hosting | 1052 | Warning | `FathomLog.SecretsStale` | `the secret store '{Store}' ({Kind}) could not give every secret again; those read before stay in use: {Reason}` |
@@ -91,14 +91,14 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Core | 1506 | Warning | `NotificationLog.NotificationRefused` | `An SNMPv3 message from {Source} was refused by USM and not delivered: {Reason}` |
 | Fathom.Snmp.Core | 1507 | Information | `Log.Withheld` | `Notification {TrapOid} withheld from {Target}: {Reason} (RFC 3413 §3.3)` |
 | Fathom.Snmp.Core | 1508 | Information | `Log.Filtered` | `Notification {TrapOid} not sent to {Target}: filter profile {Profile} does not hold {Object} (RFC 3413 §6)` |
-| Fathom.Snmp.Core | 1509 | Error | `NotificationLog.ReceiverNotOpened` | `Receiver '{Receiver}', written into the running configuration, could not be opened: {Reason}` |
+| Fathom.Snmp.Core | 1509 | Error | `NotificationLog.ReceiverNotOpened` | `Receiver '{Receiver}', written into the running config, could not be opened: {Reason}` |
 | Fathom.Snmp.Core | 1600 | Warning | `ListenerLog.RequestUndecodable` | `A datagram from {Source} could not be decoded as a request and was dropped: {Reason}` |
 | Fathom.Snmp.Core | 1601 | Error | `ListenerLog.RequestFailed` | `The agent failed handling a request from {Source} and it went unanswered` |
 | Fathom.Snmp.Core | 1602 | Warning | `ListenerLog.NoEngineIdentity` | `Agent '{Agent}' serves v1 and v2c only: there are USM users, but no engine identity to serve them under. Set Fathom:Agents:{Agent}:EngineId to a stable hex identity, or Fathom:Agents:{Agent}:EngineIdFile to a path where one is minted and kept, to serve v3` |
 | Fathom.Snmp.Core | 1603 | Warning | `ListenerLog.RequestRefused` | `An SNMPv3 request from {Source} was refused by USM: {Reason}` |
 | Fathom.Snmp.Core | 1604 | Debug | `ListenerLog.RequestAnswered` | `{Operation} from {Source}: {Count} varbind(s), request-id {RequestId}; answered {Status}` |
 | Fathom.Snmp.Core | 1605 | Debug | `ListenerLog.RequestDeclined` | `{Operation} from {Source} (request-id {RequestId}) was declined and not answered, as a request in a community the agent does not accept is` |
-| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running configuration, could not be bound: {Reason}` |
+| Fathom.Snmp.Core | 1606 | Error | `ListenerLog.AgentNotBound` | `Agent '{Agent}', written into the running config, could not be bound: {Reason}` |
 | Fathom.Snmp.Core | 1607 | Warning | `ListenerLog.CommunitiesClosed` | `Agent '{Agent}' serves v3 and names no community, so it answers no v1 or v2c request. Set Fathom:Agents:{Agent}:Community (or Communities) to answer a community as well` |
 | Fathom.Snmp.Core | 1610 | Information | `SocketSetLog.Bound` | `listening on {EndPoint}: {Sockets} socket(s), one per address` |
 | Fathom.Snmp.Core | 1611 | Information | `SocketSetLog.AddressesChanged` | `the host's addresses changed; {EndPoint} now has {Added} more socket(s) and {Removed} fewer` |

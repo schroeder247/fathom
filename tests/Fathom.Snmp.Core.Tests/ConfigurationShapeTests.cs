@@ -9,7 +9,7 @@ namespace Fathom.Core.Tests;
 
 /// <summary>
 /// <b>A word said in the wrong shape is refused by its key.</b> The framework's binder skips a section where it wants a
-/// value and a value where it wants a section, so the word was not said at all and the configuration was reported valid:
+/// value and a value where it wants a section, so the word was not said at all and the config was reported valid:
 /// no rate limit, no community, nothing polled (beta PSX-005, BRK-005). An enum takes any number, and
 /// <c>SnmpVersion</c>'s numbers are the wire's, so <c>Version: 1</c> spoke v2c (beta BRK-004).
 /// </summary>
@@ -18,7 +18,7 @@ public sealed class ConfigurationShapeTests
     private static IConfigurationRoot Json(string json) => new ConfigurationBuilder().AddJsonStream(new MemoryStream(Encoding.UTF8.GetBytes(json))).Build();
 
     private static string Refused(string json)
-        => Assert.Throws<InvalidOperationException>(() => FathomConfiguration.Bind(Json(json).GetSection("Fathom"))).Message;
+        => Assert.Throws<InvalidOperationException>(() => FathomConfig.Bind(Json(json).GetSection("Fathom"))).Message;
 
     private static string Lab(string words) => $$$"""{ "Fathom": { "Environments": { "lab": { {{{words}}}, "Targets": { "sw": { "Address": "127.0.0.1" } } } } } }""";
 
@@ -48,10 +48,10 @@ public sealed class ConfigurationShapeTests
     public void A_value_where_the_configurations_own_sections_belong_is_refused(string json, string said)
         => Assert.Contains(said, Refused(json), StringComparison.Ordinal);
 
-    /// <summary>A file read into a context says the same: every face reads one configuration.</summary>
+    /// <summary>A file read into a host says the same: every face reads one config.</summary>
     [Fact]
-    public void A_context_refuses_them_too()
-        => Assert.Contains("Fathom is a section", Assert.Throws<InvalidOperationException>(() => FathomContext.From(Json("""{ "Fathom": "hello" }"""))).Message, StringComparison.Ordinal);
+    public void A_host_refuses_them_too()
+        => Assert.Contains("Fathom is a section", Assert.Throws<InvalidOperationException>(() => FathomHost.From(Json("""{ "Fathom": "hello" }"""))).Message, StringComparison.Ordinal);
 
     [Theory]
     [InlineData("0")]
@@ -68,10 +68,10 @@ public sealed class ConfigurationShapeTests
     [InlineData("2c", SnmpVersion.V2c)]
     [InlineData("3", SnmpVersion.V3)]
     public void A_version_is_taken_by_its_name_or_as_snmpget_takes_it(string version, SnmpVersion expected)
-        => Assert.Equal(expected, FathomConfiguration.Bind(Json(Lab($"\"Version\": \"{version}\"")).GetSection("Fathom")).Environments["lab"].Version);
+        => Assert.Equal(expected, FathomConfig.Bind(Json(Lab($"\"Version\": \"{version}\"")).GetSection("Fathom")).Environments["lab"].Version);
 
     /// <summary>What says nothing is not a wrong shape: an empty section, an empty list, a null.</summary>
     [Fact]
     public void An_empty_section_and_an_empty_list_say_nothing()
-        => Assert.Single(FathomConfiguration.Bind(Json(Lab("""  "Variables": [], "Scopes": {}, "Rate": null, "Discover": {}  """)).GetSection("Fathom")).Environments);
+        => Assert.Single(FathomConfig.Bind(Json(Lab("""  "Variables": [], "Scopes": {}, "Rate": null, "Discover": {}  """)).GetSection("Fathom")).Environments);
 }

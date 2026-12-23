@@ -5,7 +5,7 @@ a C# record. All three are one target node and one verb each.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `core`, `mib` and `context`.
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `core`, `mib` and `fathom`.
 
 - **Minimum:** one target node — every read on this page also works on a lone `ISnmpChannel`.
 - **Fits into:** the same verbs on a scope and the environment, and the poll that reads the
@@ -114,7 +114,7 @@ scope, so one `GroupBy` is the per-device view:
 
 <!-- snippet: walk-and-tables-every-target -->
 ```csharp
-await foreach (var device in context.Environments.WalkAsync("ifTable").GroupBy(cell => cell.Target))
+await foreach (var device in fathom.Environments.WalkAsync("ifTable").GroupBy(cell => cell.Target))
     Console.WriteLine($"{device.Key}: {device.Count()} cells");
 ```
 

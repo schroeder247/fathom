@@ -221,7 +221,7 @@ flowchart LR
   API --> B[Blazor operator UI]
   SH["PowerShell attached<br/>in the node's process"] -->|the same instances| P
   SH --> Pr
-  SH -->|Set-FathomContext| G
+  SH -->|Set-FathomConfig| G
 ```
 
 Orleans decides **who** polls a target and where its problem state lives; the SDK keeps deciding **how** it is polled. A
@@ -760,11 +760,11 @@ A **Blazor Web App**: Interactive Server for the live console, static SSR for re
 ## 13. PowerShell inside the server
 
 The module and the server are one core, so a console on the server is not a client of it. It is a runspace **in the
-server's process** whose cmdlets resolve the server's own `FathomContext`: the live tree, data plane, problems and
-configuration — the instances the Blazor UI and the API read. `Get-FathomContext` and the `Fathom:` drive list what is
-being polled this minute; `Set-FathomContext` given keys alone writes the running context in place, and the tree
+server's process** whose cmdlets resolve the server's own `FathomHost`: the live tree, data plane, problems and
+configuration — the instances the Blazor UI and the API read. `Get-FathomConfig` and the `Fathom:` drive list what is
+being polled this minute; `Set-FathomConfig` given keys alone writes the running context in place, and the tree
 recomposes; the plane piped to `Where-Object` is the live firehose. (The module has neither a `Get-SnmpTarget` nor a
-`Set-FathomConfiguration`; if the console wants those names, they are new cmdlets.) No REST
+`Set-FathomConfig`; if the console wants those names, they are new cmdlets.) No REST
 facade stands between the shell and the structure. In a cluster, a console attaches to one node and sees that node's
 tree and plane; its writes reach every node through the persisted store (§11), and seeing the rest of the estate
 through it takes the grain-backed scopes of §11. A console belongs on a node that does not poll -- a web and console
@@ -780,10 +780,10 @@ the server names its own endpoint rather than relying on the per-process default
 
 1. **The server's host is the context** (built 2026-12-11). `builder.AddFathom()` on the server's
    `IHostApplicationBuilder` lays Fathom's writable layer over the host's own `Fathom` section and registers a
-   `FathomContext` over the built host — *borrowed*, not owned: it never starts, stops or disposes the host. The layer
+   `FathomHost` over the built host — *borrowed*, not owned: it never starts, stops or disposes the host. The layer
    sits in a configuration of Fathom's own, which the SDK binds, not in the builder's `ConfigurationManager`: that one
-   layers key by key, and a list written over the host's would merge with it by index. `FathomContext.From` builds a
-   host of its own; `FathomContext.Over(IHost)` is its other half, and the reason the shell's `Set-FathomContext` and
+   layers key by key, and a list written over the host's would merge with it by index. `FathomHost.From` builds a
+   host of its own; `FathomHost.Over(IHost)` is its other half, and the reason the shell's `Set-FathomConfig` and
    the UI's `PUT /configuration/{key}` are the same write to the same provider. The API's accessor is built holding the
    context, so no start order leaves a request without one, and an `IHostedLifecycleService` follows the host's
    configuration from before anything starts.
@@ -800,10 +800,10 @@ the server names its own endpoint rather than relying on the per-process default
    a pool thread while the SDK's UDP continuations queue behind it -- the module's tests needed a raised pool floor
    (`ThreadPoolFloor`) for exactly this -- and in the server that would be poll jitter and false timeouts. The
    thread-pool queue length is one of the server's own health signals.
-4. **The module binds to it.** `FathomContexts.Current(runspace)` — the one seam every cmdlet, argument completer and the
+4. **The module binds to it.** `FathomHosts.Current(runspace)` — the one seam every cmdlet, argument completer and the
    provider already go through — finds the published context when its runspace lives in a process that has one, and
-   holds it as **borrowed**: closing the console, or `Set-FathomContext`, never disposes the server's root.
-   `Get-FathomContext` says which it is ("attached to Fathom.Server, pid …").
+   holds it as **borrowed**: closing the console, or `Set-FathomConfig`, never disposes the server's root.
+   `Get-FathomConfig` says which it is ("attached to Fathom.Server, pid …").
 5. **One assembly identity.** The attached runspace imports the module from the server's own folder, so `Fathom.Snmp.Core`
    resolves to the copy already loaded in the default load context and the server's objects are the session's types.
    A different version of the module on `PSModulePath` must not win, so the attach command imports by path. This is
@@ -861,7 +861,7 @@ two: as first drawn, phase 1 was most of the product, and it froze keys and sche
 
 | Phase | What lands | Why then |
 | --- | --- | --- |
-| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomContext.Over(IHost)` and `builder.AddFathom()` (**done 2026-12-11**) | the server's data path cannot be honest without them, and every SDK user gains them |
+| **0a — the SDK, for phase 1** | a counted, exported drop on every plane reader (**done 2026-11-30**: `DroppedCount`, `fathom.plane.dropped`, events 1032 and 1033); a tick's outcome and a wide read's per-target failure as data (**done 2026-12-01**: `SnmpVariableSample.Failure`, PHILOSOPHY-APPLIED §5.9ai); the record reader's spill; the samples' `Chunk(size, interval)` (**done 2026-12-01**); one push-sink interface (the stream form); `FathomHost.Over(IHost)` and `builder.AddFathom()` (**done 2026-12-11**) | the server's data path cannot be honest without them, and every SDK user gains them |
 | **0b — the SDK, names** | the `Snmp`/`Fathom` type rename (**done 2026-11-29**) and the published names `Fathom.Snmp.*` / `fathom-snmp` (**done 2026-11-30**, CONVENTIONS §6); still open, the wire's `Fathom.Snmp` namespace of PHILOSOPHY-APPLIED §7.3 | settled before new code is written against the old names |
 | **0c — the SDK, traps** | traps deserialized on receipt | phase 2's event stream needs it; phase 1 does not |
 | **Decisions, beside 0a** | the keys (stable target id, durable series id, tenant in every key, interfaces by `ifName`: §6, §9); the tenancy model; where secrets live (§16); the schema-evolution policy (§15); Orleans now or later (§17, Q6) | each is frozen by the first row phase 1 writes |
@@ -1072,7 +1072,7 @@ about Fathom's own code were read at their sites on `main`; and the compute clai
 | 10 | providers "take the same data source" by `ConnectionName` | a separate pool unless `DataSource` is set in code; Orleans' tables are our DDL |
 | 10 | `MapDefaultEndpoints`; Aspire 13.3, Kubernetes deploy preview | Development-only, so the server maps its own health; Aspire 17, Kubernetes stable |
 | 12 | Fluent UI Blazor has no charts, so wrap Plotly | v5 ships a charts package; Plotly only for a chart it lacks |
-| 13 | `Get-SnmpTarget`, `Set-FathomConfiguration` | neither exists; `Get-FathomContext`, `Set-FathomContext` |
+| 13 | `Get-SnmpTarget`, `Set-FathomConfig` | neither exists; `Get-FathomConfig`, `Set-FathomConfig` |
 | 13 | the pipe admits the account and administrators | on Linux and macOS, the account's UID alone |
 | 13 | script-block logging "stays on" | off by default: turned on, with protected event logging |
 | 13 | an allow-list under `ConstrainedLanguage` is the boundary | not a documented boundary: the restricted tier is command-only |

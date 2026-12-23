@@ -1,25 +1,25 @@
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
-# 12. Build a configuration in the shell
+# 12. Build a config in the shell
 
-**The context is written a noun at a time.** Every section of the configuration has its noun (an environment, a
+**The config is written a noun at a time.** Every section of the config has its noun (an environment, a
 scope, a target, a user, a watch, a policy, a sink) and the same four verbs: `Get` lists them, `Add` puts one
-in, `Set` changes one, `Remove` takes one out. Each writes the running context in place, so what you add is
+in, `Set` changes one, `Remove` takes one out. Each writes the running config in place, so what you add is
 polled, watched and enforced as soon as the command returns. Targets can come from anything that has a name and
-an address: an API, a CSV, a CMDB. When it looks right, `Save-FathomContext` writes it to a file.
+an address: an API, a CSV, a CMDB. When it looks right, `Save-FathomConfig` writes it to a file.
 
 ## Prerequisites
 
 - The lab is running, as in [step 0](00-install-and-lab-agent.md).
-- [Step 9](09-config-files.md) (the configuration as a file) and [step 10](10-watch-continuously.md) (variables,
+- [Step 9](09-config-files.md) (the config as a file) and [step 10](10-watch-continuously.md) (variables,
   watches and the plane).
 
 ## Start from nothing
 
-`New-FathomContext` with no file is an empty context; piped to `Set-FathomContext`, it is the session's:
+`New-FathomConfig` with no file is an empty config; piped to `Set-FathomConfig`, it is the session's:
 
 ```powershell
-New-FathomContext | Set-FathomContext
-(Get-FathomContext).Environments.Targets.Count
+New-FathomConfig | Set-FathomConfig
+(Get-FathomConfig).Environments.Targets.Count
 ```
 
 ```Output
@@ -28,7 +28,7 @@ New-FathomContext | Set-FathomContext
 
 ## Write it a noun at a time
 
-The policy comes first, because a level can only assign a policy the context has. The environment carries the
+The policy comes first, because a level can only assign a policy the config has. The environment carries the
 words every target inherits and assigns the policy, which tags the devices that say they implement LLDP-MIB; the
 scope says what every target in it pulls; a sink logs the ports that are down, and a watch over the samples
 carries a rule and feeds it.
@@ -53,7 +53,7 @@ WARNING: Fathom:Policies:lldp: is assigned nowhere, so it is in force nowhere; n
 WARNING: Fathom:Sinks:down: no watch feeds it, so it receives nothing; name it under Sinks: on the watch whose samples it is for
 ```
 
-A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). A noun the context already has is an error
+A duration is written the way you say it (`2s`, `1s`, `5m`, `1h`). A noun the config already has is an error
 for `Add` (use `Set`), and one it does not have is an error for `Set`. Each cmdlet's parameters are on its
 reference page: [Add-FathomEnvironment](../../powershell/Add-FathomEnvironment.md),
 [Add-FathomScope](../../powershell/Add-FathomScope.md), [Add-FathomWatch](../../powershell/Add-FathomWatch.md),
@@ -103,12 +103,12 @@ is fed, and the devices are being identified. The policy's tag appears once a de
 so the loop waits for it:
 
 ```powershell
-$ctx = Get-FathomContext
+$config = Get-FathomConfig
 $deadline = (Get-Date).AddSeconds(5)
-while (($ctx.Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
+while (($config.Environments.Targets.Target | Where-Object -FilterScript { -not $_.Tags['lldp'] }) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 100 }
 $role = @{ Name = 'role'; Expression = { $_.Tags['role'] } }
 $lldp = @{ Name = 'lldp'; Expression = { $_.Tags['lldp'] } }
-$ctx.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
+$config.Environments.Targets.Target | Format-Table -Property Name, EndPoint, Timeout, $role, $lldp
 Watch-SnmpValue -First 1 -Where 'Value == 2' -WarningAction SilentlyContinue | Format-Table -Property Target, Object, Value
 ```
 
@@ -151,12 +151,12 @@ core-2 00:00:05
 
 ## Keep it, share it
 
-`Save-FathomContext -Path` writes the context to a file, credentials included, so the file is a working
-configuration; `Export-FathomConfiguration` writes it with every credential as `***`, so the file can be
+`Save-FathomConfig -Path` writes the config to a file, credentials included, so the file is a working
+config; `Export-FathomConfig` writes it with every credential as `***`, so the file can be
 committed and shared:
 
 ```powershell
-Export-FathomConfiguration -Path ./shared.yaml
+Export-FathomConfig -Path ./shared.yaml
 Get-Content -Path ./shared.yaml
 ```
 
@@ -205,14 +205,14 @@ Fathom:
 
 ## Open it again
 
-A saved file is the whole configuration: `Set-FathomContext -Path` makes it the context and follows it, and
-`New-FathomContext` reads it into a second context beside the session's.
+A saved file is the whole config: `Set-FathomConfig -Path` makes it the session's and follows it, and
+`New-FathomConfig` reads it into a second config beside the session's.
 
 ```powershell
-Save-FathomContext -Path ./fathom.yaml
-$copy = New-FathomContext -Path ./fathom.yaml
-Get-FathomPolicy -Context $copy | Format-Table -Property Name, Effect
-Get-SnmpValue -Context $copy -Target core-2 -Object sysName | Format-Table -Property Target, Object, Value
+Save-FathomConfig -Path ./fathom.yaml
+$copy = New-FathomConfig -Path ./fathom.yaml
+Get-FathomPolicy -Config $copy | Format-Table -Property Name, Effect
+Get-SnmpValue -Config $copy -Target core-2 -Object sysName | Format-Table -Property Target, Object, Value
 ```
 
 ```Output
@@ -228,8 +228,8 @@ core-2 sysName.0 core-2
 
 ## Next steps
 
-- [The configuration file](../reference/config-file.md): every key the nouns write.
+- [The config file](../reference/config-file.md): every key the nouns write.
 - Reference: [Add-SnmpTarget](../../powershell/Add-SnmpTarget.md) ·
-  [Save-FathomContext](../../powershell/Save-FathomContext.md) ·
-  [Export-FathomConfiguration](../../powershell/Export-FathomConfiguration.md) ·
-  [New-FathomContext](../../powershell/New-FathomContext.md)
+  [Save-FathomConfig](../../powershell/Save-FathomConfig.md) ·
+  [Export-FathomConfig](../../powershell/Export-FathomConfig.md) ·
+  [New-FathomConfig](../../powershell/New-FathomConfig.md)

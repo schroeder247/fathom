@@ -24,7 +24,7 @@ or run against a lab.
 ## Where things are
 
 - **[Docs](https://schroeder247.github.io/fathom/)**: quickstarts, the tutorial, concepts, how-to guides, the cookbook, and the API, cmdlet and
-  configuration reference.
+  config reference.
 - **[Wiki](https://github.com/schroeder247/fathom/wiki)**: you are here.
 - **[Repository](https://github.com/schroeder247/fathom)**: the code, [issues](https://github.com/schroeder247/fathom/issues), [releases](https://github.com/schroeder247/fathom/releases) and the
   [changelog](https://github.com/schroeder247/fathom/blob/main/CHANGELOG.md).

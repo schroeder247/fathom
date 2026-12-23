@@ -82,7 +82,7 @@ public sealed class SampleRecord
 /// <summary>The tables Fathom keeps. The store owns its schema; there are no migrations to run.</summary>
 public class FathomStoreDbContext : DbContext
 {
-    /// <summary>Create the context.</summary>
+    /// <summary>Create the host.</summary>
     /// <param name="options">How to reach the database.</param>
     public FathomStoreDbContext(DbContextOptions<FathomStoreDbContext> options) : base(options) { }
 

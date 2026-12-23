@@ -24,17 +24,17 @@ internal static class Troubleshoot
     }
 
     [ConfigurationExample("troubleshoot-logging")]
-    public static FathomConfiguration Logging()
+    public static FathomConfig Logging()
     {
         #region troubleshoot-logging
-        FathomConfiguration configuration = new FathomConfiguration()
+        FathomConfig config = new FathomConfig()
             .WithLogging(logging => logging.WithLevel(LogLevel.Information))
             .Environment("lab", lab => lab
                 .Scope("dc-a", dc => dc
                     .Target("edge-9", "10.0.0.9", edge => edge
                         .WithLogging(logging => logging.WithKind("Wire", LogLevel.Trace)))));   // this one target: every PDU and varbind
         #endregion
-        return configuration;
+        return config;
     }
 
     public static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannelFactory factory)
@@ -55,10 +55,10 @@ internal static class Troubleshoot
         #endregion
     }
 
-    public static FathomPollStatus Status(FathomContext context)
+    public static FathomPollStatus Status(FathomHost fathom)
     {
         #region troubleshoot-status
-        FathomPollStatus status = context.Status;
+        FathomPollStatus status = fathom.Status;
         Console.WriteLine($"{status.Answering}/{status.Polls} answering, {status.Broken} broken, last failure: {status.LastFailure}");
         #endregion
         return status;

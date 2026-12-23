@@ -6,8 +6,8 @@ using Microsoft.Extensions.Configuration;
 namespace Fathom;
 
 /// <summary>
-/// A reference to a secret, as a configuration says it: <c>secret://store/path/to/it</c>. The path's segments are the
-/// sections of a configuration key, so every provider finds it under the name it already gives that key.
+/// A reference to a secret, as a config says it: <c>secret://store/path/to/it</c>. The path's segments are the
+/// sections of a config key, so every provider finds it under the name it already gives that key.
 /// </summary>
 /// <remarks>
 /// Split by hand and not with <see cref="Uri"/>, which lower-cases the store's name, folds <c>..</c> in the path and
@@ -19,7 +19,7 @@ internal sealed record FathomSecretReference(string Store, string Path)
 {
     private const string Scheme = "secret://";
 
-    /// <summary>The path as the configuration key a provider holds it under.</summary>
+    /// <summary>The path as the config key a provider holds it under.</summary>
     public string Key => Path.Replace("/", ConfigurationPath.KeyDelimiter, StringComparison.Ordinal);
 
     /// <summary>Whether a value is a reference, well formed or not: it is never the secret itself.</summary>

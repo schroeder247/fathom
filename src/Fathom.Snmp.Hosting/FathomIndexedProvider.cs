@@ -31,7 +31,7 @@ internal abstract class FathomIndexedProvider : ConfigurationProvider
         return keys;
     }
 
-    // The keys directly beneath each section of one map; the map is replaced whole when the configuration changes.
+    // The keys directly beneath each section of one map; the map is replaced whole when the config changes.
     private sealed class Index
     {
         private readonly HashSet<string> _root = new(StringComparer.OrdinalIgnoreCase);

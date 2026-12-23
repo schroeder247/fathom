@@ -9,7 +9,7 @@ namespace Fathom.PowerShell;
 /// <summary>
 /// <b>What differs between two reads.</b> Takes walks the way <c>Compare-Object</c> takes objects, with its parameter
 /// names, folds each side into one instant (<see cref="SnmpVariableSet.From(IEnumerable{SnmpVariableSample}, SnmpMib?, SnmpTarget?)"/>)
-/// through the context's MIB, and writes one row per object that differs: <c>&lt;=</c> only the reference has it,
+/// through the config's MIB, and writes one row per object that differs: <c>&lt;=</c> only the reference has it,
 /// <c>=&gt;</c> only the difference has it, <c>&lt;&gt;</c> both have it with different values.
 /// </summary>
 /// <remarks>
@@ -39,7 +39,7 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
     [SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "A PowerShell parameter binds arrays.")]
     public PSObject[] DifferenceObject { get; set; } = [];
 
-    /// <summary>Leave out <c>Counter32</c> and <c>Counter64</c> objects, so the rows are configuration drift, not traffic.</summary>
+    /// <summary>Leave out <c>Counter32</c> and <c>Counter64</c> objects, so the rows are config drift, not traffic.</summary>
     [Parameter]
     public SwitchParameter ExcludeCounter { get; set; }
 

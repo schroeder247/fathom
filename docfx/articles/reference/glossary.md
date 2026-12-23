@@ -29,8 +29,8 @@ lookup.
 
 | Word | Type | Meaning |
 | --- | --- | --- |
-| **context** | `FathomContext` | the root: a configuration realised as a running host, holding the environments, the plane, the channels, the MIB and the status. A PowerShell runspace has one (`Set-FathomContext`) |
-| **configuration** | `FathomConfiguration` | the one options graph everything lines up with: the fluent verbs, the cmdlets, `fathom.yaml` and `appsettings.json` all write it |
+| **Fathom host** | `FathomHost` | the root: a config realised as a running host, holding the environments, the plane, the channels, the MIB and the status. A PowerShell runspace has one (`Set-FathomConfig`) |
+| **config** | `FathomConfig` | the one options graph everything lines up with: the fluent verbs, the cmdlets, `fathom.yaml` and `appsettings.json` all write it |
 | **environment** | `FathomEnvironment` | one address space: its scopes, its targets, and the words they inherit |
 | **scope** | `IFathomScope` | a named group of targets and the words every target beneath inherits; named by path (`lab/dc-a`) |
 | **target node** | `IFathomTargetNode` | one device in the tree: its target, its variable branches, its circuit breaker |
@@ -67,7 +67,7 @@ lookup.
 | **sample** | `SnmpVariableSample` | one measurement of one object at a moment, stamped with its environment, scope, target and tags |
 | **plan** | `FathomPollPlan` | what to poll and how often, as data, refined by every level it passes |
 | **monitor** | `FathomMonitor` | what `Watch(plan)` returns: a live stream with `Current`, `Status` and `Windows` |
-| **plane** | `FathomDataPlane` | the one shared observation of everything the configuration's `Variables:` pull; a watch subscribes to it |
+| **plane** | `FathomDataPlane` | the one shared observation of everything the config's `Variables:` pull; a watch subscribes to it |
 | **stream** | `IAsyncEnumerable<T>` | anything that arrives over time; `await foreach` and async LINQ |
 | **status** | `FathomPollStatus` | what the polls know about themselves, folded up the tree |
 

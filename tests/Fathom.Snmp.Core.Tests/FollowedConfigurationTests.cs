@@ -9,14 +9,14 @@ using Xunit;
 namespace Fathom.Core.Tests;
 
 /// <summary>
-/// <b>A followed configuration keeps its last good self live (M8).</b> A context built over a live configuration -- a
-/// followed file -- takes each saved change only when the configuration would then validate. A bad edit
-/// (<c>Interval: banana</c>) leaves the last good configuration running, says what is wrong naming the key, and
-/// the next good save is taken. A configuration that goes empty -- its file deleted, unreadable, or without a
-/// <c>Fathom</c> root -- is a lost configuration, not an order to drop every target: the last good one stays.
+/// <b>A followed config keeps its last good self live (M8).</b> A host built over a live config -- a
+/// followed file -- takes each saved change only when the config would then validate. A bad edit
+/// (<c>Interval: banana</c>) leaves the last good config running, says what is wrong naming the key, and
+/// the next good save is taken. A config that goes empty -- its file deleted, unreadable, or without a
+/// <c>Fathom</c> root -- is a lost config, not an order to drop every target: the last good one stays.
 /// </summary>
 /// <remarks>
-/// The configuration here is a dictionary held by its own provider, edited and then reloaded with the framework's
+/// The config here is a dictionary held by its own provider, edited and then reloaded with the framework's
 /// own <c>Reload()</c>: the path a saved file takes, without a file watcher's timing in the test.
 /// </remarks>
 public sealed class FollowedConfigurationTests
@@ -37,7 +37,7 @@ public sealed class FollowedConfigurationTests
     {
         public required Dictionary<string, object?> File { get; init; }
         public required IConfigurationRoot Root { get; init; }
-        public required FathomContext Context { get; init; }
+        public required FathomHost Context { get; init; }
         public required FakeLogCollector Log { get; init; }
 
         public void Save(Dictionary<string, object?>? configuration)
@@ -53,9 +53,9 @@ public sealed class FollowedConfigurationTests
     private static Followed Follow(Dictionary<string, object?> configuration)
     {
         var file = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase) { ["Fathom"] = configuration };
-        IConfigurationRoot root = new ConfigurationBuilder().Add(new FathomConfigurationSource(file)).Build();
-        FathomContext context = FathomContext.From(root.GetSection("Fathom"), services => services.AddLogging(logging => logging.AddFakeLogging()));
-        return new Followed { File = file, Root = root, Context = context, Log = context.Services.GetRequiredService<FakeLogCollector>() };
+        IConfigurationRoot root = new ConfigurationBuilder().Add(new FathomConfigSource(file)).Build();
+        FathomHost fathom = FathomHost.From(root.GetSection("Fathom"), services => services.AddLogging(logging => logging.AddFakeLogging()));
+        return new Followed { File = file, Root = root, Context = fathom, Log = fathom.Services.GetRequiredService<FakeLogCollector>() };
     }
 
     [Fact]
@@ -65,9 +65,9 @@ public sealed class FollowedConfigurationTests
 
         followed.Save(Lab("banana"));
 
-        Assert.Equal(TimeSpan.FromSeconds(5), followed.Context.Options.Environments["lab"].Interval);   // the last good configuration
+        Assert.Equal(TimeSpan.FromSeconds(5), followed.Context.Options.Environments["lab"].Interval);   // the last good config
         Assert.Equal("core-1", followed.Context.Environments.Targets["core-1"].Target.Name);
-        Assert.Contains("Environments:lab:Interval", followed.Context.ConfigurationError?.Message, StringComparison.Ordinal);
+        Assert.Contains("Environments:lab:Interval", followed.Context.ConfigError?.Message, StringComparison.Ordinal);
         FakeLogRecord said = Assert.Single(followed.Log.GetSnapshot(), record => record.Id.Id == 1027);
         Assert.Equal(LogLevel.Warning, said.Level);
         Assert.Contains("Environments:lab:Interval", said.Message, StringComparison.Ordinal);
@@ -83,7 +83,7 @@ public sealed class FollowedConfigurationTests
 
         followed.Save(edited);
 
-        Assert.Contains("nobody", followed.Context.ConfigurationError?.Message, StringComparison.Ordinal);
+        Assert.Contains("nobody", followed.Context.ConfigError?.Message, StringComparison.Ordinal);
         Assert.Equal(TimeSpan.FromSeconds(5), followed.Context.Options.Environments["lab"].Interval);
         Assert.Contains("nobody", Assert.Throws<InvalidOperationException>(() => followed.Context.Set("Environments:lab:User", "nobody")).Message, StringComparison.Ordinal);
         Assert.False(followed.Context.IsModified);
@@ -114,7 +114,7 @@ public sealed class FollowedConfigurationTests
         followed.Save(Lab("00:00:07"));
 
         Assert.Equal(TimeSpan.FromSeconds(7), followed.Context.Options.Environments["lab"].Interval);
-        Assert.Null(followed.Context.ConfigurationError);
+        Assert.Null(followed.Context.ConfigError);
         Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1028);
     }
 
@@ -126,21 +126,21 @@ public sealed class FollowedConfigurationTests
         followed.Save(null);                                                                         // the file deleted: its provider reloads to nothing
 
         Assert.Equal("core-1", followed.Context.Environments.Targets["core-1"].Target.Name);
-        Assert.NotNull(followed.Context.ConfigurationError);
+        Assert.NotNull(followed.Context.ConfigError);
         Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1027);
     }
 
     /// <summary>
     /// A file deleted under a layer that still says a key -- a <c>Fathom__…</c> environment variable, which a followed file's
-    /// configuration reads over it -- is still a lost file. The guard asked whether the whole configuration went empty, so one
-    /// variable made the deletion an order to drop every target: a parallel test's variable did it to another test's context.
+    /// config reads over it -- is still a lost file. The guard asked whether the whole config went empty, so one
+    /// variable made the deletion an order to drop every target: a parallel test's variable did it to another test's host.
     /// </summary>
     /// <summary>
-    /// <b>A context says which files it reads.</b> Get-FathomContext shows them, and code can ask: the file a context was
+    /// <b>A host says which files it reads.</b> Get-FathomConfig shows them, and code can ask: the file a host was
     /// made from, as a full path; none for one given in code.
     /// </summary>
     [Fact]
-    public async Task A_context_names_the_files_its_configuration_is_read_from()
+    public async Task A_host_names_the_files_its_configuration_is_read_from()
     {
         string folder = Directory.CreateTempSubdirectory("fathom-followed-").FullName;
         try
@@ -151,8 +151,8 @@ public sealed class FollowedConfigurationTests
                 .AddYamlFile(path, optional: false, reloadOnChange: false)
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Fathom:Environments:lab:Timeout"] = "00:00:07" })
                 .Build();
-            await using FathomContext fromFile = FathomContext.From(root);
-            await using FathomContext inCode = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1"))));
+            await using FathomHost fromFile = FathomHost.From(root);
+            await using FathomHost inCode = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Scope("dc-a", scope => scope.Target("core-1", "10.0.0.1"))));
 
             Assert.Equal([Path.GetFullPath(path)], fromFile.Files);
             Assert.Empty(inCode.Files);
@@ -164,7 +164,7 @@ public sealed class FollowedConfigurationTests
     }
 
     /// <summary>
-    /// A followed file saved so that it does not parse keeps the last good configuration, and says why with the parser's
+    /// A followed file saved so that it does not parse keeps the last good config, and says why with the parser's
     /// line, not that the file is "now empty" (beta PS-005).
     /// </summary>
     [Fact]
@@ -177,19 +177,19 @@ public sealed class FollowedConfigurationTests
             File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Targets:\n      - { Name: core-1, Address: 10.0.0.1 }\n");
             bool loaded = false;
             using var root = (ConfigurationRoot)new ConfigurationBuilder()
-                .SetFileLoadExceptionHandler(failure => failure.Ignore = loaded)                 // as FathomConfigurationFile.Read sets it
+                .SetFileLoadExceptionHandler(failure => failure.Ignore = loaded)                 // as FathomConfigFile.Read sets it
                 .AddYamlFile(path, optional: false, reloadOnChange: true)
                 .Build();
             loaded = true;
-            await using FathomContext context = FathomContext.From(root);
+            await using FathomHost fathom = FathomHost.From(root);
 
             File.WriteAllText(path, "Fathom:\n  Environments:\n    lab:\n      Retries: [1\n");
-            for (var waited = System.Diagnostics.Stopwatch.StartNew(); context.ConfigurationError is null && waited.Elapsed < TimeSpan.FromSeconds(30);)
+            for (var waited = System.Diagnostics.Stopwatch.StartNew(); fathom.ConfigError is null && waited.Elapsed < TimeSpan.FromSeconds(30);)
                 await Task.Delay(50, TestContext.Current.CancellationToken);
 
-            Assert.Equal("core-1", context.Environments.Targets["core-1"].Target.Name);
-            Assert.Contains("does not parse: Could not parse the YAML at line", context.ConfigurationError?.Message, StringComparison.Ordinal);
-            Assert.DoesNotContain("now empty", context.ConfigurationError?.Message, StringComparison.Ordinal);
+            Assert.Equal("core-1", fathom.Environments.Targets["core-1"].Target.Name);
+            Assert.Contains("does not parse: Could not parse the YAML at line", fathom.ConfigError?.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("now empty", fathom.ConfigError?.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -209,13 +209,13 @@ public sealed class FollowedConfigurationTests
                 .AddYamlFile(path, optional: true, reloadOnChange: false)
                 .AddInMemoryCollection(new Dictionary<string, string?> { ["Fathom:Environments:lab:Timeout"] = "00:00:07" })   // as an environment variable says it
                 .Build();
-            await using FathomContext context = FathomContext.From(root);
+            await using FathomHost fathom = FathomHost.From(root);
 
             File.Delete(path);
             root.Reload();
 
-            Assert.Equal("core-1", context.Environments.Targets["core-1"].Target.Name);
-            Assert.Contains("now empty", context.ConfigurationError?.Message, StringComparison.Ordinal);
+            Assert.Equal("core-1", fathom.Environments.Targets["core-1"].Target.Name);
+            Assert.Contains("now empty", fathom.ConfigError?.Message, StringComparison.Ordinal);
         }
         finally
         {
@@ -231,6 +231,6 @@ public sealed class FollowedConfigurationTests
         followed.Save(Lab("00:00:09"));
 
         Assert.Equal(TimeSpan.FromSeconds(9), followed.Context.Options.Environments["lab"].Interval);
-        Assert.Null(followed.Context.ConfigurationError);
+        Assert.Null(followed.Context.ConfigError);
     }
 }

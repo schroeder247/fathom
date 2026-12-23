@@ -6,13 +6,13 @@ sides.
 
 ## Prerequisites
 
-The Setup block from [Compose a request](compose-a-request.md#prerequisites): `context`, `factory`, `mib`;
+The Setup block from [Compose a request](compose-a-request.md#prerequisites): `fathom`, `factory`, `mib`;
 `values`, the `SnmpVariableSet` an agent serves, built in [Serve an agent §1](serve-an-agent.md#1-serve-a-set); plus
 `using System.Net;`.
 
 - **Minimum:** as a client, one `SnmpTarget` carrying a `UsmUser` and `factory.Create(target)`; as an
   agent, a `UdpSnmpListener` with a `UsmEngine`.
-- **Fits into:** the configuration's `Security: Users:` section, where a target names its user (§2), and the
+- **Fits into:** the config's `Security: Users:` section, where a target names its user (§2), and the
   user stores of [Manage credentials at scale](credentials-at-scale.md).
 
 ## 1. Read with authPriv
@@ -50,7 +50,7 @@ user: auth and priv set is authPriv, auth alone is authNoPriv, neither is noAuth
 | `AuthProtocol` | `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512` |
 | `PrivProtocol` | `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder`, `Aes256Reeder` |
 
-## 2. Name the user in the configuration
+## 2. Name the user in the config
 
 The credential lives once, at the root; a target names it. Bind the passphrases from a secret source, not
 from the file — see [Run as a service](run-as-a-service.md#3-secrets-as-files).
@@ -59,7 +59,7 @@ from the file — see [Run as a service](run-as-a-service.md#3-secrets-as-files)
 
 <!-- snippet: snmpv3-configuration -->
 ```csharp
-FathomConfiguration configuration = new FathomConfiguration()
+FathomConfig config = new FathomConfig()
     .AddUser("ops", AuthProtocol.HmacSha256, "auth-pass-1234", PrivProtocol.Aes128, "priv-pass-1234")
     .Environment("lab", lab => lab
         .Scope("secure", secure => secure

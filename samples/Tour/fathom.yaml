@@ -1,4 +1,4 @@
-# The context is the access point; beneath it, each environment IS a tree: environment -> scopes -> targets ->
+# The host is the access point; beneath it, each environment IS a tree: environment -> scopes -> targets ->
 # variables (what each target pulls), one address space and how it is reached. Every level may say how its devices are reached
 # (Community, User, Timeout, Retries) and how often they poll by default (Interval, Stagger); the deepest level
 # that speaks has the last word, and a level that says nothing costs nothing.

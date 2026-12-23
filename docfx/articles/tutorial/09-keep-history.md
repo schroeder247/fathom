@@ -5,8 +5,8 @@ database EF Core reaches; read it back and it is the stream it was, typed as it 
 
 ## Prerequisites
 
-A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
-configuration and context blocks, which make `context` and `environment`. The store is a project of its
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
+config and host blocks, which make `fathom` and `environment`. The store is a project of its
 own, and it takes an EF Core provider, SQLite here:
 
 ```bash
@@ -20,17 +20,17 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 ```
 
-What it keeps is [step 5](05-watch.md#the-plane)'s plane, described by the context's MIB:
+What it keeps is [step 5](05-watch.md#the-plane)'s plane, described by the host's MIB:
 
 <!-- snippet: tutorial-keep-history-start -->
 ```csharp
-SnmpMib mib = context.Mib;
+SnmpMib mib = fathom.Mib;
 await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
 ```
 
 ## The store
 
-A factory of database contexts over one connection; the class goes at the end of `Program.cs`, after every statement:
+A factory of database hosts over one connection; the class goes at the end of `Program.cs`, after every statement:
 
 <!-- snippet: tutorial-keep-history-factory -->
 ```csharp
@@ -106,7 +106,7 @@ await twin.WriteAsync(store.ReadAsync(where: r => r.Target == "core-1", mib));
 
 ## Where you are
 
-Nine steps, one engine: a device read by name through the context, one tree read with one verb, walks as
+Nine steps, one engine: a device read by name through the host, one tree read with one verb, walks as
 streams and tables as rows, watched on a plan, described in a file, named by the MIB, served back out, exported and
 kept. [Step 10](10-channels-by-hand.md) opens the layer underneath — channels, OIDs and the exchange — for when you
 build on it directly. The [Cookbook](../cookbook.md) has every recipe with the output of a run; the how-to guides take one

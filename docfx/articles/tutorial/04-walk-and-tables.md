@@ -4,8 +4,8 @@ A walk is a stream of samples; a table is those samples shaped into rows by what
 
 ## Prerequisites
 
-A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-configuration)'s
-configuration and context blocks, which make `context` and `environment`. This step reads `core-1`, whose `ifTable`
+A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
+config and host blocks, which make `fathom` and `environment`. This step reads `core-1`, whose `ifTable`
 has two rows:
 
 <!-- snippet: tutorial-walk-and-tables-start -->

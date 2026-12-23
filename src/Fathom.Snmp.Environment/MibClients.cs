@@ -73,7 +73,7 @@ public static class MibClients
     }
 
     // A channel the client reads through and leaves to its owner to close: the node's own as each call is made, so a client
-    // held across a reload asks the device the configuration has now, as the keyed channel does.
+    // held across a reload asks the device the config has now, as the keyed channel does.
     private sealed class Lent(FathomTargetNode node) : ISnmpChannel, IFathomCircuit, IMibNaming
     {
         private ISnmpChannel Now => node.WireNow ?? throw new NotSupportedException($"'{node.Name}' reaches its device through something that is not a channel now");

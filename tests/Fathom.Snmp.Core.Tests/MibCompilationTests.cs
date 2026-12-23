@@ -37,9 +37,9 @@ public sealed class MibCompilationTests
             new Varbind(AcmeFanMib.AcmeFanHealthy.Oid.Concat(fan), SnmpValue.Integer(2)),
             new Varbind(AcmeFanMib.AcmeFanAlarms.Oid.Concat(fan), SnmpValue.OctetString([0xC0, 0x40])),      // bits 0, 1 and 9
         ], SnmpMib.Default).Serve();
-        using FathomContext context = FathomContext.From(new FathomConfiguration().Environment("lab", lab => lab.Target("fan-1", agent.EndPoint.ToString())));
+        using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("fan-1", agent.EndPoint.ToString())));
 
-        AcmeFanMib.Snapshot fans = await context.Environments.Targets["fan-1"].GetAsync<AcmeFanMib.Snapshot>();
+        AcmeFanMib.Snapshot fans = await fathom.Environments.Targets["fan-1"].GetAsync<AcmeFanMib.Snapshot>();
 
         Assert.Equal("chassis-7", fans.AcmeFanChassis);
         Assert.Equal(4200u, fans.AcmeFanTable[(2, 5)].AcmeFanSpeed);
@@ -184,21 +184,21 @@ public sealed class MibCompilationTests
             Assert.Equal(4200u, (await level.Watch(AcmeFanMib.AcmeFanTable, TimeSpan.FromMilliseconds(100)).FirstAsync(TestContext.Current.CancellationToken).AsTask().WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken)).Row.AcmeFanSpeed);
     }
 
-    /// <summary>Every module the project was built with, in one line: the configuration's text then names them all.</summary>
+    /// <summary>Every module the project was built with, in one line: the config's text then names them all.</summary>
     [Fact]
-    public async Task One_line_gives_a_context_every_compiled_module()
+    public async Task One_line_gives_a_host_every_compiled_module()
     {
         Assert.Contains(Fathom.Mibs.CompiledMibs.All, module => module.Name == "ACME-FAN-MIB");
         Assert.Contains(Fathom.Mibs.CompiledMibs.All, module => module.Name == "ACME-CONF-MIB");
         Oid fan = AcmeFanMib.AcmeFanEntry.Key(2, 5).Index;
         await using ISnmpListener agent = SnmpVariableSet.From([new Varbind(AcmeFanMib.AcmeFanSpeed.Oid.Concat(fan), SnmpValue.Gauge32(4200))], SnmpMib.Default).Serve();
-        await using FathomContext context = FathomContext.From(
-            new FathomConfiguration().Environment("lab", lab => lab
+        await using FathomHost fathom = FathomHost.From(
+            new FathomConfig().Environment("lab", lab => lab
                 .Variable("acmeFanTable", fans => fans.WithInterval(TimeSpan.FromMilliseconds(100)))
                 .Target("fan-1", agent.EndPoint.ToString())),
             services => services.AddSnmpMib(mib => mib.With(Fathom.Mibs.CompiledMibs.All)));
 
-        Assert.Equal(4200u, (await context.Environments["lab"].Watch(AcmeFanMib.AcmeFanTable).FirstAsync(TestContext.Current.CancellationToken)).Row.AcmeFanSpeed);
+        Assert.Equal(4200u, (await fathom.Environments["lab"].Watch(AcmeFanMib.AcmeFanTable).FirstAsync(TestContext.Current.CancellationToken)).Row.AcmeFanSpeed);
     }
 
     /// <summary>A channel injected by a device's name speaks the names the container's MIB was given, as the factory's and the tree's do.</summary>
@@ -218,15 +218,15 @@ public sealed class MibCompilationTests
 
     /// <summary>
     /// A container composes a compiled module the way it composes anything else into its MIB: one configure delegate,
-    /// and every name resolves both ways — a configuration, a shell or a plane's string predicate says
+    /// and every name resolves both ways — a config, a shell or a plane's string predicate says
     /// <c>acmeFanSpeed.2.5</c> and means the cell.
     /// </summary>
     [Fact]
     public void A_container_composes_a_compiled_module_into_its_mib()
     {
-        using FathomContext context = FathomContext.From(new FathomConfiguration(), services => services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module)));
+        using FathomHost fathom = FathomHost.From(new FathomConfig(), services => services.AddSnmpMib(mib => mib.With(AcmeFanMib.Module)));
 
-        SnmpMib mib = context.Services.GetRequiredService<SnmpMib>();
+        SnmpMib mib = fathom.Services.GetRequiredService<SnmpMib>();
 
         Assert.True(mib.TryResolve("acmeFanSpeed.2.5", out Oid cell));
         Assert.Equal(AcmeFanMib.AcmeFanSpeed.Oid.Concat(Oid.Parse("2.5")), cell);

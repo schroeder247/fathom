@@ -5,9 +5,9 @@ scalar, table and column that carries the OID, the CLR type its value reads as a
 record per row and per group of scalars; an enum per enumerated INTEGER. Textual conventions resolve to the
 BCL type each one means. The same record reads a device and serves as one.
 
-The examples start from the [Setup block](../how-to/compose-a-request.md#prerequisites)'s `context`: `device` is a
-channel or a target node, `core1` is the target node `context.Environments.Targets["core-1"]`, and `scope` and `site`
-are scopes above it, such as `context.Environments["lab"]["dallas"]`.
+The examples start from the [Setup block](../how-to/compose-a-request.md#prerequisites)'s `fathom`: `device` is a
+channel or a target node, `core1` is the target node `fathom.Environments.Targets["core-1"]`, and `scope` and `site`
+are scopes above it, such as `fathom.Environments["lab"]["dallas"]`.
 
 ## The standard modules ship typed
 
@@ -58,14 +58,14 @@ environment, a site, the root — the same verbs answer **one per target**, keye
 
 <!-- snippet: mibs-as-types-scope-reads -->
 ```csharp
-IReadOnlyDictionary<string, string> names = await context.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
+IReadOnlyDictionary<string, string> names = await fathom.Environments["lab"]["dallas"].GetAsync(SnmpV2Mib.SysName);
 IReadOnlyDictionary<string, IReadOnlyDictionary<int, IfMib.IfEntry>> ports = await site.GetAsync(IfMib.IfTable);
 ```
 
 A scope is read once, every target at once, and the answers are grouped by the target each came from —
 never merged into one. A target that does not implement the object has no entry (`TryGetValue` says so);
 an empty table is still an answer, so every target has one. `Watch` streams what the
-configuration polls from every device beneath a scope, each row stamped with the device it came from; a channel or a
+config polls from every device beneath a scope, each row stamped with the device it came from; a channel or a
 client used by itself says how often in the call, `channel.Watch(IfMib.IfTable, TimeSpan.FromMinutes(1))`.
 
 ## A module is an object
@@ -83,7 +83,7 @@ string? alias = ifMib.IfXTable[3].IfAlias;                      // ifXTable AUGM
 IpMib.Snapshot ipMib = await core1.GetAsync<IpMib.Snapshot>();
 var arp = ipMib.IpNetToPhysicalTable[(3, IpMib.InetAddressType.Ipv4, IPAddress.Parse("10.0.0.9"))];
 
-IReadOnlyDictionary<string, IfMib.Snapshot> site = await context.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
+IReadOnlyDictionary<string, IfMib.Snapshot> site = await fathom.Environments["lab"]["dallas"].GetAsync<IfMib.Snapshot>();
 ```
 
 Across a scope it is one object per target, by name; a target that could not be read is left out
@@ -141,12 +141,12 @@ for a `.mib` file that holds no module at all. The runtime import reports the sa
 As a gRPC service compiles to `Greeter.GreeterClient`, every module compiles to a client. `AcmeFanMib.Client` reads
 the module's objects as methods — `GetAcmeFanChassisAsync()`, `GetAcmeFanTableAsync()`, `GetAcmeFanEntryAsync(tray, slot)`
 with the INDEX as typed parameters, `GetSnapshotAsync()` — and names what arrives with the module itself, so nothing
-is registered beside it. A target the configuration declares mints its client, as Azure's `BlobContainerClient` mints
+is registered beside it. A target the config declares mints its client, as Azure's `BlobContainerClient` mints
 a `BlobClient`:
 
 <!-- snippet: mibs-as-types-client-tree -->
 ```csharp
-AcmeFanMib.Client fan = context.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
+AcmeFanMib.Client fan = fathom.Environments.Targets["fan-1"].GetClient<AcmeFanMib.Client>();   // over the target's own channel, lent
 ```
 
 The client reads over the target's own channel — its settled reach, its policies, its environment's sockets — and
@@ -157,7 +157,7 @@ one module:
 
 <!-- snippet: mibs-as-types-client-services -->
 ```csharp
-services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the configuration declares, by its name
+services.AddSnmpClient<AcmeFanMib.Client>();                                  // any device the config declares, by its name
 services.AddSnmpClient<AcmeFanMib.Client>("bench", "10.9.0.5")                // one declared here: Targets:bench
     .AddDecorator(channel => channel.AsReadOnly());
 ```
@@ -175,7 +175,7 @@ itself: it asks them all at once and answers once per target:
 
 <!-- snippet: mibs-as-types-client-scope -->
 ```csharp
-IFathomScope dallas = context.Environments["lab"]["dallas"];
+IFathomScope dallas = fathom.Environments["lab"]["dallas"];
 IReadOnlyDictionary<string, AcmeFanMib.Client> fans = dallas.GetClients<AcmeFanMib.Client>();   // a client per target
 IReadOnlyDictionary<string, IReadOnlyDictionary<(int, int), AcmeFanMib.AcmeFanEntry>> tables = await dallas.GetAsync(AcmeFanMib.AcmeFanTable);   // one read, one answer per target
 ```
@@ -184,10 +184,10 @@ With one device declared with its client, `AcmeFanMib.Client` is also injected b
 is an error that says how to name one. For a name known only at run time, `factory.Create<AcmeFanMib.Client>(name)` on
 `ISnmpChannelFactory` mints a client whose `Channel` is yours to dispose.
 
-A name means one device: the target the configuration names `fan-1`, or the one `bench` declares in code (a file's
+A name means one device: the target the config names `fan-1`, or the one `bench` declares in code (a file's
 top-level `Targets: bench:` says the same). A name two
 targets share is refused, and one none has says so. Registering the client teaches the container's MIB the module, so
-the configuration, the plane and the shell name its objects too; the target's builder takes `AddDecorator` for that
+the config, the plane and the shell name its objects too; the target's builder takes `AddDecorator` for that
 device's channels only. Without a container or a tree, a client is built over any channel, which stays yours to
 dispose:
 
@@ -236,7 +236,7 @@ they're sent rather than read. Either way the answer is already there, so asking
 
 <!-- snippet: mibs-as-types-conformance -->
 ```csharp
-IFathomTargetNode core = context.Environments.Targets["core-1"];
+IFathomTargetNode core = fathom.Environments.Targets["core-1"];
 bool compliant = core.Implements<IfMib.IIfCompliance3>();                         // what the device said when it was identified
 if (core.TryAs(out IfMib.IIfGeneralInformationGroup? interfaces))                 // IF-MIB's client, as the group it implements
     return await interfaces.GetIfNumberAsync();
@@ -247,7 +247,7 @@ implements the interface. A device that has not been identified, and has not ans
 nothing. The interface's
 `[MibConformance]` attribute carries the group's name, OID, module and members, which `MibConformances.Of<T>()`
 returns. The interface is enough on its own: a vendor's group or compliance is judged by its own module's nodes, so
-the context's MIB does not have to be given the module first.
+the host's MIB does not have to be given the module first.
 
 A policy selects by the same names in text: `When: Implements("ifCompliance3")` picks the devices that claimed the
 compliance when they were identified, and `Implements("ifGeneralInformationGroup")` picks those that claimed the group
@@ -272,7 +272,7 @@ await foreach (SnmpNotificationSample<IfMib.LinkDownNotification> down in receiv
 ## The module names what arrives
 
 A typed read, write or watch needs no MIB: on the wire the OID is the object's name, and the handle carries the OID, the
-type and the definition. A client names what arrives by itself. Text needs the names: a configuration that says
+type and the definition. A client names what arrives by itself. Text needs the names: a config that says
 `Objects: [acmeFanTable]`, a channel asked by string, a shell. One line gives them every module the project was built
 with. `Fathom.Mibs.CompiledMibs.All` is the list the build writes, the modules of the projects it references included.
 One module joins a MIB the same way: `AcmeFanMib.Module` is the nodes the build placed, and `SnmpMib.With` folds them in
@@ -285,9 +285,9 @@ ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));  
 ```
 
 `channel` is any channel, one built by hand included, and `services` an `IServiceCollection`. No `.mib` file is
-needed at run time. Composing is explicit, as registering a generated System.Text.Json context is: a module joins
+needed at run time. Composing is explicit, as registering a generated System.Text.Json host is: a module joins
 the MIB it is given to, and no other. Every channel a container hands out, injected ones included, names with its MIB. Its nodes carry every fact the module states except its DESCRIPTION; the
-configuration's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
+config's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
 
 ## What a handle is
 
@@ -349,11 +349,11 @@ read are the octets served. (Two records with a `byte[]` column compare that col
 ## Compiled at run time
 
 A vendor module given as text need not wait for a build. With `Fathom.Snmp.Mib.Runtime` registered
-(`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the configuration's `Mibs:` names
+(`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the config's `Mibs:` names
 is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible load
-context; a host without the compiler loads what is already compiled there and current. A configuration names MIB
+Fathom host; a host without the compiler loads what is already compiled there and current. A config names MIB
 text, never an assembly: an instance runs only the MIB code it compiled itself. `MibTypes`, in the
-container, is every module the context knows as a type — the built-in ones, then the machine's cache, then the
+container, is every module the host knows as a type — the built-in ones, then the machine's cache, then the
 user's — by module name, with tables and groups by OID. The cache, its keys and what the loader checks are in the
 [typed MIBs how-to](../how-to/typed-mibs.md#5a-compile-vendor-mib-text-into-types-at-run-time).
 
@@ -363,7 +363,7 @@ PowerShell hands back the same types. `Get-SnmpTable` emits a compiled table's r
 and, with `-AsDictionary`, the one keyed dictionary `GetAsync` answers; `Get-SnmpValue -Object system` is the
 `SnmpV2Mib+SystemGroup` record `GetAsync(SnmpV2Mib.System)` answers; `Get-SnmpModule` is
 `GetAsync<TSnapshot>`, so `(Get-SnmpModule -Target core-1 -Module IF-MIB).IfTable[3].IfDescr` works. A
-surface without generics finds a name's compiled shape in the context's `MibTypes` (every module known as a
+surface without generics finds a name's compiled shape in the host's `MibTypes` (every module known as a
 type, by name; tables and groups by OID). The generic `SnmpRow` is the fallback only for a table no compiled
 type exists for, and `Invoke-SnmpWalk` stays the raw explorer. See [Get-SnmpTable](../../powershell/Get-SnmpTable.md)
 and [Get-SnmpModule](../../powershell/Get-SnmpModule.md).
@@ -371,4 +371,4 @@ and [Get-SnmpModule](../../powershell/Get-SnmpModule.md).
 ## Next
 
 - [Where a fact is said](../concepts/where-a-fact-is-said.md) — a device's identity and its neighbours as facts the tree selects on.
-- [The configuration file](config-file.md#discover) — `Discover: lldp://seed`.
+- [The config file](config-file.md#discover) — `Discover: lldp://seed`.
