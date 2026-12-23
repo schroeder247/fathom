@@ -99,6 +99,16 @@ public sealed class SnmpMibSource : IDisposable
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1024:Use properties where appropriate", Justification = "the framework's shape for a reload token (IConfiguration, IFileProvider), and a new token each ask")]
     public IChangeToken GetReloadToken() => new CancellationChangeToken(_reload.Token);
 
+    /// <summary>
+    /// Read every file the <c>Mibs</c> words name again, now, and take the corpus they fold to: for a module edited where
+    /// <see cref="SnmpMibOptions.Follow"/> is off. One that will not import leaves <see cref="Current"/> as it was, and says so.
+    /// </summary>
+    public void Reload()
+    {
+        _ = Current;
+        Rebuild();
+    }
+
     // The timer was made by whoever first asked for the corpus, and would run every import under that caller's span.
     private void Settled()
     {

@@ -152,6 +152,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     {
         try { ProcessTarget(); }
         catch (UnusableTargetException unusable) { Unusable(unusable.ErrorRecord); }
+        catch (SnmpException refused) { ThrowTerminatingError(Record(refused, Target)); }   // an argument's, before anything was sent: a read's own failure is Failed
     }
 
     /// <summary>What to do with an item that names no usable device: its own non-terminating error.</summary>
@@ -318,10 +319,14 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
         {
             IReadOnlyDictionary<string, UsmUser> users = Session.Services.GetRequiredService<IUsmUserStore>().GetUsers();   // the credentials themselves, deliberately: Options withholds them
             if (!users.TryGetValue(user, out UsmUser? known))
-                throw new PSArgumentException(
-                    $"'{user}' is not a user the context declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})");
+                throw FathomRefusals.Refused(
+                    $"'{user}' is not a user the context declares; declare it with Add-SnmpUser (known: {(users.Count == 0 ? "none" : string.Join(", ", users.Keys))})",
+                    "UserNotDeclared", ErrorCategory.ObjectNotFound, user);
             target = target with { Version = SnmpVersion.V3, User = known };
         }
+
+        if (target is { Version: SnmpVersion.V3, User: null })
+            throw FathomRefusals.Refused("-Version V3 needs a user: say one the context declares with -User (Add-SnmpUser declares it)", "UserRequired", ErrorCategory.InvalidArgument, target.Name);
 
         return target;
     }
@@ -486,7 +491,12 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     /// match, and the target it happened to.
     /// </summary>
     private protected void Failed(SnmpException failure, object? target = null)
-        => WriteError(new ErrorRecord(failure, ErrorId(failure), Category(failure), target ?? TargetName));
+        => WriteError(Record(failure, target ?? TargetName));
+
+    /// <summary>A failure of the SDK's as the shell's record: one id and one category for each kind, whichever cmdlet it ended (beta PSB-010).</summary>
+    /// <param name="failure">What failed.</param>
+    /// <param name="item">What it happened to.</param>
+    internal static ErrorRecord Record(SnmpException failure, object? item) => new(failure, ErrorId(failure), Category(failure), item);
 
     /// <summary>What kind of failure this is, in the shell's own words rather than ours.</summary>
     internal static ErrorCategory Category(SnmpException failure) => failure switch
@@ -599,7 +609,8 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
     /// <inheritdoc/>
     protected override void EndProcessing()
     {
-        Read();
+        try { Read(); }
+        catch (SnmpException refused) { ThrowTerminatingError(Record(refused, null)); }        // a name no MIB defines, before anything was sent
         base.EndProcessing();
     }
 
@@ -1035,9 +1046,10 @@ public sealed class SetSnmpValueCommand : SnmpCmdletBase
                 : Type is SmiType.ObjectIdentifier ? SnmpValue.ObjectIdentifier(Oid.TryParse(Value, out Oid dotted) ? dotted : Mib.Resolve(Value).Oid)
                 : SnmpValue.From(Value, Type);
         }
-        catch (FormatException wrong)
+        catch (Exception wrong) when (wrong is FormatException or OverflowException)
         {
-            ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));
+            string message = wrong is OverflowException ? $"'{Value}' is outside what {definition?.Syntax ?? Type} holds" : wrong.Message;
+            ThrowTerminatingError(new ErrorRecord(new PSArgumentException(message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, Value));
             return;
         }
 

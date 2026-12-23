@@ -43,6 +43,13 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
             return;
         }
 
+        // Before the walk, not after it: a device can take minutes to read, and there would be nowhere to put it.
+        if (System.IO.Path.GetDirectoryName(path) is { Length: > 0 } folder && !Directory.Exists(folder))
+        {
+            ThrowTerminatingError(new ErrorRecord(new DirectoryNotFoundException($"Cannot find path '{folder}' because it does not exist."), "PathNotFound", ErrorCategory.ObjectNotFound, path));
+            return;
+        }
+
         if (!ShouldProcess(path, $"Record what {device.Name} answers beneath {Subtree}")) return;
         _recorded = device.Name;
 
@@ -55,7 +62,12 @@ public sealed class ExportSnmpSnapshotCommand : SnmpCmdletBase
         WriteProgress(new ProgressRecord(1, $"Walking {subtree.Name} on {device.Name}", "done") { RecordType = ProgressRecordType.Completed });
         if (!read || walked is null) return;
 
-        walked.SaveSnmprec(path);
+        try { walked.SaveSnmprec(path); }
+        catch (Exception refused) when (refused is IOException or UnauthorizedAccessException)
+        {
+            ThrowTerminatingError(new ErrorRecord(refused, "RecordingNotWritten", ErrorCategory.WriteError, path));
+        }
+
         WriteVerbose($"{walked.Count} object(s) from {device.Name} recorded in {path}");
     }
 }
@@ -87,6 +99,6 @@ public sealed class ImportSnmpSnapshotCommand : FathomCmdlet
         }
 
         try { WriteObject(SnmpRecording.LoadSnmprec(path, Mib)); }
-        catch (FormatException bad) { WriteError(new ErrorRecord(bad, "RecordingNotReadable", ErrorCategory.InvalidData, Path)); }
+        catch (Exception bad) when (bad is FormatException or IOException or UnauthorizedAccessException) { WriteError(new ErrorRecord(bad, "RecordingNotReadable", ErrorCategory.InvalidData, Path)); }
     }
 }

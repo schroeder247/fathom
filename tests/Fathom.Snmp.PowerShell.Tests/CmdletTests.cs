@@ -6,6 +6,7 @@ using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Text.Json.Nodes;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Fathom.PowerShell.Tests;
@@ -1548,6 +1549,9 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("Add-SnmpTarget -Environment lab -Scope d", "dc-a")]
     [InlineData("Get-SnmpLink -Scope lab/d", "lab/dc-a")]
     [InlineData("Add-FathomSink -Kind lo", "log")]
+    [InlineData("Remove-SnmpTarget -Name co", "core-1")]
+    [InlineData("Get-FathomEnvironment -Name l", "lab")]
+    [InlineData("Set-FathomScope lab d", "dc-a")]
     public void The_shell_completes_keys_targets_and_names(string typed, string expected)
     {
         Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
@@ -1559,9 +1563,24 @@ public sealed class CmdletTests : IAsyncLifetime
         Assert.Contains(completion.CompletionMatches, m => m.CompletionText.TrimStart('-') == expected);
     }
 
+    /// <summary>A name is completed from the context -Context gives, not from the session's (beta PSB-006).</summary>
+    [Fact]
+    public void The_shell_completes_names_from_the_context_the_command_says()
+    {
+        Run($"(New-FathomContext | Set-FathomContext -PassThru).Set({Configuration})");
+        Run("$global:beside = New-FathomContext; Add-FathomEnvironment elsewhere -Community x -Context $beside");
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        const string Typed = "Get-FathomEnvironment -Context $beside -Name ";
+
+        CommandCompletion completion = CommandCompletion.CompleteInput(Typed, Typed.Length, null, shell);
+
+        Assert.Equal(["elsewhere"], completion.CompletionMatches.Select(match => match.CompletionText));
+    }
+
     /// <summary>
-    /// An import is a word in the configuration — Mibs.Modules gains the path — and the context is realised again
-    /// from it, so what the session resolves is what its configuration says. Files pipe in from Get-ChildItem.
+    /// An import is a word in the configuration — Mibs.Modules gains the path — and the context follows
+    /// it in place, so what the session resolves is what its configuration says. Files pipe in from Get-ChildItem.
     /// </summary>
     [Fact]
     public void Import_SnmpMib_is_a_word_in_the_configuration()
@@ -1584,11 +1603,11 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// A wildcard path imports what it matches, and an import of many files realises the session once: piped one by
-    /// one, each file rebuilt and restarted the whole context.
+    /// A wildcard path imports what it matches, and an import of many files folds the corpus once: piped one by
+    /// one, each file folded it whole again.
     /// </summary>
     [Fact]
-    public void Import_SnmpMib_takes_a_wildcard_and_realises_the_session_once()
+    public void Import_SnmpMib_takes_a_wildcard_and_folds_the_corpus_once()
     {
         string folder = Directory.CreateTempSubdirectory("fathom-mibs-").FullName;
         try
@@ -1596,12 +1615,14 @@ public sealed class CmdletTests : IAsyncLifetime
             File.WriteAllText(Path.Combine(folder, "ACME-ONE-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-ONE-MIB", StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(folder, "ACME-TWO-MIB.mib"), AcmeMib.Replace("ACME-MIB", "ACME-TWO-MIB", StringComparison.Ordinal)
                 .Replace("acme", "beta", StringComparison.Ordinal).Replace("9999", "9998", StringComparison.Ordinal));
-            object before = Run("Get-FathomContext").Single().BaseObject;
+            var before = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
+            int folded = Corpus(before).Generation;
 
             Run($"Import-SnmpMib -Path '{Path.Combine(folder, "*.mib")}'");
 
             var after = (FathomContext)Run("Get-FathomContext").Single().BaseObject;
-            Assert.NotSame(before, after);
+            Assert.Same(before, after);
+            Assert.Equal(folded + 1, Corpus(after).Generation);
             Assert.Equal(2, after.Options.Mibs!.Modules.Count(m => m.StartsWith(folder, StringComparison.Ordinal)));
             Assert.Equal("1.3.6.1.4.1.9998.1.1", Run("Resolve-SnmpName betaSerial").Single().BaseObject.ToString());
         }
@@ -1610,6 +1631,8 @@ public sealed class CmdletTests : IAsyncLifetime
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    private static SnmpMibSource Corpus(FathomContext context) => context.Services.GetRequiredService<SnmpMibSource>();
 
     /// <summary>
     /// <b>An imported module is types.</b> Import-SnmpMib compiles it — parse, generate, compile, sign, reported as

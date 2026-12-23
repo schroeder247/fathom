@@ -1,6 +1,8 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 
 namespace Fathom.PowerShell;
 
@@ -73,6 +75,20 @@ internal static class SnmpPipelineStream
         }
 
         cmdlet.WriteLog(context);
+        if (written == first) Settle(cmdlet, context, log);
         return written;
+    }
+
+    // What the rules say of the last items is logged beside this stream, not in it, so when -First ends the command the
+    // record may be a moment away: written by the next command, it was read as that command's (beta PSB-013).
+    private static void Settle(PSCmdlet cmdlet, FathomContext context, PowerShellLoggerProvider? log)
+    {
+        if (log is null || !context.Services.GetRequiredService<IOptionsMonitor<FathomConfiguration>>().CurrentValue.Watches.Values.Any(watch => watch.Rules.Count > 0)) return;
+        using var moment = new CancellationTokenSource(TimeSpan.FromMilliseconds(100), TimeProvider.System);
+        try
+        {
+            while (log.Records.WaitToReadAsync(moment.Token).AsTask().GetAwaiter().GetResult()) cmdlet.WriteLog(context);
+        }
+        catch (OperationCanceledException) { /* the moment is over */ }
     }
 }

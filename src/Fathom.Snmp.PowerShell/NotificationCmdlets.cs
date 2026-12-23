@@ -157,6 +157,8 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
     {
         SnmpMib mib = Mib;
         SnmpTarget manager = Device;
+        if (Inform && manager.Version == SnmpVersion.V1)
+            throw FathomRefusals.Refused("SNMPv1 has no inform (RFC 1157): send one with -Version V2c or V3, or a trap without -Inform", "InformNotSupported", ErrorCategory.InvalidArgument, manager.Name);
         Oid identity = Oid.TryParse(Notification, out Oid dotted) ? dotted : mib.Resolve(Notification).Oid;
 
         var payload = new List<Varbind>();
@@ -175,7 +177,7 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
                     _ => throw new FormatException($"no loaded MIB defines {name}, so the type of '{given}' is not known: give an SnmpValue, or load the MIB that defines it"),
                 }));
             }
-            catch (FormatException wrong)
+            catch (Exception wrong) when (wrong is FormatException or OverflowException)
             {
                 ThrowTerminatingError(new ErrorRecord(new PSArgumentException(wrong.Message, wrong), "InvalidSnmpValue", ErrorCategory.InvalidArgument, entry.Value));
                 return;

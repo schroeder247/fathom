@@ -993,7 +993,7 @@ neither is refused when it binds, naming both ways.
 | `Community` | string, `[Secret]` | who may read it; anyone when unset, unless the agent serves v3 (users and an engine identity): then no v1 or v2c request is answered until a community is named here or in `Communities` (event 1607) |
 | `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
 | `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
-| `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write |
+| `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write. A name `Security: Users` does not declare is refused |
 | `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
 | `Concurrency` | 1..4096 | how many requests it handles at once |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |

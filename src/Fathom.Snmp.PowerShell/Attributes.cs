@@ -84,16 +84,23 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
         if ((value is null || value is string blank && string.IsNullOrWhiteSpace(blank)) && Blank is { } unset) return Parse(unset);
         return value switch
         {
-            TimeSpan span => span,
+            TimeSpan span => Ahead(span, inputData),
             string text => Parse(text),
             // Every numeric type at once (int, long, double, decimal…) — a count of seconds, which is how a
             // poll interval is spoken. Ordered after string, which is itself IConvertible.
             IConvertible number and not bool => Literal(inputData) is { } written
                 ? Parse(written)
-                : TimeSpan.FromSeconds(Convert.ToDouble(number, CultureInfo.InvariantCulture)),
+                : Ahead(TimeSpan.FromSeconds(Convert.ToDouble(number, CultureInfo.InvariantCulture)), inputData),
             _ => value,                                       // let the binder reject anything else against TimeSpan
         };
     }
+
+    // No interval runs backwards. As text a -1 was refused; as a number or a [timespan] it went through to the timer it
+    // set, which refused it in its own words, or into the configuration (beta PSB-010).
+    private static TimeSpan Ahead(TimeSpan span, object given) => span >= TimeSpan.Zero ? span : throw NotAnInterval(given);
+
+    private static ArgumentTransformationMetadataException NotAnInterval(object given)
+        => new($"'{given}' is not an interval: expected 30, 500ms, 30s, 5m, 1h or 00:00:30");
 
     // In argument mode the shell reads an unquoted `1d` as the decimal literal 1 before any cmdlet sees it
     // (about_Numeric_Literals: `d` is decimal, `s` short, `l` long, `y` sbyte...), so "a number is seconds" turned
@@ -120,7 +127,7 @@ public sealed class IntervalTransformationAttribute : ArgumentTransformationAttr
         if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double seconds) && seconds > 0)
             return TimeSpan.FromSeconds(seconds);
         return FathomDuration.TryParse(text)
-            ?? throw new ArgumentTransformationMetadataException($"'{text}' is not an interval: expected 30, 500ms, 30s, 5m, 1h or 00:00:30");
+            ?? throw NotAnInterval(text);
     }
 }
 
@@ -234,4 +241,31 @@ public sealed class BlankIsUnsetAttribute(object? unset) : ArgumentTransformatio
             string text when string.IsNullOrWhiteSpace(text) => Unset,
             _ => inputData,
         };
+}
+
+/// <summary>
+/// <b>An object's name parameter takes the thing that has one.</b> What a read answers (<c>Get-SnmpValue core-1 sysName</c>),
+/// a node of the MIB or a varbind names its object by its OID, so piped to <c>Get-SnmpMibNode</c> or <c>Resolve-SnmpName</c> it
+/// is that OID. As text it is <c>sysName.0 = core-1</c>, which no MIB defines (beta PSB-008).
+/// </summary>
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Field)]
+public sealed class ObjectNameTransformationAttribute : ArgumentTransformationAttribute
+{
+    /// <inheritdoc/>
+    public override object Transform(EngineIntrinsics engineIntrinsics, object inputData) => Plain(inputData) switch
+    {
+        SnmpVariableSample sample => sample.Object.Oid.ToString(),
+        SnmpObjectReference reference => reference.Oid.ToString(),
+        Oid oid => oid.ToString(),
+        string or null => inputData,
+        // A row of the shell's own (Select-Object Oid, Import-Csv), or any other object that says its OID.
+        _ => Plain(PSObject.AsPSObject(inputData).Properties["Oid"]?.Value) switch
+        {
+            Oid oid => oid.ToString(),
+            string text => text,
+            _ => inputData,
+        },
+    };
+
+    private static object? Plain(object? value) => value is PSObject wrapped ? wrapped.BaseObject : value;
 }

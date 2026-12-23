@@ -527,4 +527,33 @@ public class FathomConfigurationTests
         Assert.Equal(TimeSpan.FromSeconds(9), target.Interval);
         Assert.Equal("private", target.Community);
     }
+
+    /// <summary>
+    /// The keys beneath a section are the framework's own answer, in its order: the provider keeps an index of them where
+    /// the framework reads every key for each question (beta PSB-005). Cases that meet, indexes past nine and a key that is
+    /// both a value and a section are where an index of one's own could differ.
+    /// </summary>
+    [Fact]
+    public void The_keys_beneath_a_section_are_the_ones_the_framework_finds()
+    {
+        var tree = new Dictionary<string, object?>
+        {
+            ["Environments"] = new Dictionary<string, object?>
+            {
+                ["lab"] = new Dictionary<string, object?> { ["Community"] = "x", ["Targets"] = Enumerable.Range(0, 12).ToDictionary(n => $"t{n}", object? (n) => new Dictionary<string, object?> { ["Address"] = $"192.0.2.{n}" }) },
+                ["Edge:west"] = new Dictionary<string, object?> { ["Community"] = "y" },
+                ["EDGE"] = new Dictionary<string, object?> { ["East"] = "z" },
+            },
+            ["Mibs"] = new Dictionary<string, object?> { ["Modules"] = Enumerable.Range(0, 12).Select(object? (n) => $"m{n}").ToList() },
+        };
+        IConfiguration ours = FathomConfiguration.ToConfiguration(tree);
+        IConfiguration framework = new ConfigurationBuilder().AddInMemoryCollection(ours.AsEnumerable().Where(pair => pair.Value is not null)).Build();
+
+        Assert.Equal(Paths(framework), Paths(ours));
+        ours["Environments:lab:Targets:late:Address"] = "192.0.2.99";                            // asked once already: the index follows a write
+        framework["Environments:lab:Targets:late:Address"] = "192.0.2.99";
+        Assert.Equal(Paths(framework), Paths(ours));
+
+        static List<string> Paths(IConfiguration of) => [.. of.GetChildren().SelectMany(section => (string[])[section.Path.ToUpperInvariant(), .. Paths(section)])];
+    }
 }

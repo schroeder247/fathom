@@ -151,7 +151,7 @@ acmeFanSpeed 1.3.6.1.4.1.9999.1.2         Scalar Counter32
 ```
 
 An import is a word in the configuration: `Mibs.Modules` gains the path (or `Mibs.Directories`, for a
-directory), and the context is realised again from it, so what the runspace resolves is what its configuration
+directory), and the context takes it in place, so what the runspace resolves is what its configuration
 says — `(Get-FathomContext).Options.Mibs.Modules` lists it. `-PassThru` emits the nodes that are new;
 `-WhatIf` says what would be imported. The same word written through the context is
 `$ctx['Mibs:Directories:0'] = './vendor-mibs'`, and in a configuration file it is the `Mibs`

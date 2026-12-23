@@ -61,6 +61,16 @@ public sealed class RecordingTests
         Assert.Equal(TimeSpan.FromSeconds(1234.56), read.Get<TimeSpan>("sysUpTime.0"));
     }
 
+    /// <summary>A recording says each object once; one said again is refused naming both lines (beta PSB-009).</summary>
+    [Fact]
+    public void An_object_recorded_twice_is_refused_naming_both_lines()
+    {
+        FormatException refused = Assert.Throws<FormatException>(() => SnmpRecording.ReadSnmprec(new StringReader("1.3.6.1.2.1.1.5.0|4|a\n1.3.6.1.2.1.1.6.0|4|b\n.1.3.6.1.2.1.1.5.0|4|c\n")));
+
+        Assert.Contains("line 3", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("line 1", refused.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_variation_module_is_refused_naming_its_line()
     {

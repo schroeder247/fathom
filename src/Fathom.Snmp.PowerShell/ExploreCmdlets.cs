@@ -23,7 +23,21 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
         FathomContext context = Session;
         if (Target is { } name)
         {
-            IFathomTargetNode node = SnmpPaths.Target(context, name) ?? throw new PSArgumentException($"'{name}' is not a target in the context");
+            IFathomTargetNode? node;
+            try { node = SnmpPaths.Target(context, name); }
+            catch (InvalidOperationException shared)
+            {
+                WriteError(new ErrorRecord(shared, "AmbiguousTarget", ErrorCategory.InvalidArgument, name));
+                return;
+            }
+
+            // Non-terminating, as in every read: the names piped after it are still identified.
+            if (node is null)
+            {
+                WriteError(new ErrorRecord(new ItemNotFoundException($"'{name}' is not a target in the context"), "TargetNotFound", ErrorCategory.ObjectNotFound, name));
+                return;
+            }
+
             try
             {
                 SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
@@ -78,8 +92,7 @@ public sealed class GetSnmpNeighborCommand : SnmpCmdletBase
     /// <inheritdoc/>
     protected override void ProcessTarget()
     {
-        object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && SnmpPaths.Target(Session, name) is { } node ? node : Open();
+        ISnmpChannel device = Open();                                                    // the device as its name says it is, with this call's words over it (beta PSB-007)
         // Non-terminating, like every read: one dark switch in a piped list must not end the walk of the rest.
         CancellationToken stopping = StoppingToken;
         if (!TryRun(async () => await device.NeighborsAsync(stopping).ConfigureAwait(false), out IReadOnlyList<SnmpNeighbor>? neighbors)) return;
@@ -120,8 +133,7 @@ public sealed class GetSnmpArpEntryCommand : SnmpCmdletBase
     /// <inheritdoc/>
     protected override void ProcessTarget()
     {
-        object target = Target is PSObject wrapped ? wrapped.BaseObject : Target;
-        ISnmpQueryable device = target is string name && SnmpPaths.Target(Session, name) is { } node ? node : Open();
+        ISnmpChannel device = Open();                                                    // the device as its name says it is, with this call's words over it (beta PSB-007)
         string named = Device.Name;
         CancellationToken stopping = StoppingToken;
         if (!TryRun(() => Task.FromResult(SnmpArp.Entries(device, named, stopping)), out IReadOnlyList<PSObject>? entries)) return;
@@ -218,7 +230,7 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
         FathomContext context = Session;
         if (context.Plane is not { } plane) throw new PSInvalidOperationException("the context pulls nothing: give a level or target a variable (-Variables, or Variables: in the configuration) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
-        IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : watched.Where(Where);
+        IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : Admitted(watched, Where);
         SnmpPipelineStream.Write(this, context, samples.GetAsyncEnumerator(PipelineStopToken), First,
             "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
     }
@@ -227,7 +239,13 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
     private static IAsyncEnumerable<SnmpVariableSample> Watched(FathomDataPlane plane, string name)
     {
         try { return plane.Watch(name); }
-        catch (KeyNotFoundException unknown) { throw new PSArgumentException(unknown.Message, unknown); }
+        catch (KeyNotFoundException unknown) { throw FathomRefusals.Refused(unknown.Message, "WatchNotFound", ErrorCategory.ObjectNotFound, name, unknown); }
+    }
+
+    private static IAsyncEnumerable<SnmpVariableSample> Admitted(IAsyncEnumerable<SnmpVariableSample> samples, string where)
+    {
+        try { return samples.Where(where); }
+        catch (ArgumentException wrong) { throw FathomRefusals.Refused(wrong.Message, "InvalidPredicate", ErrorCategory.InvalidArgument, where, wrong); }
     }
 }
 
@@ -279,13 +297,13 @@ internal static class SnmpPaths
         if (string.IsNullOrWhiteSpace(path) || path is "*" or "/") return context.Environments;
         string[] segments = path.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries);
         if (!context.Environments.TryGetValue(segments[0], out FathomEnvironment? environment))
-            throw new PSArgumentException($"'{segments[0]}' is not an environment in the context; it declares {string.Join(", ", context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name))}");
+            throw FathomRefusals.Refused($"'{segments[0]}' is not an environment in the context; it declares {string.Join(", ", context.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name))}", "ScopeNotFound", ErrorCategory.ObjectNotFound, path);
         IFathomScope at = environment;
         for (int i = 1; i < segments.Length; i++)
         {
             if (at.Scopes.TryGet(segments[i], out IFathomScope? scope)) at = scope;
             else if (at.TryGet(segments[i], out IFathomTargetNode? target)) at = target;
-            else throw new PSArgumentException($"'{path}': '{segments[i]}' is not a scope or a target under {string.Join('/', segments[..i])}");
+            else throw FathomRefusals.Refused($"'{path}': '{segments[i]}' is not a scope or a target under {string.Join('/', segments[..i])}", "ScopeNotFound", ErrorCategory.ObjectNotFound, path);
         }
 
         return at;
