@@ -45,8 +45,17 @@ and trap OID. An inform is acknowledged before it is buffered, so a dropped info
 Console.WriteLine($"{receiver.DroppedCount} dropped");
 ```
 
-The data plane's readers keep the same rule. Each reader holds its own buffer of 1,024 samples, and a full one gives
-its oldest up to the newest, so a reader that falls behind costs itself samples and never makes a poll wait.
+The data plane's readers keep the same rule. Each reader holds its own buffer of up to 1,048,576 samples, and a full one
+gives its oldest up to the newest, so a reader that falls behind costs itself samples and never makes a poll wait. The
+buffer takes memory only for what waits in it, about 240 bytes a sample: nothing for a reader that keeps up, 250 MB for
+one that has stopped. A 200-port switch's `ifTable` is about 4,200 samples in one tick.
+
+`plane.WithBuffer(n)` is the same stream with another size: fewer for a live view, more for a reader that must outlast a
+longer stall. A sink says it in the configuration, as `Sinks: { history: { Kind: store, Buffer: 4000000 } }`. A bigger
+buffer carries a sink over a burst or a pause; one that is always slower than the polls still loses samples in the end.
+When the host stops, or its configuration changes, each sink is given what was waiting for it before it ends, within the
+host's shutdown timeout.
+
 `plane.DroppedCount` is how many its readers have lost; the hosted plane reports it on the meter as
 `fathom.plane.dropped`, and a reader says when it fell behind (event 1032) and, once it has caught up, how many it
 lost (event 1033).

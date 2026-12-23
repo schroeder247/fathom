@@ -1385,6 +1385,11 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
     [PredicateTransformation]
     public string? Where { get; set; }
 
+    /// <summary>How many samples may wait for the sink while it is busy; 1,048,576 when not said.</summary>
+    [Parameter]
+    [ValidateRange(1, int.MaxValue)]
+    public int? Buffer { get; set; }
+
     /// <summary>The kind's own words; on Set, the whole of them.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Usage", "CA2227:Collection properties should be read only", Justification = "a cmdlet parameter: the shell binds a hashtable to it")]
     [Parameter]
@@ -1412,6 +1417,7 @@ public abstract class FathomSinkCmdlet : FathomConfigurationCmdlet
 
         if (Kind is not null) sink.Kind = Kind;
         if (Where is not null) sink.Where = Where;
+        if (Buffer is not null) sink.Buffer = Buffer;
         if (Settings is not null)
         {
             sink.Settings.Clear();

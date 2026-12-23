@@ -1338,6 +1338,21 @@ compiled to nothing: all 142 of the corpus's were nodes, and a reader indexed `V
   it names.
 - **The OID form stays**, for what no MIB in the project defines.
 
+### 5.9ap A burst is not a slow reader (general Part V.5; amends 5.3)
+
+Beta round 3 found the history of one 200-port switch missing 60% of its samples, and alerts that never fired: every
+reader held 1,024 samples, and one `ifTable` tick is 4,200. §5.3 stands -- the schedule is the contract, no reader makes
+a poll wait -- and its buffer was sized for a trickle, while polls arrive a table at a time.
+
+- **1,048,576, for every reader.** One number, not a kind of reader the caller must know to ask for: `store.WriteAsync(plane)`
+  and a plain `await foreach` are as entitled to the tick as a declared sink. The channel grows with what waits in it, so
+  a reader that keeps up pays nothing, and a stopped one is bounded at 250 MB. `Unbounded` was refused: a sink whose
+  database is down would take the process.
+- **`WithBuffer(n)`, a capacity and not a `FathomStreamPolicy`.** `Wait` has no meaning where nobody waits. `GET /plane`
+  says 1,024: a client that stops reading is not the server's memory. A sink says `Buffer:`.
+- **Finishing is not cancelling.** A sink or the rules, stopped by a reload or by the host, are handed what had arrived
+  before their stream ends; the host's shutdown timeout is the bound, and cancellation what follows it.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

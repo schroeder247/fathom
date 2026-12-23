@@ -56,11 +56,11 @@ written against the plane runs on a replay.
 
 ## Back-pressure lives in the buffer, declared once
 
-Each reader of a monitor has a bounded buffer of 1024 samples, `DropOldest` when full: a reader that stops
+Each reader of a monitor has a bounded buffer, 1,048,576 samples unless `WithBuffer(n)` says otherwise, `DropOldest` when full: a reader that stops
 reading loses the oldest samples, never the poll's cadence and never another reader's samples. A notification
 receiver declares its policy the same way with `FathomStreamPolicy` (`Unbounded`, `Wait(capacity)`,
 `DropOldest(capacity)`, `DropNewest(capacity)`), written in the configuration as the receiver's `Buffer` and `WhenFull` words.
-A drop is silent by design; a stream never fails because a reader is slow, and `Current` still holds the latest sample per object.
+A drop is counted (`DroppedCount`) and logged, never thrown: a stream never fails because a reader is slow, and `Current` still holds the latest sample per object.
 
 For a reader that wants the cadence smoothed rather than the samples dropped, `Paced()` re-times a stream to
 its samples' `At` stamps, which turns a replay into a live-looking feed.

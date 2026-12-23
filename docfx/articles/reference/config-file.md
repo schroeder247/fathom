@@ -1160,6 +1160,7 @@ FathomConfiguration configuration = new FathomConfiguration()
 | --- | --- | --- |
 | `Kind` | string, required | a registered kind: `log` (always), `store` (`AddFathomStore`), `spikes` (`AddFathomAnalysis`), or one the host registered with `AddFathomSink<TSink>()` |
 | `Where` | expression | which samples, in the plane's grammar; every sample when unset |
+| `Buffer` | int | how many samples may wait for the sink while it is busy; 1,048,576 when unset, at about 240 bytes each. A full buffer drops its oldest, counted and logged (events 1032 and 1033) |
 | `Settings` | map | the kind's own words — `Level` for `log`; `BatchSize` (samples per write) and `FlushInterval` (the longest a sample waits in a partial batch; `10s` by default) for `store`, overriding `FathomStoreOptions` for that sink; `Confidence`, `History`, `Rates`, `Level` for `spikes` |
 
 A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and
@@ -1183,7 +1184,7 @@ plane and the data plane at `Path`.
 
 | Route | What it is |
 | --- | --- |
-| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read (a secret as `***`, a reference to one as it is); written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, or of a new reference to a secret, is refused |
+| `GET /configuration`, `PUT /configuration/{key}` | the configuration, read (a secret as `***`, a reference to one as it is); written when `Writable` and the host has a context: one `FathomContext.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, of a new reference to a secret, or that would send a community it does not itself say to a new address, is refused (`403`) |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
 | `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; an unknown object is `400`, an unknown table `404`, as problem details naming it |
 | `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables |

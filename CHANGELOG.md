@@ -6,6 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`WithBuffer(n)` on the plane and a monitor, and `Buffer` on a sink**: how many samples may wait for that reader, in place of
+  the default. `-Buffer` on `Add-FathomSink` and `Set-FathomSink`.
+
 - **`SnmpVersion.ParseName`** reads a version as snmpget's `-v` takes it (`1`, `2c`, `3`), and **`SnmpText.Escape`** makes a device's
   text safe to print. **`FathomContext.ReleaseListeners()`** closes a context's agents and receivers for the one taking its place.
 
@@ -681,6 +684,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **History and alerts keep every reading of a burst** (beta round 3). Each reader of the plane held 1,024 samples, and one
+  tick of a 200-port switch's `ifTable` is 4,200, so the store kept about 40% of them and rules missed alerts. A reader now
+  holds up to 1,048,576, using memory only for what waits. A host that stops, or whose configuration changes, gives each
+  sink and rule what was already polled before it ends.
+
+- **Writing the configuration over HTTP cannot reveal a community** (beta round 3). A caller allowed to `PUT` an address could
+  point a device at a machine of their own and be sent the community `GET /configuration` shows as `***`. A write that would send
+  a held community to a new address is now `403` (event 1047) unless it says that community itself. This covers a new device
+  that inherits one, a cleared `Community`, a v3 device taken down to v2c, a policy and a `Discover`.
 
 - **A PowerShell session that listens on a fixed port can be changed.** `Import-SnmpMib` and `Set-FathomContext -Path` failed with
   "Address already in use", the holder being the session itself. The ports are handed over, and taken back when the new

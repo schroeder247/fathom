@@ -23,7 +23,8 @@ namespace Fathom.Core.Tests;
 /// </summary>
 public sealed class ReaderDropTests
 {
-    private const int Flooded = 5_000;                                            // several times a reader's buffer
+    private const int Flooded = 5_000;                                            // several times what the reader holds
+    private const int Held = 1_024;
 
     /// <summary>
     /// A merge of two sources, so the reader is a live one on a buffer and not a replay read at its own pace: one sample
@@ -65,7 +66,7 @@ public sealed class ReaderDropTests
     /// <summary>Attach a reader, open the flood while it holds its first sample, then read what it was left.</summary>
     private static async Task<List<long>> FallBehindAsync(FathomDataPlane plane, Flood flood)
     {
-        await using IAsyncEnumerator<SnmpVariableSample> reading = plane.GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        await using IAsyncEnumerator<SnmpVariableSample> reading = plane.WithBuffer(Held).GetAsyncEnumerator(TestContext.Current.CancellationToken);
         Assert.True(await reading.MoveNextAsync());                               // attached, and holding the one sample
         Assert.Equal(0, plane.DroppedCount);                                      // nothing lost while it kept up
         await flood.OpenAsync();                                                  // the flood, written while it reads nothing
@@ -86,6 +87,71 @@ public sealed class ReaderDropTests
         Assert.Equal(Flooded, delivered.Count + plane.DroppedCount);              // each sample delivered, or counted
         Assert.Equal(Enumerable.Range(Flooded - delivered.Count + 1, delivered.Count).Select(i => (long)i), delivered);   // the newest, in order
         Assert.Equal(plane.DroppedCount, flood.Monitor.DroppedCount);            // the plane's count is its monitor's
+    }
+
+    /// <summary>
+    /// A reader that says nothing is not left short by one burst: the samples of a large switch's one table are several
+    /// thousand, and at the 1,024 every reader used to hold, most of them never reached the history (beta round 3).
+    /// </summary>
+    [Fact]
+    public async Task A_reader_that_says_nothing_holds_a_burst_whole()
+    {
+        var flood = new Flood();
+        await using var plane = new FathomDataPlane(flood.Monitor);
+        await using IAsyncEnumerator<SnmpVariableSample> reading = plane.GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        Assert.True(await reading.MoveNextAsync());
+        await flood.OpenAsync();                                                  // written while it reads nothing
+
+        List<long> delivered = [];
+        while (await reading.MoveNextAsync()) delivered.Add(reading.Current.Value.AsInt64());
+
+        Assert.Equal(Enumerable.Range(1, Flooded).Select(i => (long)i), delivered);
+        Assert.Equal(0, plane.DroppedCount);
+    }
+
+    /// <summary>Every rule's match in a burst is logged, and stopping the rules judges what had already arrived.</summary>
+    [Fact]
+    public async Task Rules_judge_every_sample_of_a_burst_though_they_are_stopped_while_it_waits()
+    {
+        var flood = new Flood();
+        await using var plane = new FathomDataPlane(flood.Monitor);
+        using var logger = new HeldLogger();
+
+        IDisposable rules = plane.Log(logger, new FathomLogRule(_ => true, LogLevel.Warning, "seen"));
+        await logger.Holding.WaitAsync(TestContext.Current.CancellationToken);    // the first match, held in the logger
+        await flood.OpenAsync();
+        rules.Dispose();
+        logger.Release();
+
+        Assert.True(await Eventually.TrueAsync(() => logger.Logged == Flooded + 1), $"logged {logger.Logged}");
+        Assert.Equal(0, plane.DroppedCount);
+    }
+
+    /// <summary>A logger whose first entry waits until it is let go, as a slow console or disk does.</summary>
+    private sealed class HeldLogger : ILogger, IDisposable
+    {
+        private readonly TaskCompletionSource _holding = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly ManualResetEventSlim _released = new();
+        private int _logged;
+
+        public Task Holding => _holding.Task;
+
+        public int Logged => Volatile.Read(ref _logged);
+
+        public void Release() => _released.Set();
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            _holding.TrySetResult();
+            _released.Wait(TimeSpan.FromSeconds(30));
+            Interlocked.Increment(ref _logged);
+        }
+
+        public void Dispose() => _released.Dispose();
     }
 
     /// <summary>

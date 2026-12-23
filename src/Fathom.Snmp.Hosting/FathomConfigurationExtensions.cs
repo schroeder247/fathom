@@ -121,7 +121,7 @@ public static class FathomConfigurationExtensions
     /// <summary>A sink, by name: where the data goes, and which of it.</summary>
     /// <param name="configuration">The configuration.</param>
     /// <param name="name">The sink's name.</param>
-    /// <param name="configure">Its words: <c>WithKind</c>, <c>Where</c>, <c>WithSetting</c>.</param>
+    /// <param name="configure">Its words: <c>WithKind</c>, <c>Where</c>, <c>WithBuffer</c>, <c>WithSetting</c>.</param>
     public static FathomConfiguration Sink(this FathomConfiguration configuration, string name, Action<FathomSinkOptions> configure)
         => Set(configuration, o => o.Sinks.Add(name, configure));
 
@@ -134,6 +134,11 @@ public static class FathomConfigurationExtensions
         ArgumentException.ThrowIfNullOrWhiteSpace(predicate);
         return Set(sink, o => o.Where = o.Where is { Length: > 0 } already ? $"({already}) && ({predicate})" : predicate);
     }
+
+    /// <summary>How many samples may wait for the sink while it is busy — writes <c>Buffer</c>.</summary>
+    /// <param name="sink">The sink.</param>
+    /// <param name="samples">How many.</param>
+    public static FathomSinkOptions WithBuffer(this FathomSinkOptions sink, int samples) => Set(sink, o => o.Buffer = samples);
 
     /// <summary>One of the kind's own words — writes <c>Settings[key]</c>.</summary>
     public static FathomSinkOptions WithSetting(this FathomSinkOptions sink, string key, string value) => Set(sink, o => o.Settings[key] = value);
