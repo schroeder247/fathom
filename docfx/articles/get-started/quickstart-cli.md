@@ -128,6 +128,13 @@ fathom watch --config samples/Lab/watch.yaml                  # what the configu
 fathom template lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
 
+Your own starts with two commands, and the devices that answer are in it by name:
+
+```bash
+fathom config init campus --community public --config fathom.yaml
+fathom config add 10.0.0.0/24 --config fathom.yaml
+```
+
 A word is first a name in the config and then an address, so `fathom get 127.0.0.1:1162 sysName --config
 samples/Lab/lab.yaml` still reads the device at that address.
 
@@ -151,5 +158,5 @@ fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
 ## Next steps
 
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `template`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
+  `resolve`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

@@ -4,6 +4,7 @@ using System.Management.Automation;
 using System.Net.NetworkInformation;
 using Fathom.Mibs;
 using Fathom.Snmp;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Fathom.PowerShell;
 
@@ -220,20 +221,93 @@ internal static class SnmpArp
     }
 }
 
-/// <summary>Follow the cables: identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many hops out.</summary>
-[Cmdlet(VerbsCommon.Find, "SnmpDevice")]
-[OutputType(typeof(SnmpTarget))]
+/// <summary>
+/// Find devices: follow the cables -- identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many
+/// hops out -- or ask every address of a network its name.
+/// </summary>
+[Cmdlet(VerbsCommon.Find, "SnmpDevice", DefaultParameterSetName = "Hops")]
+[OutputType(typeof(SnmpTarget), ParameterSetName = ["Hops"])]
+[OutputType(typeof(SnmpFoundDevice), ParameterSetName = ["Network"])]
 public sealed class FindSnmpDeviceCommand : FathomCmdlet
 {
     /// <summary>How many cables out to follow: 1 to 16.</summary>
-    [Parameter(Position = 0)]
+    [Parameter(Position = 0, ParameterSetName = "Hops")]
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;
+
+    /// <summary>The networks to ask every address of (<c>10.0.0.0/24</c>), or addresses.</summary>
+    [Parameter(Mandatory = true, ValueFromPipeline = true, ParameterSetName = "Network")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
+    public string[] Network { get; set; } = [];
+
+    /// <summary>The community to ask with; <c>public</c> when not given.</summary>
+    [Parameter(ParameterSetName = "Network")]
+    [SecretTextTransformation(Blank = "public")]
+    public string Community { get; set; } = "public";
+
+    /// <summary>For SNMPv3: a user the config declares, to ask as.</summary>
+    [Parameter(ParameterSetName = "Network")]
+    [Alias("UserName")]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string? User { get; set; }
+
+    /// <summary>How long to wait for each address; 1 second when not given, since most of a network is empty.</summary>
+    [Parameter(ParameterSetName = "Network")]
+    [IntervalTransformation]
+    public TimeSpan Timeout { get; set; } = SnmpSweep.DefaultTimeout;
+
+    /// <summary>How many times an address that did not answer is asked again; 1 when not given.</summary>
+    [Parameter(ParameterSetName = "Network")]
+    [ValidateRange(0, 100)]
+    public int Retries { get; set; } = 1;
+
+    // Silent addresses are no error: nothing is known of them but that nobody answered.
+    private void Sweep(FathomHost fathom)
+    {
+        UsmUser? user = null;
+        if (User is { Length: > 0 } && !fathom.Services.GetRequiredService<IUsmUserStore>().GetUsers().TryGetValue(User, out user))
+            throw FathomRefusals.Refused($"'{User}' is not a user the config declares; declare it with Add-SnmpUser", "UserNotDeclared", ErrorCategory.ObjectNotFound, User);
+        List<SnmpTarget> asked = [];
+        foreach (string word in Network)
+        {
+            try
+            {
+                asked.AddRange(SnmpSweep.Addresses(word, out _).Select(address => new SnmpTarget
+                {
+                    Name = address,
+                    EndPoint = SnmpAddress.Parse(address),
+                    Community = Community,
+                    Timeout = Timeout,
+                    Retries = Retries,
+                    User = user,
+                    Version = user is null ? SnmpVersion.V2c : SnmpVersion.V3,
+                }));
+            }
+            catch (Exception refused) when (refused is FormatException or ArgumentOutOfRangeException)
+            {
+                WriteError(new ErrorRecord(refused, "NotANetwork", ErrorCategory.InvalidArgument, word));
+            }
+        }
+
+        string activity = $"Asking {asked.Count:N0} addresses";
+        foreach (SnmpFoundDevice device in SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
+        {
+            progress.Report(new ProgressRecord(1, activity, "waiting for the devices to answer"));
+            return SnmpSweep.SweepAsync(asked, fathom.Channels, cancellationToken: stopping).GetAwaiter().GetResult();
+        }))
+            WriteObject(device);
+    }
 
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
         FathomHost fathom = Session;
+        if (ParameterSetName == "Network")
+        {
+            Sweep(fathom);
+            return;
+        }
+
         HashSet<string> before = [.. fathom.Environments.Targets.Select(t => t.Name)];
         string activity = $"Exploring {Hops} hop(s) out from {before.Count:N0} targets";
         int hops = Hops;
@@ -278,8 +352,9 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
         if (fathom.Plane is not { } plane) throw new PSInvalidOperationException("the config pulls nothing: give a level or target a variable (-Variables, or Variables: in the config) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : Admitted(watched, Where);
+        using FathomJudged judged = plane.Judging();
         SnmpPipelineStream.Write(this, fathom, samples.GetAsyncEnumerator(PipelineStopToken), First,
-            "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
+            "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken, judged.WaitAsync);
     }
 
     // A name the config does not declare is the caller's argument, said with the names it does.
