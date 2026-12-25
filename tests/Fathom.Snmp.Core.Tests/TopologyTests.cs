@@ -123,6 +123,100 @@ public sealed class TopologyTests
         Assert.Empty(await fathom.Environments["lab"].Targets["dark-1"].LinksAsync(TestContext.Current.CancellationToken));
     }
 
+    // A switch that runs Cisco's protocol and no LLDP: who it hears on one interface, by CISCO-CDP-MIB's cache.
+    private static SnmpVariableSet Cisco(string name, int port, string interfaceName, string deviceId, string devicePort, IPAddress? address)
+    {
+        static SnmpValue Text(string text) => SnmpValue.OctetString(System.Text.Encoding.ASCII.GetBytes(text));
+        Oid Cell(uint column) => Oid.Parse($"1.3.6.1.4.1.9.9.23.1.2.1.1.{column}.{port}.3");
+        List<Varbind> cache = [new(Cell(5), Text("Example OS")), new(Cell(6), Text(deviceId)), new(Cell(7), Text(devicePort)), new(Oid.Parse($"1.3.6.1.2.1.2.2.1.2.{port}"), Text(interfaceName))];
+        if (address is not null) cache.Add(new Varbind(Cell(4), SnmpValue.OctetString(address.GetAddressBytes())));
+        return IdentityTests.Twin(name, IfMib.Module.Identity!.Value).With(SnmpVariableSet.From(cache));
+    }
+
+    /// <summary><b>A Cisco network that runs CDP and no LLDP has neighbours too</b>, and its cables are links by the names the devices give themselves.</summary>
+    [Fact]
+    public async Task Devices_that_hear_each_other_by_CDP_alone_have_neighbours_and_links()
+    {
+        await using ISnmpListener a = Cisco("core-1", 1, "Gi1/0/1", "core-2.example.net", "Gi1/0/24", IPAddress.Parse("10.40.0.2")).Serve();
+        await using ISnmpListener b = Cisco("core-2", 24, "Gi1/0/24", "core-1(FOC1234X0AB)", "Gi1/0/1", null).Serve();
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
+            .Target("core-1", a.EndPoint.ToString()).Target("core-2", b.EndPoint.ToString())));
+
+        SnmpNeighbor neighbor = Assert.Single(await fathom.Environments["lab"].Targets["core-1"].NeighborsAsync(cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(("cdp", "Gi1/0/1", "core-2", "Gi1/0/24"), (neighbor.Source, neighbor.Local.Id, neighbor.SystemName, neighbor.PortId));
+        Assert.Equal([IPAddress.Parse("10.40.0.2")], neighbor.ManagementAddresses);
+
+        SnmpLink link = Assert.Single(await fathom.Environments["lab"].LinksAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(("core-1", "Gi1/0/1", "core-2", "Gi1/0/24"), (link.A.Target, link.A.Id, link.B.Target, link.B.Id));
+    }
+
+    /// <summary>Where both protocols run they hear the same boxes: LLDP's answer is the one given, once.</summary>
+    [Fact]
+    public async Task A_device_that_hears_by_LLDP_is_not_asked_by_CDP()
+    {
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", ChassisB, "Gi1/0/24", "core-2", null)
+            .With(Cisco("core-1", 1, "Gi1/0/1", "core-2", "Gi1/0/24", null)).Serve();
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-1", a.EndPoint.ToString())));
+
+        Assert.Equal("lldp", Assert.Single(await fathom.Environments["lab"].Targets["core-1"].NeighborsAsync(cancellationToken: TestContext.Current.CancellationToken)).Source);
+    }
+
+    [Theory]
+    [InlineData("core-1.example.net", "core-1")]
+    [InlineData("core-1(FOC1234X0AB)", "core-1")]
+    [InlineData("10.40.0.2", "10.40.0.2")]
+    [InlineData(" core-1 ", "core-1")]
+    public async Task A_CDP_device_id_names_a_host(string id, string host)
+    {
+        await using ISnmpListener a = Cisco("core-9", 1, "Gi1/0/1", id, "Gi1/0/24", null).Serve();
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab.Target("core-9", a.EndPoint.ToString())));
+
+        Assert.Equal(host, Assert.Single(await fathom.Environments["lab"].Targets["core-9"].NeighborsAsync(cancellationToken: TestContext.Current.CancellationToken)).SystemName);
+    }
+
+    /// <summary>An address is the one target it belongs to; one that two agents of a host share names neither.</summary>
+    [Fact]
+    public async Task An_address_is_the_target_at_it_unless_several_share_it()
+    {
+        await using FathomHost fathom = FathomHost.From(new FathomConfig().Environment("lab", lab => lab
+            .Target("sw-1", "192.0.2.1").Target("vm-1", "192.0.2.9:1161").Target("vm-2", "192.0.2.9:1162")));
+
+        IReadOnlyDictionary<IPAddress, SnmpTarget> at = await fathom.Environments.ByAddressAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal("sw-1", at[IPAddress.Parse("::ffff:192.0.2.1")].Name);                     // as a dual-stack socket writes it
+        Assert.False(at.ContainsKey(IPAddress.Parse("192.0.2.9")));
+        Assert.Single(at);
+    }
+
+    /// <summary>Several objects are one poll: each tick has all of them, in order.</summary>
+    [Fact]
+    public async Task Several_objects_are_watched_as_one_poll()
+    {
+        await using ISnmpListener a = Cisco("core-1", 1, "Gi1/0/1", "core-2", "Gi1/0/24", null).Serve();
+        await using var engine = new SnmpEngine();
+        await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget { Name = "core-1", EndPoint = a.EndPoint });
+
+        List<string> seen = await channel.Watch([SnmpV2Mib.SysName, IfMib.IfDescr], TimeSpan.FromMilliseconds(20), TestContext.Current.CancellationToken)
+            .Take(4).Select(sample => sample.Object.Name).ToListAsync(TestContext.Current.CancellationToken);
+
+        Assert.Equal(["sysName.0", "ifDescr.1", "sysName.0", "ifDescr.1"], seen);
+        Assert.Throws<ArgumentOutOfRangeException>(() => channel.Watch([], TimeSpan.FromSeconds(1)));
+    }
+
+    /// <summary>A few columns are walked in place of the table, given by name or by number; one the table lacks is refused.</summary>
+    [Fact]
+    public async Task A_few_columns_of_a_table_are_read_without_the_rest()
+    {
+        await using ISnmpListener a = Cisco("core-1", 1, "Gi1/0/1", "core-2", "Gi1/0/24", null).Serve();
+        await using var engine = new SnmpEngine();
+        await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget { Name = "core-1", EndPoint = a.EndPoint });
+        IReadOnlyList<MibNode> columns = SnmpTable.Columns(SnmpMib.Default, "ifTable", ["8", "ifdescr", "ifDescr"]);
+
+        Assert.Equal(["ifOperStatus", "ifDescr"], columns.Select(column => column.Name));
+        Assert.Equal([IfMib.IfDescr.Oid.Append(1)], await channel.WalkAsync(columns, TestContext.Current.CancellationToken).Where(sample => !sample.Value.IsException).Select(sample => sample.Object.Oid).ToListAsync(TestContext.Current.CancellationToken));
+        Assert.Contains("ifTable has no column 'sysName'", Assert.Throws<SnmpUnknownObjectException>(() => SnmpTable.Columns(SnmpMib.Default, "ifTable", ["sysName"])).Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// <b>Let's also check the connected neighbours.</b> A <c>Discover</c> naming a seed follows its cables:
     /// the neighbours' management addresses become the scope's discovered targets, spoken to with the

@@ -113,6 +113,31 @@ public sealed partial class NotificationTests
         Assert.Equal(0, await receiving);
     }
 
+    /// <summary>A trap says an address; the config knows whose it is, and an address two of its targets share is neither's.</summary>
+    [Theory]
+    [InlineData("sw-1: { Address: 127.0.0.1 }", "sw-1 (127.0.0.1:")]
+    [InlineData("sw-1: { Address: 127.0.0.1 }, sw-2: { Address: \"127.0.0.1:1161\" }", "127.0.0.1:")]
+    public async Task A_trap_from_a_target_of_the_config_says_its_name(string targets, string from)
+    {
+        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-senders-").FullName, "fathom.yaml");
+        await File.WriteAllTextAsync(configuration, $$"""
+            Fathom:
+              Environments:
+                campus:
+                  Targets: { {{targets}} }
+            """, TestContext.Current.CancellationToken);
+        var output = new SynchronizedWriter();
+        var error = new SynchronizedWriter();
+        Task<int> receiving = new CliApp(output, error).RunAsync(["trap", "listen", "--listen", "127.0.0.1:0", "--first", "1", "--config", configuration], TestContext.Current.CancellationToken);
+        Assert.True(await Eventually.TrueAsync(() => Receiving().IsMatch(error.Text)), error.Text);
+
+        (int sent, _, string said) = await Cli.RunAsync("trap", "send", Receiving().Match(error.Text).Groups["at"].Value, "coldStart");
+        Assert.True(sent == 0, said);
+
+        Assert.Equal(0, await receiving);
+        Assert.StartsWith(from, output.Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task A_stream_of_notifications_is_never_one_array()
     {

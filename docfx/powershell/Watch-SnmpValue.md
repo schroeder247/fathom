@@ -10,17 +10,22 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-The config's plane, live: every sample its variables pull, or what one watch lets through, until stopped.
+Values as they are read, live, until stopped: a device's objects at an interval you give, or everything the config's variables pull.
 
 ## SYNTAX
 
 ```
 Watch-SnmpValue [[-Where] <String>] [-Watch <String>] [-First <Int32>] [-Config <FathomHost>] [<CommonParameters>]
+
+Watch-SnmpValue -Target <String> [-Object] <String[]> [-Interval <TimeSpan>] [-Community <String>] [-Where <String>]
+ [-First <Int32>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Watch-SnmpValue reads the config's plane: the one observation of everything the config's variables pull, started with the config and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
+With -Target, Watch-SnmpValue reads the objects you name from a device, a scope or an address, now and at every -Interval, with nothing written in the config first. A device that does not answer is a sample whose Failure says so, and the watch goes on until it is back.
+
+Without -Target, Watch-SnmpValue reads the config's plane: the one observation of everything the config's variables pull, started with the config and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
 -Watch reads one of the config's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the config stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Text compares as the shell compares it: -eq, -ne, -like and -in ignore case, and -ceq, -cne, -clike and -cin tell case apart. Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
@@ -148,7 +153,92 @@ core-2             sysName.0                    core-2
 
 The variable of Example 1 as a file says it: the lab's environment with a `Variables:` list, and the config that follows the file has a plane to read.
 
+### EXAMPLE 8
+```powershell
+Watch-SnmpValue -Target core-1 -Object ifOperStatus -Interval 1s -First 2
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.1               up
+core-1             ifOperStatus.2               down
+```
+
+A quick look at one device: both its ports, read every second until -First has been reached.
+
+### EXAMPLE 9
+```powershell
+Watch-SnmpValue -Target 127.0.0.1:1161 -Object ifOperStatus, sysName -Where { $_.Value -eq 'down' } -Interval 1s -First 1 | ForEach-Object -Process { "$($_.Object.Name) is $($_.Value)" }
+```
+
+```Output
+ifOperStatus.2 is down
+```
+
+An address the config does not know, several objects read together, and only the samples a predicate lets through.
+
 ## PARAMETERS
+
+### -Target
+What to watch without a word of it in the config: a target's name (`core-1`), a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*`), or an address (`host`, `host:port`). Names tab-complete.
+
+```yaml
+Type: String
+Parameter Sets: Target
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Object
+The objects to read, by name or OID: scalars, instances, columns or tables (`sysUpTime`, `ifOperStatus.2`, `ifHCInOctets`). Tab-completes from the config's MIB.
+
+```yaml
+Type: String[]
+Parameter Sets: Target
+Aliases:
+
+Required: True
+Position: 0
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Interval
+How often to read them: seconds (`5`), or with a unit (`500ms`, `1m`).
+
+```yaml
+Type: TimeSpan
+Parameter Sets: Target
+Aliases:
+
+Required: False
+Position: Named
+Default value: 5s
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Community
+The community string, for an address given here. A name in the config is read with the config's words.
+
+```yaml
+Type: String
+Parameter Sets: Target
+Aliases:
+
+Required: False
+Position: Named
+Default value: public
+Accept pipeline input: False
+Accept wildcard characters: False
+```
 
 ### -Where
 Which samples to emit, as a predicate over the sample: a scriptblock over `$_` (`{ $_.Target -eq 'core-1' -and $_.Value -gt 90 }`), written as the plane's grammar before it runs, or that grammar as text: the sample's members (`Target`, `Scope`, `Environment`, `Object.Name`, `Value`, `Text`, `At`, `Tag("role")`) and their methods, joined with `&&` and `||`. Every sample when not given.
@@ -159,7 +249,7 @@ Parameter Sets: (All)
 Aliases:
 
 Required: False
-Position: 0
+Position: 0 (named with -Target)
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False
@@ -170,7 +260,7 @@ The config's watch to read, by name (tab-completes from the config): only the sa
 
 ```yaml
 Type: String
-Parameter Sets: (All)
+Parameter Sets: Plane
 Aliases:
 
 Required: False

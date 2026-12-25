@@ -59,6 +59,8 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpMo
    -Community, -Timeout, -Version and -User given beside a name override
    the configuration's words for that call only (Get-SnmpNeighbor and
    Get-SnmpArpEntry read through the tree's node and ignore them).
+   A scope's path ('lab/dc-a'), a wildcard ('core-*', 'lab/*/core-?') and
+   '*' are each target they name.
 2. An address. 'host', 'host:port', '10.0.0.1', '[::1]:161'. A target is
    built on the spot: -Version (v2c when not given), -Community (public
    when not given), -Timeout (5s when not given; -TimeoutSeconds is its

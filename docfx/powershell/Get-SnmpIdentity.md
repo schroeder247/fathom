@@ -10,7 +10,7 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-What a device says it is, or what every device in the config says: its sysObjectID, the enterprise, the modules it implements.
+What a device is, or what every device in the config is: vendor, model, version and serial number, and the modules it implements.
 
 ## SYNTAX
 
@@ -26,9 +26,11 @@ Get-SnmpIdentity [[-Target] <string>] [-Config <FathomHost>] [<CommonParameters>
 
 ## DESCRIPTION
 
-Get-SnmpIdentity asks a device what it is — `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target, Model, Vendor and Enterprise (what the MIB makes of the sysObjectID), Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
+Get-SnmpIdentity asks a device what it is — its chassis in ENTITY-MIB, `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target; Vendor, Model, Version and Serial, as the chassis is labelled; Enterprise (the number in the sysObjectID); Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
 
 Without -Target it asks every target of the config's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
+
+A device without ENTITY-MIB has no Serial, its Vendor and Model are what the MIB makes of its sysObjectID, and its Version is the one its sysDescr says, if it says one.
 
 -Target is a target's name in the config, not an address: identity is something the tree remembers about its own targets. A name the config does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
 
@@ -43,23 +45,27 @@ Get-SnmpIdentity
 
 ```Output
 Target      : core-1
-Model       : linux
 Vendor      : netSnmp
+Model       : linux
+Version     :
+Serial      :
 Enterprise  : 8072
 Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
 Description : Fathom lab switch
 ObjectId    : 1.3.6.1.4.1.8072.3.2.10
 
 Target      : core-2
-Model       : linux
 Vendor      : netSnmp
+Model       : linux
+Version     :
+Serial      :
 Enterprise  : 8072
 Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
 Description : Fathom lab switch
 ObjectId    : 1.3.6.1.4.1.8072.3.2.10
 ```
 
-Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.
+Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names. The lab has no ENTITY-MIB, so it gives no version or serial number.
 
 ### EXAMPLE 2
 ```powershell

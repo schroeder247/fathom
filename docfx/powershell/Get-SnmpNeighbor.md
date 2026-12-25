@@ -10,7 +10,7 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Who is on each port of a device (LLDP), and how they are reached.
+Who is on each port of a device (LLDP, or CDP), and how they are reached.
 
 ## SYNTAX
 
@@ -21,7 +21,7 @@ Get-SnmpNeighbor [-Target] <Object> [-Community <string>] [-Timeout <timespan>] 
 
 ## DESCRIPTION
 
-Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, and ManagementAddresses (the addresses the neighbour says it is managed at). A device without LLDP neighbours emits nothing.
+Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, ManagementAddresses (the addresses the neighbour says it is managed at), and Source (`lldp` or `cdp`). A device that hears no one by LLDP is asked for its CDP neighbours, for a Cisco network that runs CDP alone; one without either emits nothing.
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the config has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the config and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
@@ -45,6 +45,7 @@ PortDescription     :
 SystemName          : core-2
 SystemDescription   :
 ManagementAddresses : {127.0.0.1}
+Source              : lldp
 ```
 
 core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.
@@ -145,7 +146,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
+The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.
 
 ```yaml
 Type: Object
@@ -156,7 +157,7 @@ Required: True
 Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName, ByValue)
-Accept wildcard characters: False
+Accept wildcard characters: True
 ```
 
 ### -Community

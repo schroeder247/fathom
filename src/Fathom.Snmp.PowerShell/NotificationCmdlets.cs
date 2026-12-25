@@ -35,6 +35,14 @@ public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
     [IntervalTransformation]
     public TimeSpan? Timeout { get; set; }
 
+    // Each notification with the name of the config's target it came from, as Target: a trap says an address.
+    private static PSObject From(SnmpNotification notification, IReadOnlyDictionary<System.Net.IPAddress, SnmpTarget> senders)
+    {
+        var view = new PSObject(notification);
+        view.Properties.Add(new PSNoteProperty("Target", notification.Source is { } from ? senders.GetValueOrDefault(from.Address)?.Name : null));
+        return view;
+    }
+
     /// <inheritdoc/>
     protected override void ProcessRecord()
     {
@@ -56,9 +64,10 @@ public sealed class ReceiveSnmpTrapCommand : FathomCmdlet
             return;
         }
 
+        IReadOnlyDictionary<System.Net.IPAddress, SnmpTarget> senders = fathom.Environments.ByAddressAsync(stopping.Token).GetAwaiter().GetResult();
         SnmpPipelineStream.Write(this, fathom, reading, First, $"Receiving on {name} ({receiver.EndPoint})", "notification(s)",
             notification => $"{notification.Kind} from {notification.Source?.Address}: {SnmpNotificationView.Notification(notification)}",
-            stopping.Token);
+            stopping.Token, view: notification => From(notification, senders));
         if (receiver.DroppedCount > 0)
             WriteWarning($"{name} has dropped {receiver.DroppedCount:N0} notification(s) its buffer could not hold since it opened");
     }

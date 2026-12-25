@@ -16,7 +16,7 @@ namespace Fathom.Cli;
 internal sealed partial class CliApp
 {
     /// <summary>A notification's columns: what <c>traps</c> writes for each one heard.</summary>
-    private static readonly string[] NotificationColumns = ["at", "source", "version", "kind", "notification", "uptime", "payload"];
+    private static readonly string[] NotificationColumns = ["at", "source", "target", "version", "kind", "notification", "uptime", "payload"];
 
     /// <summary>
     /// <c>trap</c>: the notification by its MIB name, its payload as object-value pairs typed by the MIB, sent once -- or
@@ -101,6 +101,9 @@ internal sealed partial class CliApp
             return await FailedAsync(CliExit.Failed, $"cannot listen at {listen ?? reach.Fathom.Options.Receivers[name].Bind}: {CliExit.Describe(refused)} --listen says where (0.0.0.0:162 when omitted).").ConfigureAwait(false);
         }
 
+        // A notification says the address it came from; a config knows which of its targets that is.
+        await reach.DiscoverAsync(cancellationToken).ConfigureAwait(false);
+        IReadOnlyDictionary<System.Net.IPAddress, SnmpTarget> senders = await reach.Fathom.Environments.ByAddressAsync(cancellationToken).ConfigureAwait(false);
         int? first = parse.GetValue(_syntax.First);
         int heard = 0;
         await NoteAsync(parse, $"receiving on {name} at {receiver.EndPoint} until {(first is { } n ? $"{n} notification(s) have arrived or " : string.Empty)}Ctrl-C").ConfigureAwait(false);
@@ -109,7 +112,7 @@ internal sealed partial class CliApp
         {
             await foreach (SnmpNotification notification in receiver.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                await output.WriteAsync(Record(reach.Mib, notification)).ConfigureAwait(false);
+                await output.WriteAsync(Record(reach.Mib, notification, notification.Source is { } from ? senders.GetValueOrDefault(from.Address)?.Name : null)).ConfigureAwait(false);
                 await _out.FlushAsync(cancellationToken).ConfigureAwait(false);
                 if (++heard == first) break;
             }
@@ -129,9 +132,10 @@ internal sealed partial class CliApp
     /// rendered by the MIB; its columns add when it arrived, the version, and the sender's uptime. A community is a
     /// credential, and is never written.
     /// </summary>
-    private static CliRecord Record(SnmpMib mib, SnmpNotification notification)
+    private static CliRecord Record(SnmpMib mib, SnmpNotification notification, string? sender)
     {
         string source = notification.Source?.ToString() ?? string.Empty;
+        string from = sender is null ? source : $"{sender} ({source})";
         string kind = notification.IsInform ? "inform" : "trap";
         string identity = mib.Describe(notification.TrapOid);
         string payload = string.Join("; ", notification.Varbinds.Select(varbind => $"{mib.Describe(varbind.Oid)} = {mib.Format(varbind.Value, mib.Find(varbind.Oid))}"));
@@ -142,7 +146,7 @@ internal sealed partial class CliApp
             SnmpVersion.V3 => "3",
             _ => string.Empty,
         };
-        string text = payload.Length == 0 ? $"{source} {kind} {identity}" : $"{source} {kind} {identity}: {payload}";
-        return new CliRecord(text, notification.ReceivedAt, source, version, kind, identity, notification.Uptime, payload);
+        string text = payload.Length == 0 ? $"{from} {kind} {identity}" : $"{from} {kind} {identity}: {payload}";
+        return new CliRecord(text, notification.ReceivedAt, source, sender, version, kind, identity, notification.Uptime, payload);
     }
 }

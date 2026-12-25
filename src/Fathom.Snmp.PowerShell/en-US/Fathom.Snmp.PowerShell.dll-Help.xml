@@ -4770,7 +4770,7 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpArpEntry</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -4859,10 +4859,10 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -5016,15 +5016,17 @@ core-2 10.40.0.9 001A2B000009            1</maml:para>
     <command:details>
       <command:name>Get-SnmpIdentity</command:name>
       <maml:description>
-        <maml:para>What a device says it is, or what every device in the config says: its sysObjectID, the enterprise, the modules it implements.</maml:para>
+        <maml:para>What a device is, or what every device in the config is: vendor, model, version and serial number, and the modules it implements.</maml:para>
       </maml:description>
       <command:verb>Get</command:verb>
       <command:noun>SnmpIdentity</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpIdentity asks a device what it is — `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target, Model, Vendor and Enterprise (what the MIB makes of the sysObjectID), Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
+      <maml:para>Get-SnmpIdentity asks a device what it is — its chassis in ENTITY-MIB, `sysObjectID`, `sysDescr` and the `sysORTable` — and emits one object per device: Target; Vendor, Model, Version and Serial, as the chassis is labelled; Enterprise (the number in the sysObjectID); Modules (the MIB modules the device lists in its sysORTable), Description (its sysDescr) and ObjectId (the sysObjectID, dotted).
 
 Without -Target it asks every target of the config's tree, side by side, and composes the tree again with the answers: each target's Identity, Vendor and Model are filled in, so a policy that selects on `Implements("LLDP-MIB")` or `Vendor == "cisco"` selects on what the device said. A device that does not answer is listed with empty fields and composed as declared. With -Target it asks that one device and leaves the tree as it is.
+
+A device without ENTITY-MIB has no Serial, its Vendor and Model are what the MIB makes of its sysObjectID, and its Version is the one its sysDescr says, if it says one.
 
 -Target is a target's name in the config, not an address: identity is something the tree remembers about its own targets. A name the config does not know (`TargetNotFound`) and a named device that does not answer each write a non-terminating error, so a piped list of names carries on past them.
 
@@ -5117,21 +5119,25 @@ Which target a call addresses, and the lab the examples below run against, are w
         <dev:code>Get-SnmpIdentity</dev:code>
         <dev:remarks>
           <maml:para>Target      : core-1
-Model       : linux
 Vendor      : netSnmp
+Model       : linux
+Version     :
+Serial      :
 Enterprise  : 8072
 Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
 Description : Fathom lab switch
 ObjectId    : 1.3.6.1.4.1.8072.3.2.10
 
 Target      : core-2
-Model       : linux
 Vendor      : netSnmp
+Model       : linux
+Version     :
+Serial      :
 Enterprise  : 8072
 Modules     : {IF-MIB, IP-MIB, LLDP-MIB}
 Description : Fathom lab switch
 ObjectId    : 1.3.6.1.4.1.8072.3.2.10</maml:para>
-          <maml:para>Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names.</maml:para>
+          <maml:para>Both lab switches, each with the modules its sysORTable lists and the vendor and model its sysObjectID names. The lab has no ENTITY-MIB, so it gives no version or serial number.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
@@ -5238,7 +5244,7 @@ core-2 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10</maml:para>
       <command:noun>SnmpLink</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims: A (the port it was heard on), B (the port at the other end) and Source (`lldp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has no LLDP, contributes no links and the rest still do.
+      <maml:para>Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims. A device that hears no one by LLDP is asked for its CDP neighbours, which are matched by the name the other device gives itself: A (the port it was heard on), B (the port at the other end) and Source (`lldp` or `cdp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has neither LLDP nor CDP, contributes no links and the rest still do.
 
 -Scope is a path in the config's tree: an environment (`lab`), a scope beneath it (`lab/dc-a`), or a target (`lab/dc-a/core-1`), which on its own has no other device to be cabled to. The whole config when not given.
 
@@ -5901,7 +5907,7 @@ The snapshot carries the Target it came from; several targets piped in are read 
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpModule</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -6016,10 +6022,10 @@ The snapshot carries the Target it came from; several targets piped in are read 
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6185,13 +6191,13 @@ SysUpTime : 3.04:05:06</maml:para>
     <command:details>
       <command:name>Get-SnmpNeighbor</command:name>
       <maml:description>
-        <maml:para>Who is on each port of a device (LLDP), and how they are reached.</maml:para>
+        <maml:para>Who is on each port of a device (LLDP, or CDP), and how they are reached.</maml:para>
       </maml:description>
       <command:verb>Get</command:verb>
       <command:noun>SnmpNeighbor</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, and ManagementAddresses (the addresses the neighbour says it is managed at). A device without LLDP neighbours emits nothing.
+      <maml:para>Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, ManagementAddresses (the addresses the neighbour says it is managed at), and Source (`lldp` or `cdp`). A device that hears no one by LLDP is asked for its CDP neighbours, for a Cisco network that runs CDP alone; one without either emits nothing.
 
 An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the config has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the config and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
 
@@ -6202,7 +6208,7 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpNeighbor</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -6291,10 +6297,10 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6395,7 +6401,8 @@ PortId              : Gi1/0/24
 PortDescription     :
 SystemName          : core-2
 SystemDescription   :
-ManagementAddresses : {127.0.0.1}</maml:para>
+ManagementAddresses : {127.0.0.1}
+Source              : lldp</maml:para>
           <maml:para>core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.</maml:para>
         </dev:remarks>
       </command:example>
@@ -6518,7 +6525,7 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpPort</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -6675,10 +6682,10 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6874,6 +6881,8 @@ core-1             sysName.0                    core-1</maml:para>
 
 Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
 
+-Column reads only the columns it names, each a walk of its own, so the rest of a wide table is never asked for; those columns, after the target and the row's index, are what the row shows. The row's other properties are empty.
+
 -AsDictionary emits the table as one object per target instead of streaming its rows: for a compiled table the dictionary of rows keyed by their typed INDEX, in index order — `$t[3]` is the row of interface 3, as `TableAsync` answers in C# and as Get-SnmpModule's table properties hold.
 
 Several targets piped in are read side by side, at most -ThrottleLimit at once. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
@@ -6881,7 +6890,15 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpTable</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="Columns, Property">
+          <maml:name>Column</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -6963,6 +6980,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="Columns, Property">
+        <maml:name>Column</maml:name>
+        <maml:description>
+          <maml:para>Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column the table does not have is refused, naming the ones it has.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>AsDictionary</maml:name>
         <maml:description>
@@ -7012,10 +7039,10 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -7232,6 +7259,19 @@ IpNetToPhysicalState       : Reachable</maml:para>
           <maml:para>The rows leave the shell as rows; Export-Csv writes the same lines to a file.</maml:para>
         </dev:remarks>
       </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpTable -Target core-1 -Table ifTable -Column ifDescr, ifOperStatus</dev:code>
+        <dev:remarks>
+          <maml:para>Target Index ifDescr ifOperStatus
+------ ----- ------- ------------
+core-1 1     Gi1/0/1           Up
+core-1 2     Gi1/0/2         Down</maml:para>
+          <maml:para>Two columns of the table, and only those two are read.</maml:para>
+        </dev:remarks>
+      </command:example>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
@@ -7279,7 +7319,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Get-SnmpValue</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -7446,10 +7486,10 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -7732,6 +7772,21 @@ SysDescr   : Fathom lab switch
 SysUpTime  : 3.04:05:06
 SysContact : noc@example.net</maml:para>
           <maml:para>The system group read as its compiled record: one GET, every scalar a typed property — sysUpTime a TimeSpan.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 13 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Get-SnmpValue -Target lab/dc-a -Object sysName | Sort-Object -Property Target
+Get-SnmpValue -Target '*-2' -Object sysName</dev:code>
+        <dev:remarks>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-2             sysName.0                    core-2
+core-2             sysName.0                    core-2</maml:para>
+          <maml:para>Several devices by one word: every target beneath a scope, then the ones whose names match a wildcard.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
@@ -8346,7 +8401,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Invoke-SnmpWalk</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -8461,10 +8516,10 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
           <maml:name>String</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -8695,7 +8750,7 @@ core-2             ifDescr.2                    Gi1/0/23</maml:para>
       <command:noun>SnmpTrap</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Receive-SnmpTrap reads one of the config's receivers, the sockets the config's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
+      <maml:para>Receive-SnmpTrap reads one of the config's receivers, the sockets the config's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`), and Target, the name of the config's target at the address it came from; the table shows that name in place of the address. Target is empty for an address no target has, or that several share. An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
 
 It keeps going until it is stopped: Ctrl+C, -First, -Timeout, or a downstream `Select-Object -First`. Nothing arriving before -Timeout is not an error.
 
@@ -9510,7 +9565,7 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Set-SnmpValue</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -9666,10 +9721,10 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -9937,7 +9992,7 @@ Which target a call addresses, and the lab the examples below run against, are w
     <command:syntax>
       <command:syntaxItem>
         <maml:name>Test-SnmpTarget</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
+        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
           <maml:name>Target</maml:name>
           <maml:description />
           <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
@@ -10034,10 +10089,10 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
+      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -10239,13 +10294,15 @@ edge-9   False '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:p
     <command:details>
       <command:name>Watch-SnmpValue</command:name>
       <maml:description>
-        <maml:para>The config's plane, live: every sample its variables pull, or what one watch lets through, until stopped.</maml:para>
+        <maml:para>Values as they are read, live, until stopped: a device's objects at an interval you give, or everything the config's variables pull.</maml:para>
       </maml:description>
       <command:verb>Watch</command:verb>
       <command:noun>SnmpValue</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Watch-SnmpValue reads the config's plane: the one observation of everything the config's variables pull, started with the config and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
+      <maml:para>With -Target, Watch-SnmpValue reads the objects you name from a device, a scope or an address, now and at every -Interval, with nothing written in the config first. A device that does not answer is a sample whose Failure says so, and the watch goes on until it is back.
+
+Without -Target, Watch-SnmpValue reads the config's plane: the one observation of everything the config's variables pull, started with the config and shared by every reader. It emits each SnmpVariableSample as it arrives (Target, Object, Value, At, and the Scope and Environment it came from) and keeps going until it is stopped: Ctrl+C, -First, or a downstream `Select-Object -First`. It sends no request of its own; what is polled, and how often, is what the variables say (`Variables:` on an environment, scope or target).
 
 -Watch reads one of the config's watches instead of the whole plane: only the samples that watch lets through. -Where filters the samples with a predicate over the sample, a scriptblock (`{ $_.Target -eq 'core-1' }`, `{ $_.Value -eq 'down' }`, `{ $_.Object.Name -like 'ifOper*' }`) or the same predicate as the config stores it (`'Target == "core-1"'`), compiled once and applied in the plane, before a sample reaches the pipeline. A scriptblock says what the grammar can: members of `$_` and their methods, -eq -ne -gt -ge -lt -le, -like with `word*`, `*word` or `*word*`, -in and -contains, -and -or -not, literals, and your variables, read once when the cmdlet runs; anything else is refused naming the part. A value compared with a word is compared by its label (`{ $_.Value -eq 'down' }`). Text compares as the shell compares it: -eq, -ne, -like and -in ignore case, and -ceq, -cne, -clike and -cin tell case apart. Piping to Where-Object is the shell's own way and needs none of this; -Where filters before the shell sees a sample.
 
@@ -10299,8 +10356,107 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Watch-SnmpValue</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Target</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+          <maml:name>Object</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Interval</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Where</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>First</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Config</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomHost</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Target</maml:name>
+        <maml:description>
+          <maml:para>What to watch without a word of it in the config: a target's name (`core-1`), a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*`), or an address (`host`, `host:port`). Names tab-complete.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
+        <maml:name>Object</maml:name>
+        <maml:description>
+          <maml:para>The objects to read, by name or OID: scalars, instances, columns or tables (`sysUpTime`, `ifOperStatus.2`, `ifHCInOctets`). Tab-completes from the config's MIB.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Interval</maml:name>
+        <maml:description>
+          <maml:para>How often to read them: seconds (`5`), or with a unit (`500ms`, `1m`).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community string, for an address given here. A name in the config is read with the config's words.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Config</maml:name>
         <maml:description>
@@ -10475,6 +10631,29 @@ Target             Object                       Value
 core-1             sysName.0                    core-1
 core-2             sysName.0                    core-2</maml:para>
           <maml:para>The variable of Example 1 as a file says it: the lab's environment with a `Variables:` list, and the config that follows the file has a plane to read.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 8 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Watch-SnmpValue -Target core-1 -Object ifOperStatus -Interval 1s -First 2</dev:code>
+        <dev:remarks>
+          <maml:para>Target             Object                       Value
+------             ------                       -----
+core-1             ifOperStatus.1               up
+core-1             ifOperStatus.2               down</maml:para>
+          <maml:para>A quick look at one device: both its ports, read every second until -First has been reached.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 9 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Watch-SnmpValue -Target 127.0.0.1:1161 -Object ifOperStatus, sysName -Where { $_.Value -eq 'down' } -Interval 1s -First 1 | ForEach-Object -Process { "$($_.Object.Name) is $($_.Value)" }</dev:code>
+        <dev:remarks>
+          <maml:para>ifOperStatus.2 is down</maml:para>
+          <maml:para>An address the config does not know, several objects read together, and only the samples a predicate lets through.</maml:para>
         </dev:remarks>
       </command:example>
     </command:examples>
