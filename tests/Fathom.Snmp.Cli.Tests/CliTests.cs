@@ -444,6 +444,21 @@ public sealed class CliTests : IAsyncLifetime
         Assert.Contains("Examples:", output, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <c>config add</c> on a network is a network scan, and its help says so, <c>--what-if</c> included: that asks every
+    /// address too, and only leaves the file alone.
+    /// </summary>
+    [Fact]
+    public async Task Config_add_s_help_says_it_scans_a_network()
+    {
+        (_, string output, _) = await Cli.RunAsync("config", "add", "--help");
+
+        string said = string.Join(' ', output.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        Assert.Contains("Given a network, it scans it.", said, StringComparison.Ordinal);
+        Assert.Contains("a network is still scanned", said, StringComparison.Ordinal);
+        Assert.DoesNotContain("send nothing", said, StringComparison.Ordinal);
+    }
+
     /// <summary><c>fathom help</c> alone is the overview, as <c>fathom --help</c> is.</summary>
     [Fact]
     public async Task Help_with_no_command_is_the_overview()

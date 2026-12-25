@@ -118,7 +118,7 @@ internal sealed class CliSyntax
 
     public Option<string?> Config { get; } = new("--config")
     {
-        Description = $"The config (fathom.yaml or .json): targets by name, scopes by path, users by name, MIBs by path. Without it, the file {CliReach.ConfigurationVariable} names, else fathom.yaml in the per-user config folder.",
+        Description = $"The config (fathom.yaml or .json): targets by name, scopes by path, users by name, MIBs by path. Without it, the file {CliReach.ConfigurationVariable} names, else fathom.yaml in the per-user config folder. A scope that discovers from a network (Discover: 10.0.0.0/24) is scanned by each command that reads its devices.",
         HelpName = "file",
     };
 
@@ -180,7 +180,7 @@ internal sealed class CliSyntax
     public Option<bool> Path { get; } = new("--path") { Description = "Show the ports on the way to it too; 'here' says which one it is on." };
 
     /// <summary>What <c>config add</c> adds.</summary>
-    public Argument<string[]> Added { get; } = new("device") { Description = "Addresses (host, host:port), or networks to ask every address of: 10.0.0.0/24.", Arity = ArgumentArity.OneOrMore };
+    public Argument<string[]> Added { get; } = new("device") { Description = "Addresses (host, host:port), or networks to scan: 10.0.0.0/24 sends every address a request with the community in it, the empty ones too.", Arity = ArgumentArity.OneOrMore };
 
     /// <summary>Where <c>config add</c> puts it.</summary>
     public Option<string?> Into { get; } = new("--to") { Description = "The environment or the scope to put it in (campus, campus/hq), made when it is not there. The config's only environment when omitted.", HelpName = "scope" };
@@ -190,6 +190,9 @@ internal sealed class CliSyntax
 
     /// <summary>Whether <c>config add</c> adds without asking the device.</summary>
     public Option<bool> Unasked { get; } = new("--no-probe") { Description = "Add the addresses as given, without asking whether an agent answers there." };
+
+    /// <summary>Whether <c>config add</c> leaves the file as it is; unlike <see cref="WhatIf"/>, the addresses are asked.</summary>
+    public Option<bool> AddedWhatIf { get; } = new("--what-if") { Description = "Say what would be added, and leave the file as it is. The addresses are still asked, so a network is still scanned." };
 
     /// <summary>The environment <c>config init</c> starts with.</summary>
     public Argument<string> FirstEnvironment { get; } = new("environment") { Description = "The first environment's name: a site, a customer, a network.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = static _ => "network" };
@@ -538,8 +541,8 @@ internal sealed class CliSyntax
             [FirstEnvironment], [Community, Config],
             "fathom config init campus --config fathom.yaml",
             "fathom config init campus --community secret://files/campus --config fathom.yaml");
-        Command add = Define("add", "Put devices in the config: the ones that answer, by the name each gives itself; the rest of the file stays as it is (Add-SnmpTarget).", verbs.ConfigAddAsync,
-            [Added], [Into, AddedName, Unasked, WhatIf, .. reach, Config, Mibs, Output],
+        Command add = Define("add", "Put devices in the config: the ones that answer, by the name each gives itself; the rest of the file stays as it is (Add-SnmpTarget). Given a network, it scans it.", verbs.ConfigAddAsync,
+            [Added], [Into, AddedName, Unasked, AddedWhatIf, .. reach, Config, Mibs, Output],
             "fathom config add 10.0.0.1 --config fathom.yaml",
             "fathom config add 10.0.0.0/24 --to campus/hq --config fathom.yaml",
             "fathom config add 10.0.0.0/24 --what-if --config fathom.yaml",

@@ -85,8 +85,9 @@ core-2 dc-a  127.0.0.1:1162
 
 `Import-Csv -Path devices.csv | Add-SnmpTarget …` reads a spreadsheet the same way. With no list at all, the network is
 one: `Find-SnmpDevice -Network 10.0.0.0/24 | Add-SnmpTarget -Environment lab -Scope dc-a` asks every address its name
-and adds the devices that answer ([Find-SnmpDevice](../../powershell/Find-SnmpDevice.md)). With the devices in,
-`Set-SnmpIdentitySchedule` asks each what it is, which is what the policy selects on:
+and adds the devices that answer ([Find-SnmpDevice](../../powershell/Find-SnmpDevice.md)). That
+[scans the network](../reference/network-requirements.md#what-scans-a-network), so run it only on one you are responsible
+for. With the devices in, `Set-SnmpIdentitySchedule` asks each what it is, which is what the policy selects on:
 
 ```powershell
 Set-SnmpIdentitySchedule | Format-Table -Property Every, Hops

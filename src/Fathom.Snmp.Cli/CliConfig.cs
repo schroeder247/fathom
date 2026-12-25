@@ -95,7 +95,7 @@ internal sealed partial class CliApp
         if (parse.GetValue(_syntax.Community) is { } community) own.Add(new("Community", community));
         if (parse.GetValue(_syntax.SnmpVersion) is { } version) own.Add(new("Version", version.ToString()));
         if (parse.GetValue(_syntax.User) is { } declared) own.Add(new("User", declared));
-        bool dry = parse.GetValue(_syntax.WhatIf);
+        bool dry = parse.GetValue(_syntax.AddedWhatIf);
         if (found.Count > 0)
         {
             string text = FathomConfigText.AddTargets(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), scope,

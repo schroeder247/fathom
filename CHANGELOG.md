@@ -688,6 +688,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **The docs and the help say what scans a network.** `fathom config add`, `Find-SnmpDevice`, `Add-FathomScope`,
+  `Set-FathomScope`, `Set-SnmpIdentitySchedule`, `about_Fathom` and every page that names a network say it, and
+  [Network requirements](https://schroeder247.github.io/fathom/articles/reference/network-requirements.html#what-scans-a-network)
+  lists them all. The help of `config add --what-if` said it sends nothing; it asks every address, and now says so.
+
 - **Breaking: `fathom identify` and `Get-SnmpIdentity` lead with vendor, model, version and serial number**, read from the
   device's chassis in ENTITY-MIB. The CLI's columns are `target  answered  vendor  model  version  serial  modules`, it asks only
   the devices of the scope given, and it no longer logs each one. In C#: `device.HardwareAsync()`.

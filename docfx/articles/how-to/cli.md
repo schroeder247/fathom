@@ -781,7 +781,7 @@ fathom.yaml: started, with the environment 'lab'
 ```
 
 `config add` asks each address its name and puts the ones that answer in the file. Give it addresses, or a network to
-ask every address of (`10.0.0.0/24`, up to a /16):
+scan (`10.0.0.0/24`, up to a /16):
 
 ```text
 fathom config add 127.0.0.1:1161 127.0.0.1:1162 --to lab/dc-a --config fathom.yaml
@@ -796,13 +796,18 @@ core-2  127.0.0.1:1162  core-2    added
 fathom: fathom.yaml: 2 device(s) added to lab/dc-a
 ```
 
+> [!IMPORTANT]
+> Given a network, `config add` scans it: every address is sent a request with the community in it, the empty ones too.
+> `--what-if` still scans; it only leaves the file alone. Scan only networks you are responsible for. See
+> [What scans a network](../reference/network-requirements.md#what-scans-a-network).
+
 From then on a name is enough: `fathom get core-1 sysName --config fathom.yaml`, or `fathom ports lab --down`.
 
 - `--to` is the environment or the scope, made when it is not there. With one environment in the file you can leave it out.
 - A device is named by the host part of its `sysName`, or by its address when it has none or the name is taken. `--name`
   names a single one yourself.
 - The file is added to, not written again: your comments, order and layout stay. JSON files work too.
-- `--what-if` shows what would be added. A device the config already has is `already there`.
+- `--what-if` asks the addresses and shows what would be added. A device the config already has is `already there`.
 - A network's silent addresses are left out. An address you gave by itself that does not answer is said on standard error,
   and the exit code is `6`, or `3` when nothing answered; `--no-probe` adds it without asking.
 - `--community`, `--snmp-version` and `--user` say how to ask, and are written on the targets they added. Leave them out
