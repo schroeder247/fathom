@@ -4,7 +4,7 @@
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `ports` lists a device's ports, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
-`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links` and `watch` work over its tree, and
+`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links`, `find` and `watch` work over its tree, and
 `config show` and `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
@@ -553,6 +553,25 @@ Output:
 ```text
 core-1:Gi1/0/1	core-2:Gi1/0/24
 ```
+
+`find` says which switch and port a machine is on, by its IP or its MAC address, however that is written:
+
+```text
+fathom find 10.40.0.9 --config samples/Lab/lab.yaml
+```
+
+Output:
+
+```text
+target  port      vlan  mac                address    neighbor  alias
+core-2  Gi1/0/23        00:1A:2B:00:00:09  10.40.0.9
+```
+
+An IP address is looked up in the ARP tables, so the router the machine talks through has to be in the config; a MAC address
+needs only the switches. The ports on the way are left out, and `--path` shows them. `neighbor` is what LLDP hears on the
+port: a phone, or a switch the config does not have, that the machine is behind. A switch that does not answer is named on
+standard error, because the machine may be there, and a machine that is not found is exit code `1` with how far the search got.
+A Cisco IOS switch is asked in each of its VLANs, with `community@vlan` or the SNMPv3 context `vlan-<n>`.
 
 `watch` runs the config's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
 `--watch <name>` prints only what one of its `Watches:` lets through, and a predicate narrows either, in the plane's

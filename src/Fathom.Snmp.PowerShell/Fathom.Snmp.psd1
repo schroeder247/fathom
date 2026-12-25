@@ -67,6 +67,7 @@
         'Get-SnmpPort',
         'Get-SnmpNeighbor',
         'Get-SnmpLink',
+        'Find-SnmpMachine',
         'Get-SnmpArpEntry',
         'Find-SnmpDevice',
         'Watch-SnmpValue',

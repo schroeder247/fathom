@@ -54,6 +54,7 @@ Export-FathomConfig
 Export-SnmpRecording
 Export-SnmpTemplate
 Find-SnmpDevice
+Find-SnmpMachine
 Get-FathomAssignment
 Get-FathomConfig
 Get-FathomEnvironment

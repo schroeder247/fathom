@@ -173,6 +173,12 @@ internal sealed class CliSyntax
 
     public Option<bool> Yes { get; } = new("--yes") { Description = "Write without asking." };
 
+    /// <summary>Whom <c>find</c> looks for.</summary>
+    public Argument<string> Machine { get; } = new("machine") { Description = "A MAC address, however it is written (a4:5e:60:01:00:0c, a45e.6001.000c), or an IP address." };
+
+    /// <summary>Whether <c>find</c> shows the ports on the way.</summary>
+    public Option<bool> Path { get; } = new("--path") { Description = "Show the ports on the way to it too; 'here' says which one it is on." };
+
     /// <summary>What <c>config add</c> adds.</summary>
     public Argument<string[]> Added { get; } = new("device") { Description = "Addresses (host, host:port), or networks to ask every address of: 10.0.0.0/24.", Arity = ArgumentArity.OneOrMore };
 
@@ -412,6 +418,11 @@ internal sealed class CliSyntax
             [Scope], [Config, Mibs, Output],
             "fathom links --config fathom.yaml",
             "fathom links acme --config fathom.yaml");
+        Command find = Define("find", "Which switch and port a machine is on, by its MAC or IP address (Find-SnmpMachine).", verbs.FindAsync,
+            [Machine, Scope], [Path, Config, Mibs, Output],
+            "fathom find 10.0.0.12 --config fathom.yaml",
+            "fathom find a45e.6001.000c campus/hq --config fathom.yaml",
+            "fathom find 10.0.0.12 --path --config fathom.yaml");
         Command watch = Define("watch", "Print every sample the config's variables pull, or one watch's, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
             [Predicate], [WatchName, Config, Mibs, Output],
             "fathom watch --config fathom.yaml",
@@ -506,7 +517,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate, add })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, watch, show, validate, add })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         template.Validators.Add(result =>
         {
@@ -528,7 +539,7 @@ internal sealed class CliSyntax
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets, Added })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording, Manager, Notification })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Machine, Recording, Manager, Notification })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
         Payload.Validators.Add(NoOptionsInObjects);
@@ -553,7 +564,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, watch, trap, template, record, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, record, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("traps", "traps is not a command; use fathom trap listen"),

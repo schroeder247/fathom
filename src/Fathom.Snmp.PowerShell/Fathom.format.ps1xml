@@ -96,6 +96,40 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </TableControl>
     </View>
 
+    <!-- Where a machine is: the switch and the port first. -->
+    <View>
+      <Name>Fathom.SnmpMachine</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.SnmpMachine</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label><Width>15</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Port</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Vlan</Label><Width>5</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Mac</Label><Width>17</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Address</Label><Width>15</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Here</Label><Width>5</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Neighbor</Label><Width>15</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Alias</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Target</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Port</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Vlan</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>[Fathom.SnmpMachine]::Written($_.Mac)</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Address</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>IsHere</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Neighbor</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Alias</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
     <View>
       <Name>Fathom.SnmpValueDifference#ByTarget</Name>
       <ViewSelectedBy>

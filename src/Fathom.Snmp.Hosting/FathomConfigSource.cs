@@ -254,7 +254,13 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
     }
 
     /// <summary>Why the config's latest change was not taken; <see langword="null"/> while the live config is the source's own.</summary>
-    public Exception? Refused { get; private set; }
+    public Exception? Refused
+    {
+        get => Volatile.Read(ref _refused);
+        private set => Volatile.Write(ref _refused, value);
+    }
+
+    private Exception? _refused;
 
     /// <summary>Told when a change is refused, and when a good one is taken after a refusal (with <see langword="null"/>).</summary>
     public Action<Exception?>? Reported { get; set; }
@@ -354,10 +360,12 @@ internal sealed class FathomLayeredProvider : IConfigurationProvider, IDisposabl
         }
 
         bool recovered = Refused is not null;
-        Refused = null;
         _good.Take(candidate);
         if (recovered) Reported?.Invoke(null);
-        Interlocked.Exchange(ref _reload, new ConfigurationReloadToken()).OnReload();
+        // The refusal is over when the change is in force, which is when everything bound to it has been told: cleared any
+        // sooner, whoever waited for it to clear read the config the change replaces.
+        try { Interlocked.Exchange(ref _reload, new ConfigurationReloadToken()).OnReload(); }
+        finally { Refused = null; }
         return null;
     }
 

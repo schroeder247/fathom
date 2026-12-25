@@ -149,6 +149,7 @@ public class TwinTests
         ];
         await using SnmpServedTwins served = history.ToAsyncEnumerable().Serve();
         await Task.WhenAll(served.WhenServedAsync("core-1"), served.WhenServedAsync("core-2")).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.True(await Until(() => served["core-2"].Count == 2), "core-2 is served from its first sample, and its counter is its second");
 
         await using var exchange = new UdpSnmpExchange();
         await using var channel = new SnmpChannel(

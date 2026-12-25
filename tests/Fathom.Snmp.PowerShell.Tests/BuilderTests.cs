@@ -616,6 +616,28 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Equal(["Target", "dot1qFdbId", "dot1qTpFdbAddress", "dot1qTpFdbPort"], shown.ReferencedPropertyNames);
     }
 
+    /// <summary>A machine is found by its address through ARP and by its MAC on a switch, and an entry of the ARP cache pipes in.</summary>
+    [Fact]
+    public async Task Find_SnmpMachine_says_the_switch_and_the_port()
+    {
+        await using ISnmpListener device = SnmpVariableSet.From(
+        [
+            new Varbind(Oid.Parse("1.3.6.1.2.1.17.4.3.1.2.170.187.204.221.238.9"), SnmpValue.Integer(7)),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.31.1.1.1.1.7"), SnmpValue.OctetString("Gi1/0/7"u8.ToArray())),
+            new Varbind(Oid.Parse("1.3.6.1.2.1.4.22.1.2.3.10.40.0.9"), SnmpValue.OctetString((byte[])[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 9])),
+        ]).Serve();
+        Run($"New-FathomConfig | Set-FathomConfig; Add-SnmpTarget -Name sw-1 -Address 127.0.0.1:{device.EndPoint.Port} -Environment campus | Out-Null");
+
+        Assert.Equal(("sw-1", "Gi1/0/7"), (Text(Run("Find-SnmpMachine 10.40.0.9").Single(), "Target"), Text(Run("Find-SnmpMachine aabb.ccdd.ee09 campus").Single(), "Port")));
+        Assert.Equal("Gi1/0/7", Text(Run("Get-SnmpArpEntry sw-1 | Find-SnmpMachine").Single(), "Port"));
+        Assert.Matches(@"sw-1\s+Gi1/0/7\s+AA:BB:CC:DD:EE:09", string.Concat(Run("Find-SnmpMachine 10.40.0.9 | Out-String -Width 200")));
+
+        using var shell = System.Management.Automation.PowerShell.Create();
+        shell.Runspace = _runspace;
+        Assert.Empty(shell.AddScript("Find-SnmpMachine 10.40.0.10").Invoke());
+        Assert.Contains("in no ARP table", Assert.Single(shell.Streams.Error).ToString(), StringComparison.Ordinal);
+    }
+
     /// <summary>A device's ports are one list, filtered by what is wrong with them, and shown as a person reads a port.</summary>
     [Fact]
     public async Task Get_SnmpPort_lists_the_ports_and_the_ones_that_are_down_or_losing_packets()

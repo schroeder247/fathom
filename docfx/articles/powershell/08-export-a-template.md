@@ -59,9 +59,14 @@ Select-String -Path ./lab-switch.yaml -Pattern 'discovery_rules|name: \w+Table$|
       snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.2.2.1.1]
       name: ipNetToPhysicalTable
       snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.4.35.1.4]
+      name: dot1dBasePortTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.17.1.4.1.1]
+      name: dot1dTpFdbTable
+      snmp_oid: discovery[{#SNMPVALUE},1.3.6.1.2.1.17.4.3.1.1]
 ```
 
-Three tables on a lab switch: `sysORTable`, `ifTable`, and IP-MIB's `ipNetToPhysicalTable` (its ARP cache).
+Five tables on a lab switch: `sysORTable`, `ifTable`, IP-MIB's `ipNetToPhysicalTable` (its ARP cache), and BRIDGE-MIB's
+`dot1dBasePortTable` and `dot1dTpFdbTable` (its ports and the MAC addresses on them).
 LLDP-MIB is registered outside mib-2, under `1.0.8802`, so its tables are not in this walk.
 
 ## Choose the format
