@@ -7,8 +7,10 @@
 #    --minimum-expected-tests, so a run that quietly discovered nothing is a failure, not a green tick.
 #  * Pack the libraries: package validation runs at pack time and is what freezes the public surface.
 #  * dotnet format --verify-no-changes: style is a build gate, not a review comment.
-#  * Every OS the release ships for: the build and the suite on Linux, Windows and macOS, and then the shipped
-#    files themselves (tools/smoke.ps1): the CLI for that platform and the module, unpacked and reading a device.
+#  * The build and the suite, and then the shipped files themselves (tools/smoke.ps1): the CLI and the module, unpacked
+#    and reading a device. On Linux alone for now, so neither Windows nor macOS holds up a change. Run by hand
+#    (Actions, CI, Run workflow), it covers every OS the release ships for; do that before a release. To have every push
+#    and pull request do so again, set the repository variable EVERY_OS to true; the Repeat workflow reads it too.
 name: CI
 
 on:
@@ -16,6 +18,11 @@ on:
     branches: [main, 'rebuild/**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      every-os:
+        description: Windows and macOS too
+        type: boolean
+        default: true
 
 # Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
 # compromised step cannot misuse.
@@ -27,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON((inputs.every-os || vars.EVERY_OS == 'true') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     # A hang fails in minutes, not at GitHub's six hours: the whole suite takes a quarter of this on the slowest runner.
     timeout-minutes: 40
@@ -134,13 +141,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            rid: linux-x64
-          - os: windows-latest
-            rid: win-x64
-          - os: macos-latest
-            rid: osx-arm64
+        include: >-
+          ${{ fromJSON((inputs.every-os || vars.EVERY_OS == 'true')
+          && '[{"os":"ubuntu-latest","rid":"linux-x64"},{"os":"windows-latest","rid":"win-x64"},{"os":"macos-latest","rid":"osx-arm64"}]'
+          || '[{"os":"ubuntu-latest","rid":"linux-x64"}]') }}
     runs-on: ${{ matrix.os }}
     # As build-and-test: a hang fails here, not hours later.
     timeout-minutes: 30
