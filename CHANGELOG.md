@@ -738,6 +738,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A reload that changes every device costs the same for each, however many there are.** Every device whose retries, breaker or
+  other resilience words changed looked through every other device's pipeline for its own old one, so the reload cost the
+  square of the devices: at 4,000 it took 800 MB of memory traffic for that alone. It is now one lookup.
+
 - **AgentX follows the config.** `Fathom:AgentX` was read once, when the host first needed it. It is followed now
   through the section's own `IOptionsMonitor`, as every other part follows the config: a subagent the config stops naming
   is stopped, one it starts naming is started, and one whose words changed (master, subtrees, priority, context,
