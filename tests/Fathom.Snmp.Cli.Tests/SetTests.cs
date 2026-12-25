@@ -159,4 +159,119 @@ public sealed class SetTests : IAsyncLifetime
         Assert.Equal(2, code);
         Assert.Contains("sideways", error, StringComparison.Ordinal);
     }
+
+    // ── a scope: every device beneath it ───────────────────────────────────────────────────────────
+
+    // Two devices that take the write, and dark, which nothing answers for, between them.
+    private async Task<(ISnmpListener Second, string File)> ScopeAsync(bool dark)
+    {
+        ISnmpListener second = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.6.0"), SnmpValue.OctetString("rack 5"u8.ToArray()))], SnmpMib.Default)
+            .Serve(community: "public", writeCommunity: "private");
+        string file = Path.Combine(TestFolder.Create("set-scope"), "fathom.yaml");
+        await File.WriteAllTextAsync(file, $$"""
+            Fathom:
+              Environments:
+                campus:
+                  Community: private
+                  Timeout: 300ms
+                  Retries: 0
+                  Scopes:
+                    hq:
+                      Targets:
+                        a: { Address: "{{Writable}}" }
+                        {{(dark ? $"dark: {{ Address: \"127.0.0.1:{FreePort.Next()}\" }}" : "")}}
+                        z: { Address: "127.0.0.1:{{second.EndPoint.Port}}" }
+            """, TestContext.Current.CancellationToken);
+        return (second, file);
+    }
+
+    private static async Task<string> LocationAsync(ISnmpListener device)
+        => (await Cli.RunAsync("get", $"127.0.0.1:{device.EndPoint.Port}", "sysLocation.0")).Out.Trim();
+
+    [Fact]
+    public async Task Set_on_a_scope_writes_every_device_beneath_it()
+    {
+        (ISnmpListener second, string file) = await ScopeAsync(dark: false);
+        await using (second)
+        {
+            (int code, string output, string error) = await Cli.RunAsync("set", "campus/hq", "sysLocation", "rack 9", "--yes", "--config", file);
+
+            Assert.True(code == 0, error);
+            Assert.Equal(["a\tsysLocation.0 = rack 9", "z\tsysLocation.0 = rack 9"], Cli.Lines(output).Order());
+            Assert.Equal("sysLocation.0 = rack 9", await LocationAsync());
+            Assert.Equal("sysLocation.0 = rack 9", await LocationAsync(second));
+        }
+    }
+
+    /// <summary>One device that fails stops none of the others, and cannot be missed: its own line, a count, and the partial code, under --quiet too.</summary>
+    [Fact]
+    public async Task A_device_that_fails_is_named_counted_and_stops_no_other()
+    {
+        (ISnmpListener second, string file) = await ScopeAsync(dark: true);
+        await using (second)
+        {
+            (int code, string output, string error) = await Cli.RunAsync("set", "campus", "sysLocation", "rack 9", "--yes", "--quiet", "--config", file);
+
+            Assert.Equal(CliExit.Partial, code);
+            Assert.Equal(["a\tsysLocation.0 = rack 9", "z\tsysLocation.0 = rack 9"], Cli.Lines(output).Order());
+            string[] said = Cli.Lines(error);
+            Assert.Equal(2, said.Length);
+            Assert.StartsWith("fathom: dark: ", said[0], StringComparison.Ordinal);
+            Assert.Contains("read it back", said[0], StringComparison.Ordinal);
+            Assert.Equal("fathom: 1 of 3 devices did not take the write: dark", said[1]);
+        }
+    }
+
+    [Fact]
+    public async Task What_if_on_a_scope_names_every_device_and_sends_nothing()
+    {
+        (ISnmpListener second, string file) = await ScopeAsync(dark: false);
+        await using (second)
+        {
+            (int code, string output, string error) = await Cli.RunAsync("set", "campus", "sysLocation", "rack 9", "--what-if", "--config", file);
+
+            Assert.True(code == 0, error);
+            Assert.Equal(["what if: set sysLocation.0 = rack 9 on a", "what if: set sysLocation.0 = rack 9 on z"], Cli.Lines(output).Order());
+            Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+            Assert.Equal("sysLocation.0 = rack 5", await LocationAsync(second));
+        }
+    }
+
+    /// <summary>A script is told how many devices it was about to change.</summary>
+    [Fact]
+    public async Task Without_a_terminal_a_scope_needs_yes_and_says_how_many_devices()
+    {
+        (ISnmpListener second, string file) = await ScopeAsync(dark: false);
+        await using (second)
+        {
+            (int code, _, string error) = await Cli.RunAsync("set", "campus", "sysLocation", "rack 9", "--config", file);
+
+            Assert.Equal(2, code);
+            Assert.Contains("set changes 2 devices", error, StringComparison.Ordinal);
+            Assert.Equal("sysLocation.0 = rack 4", await LocationAsync());
+        }
+    }
+
+    /// <summary>Each device is asked about in turn, as the module asks; <c>a</c> is the rest too, and <c>q</c> or no answer none of them.</summary>
+    [Theory]
+    [InlineData("rack 9", "rack 5", "y", "n")]
+    [InlineData("rack 4", "rack 9", "n", "y")]
+    [InlineData("rack 9", "rack 9", "a")]
+    [InlineData("rack 4", "rack 5", "q")]
+    [InlineData("rack 9", "rack 5", "y")]
+    [InlineData("rack 4", "rack 5", "", "")]
+    public async Task On_a_terminal_each_device_of_a_scope_is_asked_about(string first, string last, params string[] answers)
+    {
+        (ISnmpListener second, string file) = await ScopeAsync(dark: false);
+        await using (second)
+        {
+            (int code, _, string error) = await Cli.RunAsync(
+                Cli.Answering(answers), new Dictionary<string, string>(), "set", "campus", "sysLocation", "rack 9", "--config", file);
+
+            Assert.True(code == 0, error);
+            Assert.Contains("on a (1 of 2)?", error, StringComparison.Ordinal);
+            Assert.Equal($"sysLocation.0 = {first}", await LocationAsync());
+            Assert.Equal($"sysLocation.0 = {last}", await LocationAsync(second));
+        }
+    }
 }
