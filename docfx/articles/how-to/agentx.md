@@ -185,6 +185,16 @@ refused a subtree — the host's start does not wait for a master, so this is wh
 reconnection backoff is a Polly pipeline named `fathom.agentx.<name>`, on the host's logging and meter as the channels'
 pipelines are.
 
+## A changed config is followed
+
+`Fathom:AgentX` is followed like the rest of the config, with no restart. A subagent the config stops naming is stopped,
+one it starts naming is started, and one whose words changed closes its session and opens the next from them. The
+master applies changed limits and timeouts from the next connection or session, opens an address `Listen` starts naming
+and closes one it stops naming, and keeps the sessions it has (event 1820). Words that cannot be taken, such as an
+address already in use, leave that part as it was and say so (1821). A master added to or removed from a running host,
+and a change of the `Agent` it extends, take effect at the next start: a master is built into its agent when the agent is
+composed.
+
 ## Next steps
 
 - [Serve an agent](serve-an-agent.md) — the agent the master extends

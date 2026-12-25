@@ -738,6 +738,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **AgentX follows the config.** `Fathom:AgentX` was read once, when the host first needed it. It is followed now
+  through the section's own `IOptionsMonitor`, as every other part follows the config: a subagent the config stops naming
+  is stopped, one it starts naming is started, and one whose words changed (master, subtrees, priority, context,
+  description, what it serves) closes its session and opens the next from them, staying the same `SnmpAgentXSubagent`.
+  The master takes its limits and timeouts from the next connection or session, opens an address its `Listen` starts
+  naming and closes one it stops naming with the sessions it has left open, and forwards notifications to the targets
+  now named (event 1820). Words that cannot be taken, such as an address already in use, leave that part as it was
+  (1821). Not followed: a master added to or removed from a running host, and a change of the agent it extends, which
+  are built into the agent when it is composed.
+
 - **The socket settings follow the config.** `Exchange` (how many sockets, what they bind, their buffers), on the host
   and on an environment, was read once when the sockets were opened, so a change waited for a restart while everything
   around it was followed. A change now opens a socket set from the new words, requests go out on it from then on, and

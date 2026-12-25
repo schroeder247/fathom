@@ -77,6 +77,12 @@ internal static partial class AgentXLog
     [LoggerMessage(EventId = 1819, Level = LogLevel.Warning, Message = "The AgentX master refused {Remote}: {Reason}")]
     public static partial void ConnectionRefused(this ILogger logger, string remote, string reason);
 
+    [LoggerMessage(EventId = 1820, Level = LogLevel.Information, Message = "AgentX follows the changed config: {Subject} {What}")]
+    public static partial void Followed(this ILogger logger, string subject, string what);
+
+    [LoggerMessage(EventId = 1821, Level = LogLevel.Warning, Message = "AgentX could not follow the changed config for {Subject}, which stays as it was: {Reason}")]
+    public static partial void NotFollowed(this ILogger logger, Exception? failure, string subject, string reason);
+
     [LoggerMessage(EventId = 1850, Level = LogLevel.Information, Message = "Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)")]
     public static partial void SubagentOpened(this ILogger logger, string name, uint session, string master, int registered, int subtrees);
 
