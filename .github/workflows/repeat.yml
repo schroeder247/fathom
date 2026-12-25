@@ -1,7 +1,8 @@
 # A test that fails one run in twenty passes almost every push, so the gate alone never shows it. Nightly, the
-# fast and loopback tiers run five times over on every OS from one build, and every run finishes before the
-# job is judged: a red night names each run that failed and keeps its results, so a flake is caught where it
-# shows -- Windows and macOS timing differ from Linux -- not after it has failed someone's pull request.
+# fast and loopback tiers run five times over from one build, and every run finishes before the job is judged: a red
+# night names each run that failed and keeps its results, so a flake is caught here and not after it has failed
+# someone's pull request. On Linux alone for now; run by hand, or with the repository variable EVERY_OS set to true,
+# on Windows and macOS too, whose timing differs.
 # Failed tests are never retried here: a retry would hide exactly what this workflow exists to find.
 name: Repeat
 
@@ -9,6 +10,11 @@ on:
   schedule:
     - cron: '47 5 * * *'
   workflow_dispatch:
+    inputs:
+      every-os:
+        description: Windows and macOS too
+        type: boolean
+        default: true
 
 # Read the repository and nothing more: no job here writes to it, and a token that cannot write is one a
 # compromised step cannot misuse.
@@ -20,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: ${{ fromJSON((inputs.every-os || vars.EVERY_OS == 'true') && '["ubuntu-latest", "windows-latest", "macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
     steps:

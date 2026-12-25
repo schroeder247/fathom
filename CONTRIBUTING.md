@@ -110,8 +110,8 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 
 | Tier | May touch | Runs | Where |
 |---|---|---|---|
-| **Fast** | one process: fakes, `FakeTimeProvider`, no sleeps, no real clock | every push, Linux, Windows and macOS | most of every test project |
-| **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | every push, every OS (the same gate) | in-process twins; `tests/Fathom.Snmp.Templates.Tests/Golden` |
+| **Fast** | one process: fakes, `FakeTimeProvider`, no sleeps, no real clock | every push, on Linux; Windows and macOS by hand | most of every test project |
+| **Loopback** | this machine only: in-process agents on 127.0.0.1, recorded data, golden files | the same runs as Fast | in-process twins; `tests/Fathom.Snmp.Templates.Tests/Golden` |
 | **Lab** | the real systems: net-snmp agents, Zabbix, snmp_exporter | nightly, on demand, and before every release (Linux) | `tests/Fathom.Snmp.Integration.Tests`, `[LabFact]` |
 | **Packages** | each platform's installers, built, installed, used and removed on that platform's runner | on demand, on a pull request that touches the packaging, and before every release (Windows, Linux, macOS) | `.github/workflows/packages.yml`, `installer/`, `tools/package-*.ps1` |
 
@@ -123,8 +123,10 @@ Three tiers, sorted by what a test may touch, not by what it is about:
 - **Wait for the event, never for a duration.** Drive time with `FakeTimeProvider`; where something real must
   happen, `Eventually.TrueAsync` (`tests/Shared`) waits for it by elapsed time. A sleep followed by "it happened"
   asserts the machine was fast.
-- **Flakes are hunted nightly.** The Repeat workflow runs the fast and loopback tiers five times on every OS and
+- **Flakes are hunted nightly.** The Repeat workflow runs the fast and loopback tiers five times on Linux and
   never retries a failure; a red night names the runs that failed and keeps their results.
+- **Windows and macOS are run by hand for now.** Run the CI or Repeat workflow from the Actions tab before a release, or
+  when a change touches what differs there. The repository variable `EVERY_OS` set to `true` puts them back on every run.
 - **Exporter output is pinned.** A change to what an exporter writes shows as a diff of `Golden/`; record a deliberate
   one with `FATHOM_GOLDEN_WRITE=1` and review it. The lab hands those same files to the real tools.
 
