@@ -3,6 +3,7 @@
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Fathom;
 
@@ -54,7 +55,31 @@ public sealed partial class FathomEnvironments
 
         FathomEnvironments root = FathomEnvironmentComposition.Compose(FathomConfig.Bind(section), mib, reach, clock, loggers, section, secrets: secrets);
         if (engine is not null) root.Own(engine);
-        root.Follow(section);                                                              // the tree follows its config
+        // The tree follows its config the way everything that follows it does: through the framework's own
+        // IOptionsMonitor<FathomConfig>. A host's container makes one; here, with no container, this makes one over
+        // the section, so there is one way a change arrives and nothing follows a reload token of its own.
+        var followed = new OptionsMonitor<FathomConfig>(new Bound(section), [new ConfigurationChangeTokenSource<FathomConfig>(section)], new OptionsCache<FathomConfig>());
+        root.Follow(followed);
+        root.Following(followed);                                                          // closed with the tree
         return root;
+    }
+
+    // The section bound as the graph, which is what an options factory is; a change that does not bind leaves the last
+    // one that did in force, as a host's factory does (FathomOptionsFactory), and the tree says what was refused.
+    private sealed class Bound(IConfiguration section) : IOptionsFactory<FathomConfig>
+    {
+        private FathomConfig? _good;
+
+        public FathomConfig Create(string name)
+        {
+            try
+            {
+                return _good = FathomConfig.Bind(section);
+            }
+            catch (Exception refused) when (_good is not null && refused is InvalidOperationException or FormatException or ArgumentException)
+            {
+                return _good!;
+            }
+        }
     }
 }

@@ -4,6 +4,8 @@ using System.Net;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
 using Xunit;
 
@@ -73,11 +75,15 @@ public sealed class BoundsTests
             ["Fathom:Exchange:Sockets"] = "3",
             ["Fathom:Exchange:Queue"] = "7",
         }).Build();
-        await using ServiceProvider services = new ServiceCollection().AddFathom(configuration.GetSection("Fathom")).BuildServiceProvider();
+        await using ServiceProvider services = new ServiceCollection()
+            .AddLogging(logging => logging.SetMinimumLevel(LogLevel.Debug).AddFakeLogging())
+            .AddFathom(configuration.GetSection("Fathom")).BuildServiceProvider();
 
-        var exchange = Assert.IsType<UdpSnmpExchange>(services.GetRequiredService<ISnmpExchange>());
+        // The set a container hands out follows the config (ExchangeInForceTests), so what it opened is what it says it opened.
+        _ = services.GetRequiredService<ISnmpExchange>();
 
-        Assert.Equal(3, exchange.Sockets);
+        FakeLogRecord opened = Assert.Single(services.GetFakeLogCollector().GetSnapshot(), record => record.Id.Id == 1059);
+        Assert.Contains(opened.StructuredState!, word => word is { Key: "Sockets", Value: "3" });
     }
 
     /// <summary>RFC 3414 has no priv-without-auth level; the refusal names the user and where in the configuration it is.</summary>

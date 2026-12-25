@@ -63,38 +63,58 @@ internal sealed class SnmpChannelFactory(
         return Wrap(Open(target, path, resilience), target.Name);
     }
 
-    // An environment's own socket set, minted once from its Exchange words and closed with the factory; the
-    // host's one set for every environment that names none. The path names the environment first
+    // An environment's own socket set: a view, minted once for the environment and closed with the factory, that
+    // sends on a set made from the environment's Exchange words while it says any and on the host's one set while
+    // it says none, following a change either way (FathomFollowingExchange). The path names the environment first
     // (environment.scope.target), which is how a channel knows whose sockets it sits on. Minted under the gate,
     // not through ConcurrentDictionary.GetOrAdd: that may run its value factory twice and keep one result,
     // and the other socket set would belong to nobody. The gate also orders a mint against DisposeAsync.
-    private readonly Dictionary<string, UdpSnmpExchange> _own = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, FathomFollowingExchange> _own = new(StringComparer.OrdinalIgnoreCase);
     private readonly Lock _minting = new();
+    private IDisposable? _following;
     private bool _disposed;
 
     private ISnmpExchange Substrate(string? path)
     {
         if (path is null) return engine.Exchange;
         string environment = path.Split('.', 2)[0];
-        if (!options.CurrentValue.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared) || declared.Exchange is null) return engine.Exchange;
+        if (!options.CurrentValue.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared)) return engine.Exchange;
         lock (_minting)
         {
             // A socket set minted after the factory closed its own would be one nothing closes.
             ObjectDisposedException.ThrowIf(_disposed, this);
-            if (!_own.TryGetValue(environment, out UdpSnmpExchange? own))
-                _own.Add(environment, own = new UdpSnmpExchange(
+            if (!_own.TryGetValue(environment, out FathomFollowingExchange? own))
+            {
+                ILogger? logger = loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, environment));
+                _own.Add(environment, own = new FathomFollowingExchange(
+                    environment,
                     declared.Exchange,
-                    engine.Codec,
-                    loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, environment)),
+                    words => new UdpSnmpExchange(words, engine.Codec, logger, time),
+                    otherwise: engine.Exchange,
+                    logger,
                     time));
+                _following ??= options.OnChange(Follow);
+            }
+
             return own;
+        }
+    }
+
+    // Each environment's view takes the words the changed config gives it; one the config no longer declares says none.
+    private void Follow(FathomConfig next)
+    {
+        lock (_minting)
+        {
+            if (_disposed) return;
+            foreach ((string environment, FathomFollowingExchange own) in _own)
+                own.Follow(next.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared) ? declared.Exchange : null);
         }
     }
 
     /// <summary>Close every socket set this factory minted for an environment, and leave the shared exchange to its owner.</summary>
     public async ValueTask DisposeAsync()
     {
-        UdpSnmpExchange[] owned;
+        FathomFollowingExchange[] owned;
         lock (_minting)
         {
             if (_disposed) return;
@@ -103,7 +123,8 @@ internal sealed class SnmpChannelFactory(
             _own.Clear();
         }
 
-        foreach (UdpSnmpExchange own in owned) await own.DisposeAsync().ConfigureAwait(false);
+        _following?.Dispose();
+        foreach (FathomFollowingExchange own in owned) await own.DisposeAsync().ConfigureAwait(false);
     }
 
     /// <summary>

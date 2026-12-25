@@ -89,6 +89,9 @@ A level of `None` is the config's: the method takes its level from whatever aske
 | Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
 | Fathom.Snmp.Hosting | 1055 | None | `FathomLog.RuleCleared` | `cleared after {Duration}: {Message}: {Device} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1056 | Error | `FathomLog.AlertUndelivered` | `sink '{Name}' could not deliver an alert to {Host}, and gave it up: {Alert}` |
+| Fathom.Snmp.Hosting | 1057 | Information | `FathomLog.ExchangeFollowed` | `the socket set of {Exchange} follows its changed Exchange words: {Sockets} socket(s) of its own, bound to {Bind}; requests go out on it from now, and the set it replaces closes once what it waits for has answered` |
+| Fathom.Snmp.Hosting | 1058 | Warning | `FathomLog.ExchangeNotFollowed` | `the socket set of {Exchange} could not be opened from its changed Exchange words, so the set in use stays in use: {Reason}` |
+| Fathom.Snmp.Hosting | 1059 | Debug | `FathomLog.ExchangeOpened` | `the socket set of {Exchange} is open: {Sockets} socket(s) of its own, bound to {Bind}` |
 
 ### 11xx: the wire, v3 and USM
 
@@ -269,6 +272,7 @@ SDK logs is on this list or one of the two after it, and
 - **1036** a pass of the identify cadence failed: the devices are as the last pass left them, and the next pass runs on the cadence.
 - **1052** a secret store could not give every secret again: those it gave before stay in use and the health check is Degraded, and **1053** says when it gives them all. Said once a reason.
 - **1056** a webhook did not take an alert, after about half a minute of trying: that alert is given up, and the next one is still sent.
+- **1058** a changed `Exchange` could not be opened as sockets (a `Bind` this host does not have): the socket set in use stays in use, and **1057** says when a change is followed.
 - **1109** a USM user's credential could not be read, from a file or the keyring: that user is skipped, so their requests are refused as an unknown user, and every other user still works.
 - **1301**, **1302**, **1303** a reply that matched no request, came from the wrong source, or could not be read: dropped, and the request that was waiting times out on its own.
 - **1304**, **1613** receiving on a socket failed, a client's (1304) or an agent's (1613): that datagram is lost, and the socket stays open and goes on receiving.

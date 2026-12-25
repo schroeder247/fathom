@@ -185,8 +185,10 @@ an environment, a scope, a target's `Channel`, a `Discover`'s `Channel`, a polic
 ## `Exchange`
 
 The socket set every channel shares: one set per container, demultiplexed by request id — or one per
-environment that declares its own. Sized once, when the sockets open; a registration in code
-(`SnmpExchangeOptions`) wins over the config.
+environment that declares its own. A change is followed: a new set is opened from the changed words, requests go
+out on it from then on, and the set it replaces closes once what it was waiting for has answered. Words that
+cannot be opened, such as a `Bind` this host does not have, leave the set in use in use (event 1058). A
+registration in code (`SnmpExchangeOptions`) wins over the config, and is not followed.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
