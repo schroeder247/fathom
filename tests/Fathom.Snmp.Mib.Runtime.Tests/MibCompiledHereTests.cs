@@ -39,7 +39,7 @@ public sealed class MibCompiledHereTests
 
     private static string Source(string module, string description = "A value.")
     {
-        string source = Path.Combine(Directory.CreateTempSubdirectory("fathom-here-").FullName, module + ".mib");
+        string source = Path.Combine(TestFolder.Create("here"), module + ".mib");
         File.WriteAllText(source, Mib(module, description));
         return source;
     }
@@ -48,11 +48,11 @@ public sealed class MibCompiledHereTests
     // one at a time, so nothing else reads the variable meanwhile.
     private sealed class Elsewhere : IDisposable
     {
-        public string Home { get; } = Directory.CreateTempSubdirectory("fathom-elsewhere-").FullName;
+        public string Home { get; } = TestFolder.Create("elsewhere");
 
         public Elsewhere() => Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", Home);
 
-        public void Dispose() => Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", MibCaches.Home);
+        public void Dispose() => Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", TestFolder.MibsHome);
     }
 
     private static (MibTypes Types, FakeLogCollector Log) Compose(Action<SnmpMibOptions> say, IMibAssemblyCompiler? compiler = null)
@@ -189,7 +189,7 @@ public sealed class MibCompiledHereTests
     [Fact]
     public void A_module_with_a_notification_compiles_and_loads_under_the_audit()
     {
-        string source = Path.Combine(Directory.CreateTempSubdirectory("fathom-here-").FullName, "NOTIFIES-MIB.mib");
+        string source = Path.Combine(TestFolder.Create("here"), "NOTIFIES-MIB.mib");
         File.WriteAllText(source, """
             NOTIFIES-MIB DEFINITIONS ::= BEGIN
             IMPORTS MODULE-IDENTITY, OBJECT-TYPE, NOTIFICATION-TYPE, Integer32, enterprises FROM SNMPv2-SMI;

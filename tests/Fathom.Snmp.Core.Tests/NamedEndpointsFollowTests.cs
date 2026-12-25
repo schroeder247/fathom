@@ -82,7 +82,7 @@ public sealed class NamedEndpointsFollowTests
     [Fact]
     public async Task An_injected_listener_is_the_agent_bound_now()
     {
-        string serves = Path.Combine(Directory.CreateTempSubdirectory("fathom-sim-").FullName, "sim.json");
+        string serves = Path.Combine(TestFolder.Create("sim"), "sim.json");
         await File.WriteAllTextAsync(serves, SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("sim"))], SnmpMib.Default).ToJson(), TestContext.Current.CancellationToken);
         (ServiceProvider provider, Written file, _) = await StartAsync(("Fathom:Agents:sim:Bind", "127.0.0.1:0"), ("Fathom:Agents:sim:Serves", serves), ("Fathom:Agents:sim:Community", "public"));
         await using (provider)

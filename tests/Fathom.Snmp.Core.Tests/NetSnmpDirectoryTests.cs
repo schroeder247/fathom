@@ -34,8 +34,8 @@ public sealed class NetSnmpDirectoryTests
     [Fact]
     public void MIBDIRS_replaces_the_defaults_and_a_leading_plus_adds_to_them_and_only_folders_that_exist_count()
     {
-        string first = Directory.CreateTempSubdirectory("fathom-mibdirs-a-").FullName;
-        string second = Directory.CreateTempSubdirectory("fathom-mibdirs-b-").FullName;
+        string first = TestFolder.Create("mibdirs-a");
+        string second = TestFolder.Create("mibdirs-b");
         string missing = Path.Combine(first, "not-here");
         string said = string.Join(Path.PathSeparator, first, missing, second);
 
@@ -60,7 +60,7 @@ public sealed class NetSnmpDirectoryTests
     [Fact]
     public void On_a_name_defined_only_in_a_net_snmp_directory_resolves()
     {
-        string folder = Directory.CreateTempSubdirectory("fathom-mibdirs-on-").FullName;
+        string folder = TestFolder.Create("mibdirs-on");
         File.WriteAllText(Path.Combine(folder, "NETSNMP-DIR-MIB.txt"), Mib);
         string? before = Environment.GetEnvironmentVariable("MIBDIRS");
         Environment.SetEnvironmentVariable("MIBDIRS", folder);                                     // read only where the switch is on

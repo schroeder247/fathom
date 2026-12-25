@@ -36,6 +36,15 @@ internal sealed partial class CliApp
         return CliExit.Done;
     }
 
+    /// <summary>The file <paramref name="command"/> puts a line in. One that is not there is said to be missing, before what a file has to be is.</summary>
+    private static string Editable(string? path, string command)
+    {
+        if (path is null) throw new ArgumentException($"{command}: there is no config to put a line in; fathom config init starts one, and --config names one");
+        if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException($"the config '{path}' does not exist; fathom config init starts one", path);
+        return !Directory.Exists(path) && Path.GetExtension(path).ToUpperInvariant() is ".YAML" or ".YML" or ".JSON" ? path
+            : throw new ArgumentException($"'{path}': {command} puts a line in a YAML or a JSON file");
+    }
+
     /// <summary>
     /// <c>config add</c>: each address is asked its name, as the scope it goes in would ask it, and the ones that answer
     /// are put in the file, a line each. A network's silent addresses are nobody's; an address given by itself that does
@@ -43,9 +52,7 @@ internal sealed partial class CliApp
     /// </summary>
     internal Task<int> ConfigAddAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        string path = reach.Configuration!;
-        if (!File.Exists(path) || Path.GetExtension(path).ToUpperInvariant() is not (".YAML" or ".YML" or ".JSON"))
-            throw new ArgumentException($"'{path}': config add puts a line in a YAML or a JSON file");
+        string path = Editable(reach.Configuration, "config add");
         string scope = parse.GetValue(_syntax.Into) is { } into ? into.Trim('/')
             : reach.Fathom.Options.Environments.Count == 1 ? reach.Fathom.Options.Environments.Keys.Single()
             : throw new ArgumentException($"the config has {reach.Fathom.Options.Environments.Count} environments; say which with --to ({string.Join(", ", reach.Fathom.Options.Environments.Keys)})");

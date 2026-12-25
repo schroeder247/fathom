@@ -74,8 +74,9 @@ This file is evaluated BEFORE each project body, so nothing here may depend on a
   <!-- The clock rule (CONVENTIONS §0a) as the compiler's own error, RS0030, in library code: a clock read, a delay or a
        timeout goes through a TimeProvider, so a test drives it with FakeTimeProvider. It was a regex over the
        source in a test, which saw a clock read but not a Task.Delay or a WaitAsync(timeout) that ran on the real
-       clock. Tests and samples may wait on the real clock. -->
-  <ItemGroup Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/'))">
+       clock. Tests and samples may wait on the real clock. The path is taken from this file, since the clone itself may be
+       in a folder named src. -->
+  <ItemGroup Condition="$([MSBuild]::MakeRelative('$(MSBuildThisFileDirectory)', '$(MSBuildProjectDirectory)').Replace('\', '/').StartsWith('src/'))">
     <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" />
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
   </ItemGroup>

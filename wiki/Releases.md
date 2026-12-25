@@ -38,6 +38,9 @@ gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'fathom-
 gh release download v0.1.0-alpha.6 --repo schroeder247/fathom --pattern 'SHA256SUMS.txt'
 ```
 
+When you move on from it, remove its module: `Fathom` and the later `Fathom.Snmp` do not load in one session.
+[Install](https://schroeder247.github.io/fathom/articles/get-started/install.html) has the command.
+
 ## Versioning
 
 Fathom is versioned `0.1.0-alpha.N` until the public surface settles. An alpha can break anything, and no release

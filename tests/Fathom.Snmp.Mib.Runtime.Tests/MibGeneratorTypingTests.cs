@@ -90,7 +90,7 @@ public sealed class MibGeneratorTypingTests
     [Fact]
     public void The_run_time_compile_types_a_row_status_column_as_its_enum()
     {
-        string folder = Directory.CreateTempSubdirectory("fathom-mib-typed-").FullName;
+        string folder = TestFolder.Create("mib-typed");
         File.WriteAllText(Path.Combine(folder, "ACME-TYPED-TC.mib"), Conventions);
         string source = Path.Combine(folder, "ACME-TYPED-MIB.mib");
         File.WriteAllText(source, Module);
