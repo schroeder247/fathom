@@ -92,10 +92,7 @@ public sealed class ProcessStreamTests
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the served process is stopped with a signal, sent with kill, which Windows has none of");
         string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-serve-").FullName, "edge-1.snmprec");
         File.WriteAllText(recording, "1.3.6.1.2.1.1.5.0|4|edge-1\n");
-        int port;
-        using (var probe = new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, 0)))
-            port = ((System.Net.IPEndPoint)probe.Client.LocalEndPoint!).Port;
-        string at = $"127.0.0.1:{port}";
+        string at = $"127.0.0.1:{FreePort.Next()}";
         using CliProcess fathom = CliProcess.Start(null, "serve", recording, "--listen", at, "--community", "s3cret-lab", "--verbose");
 
         int read = -1;

@@ -2,7 +2,6 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -29,7 +28,7 @@ public sealed class AwsSecretsManagerTests : IDisposable
 
     public AwsSecretsManagerTests()
     {
-        string address = $"http://localhost:{FreePort()}/";
+        string address = $"http://localhost:{FreePort.Next()}/";
         foreach ((string name, string value) in s_environment) Environment.SetEnvironmentVariable(name, value);
         Environment.SetEnvironmentVariable("AWS_ENDPOINT_URL_SECRETS_MANAGER", address);
         _service.Prefixes.Add(address);
@@ -41,13 +40,6 @@ public sealed class AwsSecretsManagerTests : IDisposable
     {
         _service.Close();
         foreach (string name in s_environment.Keys.Append("AWS_ENDPOINT_URL_SECRETS_MANAGER")) Environment.SetEnvironmentVariable(name, null);
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private async Task AnswerAsync()
