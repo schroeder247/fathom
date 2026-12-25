@@ -26,6 +26,7 @@ public sealed class KeychainTests(SystemStore system)
             FathomSecretVault vault = FathomSecretVault.Open("keychain", new Dictionary<string, string> { ["Keychain"] = chain, ["Service"] = service });
             vault.Set("lab", "ours");
             string ours = AccessTo(chain, service);
+            Assert.NotEmpty(Readers(ours));
             Assert.True(vault.Remove("lab"));
 
             SystemStore.Run("security", "add-generic-password", "-A", "-s", service, "-a", "lab", "-w", "planted", chain);
@@ -37,7 +38,10 @@ public sealed class KeychainTests(SystemStore system)
         }
         finally { SystemStore.Run("security", "delete-keychain", chain); }
 
-        static string[] Readers(string item) => [.. item.Split('\n').Where(line => line.Contains("applications", StringComparison.Ordinal))];
+        // Each access entry: what it lets a program do, and which programs. Sorted, because macOS lists the same entries in
+        // one order or another from one save to the next.
+        static string[] Readers(string item) => [.. item.Split("entry ").Skip(1).Select(entry => string.Join("; ", entry.Split('\n', StringSplitOptions.TrimEntries)
+            .Where(line => line.StartsWith("authorizations", StringComparison.Ordinal) || line.StartsWith("applications", StringComparison.Ordinal)))).Order(StringComparer.Ordinal)];
     }
 
     [Fact(Skip = "macOS", SkipUnless = nameof(MacOS))]

@@ -85,6 +85,25 @@ public sealed class SnmpEngineTests
         Assert.Equal(FathomCircuit.None, Circuit(engine.CreateChannel(Target())));          // no words, no pipeline
     }
 
+    [Theory]
+    [InlineData(250)]
+    [InlineData(4000)]
+    public async Task Changing_a_devices_words_costs_the_same_however_many_devices_there_are(int devices)
+    {
+        await using var engine = new SnmpEngine(new Silent(), time: new FakeTimeProvider());
+        SnmpTarget[] targets = [.. Enumerable.Range(0, devices).Select(i => Target() with { Name = $"t{i}" })];
+        foreach (SnmpTarget target in targets) engine.CreateChannel(target, Breaking);
+
+        // A reload that reshapes every device does this for each: it used to look through every device's pipeline for the
+        // one to let go, some 50 bytes each, so the reload cost the square of the devices. Counted in bytes on this thread
+        // and not in time, so a busy machine says the same.
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        foreach (SnmpTarget target in targets) engine.CreateChannel(target with { Retries = 1 }, Breaking);
+        long each = (GC.GetAllocatedBytesForCurrentThread() - before) / devices;
+
+        Assert.InRange(each, 1, 32 * 1024);
+    }
+
     private static FathomCircuit Circuit(ISnmpChannel channel) => ((IFathomCircuit)channel).Circuit;
 
     [Fact]
