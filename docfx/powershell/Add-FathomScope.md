@@ -234,7 +234,7 @@ Accept wildcard characters: False
 ```
 
 ### -Discover
-A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname.
+A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.
 
 ```yaml
 Type: String

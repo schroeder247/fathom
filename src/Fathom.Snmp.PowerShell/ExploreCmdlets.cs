@@ -281,7 +281,7 @@ public sealed class FindSnmpMachineCommand : FathomCmdlet
 
 /// <summary>
 /// Find devices: follow the cables -- identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many
-/// hops out -- or ask every address of a network its name.
+/// hops out -- or scan a network, asking every address its name.
 /// </summary>
 [Cmdlet(VerbsCommon.Find, "SnmpDevice", DefaultParameterSetName = "Hops")]
 [OutputType(typeof(SnmpTarget), ParameterSetName = ["Hops"])]
@@ -293,7 +293,7 @@ public sealed class FindSnmpDeviceCommand : FathomCmdlet
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;
 
-    /// <summary>The networks to ask every address of (<c>10.0.0.0/24</c>), or addresses.</summary>
+    /// <summary>The networks to scan, asking every address (<c>10.0.0.0/24</c>), or addresses.</summary>
     [Parameter(Mandatory = true, ValueFromPipeline = true, ParameterSetName = "Network")]
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     public string[] Network { get; set; } = [];

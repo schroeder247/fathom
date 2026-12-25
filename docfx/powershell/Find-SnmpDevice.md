@@ -10,7 +10,7 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Find devices: ask every address of a network its name, or follow the cables from the devices the config has.
+Find devices: scan a network, asking every address its name, or follow the cables from the devices the config has.
 
 ## SYNTAX
 
@@ -24,6 +24,8 @@ Find-SnmpDevice -Network <String[]> [-Community <String>] [-User <String>] [-Tim
 ## DESCRIPTION
 
 With -Network, Find-SnmpDevice asks every address of a network (`10.0.0.0/24`) for its name and emits the ones that answer, each by the name a config would give it: the host part of its sysName, or its address when it has none or another device has that name. It waits 1 second for an address and asks once more, 128 at a time, so a /24 with nobody in it takes about 4 seconds. An address nobody answers at is left out without an error: most of a network is empty, and a device that keeps another community is as silent. What it emits binds to Add-SnmpTarget, which puts the devices in the config; Save-FathomConfig writes them to its file.
+
+-Network is a network scan: every address is sent a request with the community in it, the empty ones too. Scan only networks you are responsible for. about_Fathom lists everything that scans.
 
 Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
@@ -128,7 +130,7 @@ Accept wildcard characters: False
 ```
 
 ### -Network
-The networks to ask every address of (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).
+The networks to scan, asking every address (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).
 
 ```yaml
 Type: String[]

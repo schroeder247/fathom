@@ -74,6 +74,11 @@ Fathom:
 
 ---
 
+> [!IMPORTANT]
+> The `campus` scope scans its network: a /16 is 65,534 targets, and every interval asks them all, the empty ones too. Where
+> most addresses are empty, find the devices once (`fathom config add`) and list them. See
+> [What scans a network](../reference/network-requirements.md#what-scans-a-network).
+
 ## 2. Size the substrate
 
 `Fathom:Exchange` sizes the socket set every channel shares. The defaults suit one machine; the words that
