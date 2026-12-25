@@ -282,7 +282,7 @@ public sealed class ProjectionTests
 
         Assert.Equal(["Fathom - ports", "Fathom - system"], imported.Watches.Keys.Order(StringComparer.Ordinal));   // its triggers, named for their template
         FathomLogRuleOptions down = Assert.Single(imported.Watches["Fathom - ports"].Rules);
-        Assert.Equal("Object.Name == \"ifOperStatus\" && Value == 2", down.When);
+        Assert.Equal("Object.Name.StartsWith(\"ifOperStatus.\") && Value == 2", down.When);
         Assert.Equal("port is down", down.Message);
         Assert.Equal("Object.Name == \"sysName.0\" && Value.ToString(null).Contains(\"lab\")", Assert.Single(imported.Watches["Fathom - system"].Rules).When);
 
@@ -298,5 +298,46 @@ public sealed class ProjectionTests
             Many((Dictionary<object, object>)Many(tb, "discovery_rules").Single(), "trigger_prototypes").Select(t => ((Dictionary<object, object>)t)["expression"].ToString()!.Replace("Fathom - ifTable", "", StringComparison.Ordinal)));
 
         static IEnumerable<string> Keys(List<object> items) => items.Select(i => ((Dictionary<object, object>)i)["key"].ToString()!).Order(StringComparer.Ordinal);
+    }
+
+    // The rules of docfx/articles/how-to/alert-on-a-condition.md, over the variable it polls.
+    private const string Taught = """
+        { "Fathom": {
+            "Watches": { "network": { "Rules": [
+              { "When": "Object.Name.StartsWith(\"ifOperStatus\") && Value == \"down\" && Column(\"ifAdminStatus\") != \"down\"", "Level": "Warning", "Message": "port is down" },
+              { "When": "IsUnreachable", "Level": "Error", "Message": "device is not answering" },
+              { "When": "Object.Name.StartsWith(\"ifHCInOctets\") && Rate * 8 > 800000000", "Level": "Warning", "Message": "over 800 Mbps in" } ] } },
+            "Environments": { "campus": {
+              "Variables": [ { "Name": "ports", "Objects": [ "ifOperStatus", "ifAdminStatus", "ifName", "ifAlias", "ifHCInOctets" ], "Interval": "1m" }, { "Name": "system", "Objects": [ "sysName.0" ] } ],
+              "Targets": { "sw-1": { "Address": "10.0.0.1" }, "sw-2": { "Address": "10.0.0.2" } } } } } }
+        """;
+
+    /// <summary>The rules the alert page teaches are triggers: a label is its number, a counter's rate its item, and a device's silence Zabbix's own check, once a host.</summary>
+    [Fact]
+    public async Task The_rules_the_alert_page_teaches_are_triggers_and_read_back_as_rules()
+    {
+        IConfigurationSection section = new ConfigurationBuilder().AddJsonStream(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Taught))).Build().GetSection("Fathom");
+        await using FathomEnvironments root = FathomEnvironments.Build(section);
+        string yaml = new ZabbixTemplateExporter("Fathom").Export(root, FathomConfig.Bind(section), root.Mib);
+
+        Dictionary<object, object> export = Yaml(yaml);
+        List<object> templates = Many(export, "templates"), discovered = Many(One(templates, "name", "Fathom - ports"), "discovery_rules");
+        Assert.Equal("(last(/Fathom - ports/ifOperStatus[{#SNMPINDEX}])=2) and (not (last(/Fathom - ports/ifAdminStatus[{#SNMPINDEX}])=2))",
+            One(Many(One(discovered, "name", "ifTable"), "trigger_prototypes"), "name", "port is down ({#SNMPINDEX})")["expression"]);
+        Assert.Equal("last(/Fathom - ports/ifHCInOctets[{#SNMPINDEX}])*8>800000000",
+            One(Many(One(discovered, "name", "ifXTable"), "trigger_prototypes"), "name", "over 800 Mbps in ({#SNMPINDEX})")["expression"]);
+
+        Dictionary<object, object> availability = One(templates, "name", "Fathom - availability");
+        Dictionary<object, object> item = (Dictionary<object, object>)Assert.Single(Many(availability, "items"));
+        Assert.Equal(("INTERNAL", "zabbix[host,snmp,available]"), (item["type"], item["key"]));
+        Dictionary<object, object> silent = (Dictionary<object, object>)Assert.Single(Many(availability, "triggers"));
+        Assert.Equal(("last(/Fathom - availability/zabbix[host,snmp,available])=0", "HIGH"), (silent["expression"], silent["priority"]));
+        Assert.All(Many(export, "hosts"), host => Assert.Single(Many((Dictionary<object, object>)host, "templates"), linked => (string)((Dictionary<object, object>)linked)["name"] == "Fathom - availability"));
+
+        FathomConfig back = ZabbixTemplateImporter.Import(yaml);
+        Assert.Equal(["Object.Name.StartsWith(\"ifHCInOctets.\") && Rate*8 > 800000000", "Object.Name.StartsWith(\"ifOperStatus.\") && (Value == 2) && (!(Column(\"ifAdminStatus\") == \"down\"))"],
+            back.Watches["Fathom - ports"].Rules.Select(rule => rule.When).Order(StringComparer.Ordinal));
+        Assert.Equal("IsUnreachable", Assert.Single(back.Watches["Fathom - availability"].Rules).When);
+        foreach (FathomLogRuleOptions rule in back.Watches.Values.SelectMany(watch => watch.Rules)) _ = FathomPredicates.Compile(rule.When);
     }
 }

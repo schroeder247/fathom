@@ -19,6 +19,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   `fathom secret init`, `set`, `list` and `remove`, and `Set-`, `Get-` and `Remove-FathomSecret`, write them: a secret is asked for
   or piped in, never taken on the command line and never printed. In C#: `FathomSecretVault`, `FathomSecretReference`.
 
+- **An alert names the port, and a port somebody shut is none.** A rule asks what the rest of the row said in the same poll:
+  `Value == "down" && Column("ifAdminStatus") != "down"`. When the variable polls `ifName` and `ifAlias` too, the alert says
+  `Gi1/0/2 (uplink to core)`, and the webhook has it as `interface`. In C#: `sample.Column(name)`, `FathomAlert.Interface`. The samples of a poll
+  now reach their readers together, when the poll has read them all.
+
+- **The Zabbix template takes the rules the alert page teaches**: `Object.Name.StartsWith("ifOperStatus")`, a label
+  (`Value == "down"`), `Rate * 8 > …`, `Column(…)` and `IsUnreachable`, and `ZabbixTemplateImporter` reads them back. An imported trigger over a
+  table's rows is now a rule that matches them.
+
 - **A quick look, without writing a config first.** `fathom watch sw-1 ifOperStatus --interval 5s` and
   `Watch-SnmpValue -Target sw-1 ifOperStatus -Interval 5s` read a device, a scope or an address over and over.
   `fathom table --columns` and `Get-SnmpTable -Column` read only the columns named. In C#: `device.Watch(objects, every)` and

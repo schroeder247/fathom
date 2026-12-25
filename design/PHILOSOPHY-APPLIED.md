@@ -1396,6 +1396,18 @@ command line and the module stand on.
 - **What was refused:** a `--value` option, a `get` that prints, a fallback to a file when there is no keyring, and an option to
   open a keychain item to every program.
 
+### 5.9at A sample knows the row it was polled with (2026-12-25)
+
+A rule saw one sample, so it could not leave out a port somebody shut, and an alert said `ifOperStatus.5`.
+
+- **`sample.Column(name)`, not a second poll and not a join in the rule engine.** What the variable polls together is what a sample can
+  ask, in a rule, a filter and a lambda alike; nothing is read that the config does not name.
+- **A poll reaches its readers whole.** The device sends columns in its own order, so a sample given out as it arrived could not say what
+  came after it. `Latest` keeps samples without their poll, or a row long gone would hold a whole poll in memory.
+- **A column nobody polled is null, and the documented form is `!= "down"`.** Left out by mistake, it lets an alert through instead of hiding it.
+- **In Zabbix a device's silence is `zabbix[host,snmp,available]` in a template of its own**: a host may have an item once and links one
+  template a variable.
+
 ### 5.9au Plain SNMP commands, and a table asked for is a table (general II.4; amends 5.9t)
 
 The maintainer, 2026-12-25: "Not sure we need port specific commands. I think we just have snmp commands. And commands that ask

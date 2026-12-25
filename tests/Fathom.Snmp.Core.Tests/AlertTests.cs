@@ -123,6 +123,48 @@ public sealed class AlertTests : IDisposable
         public IAsyncEnumerable<SnmpVariableSample> WalkAsync(SnmpObjectReference root, CancellationToken cancellationToken = default) => GetAsync([root], cancellationToken);
     }
 
+    // ── the rest of the row ───────────────────────────────────────────────────────────────────────
+
+    // Two ports: 1 went down by itself, 2 was shut. The names come after the states, as a device sends its columns.
+    private static ISnmpListener Ports() => SnmpVariableSet.From([
+        new Varbind(IfMib.IfOperStatus.Oid.Append(1), SnmpValue.Integer(2)), new Varbind(IfMib.IfOperStatus.Oid.Append(2), SnmpValue.Integer(2)),
+        new Varbind(IfMib.IfAdminStatus.Oid.Append(1), SnmpValue.Integer(1)), new Varbind(IfMib.IfAdminStatus.Oid.Append(2), SnmpValue.Integer(2)),
+        new Varbind(IfMib.IfName.Oid.Append(1), SnmpValue.OctetString("Gi1/0/1"u8.ToArray())), new Varbind(IfMib.IfName.Oid.Append(2), SnmpValue.OctetString("Gi1/0/2"u8.ToArray())),
+        new Varbind(IfMib.IfAlias.Oid.Append(1), SnmpValue.OctetString("uplink to core"u8.ToArray()))]).Serve(writeCommunity: "private");
+
+    /// <summary>A rule asks what the rest of the row says, whatever order it is polled in: a port somebody shut is no alert, and one that failed is named as its operator knows it.</summary>
+    [Fact]
+    public async Task A_port_that_was_shut_is_no_alert_and_one_that_failed_is_named()
+    {
+        using var receiver = new Receiver();
+        var clock = new FakeTimeProvider(T0);
+        await using ISnmpListener device = Ports();
+        FathomConfig config = new FathomConfig()
+            .Environment("lab", lab => lab.Target("sw-1", device.EndPoint.ToString()).Variable("ifOperStatus", v => v.WithObjects("ifAdminStatus", "ifName", "ifAlias").WithInterval(TimeSpan.FromSeconds(10))))
+            .Watch("ports", w => w.WithSinks("ops").Rule("Object.Name.StartsWith(\"ifOperStatus\") && Value == \"down\" && Column(\"ifAdminStatus\") != \"Down\"", LogLevel.Warning, "port is down"))
+            .Sink("ops", s => s.WithKind("webhook").WithSetting("Url", receiver.Url));
+        await using FathomHost fathom = FathomHost.From(config, services => services.AddSingleton<TimeProvider>(clock).AddFakeLogging());
+        await fathom.StartAsync(TestContext.Current.CancellationToken);
+        await Polled(fathom, clock, 2, readers: 2);
+        await fathom.StopAsync(TestContext.Current.CancellationToken);
+
+        JsonElement said = JsonElement.Parse(Assert.Single(receiver.Posts).Body);
+        Assert.Equal("port is down: lab/sw-1 Gi1/0/1 (uplink to core) ifOperStatus.1 = down", said.GetProperty("text").GetString());
+        Assert.Equal("Gi1/0/1 (uplink to core)", said.GetProperty("interface").GetString());
+        FakeLogRecord logged = Assert.Single(fathom.Services.GetRequiredService<FakeLogCollector>().GetSnapshot(), record => record.Id.Id == 1010);
+        Assert.StartsWith("port is down: lab/sw-1 Gi1/0/1 (uplink to core) ifOperStatus.1 = 2", logged.Message, StringComparison.Ordinal);
+        Assert.Equal("Gi1/0/1 (uplink to core)", logged.GetStructuredStateValue("Interface"));
+    }
+
+    /// <summary>A sample that no poll read, or whose variable does not poll the column, has nothing beside it; a rule that asks is still about the object.</summary>
+    [Fact]
+    public void A_column_nobody_polled_is_null_and_does_not_hide_a_port()
+    {
+        Assert.Null(Port(0, 2).Column("ifAdminStatus"));
+        Assert.True(FathomPredicates.Compile("Value == \"down\" && Column(\"ifAdminStatus\") != \"down\"")(Port(0, 2)));
+        Assert.False(Rule("Column(\"ifAdminStatus\") == \"down\"").PerDevice);
+    }
+
     // ── in a config ───────────────────────────────────────────────────────────────────────────────
 
     private static FathomConfig Watching(string address, Action<FathomWatchOptions> watch) => new FathomConfig()
