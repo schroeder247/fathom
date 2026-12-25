@@ -40,6 +40,10 @@ jobs:
           $version = (dotnet msbuild src/Fathom.Snmp.Core/Fathom.Snmp.Core.csproj -getProperty:Version).Trim()
           if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "tag $env:GITHUB_REF_NAME does not match the code's version $version" }
 
+      # The secret-service kind is tested against a real one, on a session bus of its own; a runner has none by itself.
+      - name: Install a Secret Service
+        run: sudo apt-get update && sudo apt-get install -y dbus gnome-keyring libsecret-1-0
+
       - name: Build
         run: dotnet build Fathom.slnx --configuration Release -warnaserror
 

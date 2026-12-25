@@ -15,7 +15,7 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);IL2104;IL3053;IL3000</WarningsNotAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <TrimmerRootAssembly Include="Fathom.Snmp.Asn;Fathom.Snmp.Wire;Fathom.Snmp.Core;Fathom.Snmp.Hosting;Fathom.Snmp.Environment;Fathom.Snmp.AgentX;Fathom.Snmp.Compute;Fathom.Snmp.Configuration;Fathom.Snmp.Dtls" />
+    <TrimmerRootAssembly Include="Fathom.Snmp.Asn;Fathom.Snmp.Wire;Fathom.Snmp.Core;Fathom.Snmp.Hosting;Fathom.Snmp.Environment;Fathom.Snmp.AgentX;Fathom.Snmp.Compute;Fathom.Snmp.Configuration;Fathom.Snmp.Dtls;Fathom.Snmp.Secrets.System" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj" />
@@ -23,5 +23,6 @@
     <ProjectReference Include="../../src/Fathom.Snmp.Compute/Fathom.Snmp.Compute.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
     <ProjectReference Include="../../src/Fathom.Snmp.Dtls/Fathom.Snmp.Dtls.csproj" />
+    <ProjectReference Include="../../src/Fathom.Snmp.Secrets.System/Fathom.Snmp.Secrets.System.csproj" />
   </ItemGroup>
 </Project>
