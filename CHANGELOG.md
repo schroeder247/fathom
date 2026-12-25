@@ -743,6 +743,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The rpm installs on openSUSE.** It asked for OpenSSL by the name Fedora and RHEL give the package, `openssl-libs`; it takes
+  SUSE's `libopenssl3` as well.
+
+- **The installers name the module they install.** The macOS and Windows installers and the Linux package said
+  `Import-Module Fathom`; it is `Fathom.Snmp`.
+
+- **`fathom secret init` says when the config is not there**, and that `fathom config init` starts one,
+  where it said that it writes YAML or JSON.
+
+- **A clone in a folder named `src` builds.**
+
 - **A reload that changes every device costs the same for each, however many there are.** Every device whose retries, breaker or
   other resilience words changed looked through every other device's pipeline for its own old one, so the reload cost the
   square of the devices: at 4,000 it took 800 MB of memory traffic for that alone. It is now one lookup.
@@ -1938,7 +1949,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     `Wire`, `Asn`, `Configuration`, `Templates`, `Store`, `Analysis`, `AspNetCore`, `Mib.Runtime`; the .NET
     tool `Fathom.Cli` → `Fathom.Snmp.Cli`. Change a `PackageReference`'s `Include`; the namespace stays `Fathom`, so
     no code changes;
-  - the PowerShell module is `Fathom.Snmp`: `Import-Module -Name Fathom.Snmp`; the cmdlets keep their names;
+  - the PowerShell module is `Fathom.Snmp`: `Import-Module -Name Fathom.Snmp`; the cmdlets keep their names. **Remove the
+    old module**, which no installer does: it is another name to PowerShell, so both stay installed, and in a session
+    that has loaded `Fathom`, `Fathom.Snmp` fails to load. Close PowerShell, then in a new one:
+    `Remove-Item -Recurse (Get-Module -ListAvailable -Name Fathom).ModuleBase`;
   - the meter and the trace source are `Fathom.Snmp.Core` (`FathomMetrics.MeterName`, `FathomTracing.SourceName`):
     change an `AddMeter("Fathom.Core")` or `AddSource("Fathom.Core")`. Log categories are unchanged;
   - a MIB assembly compiled before references the old assembly names: import it again (`Import-SnmpMib`, `fathom mib

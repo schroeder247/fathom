@@ -100,7 +100,7 @@ public sealed class RecordingTests
     [Fact]
     public async Task A_recording_served_answers_as_the_device_did()
     {
-        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-snmprec-").FullName, "device.snmprec");
+        string path = Path.Combine(TestFolder.Create("snmprec"), "device.snmprec");
         EveryType().SaveSnmprec(path);
 
         await using ISnmpListener served = SnmpRecording.LoadSnmprec(path).Serve(community: "public");

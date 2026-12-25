@@ -149,4 +149,19 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Equal(0, (await Cli.RunAsync("config", "validate", "--config", path)).Code);
         Assert.Contains("already in Secrets", (await Cli.RunAsync("secret", "init", "keys", "--config", path)).Error, StringComparison.Ordinal);
     }
+
+    /// <summary>What is wrong is said: that the file is missing, or that it is not one to put a line in.</summary>
+    [Fact]
+    public async Task A_store_needs_a_config_file_and_a_missing_one_is_said_to_be_missing()
+    {
+        string missing = Path.Combine(_folder, "missing.yaml");
+        (int code, _, string error) = await Cli.RunAsync("secret", "init", "keys", "--config", missing);
+        Assert.Equal(2, code);
+        Assert.Contains($"the config '{missing}' does not exist; fathom config init starts one", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(missing));
+
+        (code, _, error) = await Cli.RunAsync("secret", "init", "keys", "--config", _folder);
+        Assert.Equal(2, code);
+        Assert.Contains("puts a line in a YAML or a JSON file", error, StringComparison.Ordinal);
+    }
 }

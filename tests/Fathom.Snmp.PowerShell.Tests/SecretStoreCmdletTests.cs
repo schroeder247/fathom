@@ -81,7 +81,7 @@ public sealed class SecretStoreCmdletTests : IDisposable
         Assert.Equal("auth-pass-2026", fathom.Environments.Targets["core-2"].Target.User!.AuthPassword.Reveal());
         Assert.Equal(["Network/core-routers/auth", "Network/lab"], Run("$asked | Sort-Object -Unique").Select(line => line.ToString()));
 
-        string file = Path.Combine(Directory.CreateTempSubdirectory("fathom-secrets-").FullName, "fathom.yaml");
+        string file = Path.Combine(TestFolder.Create("secrets"), "fathom.yaml");
         string shown = string.Join('\n', Run($"Get-FathomConfig -Effective | ForEach-Object {{ \"$($_.Key)=$($_.Value)\" }}; Save-FathomConfig -Path '{file}'; Get-Content '{file}'").Select(line => line?.ToString()));
         Assert.Contains("secret://ops/lab", shown, StringComparison.Ordinal);
         Assert.Contains("secret://ops/core-routers/auth", File.ReadAllText(file), StringComparison.Ordinal);

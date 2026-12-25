@@ -90,7 +90,7 @@ public sealed class MibImportTests
     // A folder per test, so each compile has its own cache entries (an entry is named by its source's path).
     private static string Folder(params (string Name, string Text)[] files)
     {
-        string folder = Directory.CreateTempSubdirectory("fathom-mib-set-").FullName;
+        string folder = TestFolder.Create("mib-set");
         foreach ((string name, string text) in files) File.WriteAllText(Path.Combine(folder, name), text);
         return folder;
     }
@@ -192,7 +192,7 @@ public sealed class MibImportTests
     public void Concurrent_first_compiles_into_an_empty_cache_agree_on_one_key()
     {
         string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
-        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", Directory.CreateTempSubdirectory("fathom-mibs-fresh-").FullName);
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", TestFolder.Create("mibs-fresh"));
         try
         {
             string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc));
@@ -222,7 +222,7 @@ public sealed class MibImportTests
     public void A_public_key_that_is_not_the_private_key_s_is_repaired_by_the_next_compile()
     {
         string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
-        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", Directory.CreateTempSubdirectory("fathom-mibs-mismatched-").FullName);
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", TestFolder.Create("mibs-mismatched"));
         try
         {
             string folder = Folder(("ACME-SMI.mib", Smi), ("ACME-TC.mib", Tc), ("ACME-FAN-MIB.mib", Fans));

@@ -91,7 +91,7 @@ public sealed partial class NotificationTests
     [Fact]
     public async Task A_receiver_the_configuration_declares_is_the_one_traps_reads()
     {
-        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-receivers-").FullName, "fathom.yaml");
+        string configuration = Path.Combine(TestFolder.Create("receivers"), "fathom.yaml");
         await File.WriteAllTextAsync(configuration, """
             Fathom:
               Receivers:
@@ -119,7 +119,7 @@ public sealed partial class NotificationTests
     [InlineData("sw-1: { Address: 127.0.0.1 }, sw-2: { Address: \"127.0.0.1:1161\" }", "127.0.0.1:")]
     public async Task A_trap_from_a_target_of_the_config_says_its_name(string targets, string from)
     {
-        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-senders-").FullName, "fathom.yaml");
+        string configuration = Path.Combine(TestFolder.Create("senders"), "fathom.yaml");
         await File.WriteAllTextAsync(configuration, $$"""
             Fathom:
               Environments:

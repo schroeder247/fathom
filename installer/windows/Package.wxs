@@ -125,7 +125,7 @@ MIB cache Fathom writes at run time; an upgrade keeps it (see the Cli feature).
     </Feature>
 
     <Feature Id="PowerShellModule" Title="PowerShell module" Level="1"
-             Description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.">
+             Description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.Snmp.">
       <Files Directory="MODULEVERSIONFOLDER" Include="$(var.ModuleDir)\**" />
     </Feature>
 

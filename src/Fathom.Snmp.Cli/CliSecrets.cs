@@ -14,9 +14,7 @@ internal sealed partial class CliApp
     /// <summary><c>secret init</c>: a store declared in the config's file. The config is not composed: one that already refers to the store does not compose without it.</summary>
     internal async Task<int> SecretInitAsync(ParseResult parse, CancellationToken cancellationToken)
     {
-        string path = parse.GetValue(_syntax.Config)!;
-        if (!File.Exists(path) || Path.GetExtension(path).ToUpperInvariant() is not (".YAML" or ".YML" or ".JSON"))
-            throw new ArgumentException($"'{path}': secret init puts a line in a YAML or a JSON file");
+        string path = Editable(parse.GetValue(_syntax.Config)!, "secret init");
         string store = parse.GetRequiredValue(_syntax.NewSecretStore);
         string kind = parse.GetValue(_syntax.SecretKind) ?? FathomSystemSecrets.Kind;
         string text = FathomConfigText.AddSecretStore(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), store, kind);

@@ -15,7 +15,7 @@ namespace Fathom.Mib.Runtime.Tests;
 /// <summary>
 /// <b>MIB text compiled into signed assemblies, cached, and loaded as types.</b> Each test writes its own MIB file,
 /// so each has its own cache entry (an entry is named by its source's path); the caches themselves are under the
-/// process's temporary <see cref="MibCaches.Home"/>.
+/// process's temporary <see cref="TestFolder.MibsHome"/>.
 /// </summary>
 [Collection(MibCaches.Collection)]
 public sealed class MibAssemblyCompilerTests
@@ -89,7 +89,7 @@ public sealed class MibAssemblyCompilerTests
 
     private static string Write(string text = AcmeMib)
     {
-        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-mib-src-").FullName, "ACME-MIB.mib");
+        string path = Path.Combine(TestFolder.Create("mib-src"), "ACME-MIB.mib");
         File.WriteAllText(path, text);
         return path;
     }

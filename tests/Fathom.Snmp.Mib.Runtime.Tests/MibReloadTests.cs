@@ -35,7 +35,7 @@ public sealed class MibReloadTests
 
     private static string Write()
     {
-        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-mib-reload-").FullName, "RELOAD-MIB.mib");
+        string path = Path.Combine(TestFolder.Create("mib-reload"), "RELOAD-MIB.mib");
         File.WriteAllText(path, Mib);
         return path;
     }

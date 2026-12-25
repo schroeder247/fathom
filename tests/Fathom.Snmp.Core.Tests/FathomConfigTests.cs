@@ -206,7 +206,7 @@ public class FathomConfigTests
 
     private static IConfigurationSection YamlForm()
     {
-        string path = Path.Combine(Path.GetTempPath(), $"fathom-{Guid.NewGuid():N}.yaml");
+        string path = Path.Combine(TestFolder.Create("config"), "fathom.yaml");
         File.WriteAllText(path, Yaml);
         return new ConfigurationBuilder().SetBasePath(Path.GetDirectoryName(path)!).AddYamlFile(Path.GetFileName(path)).Build().GetSection("Fathom");
     }
