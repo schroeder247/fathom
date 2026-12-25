@@ -259,11 +259,8 @@ jobs:
           mkdir -p /var/lib/fathom-snmp/mibs && touch /var/lib/fathom-snmp/mibs/x
           dnf remove -y fathom-snmp fathom-snmp-powershell fathom-snmp-sdk
           present < /owned | grep -vxFf /before && fail 'removing the packages left these behind'
-          # rpmlint, but for the file name (the version's ~ is a - in the asset's name), PowerShell's /usr/local, and
-          # OpenSSL required by package: .NET opens whichever libssl the system has at run time, so no one soname is
-          # right (installer/linux/fathom-snmp.yaml).
-          printf '%s\n' 'addFilter("non-coherent-filename")' 'addFilter("dir-or-file-in-usr-local")' \
-            'addFilter("explicit-lib-dependency .*openssl-libs")' > /rpmlintrc
+          # rpmlint, but for the file name (the version's ~ is a - in the asset's name) and PowerShell's /usr/local.
+          printf '%s\n' 'addFilter("non-coherent-filename")' 'addFilter("dir-or-file-in-usr-local")' > /rpmlintrc
           rpmlint -r /rpmlintrc "${rpms[@]}"
           SH
           docker run --rm -v "$PWD/artifacts/release:/r" -v "$PWD/rpm-check.sh:/check.sh:ro" fedora bash /check.sh
