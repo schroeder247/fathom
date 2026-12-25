@@ -14,6 +14,9 @@ A community is sent in clear text with every message, and so is every value read
 both, and on a write community can change the device. Use v1 and v2c only on a management network you trust, with
 read-only communities, and never across a network you do not control.
 
+[A network scan](../reference/network-requirements.md#what-scans-a-network) sends the community to every address it asks,
+whoever holds it. List the devices rather than discovering from a network, or scan with SNMPv3.
+
 ## 2. Choose current algorithms
 
 Fathom implements every algorithm devices in the field speak, including old ones. Which to use:

@@ -578,7 +578,7 @@ public abstract class FathomScopeCmdlet : FathomLevelCmdlet
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Path { get; set; } = string.Empty;
 
-    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c>, <c>lldp://core-1</c>, a hostname.</summary>
+    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c> (a network, which is scanned), <c>lldp://core-1</c>, a hostname.</summary>
     [Parameter]
     public string? Discover { get; set; }
 

@@ -762,7 +762,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Discover</maml:name>
         <maml:description>
-          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname.</maml:para>
+          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -3702,13 +3702,15 @@ Add-FathomWatch -Name ports -Rules $rule | Out-Null
     <command:details>
       <command:name>Find-SnmpDevice</command:name>
       <maml:description>
-        <maml:para>Find devices: ask every address of a network its name, or follow the cables from the devices the config has.</maml:para>
+        <maml:para>Find devices: scan a network, asking every address its name, or follow the cables from the devices the config has.</maml:para>
       </maml:description>
       <command:verb>Find</command:verb>
       <command:noun>SnmpDevice</command:noun>
     </command:details>
     <maml:description>
       <maml:para>With -Network, Find-SnmpDevice asks every address of a network (`10.0.0.0/24`) for its name and emits the ones that answer, each by the name a config would give it: the host part of its sysName, or its address when it has none or another device has that name. It waits 1 second for an address and asks once more, 128 at a time, so a /24 with nobody in it takes about 4 seconds. An address nobody answers at is left out without an error: most of a network is empty, and a device that keeps another community is as silent. What it emits binds to Add-SnmpTarget, which puts the devices in the config; Save-FathomConfig writes them to its file.
+
+-Network is a network scan: every address is sent a request with the community in it, the empty ones too. Scan only networks you are responsible for. about_Fathom lists everything that scans.
 
 Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
@@ -3824,7 +3826,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue)" position="Named" aliases="none">
         <maml:name>Network</maml:name>
         <maml:description>
-          <maml:para>The networks to ask every address of (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).</maml:para>
+          <maml:para>The networks to scan, asking every address (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -9857,7 +9859,7 @@ $refused[0].Exception.Message</dev:code>
     <maml:description>
       <maml:para>Set-SnmpIdentitySchedule writes the config's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the config now holds it.
 
-A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does.
+A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does. The pass asks every target, so where a scope discovers from a network (`Discover: 10.0.0.0/24`) it scans that network each time.
 
 Only what is given changes: a -Hops given without -Every keeps the period the config had, and `-Every $null` takes the period out.
 
@@ -12046,7 +12048,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Discover</maml:name>
         <maml:description>
-          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname.</maml:para>
+          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>

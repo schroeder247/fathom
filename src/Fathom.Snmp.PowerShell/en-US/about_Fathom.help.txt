@@ -28,6 +28,18 @@ The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
 Recordings                Export-SnmpRecording, Import-SnmpRecording
 
+## WHAT SCANS A NETWORK
+These send requests to addresses nobody has said hold a device, with the community in each request:
+
+Find-SnmpDevice -Network 10.0.0.0/24    every address of the network, now
+Add-FathomScope, Set-FathomScope        -Discover 10.0.0.0/24 makes every address a target: each read,
+                                        poll, probe or identify that covers the scope then asks them all
+Set-SnmpIdentitySchedule                asks every target of the config, so it scans such a scope each time;
+and Find-SnmpDevice without -Network    where a scope discovers from lldp://, they also ask the neighbours'
+                                        addresses, inside the scope's -Networks
+
+Scan only networks you are responsible for: an intrusion detection system may report it. Every other cmdlet asks the targets you name.
+
 ## THE LAB THE EXAMPLES RUN AGAINST
 Every example in the cmdlet reference and the PowerShell cookbook runs against the same lab, and the output shown under it is what that run printed: the build runs the examples (DocumentationExampleTests), so an example that stops working fails the build. To follow along, start the lab in a second terminal from the repository root, then point the session at it:
 
