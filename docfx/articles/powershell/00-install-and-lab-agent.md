@@ -54,7 +54,6 @@ Export-FathomConfig
 Export-SnmpRecording
 Export-SnmpTemplate
 Find-SnmpDevice
-Find-SnmpMachine
 Get-FathomAssignment
 Get-FathomConfig
 Get-FathomEnvironment
@@ -65,13 +64,9 @@ Get-FathomSecretStore
 Get-FathomSink
 Get-FathomWatch
 Get-SnmpAgent
-Get-SnmpArpEntry
 Get-SnmpIdentity
-Get-SnmpLink
 Get-SnmpMibNode
 Get-SnmpModule
-Get-SnmpNeighbor
-Get-SnmpPort
 Get-SnmpTable
 Get-SnmpTarget
 Get-SnmpUser

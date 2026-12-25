@@ -21,7 +21,7 @@ namespace Fathom.PowerShell;
 /// them on a sample: labels for enumerations, numbers for counters.
 /// </remarks>
 /// <example>
-///   <code>Compare-SnmpValue (Invoke-SnmpWalk core-1 ifTable) (Invoke-SnmpWalk core-2 ifTable) -ExcludeCounter</code>
+///   <code>Compare-SnmpValue (Invoke-SnmpWalk core-1 ifTable -AsList) (Invoke-SnmpWalk core-2 ifTable -AsList) -ExcludeCounter</code>
 /// </example>
 [Cmdlet(VerbsData.Compare, "SnmpValue")]
 [OutputType(typeof(PSObject))]
@@ -148,7 +148,7 @@ public sealed class CompareSnmpValueCommand : FathomCmdlet
                     break;
                 default:
                     WriteError(new ErrorRecord(
-                        new PSArgumentException($"'{item}' is a {item.BaseObject.GetType().Name}; Compare-SnmpValue compares samples (Get-SnmpValue, Invoke-SnmpWalk) or a recording (Import-SnmpRecording)"),
+                        new PSArgumentException($"'{item}' is a {item.BaseObject.GetType().Name}; Compare-SnmpValue compares samples (Get-SnmpValue, Invoke-SnmpWalk; a table with -AsList) or a recording (Import-SnmpRecording)"),
                         "NotSnmpValues", ErrorCategory.InvalidArgument, item));
                     break;
             }

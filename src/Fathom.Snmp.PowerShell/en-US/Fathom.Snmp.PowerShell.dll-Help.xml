@@ -3031,7 +3031,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="true" globbing="false" pipelineInput="True (ByPropertyName, ByValue)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -3465,7 +3465,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -3536,14 +3536,6 @@ Which target a call addresses, and the lab the examples below run against, are w
         </dev:type>
         <maml:description>
           <maml:para>A node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -3980,14 +3972,6 @@ core-2 127.0.0.1:1162</maml:para>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpIdentity</maml:linkText>
         <maml:uri>Get-SnmpIdentity.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpLink</maml:linkText>
-        <maml:uri>Get-SnmpLink.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -5055,267 +5039,6 @@ core-2</maml:para>
   </command:command>
   <command:command>
     <command:details>
-      <command:name>Get-SnmpArpEntry</command:name>
-      <maml:description>
-        <maml:para>A device's neighbour cache (IP-MIB ipNetToPhysicalTable, or the older ipNetToMediaTable): which address is at which MAC, on which interface.</maml:para>
-      </maml:description>
-      <command:verb>Get</command:verb>
-      <command:noun>SnmpArpEntry</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Get-SnmpArpEntry reads a device's `ipNetToPhysicalTable`, or, when that holds nothing, the `ipNetToMediaTable` it replaced, which older switches still answer alone. It emits one object per entry: Target (the device), Interface (the ifIndex it was learned on), Address (the IPv4 or IPv6 address, read from the row's index; other address types as hex), PhysicalAddress (the MAC as twelve hex digits), Type (`Dynamic`, `Static`, …) and State (`Reachable`, `Stale`, …; empty from the older table, which has none).
-
-Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
-
-Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Get-SnmpArpEntry</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
-          <maml:name>Target</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
-          <dev:type>
-            <maml:name>Object</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Community</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
-          <maml:name>Timeout</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Retries</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
-          <dev:type>
-            <maml:name>Int32</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Version</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
-          <dev:type>
-            <maml:name>SnmpVersion</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
-          <maml:name>User</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Config</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
-          <dev:type>
-            <maml:name>Fathom.FathomHost</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Community</maml:name>
-        <maml:description>
-          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Config</maml:name>
-        <maml:description>
-          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
-        <dev:type>
-          <maml:name>Fathom.FathomHost</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Retries</maml:name>
-        <maml:description>
-          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
-        <dev:type>
-          <maml:name>Int32</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
-        <maml:name>Target</maml:name>
-        <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
-        <dev:type>
-          <maml:name>Object</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
-        <maml:name>Timeout</maml:name>
-        <maml:description>
-          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
-        <dev:type>
-          <maml:name>TimeSpan</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
-        <maml:name>User</maml:name>
-        <maml:description>
-          <maml:para>For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Version</maml:name>
-        <maml:description>
-          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
-        <dev:type>
-          <maml:name>SnmpVersion</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.String</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target's name or address.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.Snmp.SnmpTarget</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.IFathomTargetNode</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>System.Management.Automation.PSObject</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>One per entry, with the type name Fathom.SnmpArpEntry: Interface, Address, PhysicalAddress, Type, State.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>The SDK's side is `node.TableAsync(IpMib.IpNetToPhysicalTable)`, which returns the typed rows this cmdlet renders.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpArpEntry -Target core-1</dev:code>
-        <dev:remarks>
-          <maml:para>Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable</maml:para>
-          <maml:para>core-1's one cache entry: 10.40.0.9, learned on interface 1.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>foreach ($name in 'core-1', 'core-2') {
-    Get-SnmpArpEntry -Target $name | Select-Object -Property @{ Name = 'Target'; Expression = { $name } }, Address, PhysicalAddress, Interface
-}</dev:code>
-        <dev:remarks>
-          <maml:para>Target Address   PhysicalAddress Interface
------- -------   --------------- ---------
-core-1 10.40.0.9 001A2B000009            1
-core-2 10.40.0.9 001A2B000009            1</maml:para>
-          <maml:para>Both switches' caches, with the device each entry came from added as a column.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$entry = Get-SnmpArpEntry -Target 127.0.0.1:1162
-([ipaddress]$entry.Address).AddressFamily
-[System.Net.NetworkInformation.PhysicalAddress]::Parse($entry.PhysicalAddress)</dev:code>
-        <dev:remarks>
-          <maml:para>InterNetwork
-001A2B000009</maml:para>
-          <maml:para>The fields are text; cast Address to `[ipaddress]` and parse PhysicalAddress to work with them as the .NET types.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpArpEntry -Target 127.0.0.1:1 -Timeout 1s</dev:code>
-        <dev:remarks>
-          <maml:para>Get-SnmpArpEntry: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
-          <maml:para>A device that does not answer is a non-terminating error naming the address and the timeout.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpArpEntry.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpTable</maml:linkText>
-        <maml:uri>Get-SnmpTable.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
       <command:name>Get-SnmpIdentity</command:name>
       <maml:description>
         <maml:para>What a device is, or what every device in the config is: vendor, model, version and serial number, and the modules it implements.</maml:para>
@@ -5523,359 +5246,8 @@ core-2 Fathom lab switch 1.3.6.1.4.1.8072.3.2.10</maml:para>
         <maml:uri>Find-SnmpDevice.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
         <maml:linkText>Get-FathomConfig</maml:linkText>
         <maml:uri>Get-FathomConfig.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
-      <command:name>Get-SnmpLink</command:name>
-      <maml:description>
-        <maml:para>The cables between the devices of a scope: every device's neighbours joined to the scope's own devices.</maml:para>
-      </maml:description>
-      <command:verb>Get</command:verb>
-      <command:noun>SnmpLink</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims. A device that hears no one by LLDP is asked for its CDP neighbours, which are matched by the name the other device gives itself: A (the port it was heard on), B (the port at the other end) and Source (`lldp` or `cdp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has neither LLDP nor CDP, contributes no links and the rest still do.
-
--Scope is a path in the config's tree: an environment (`lab`), a scope beneath it (`lab/dc-a`), or a target (`lab/dc-a/core-1`), which on its own has no other device to be cabled to. The whole config when not given.
-
-Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Get-SnmpLink</maml:name>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
-          <maml:name>Scope</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Config</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
-          <dev:type>
-            <maml:name>Fathom.FathomHost</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Config</maml:name>
-        <maml:description>
-          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
-        <dev:type>
-          <maml:name>Fathom.FathomHost</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
-        <maml:name>Scope</maml:name>
-        <maml:description>
-          <maml:para>Where to look for links: a path in the config's tree from an environment down — `lab`, `lab/dc-a`, `lab/dc-a/core-1` (either slash). The whole config when not given, or given as `*` or `/`.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>None</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>This cmdlet takes no pipeline input.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>Fathom.SnmpLink</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A, B (each an SnmpPort: Target, Port, Id, Description), Source.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>The SDK's side is `scope.LinksAsync()`, an extension on any IFathomScope.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpLink</dev:code>
-        <dev:remarks>
-          <maml:para>A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp</maml:para>
-          <maml:para>The lab's one cable, heard from both switches and listed once.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpLink -Scope lab/dc-a | ForEach-Object -MemberName ToString</dev:code>
-        <dev:remarks>
-          <maml:para>core-1:Gi1/0/1 &lt;-&gt; core-2:Gi1/0/24</maml:para>
-          <maml:para>The links of one scope, each as one line of text.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>$link = Get-SnmpLink -Scope lab
-$link.A, $link.B | Format-Table -Property Target, Port, Id, Description</dev:code>
-        <dev:remarks>
-          <maml:para>Target Port Id       Description
------- ---- --       -----------
-core-1    1 Gi1/0/1  uplink
-core-2    0 Gi1/0/24</maml:para>
-          <maml:para>Each end is an SnmpPort; the far end's local port number is not in what LLDP tells, so it is 0.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>@(Get-SnmpLink -Scope lab/dc-a/core-1).Count</dev:code>
-        <dev:remarks>
-          <maml:para>0</maml:para>
-          <maml:para>A single target is a scope of one device, so it has no links of its own.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpLink -Scope dc-a</dev:code>
-        <dev:remarks>
-          <maml:para>Get-SnmpLink: 'dc-a' is not an environment in the config; it declares lab</maml:para>
-          <maml:para>A path starts at an environment, and the error names the environments there are.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpLink.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Find-SnmpDevice</maml:linkText>
-        <maml:uri>Find-SnmpDevice.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
-      <command:name>Find-SnmpMachine</command:name>
-      <maml:description>
-        <maml:para>Which switch and port a machine is on, by its MAC or IP address.</maml:para>
-      </maml:description>
-      <command:verb>Find</command:verb>
-      <command:noun>SnmpMachine</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Find-SnmpMachine looks for a machine among the switches of a scope and emits one SnmpMachine for the port it is on: Target (the switch), Port, Alias (the port's description), Vlan, Mac, Address and Neighbor (who LLDP hears on that port, a phone or a switch the config does not have, when the machine is behind one).
-
-An IP address is looked up in the ARP tables first, so a router or a layer 3 switch the machine talks through has to be in the scope; a MAC address needs only the switches. The MAC is then on a port of every switch its traffic crosses. A port whose LLDP neighbour has it too is on the way and is left out, and where LLDP does not say, the port with the fewest machines behind it is taken for the nearest. -Path shows the ports on the way as well, each with IsHere false.
-
-Each device is asked for the one address by index and not for its whole tables, in BRIDGE-MIB and Q-BRIDGE-MIB. A Cisco IOS switch keeps one table a VLAN, and is asked in each of its VLANs: with `community@vlan`, or in SNMPv3 the context `vlan-&lt;n&gt;`, which the switch has to allow.
-
-A device that does not answer is a warning, because the machine may be behind it. A machine in no table is an error that says how far the search got. A switch forgets a machine that has been silent for a few minutes, so ping it first if it is quiet.
-
-Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Find-SnmpMachine</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByPropertyName, ByValue)" position="0" aliases="Mac, PhysicalAddress, IPAddress">
-          <maml:name>Address</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
-          <maml:name>Scope</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Path</maml:name>
-          <maml:description />
-          <dev:type>
-            <maml:name>SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Config</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
-          <dev:type>
-            <maml:name>Fathom.FathomHost</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByPropertyName, ByValue)" position="0" aliases="Mac, PhysicalAddress, IPAddress">
-        <maml:name>Address</maml:name>
-        <maml:description>
-          <maml:para>The machine: its MAC address, however it is written (`a4:5e:60:01:00:0c`, `a45e.6001.000c`), or its IP address.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Config</maml:name>
-        <maml:description>
-          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
-        <dev:type>
-          <maml:name>Fathom.FathomHost</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Path</maml:name>
-        <maml:description>
-          <maml:para>The ports on the way to the machine too; IsHere says which one it is on.</maml:para>
-        </maml:description>
-        <dev:type>
-          <maml:name>SwitchParameter</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="1" aliases="none">
-        <maml:name>Scope</maml:name>
-        <maml:description>
-          <maml:para>The devices to ask: a path in the config's tree, an environment (`lab`) or a scope beneath it (`lab/dc-a`).</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.String</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A MAC or an IP address, by value or by property name: an entry of Get-SnmpArpEntry pipes in.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>Fathom.SnmpMachine</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>Target, Index, Port, Alias, Vlan, Mac, Address, Neighbor, IsHere.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>The SDK's side is `scope.LocateAsync(machine, channels)`, an extension on any IFathomScope. At the CLI it is `fathom find`.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Find-SnmpMachine -Address 10.40.0.9</dev:code>
-        <dev:remarks>
-          <maml:para>Target          Port           Vlan  Mac               Address         Here  Neighbor        Alias
-------          ----           ----  ---               -------         ----  --------        -----
-core-2          Gi1/0/23             00:1A:2B:00:00:09 10.40.0.9       True</maml:para>
-          <maml:para>The machine at 10.40.0.9 is on core-2, port Gi1/0/23. The lab's switches keep no table by VLAN, so Vlan is empty.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Find-SnmpMachine -Address 001a.2b00.0009 -Path | Format-Table -Property Target, Port, Neighbor, IsHere</dev:code>
-        <dev:remarks>
-          <maml:para>Target Port     Neighbor IsHere
------- ----     -------- ------
-core-2 Gi1/0/23            True
-core-1 Gi1/0/1  core-2    False</maml:para>
-          <maml:para>By MAC address, as Cisco writes it, with the port on the way: core-1 has the machine on its uplink to core-2.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Find-SnmpMachine -Address 10.40.0.77</dev:code>
-        <dev:remarks>
-          <maml:para>Find-SnmpMachine: '10.40.0.77' is in no ARP table here</maml:para>
-          <maml:para>An address no device has heard of is a non-terminating error.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Find-SnmpMachine.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpArpEntry</maml:linkText>
-        <maml:uri>Get-SnmpArpEntry.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpPort</maml:linkText>
-        <maml:uri>Get-SnmpPort.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpLink</maml:linkText>
-        <maml:uri>Get-SnmpLink.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -6327,7 +5699,7 @@ The snapshot carries the Target it came from; several targets piped in are read 
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -6398,14 +5770,6 @@ The snapshot carries the Target it came from; several targets piped in are read 
         </dev:type>
         <maml:description>
           <maml:para>A target node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -6482,686 +5846,6 @@ SysUpTime : 3.04:05:06</maml:para>
       <maml:navigationLink>
         <maml:linkText>Import-SnmpMib</maml:linkText>
         <maml:uri>Import-SnmpMib.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
-      <command:name>Get-SnmpNeighbor</command:name>
-      <maml:description>
-        <maml:para>Who is on each port of a device (LLDP, or CDP), and how they are reached.</maml:para>
-      </maml:description>
-      <command:verb>Get</command:verb>
-      <command:noun>SnmpNeighbor</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Get-SnmpNeighbor reads a device's LLDP-MIB tables — `lldpRemTable`, `lldpLocPortTable` and `lldpRemManAddrTable` — and emits one SnmpNeighbor per box the device hears at the other end of a cable: Local (the device's own port, as `device:port`), ChassisId and ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, ManagementAddresses (the addresses the neighbour says it is managed at), and Source (`lldp` or `cdp`). A device that hears no one by LLDP is asked for its CDP neighbours, for a Cisco network that runs CDP alone; one without either emits nothing.
-
-An SnmpNeighbor piped back into -Target is the device at the other end: the target of that name when the config has one, otherwise a target built from its first management address on port 161 with this call's -Community and -Timeout. A neighbour that is not in the config and reports no management address is an error. So `Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor` walks one cable further, and any device cmdlet takes a neighbour as its target.
-
-Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, not side by side.
-
-Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Get-SnmpNeighbor</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
-          <maml:name>Target</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
-          <dev:type>
-            <maml:name>Object</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Community</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
-          <maml:name>Timeout</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Retries</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
-          <dev:type>
-            <maml:name>Int32</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Version</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
-          <dev:type>
-            <maml:name>SnmpVersion</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
-          <maml:name>User</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Config</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
-          <dev:type>
-            <maml:name>Fathom.FathomHost</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Community</maml:name>
-        <maml:description>
-          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Config</maml:name>
-        <maml:description>
-          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
-        <dev:type>
-          <maml:name>Fathom.FathomHost</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Retries</maml:name>
-        <maml:description>
-          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
-        <dev:type>
-          <maml:name>Int32</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
-        <maml:name>Target</maml:name>
-        <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
-        <dev:type>
-          <maml:name>Object</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
-        <maml:name>Timeout</maml:name>
-        <maml:description>
-          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
-        <dev:type>
-          <maml:name>TimeSpan</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
-        <maml:name>User</maml:name>
-        <maml:description>
-          <maml:para>For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Version</maml:name>
-        <maml:description>
-          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
-        <dev:type>
-          <maml:name>SnmpVersion</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.String</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target's name or address.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.Snmp.SnmpTarget</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.IFathomTargetNode</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>Local, ChassisId, ChassisIdSubtype, PortId, PortDescription, SystemName, SystemDescription, ManagementAddresses.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>The SDK's side is `node.NeighborsAsync()`, an extension on any ISnmpQueryable. Get-SnmpLink joins every device's neighbours to the devices of a scope; Find-SnmpDevice makes the neighbours of an `lldp://` seed targets of the config.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target core-1</dev:code>
-        <dev:remarks>
-          <maml:para>Local               : core-1:Gi1/0/1
-ChassisId           : 00:1A:2B:00:00:02
-ChassisIdSubtype    : MacAddress
-PortId              : Gi1/0/24
-PortDescription     :
-SystemName          : core-2
-SystemDescription   :
-ManagementAddresses : {127.0.0.1}
-Source              : lldp</maml:para>
-          <maml:para>core-1 hears core-2 on its uplink Gi1/0/1, at core-2's port Gi1/0/24, managed at 127.0.0.1.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>'core-1', 'core-2' | Get-SnmpNeighbor | Format-Table -Property Local, SystemName, PortId, ManagementAddresses</dev:code>
-        <dev:remarks>
-          <maml:para>Local           SystemName PortId   ManagementAddresses
------           ---------- ------   -------------------
-core-1:Gi1/0/1  core-2     Gi1/0/24 {127.0.0.1}
-core-2:Gi1/0/24 core-1     Gi1/0/1  {}</maml:para>
-          <maml:para>Both ends of the lab's one cable; core-2 hears core-1 but is told no management address for it.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target core-1 | ForEach-Object -MemberName ToString</dev:code>
-        <dev:remarks>
-          <maml:para>core-1:Gi1/0/1 -&gt; core-2:Gi1/0/24</maml:para>
-          <maml:para>A neighbour as one line of text: the local port, then the neighbour and its port.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target core-1 | Get-SnmpValue -Object sysName
-Get-SnmpNeighbor -Target core-1 | Get-SnmpNeighbor | Get-SnmpValue -Object sysName</dev:code>
-        <dev:remarks>
-          <maml:para>Target             Object                       Value
-------             ------                       -----
-core-2             sysName.0                    core-2
-core-1             sysName.0                    core-1</maml:para>
-          <maml:para>A neighbour piped onward is the device it names in the config: one cable out is core-2, two cables out is core-1 again.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target 127.0.0.1:1162 | Format-List -Property Local, SystemName, PortId</dev:code>
-        <dev:remarks>
-          <maml:para>Local      : 127.0.0.1:1162:Gi1/0/24
-SystemName : core-1
-PortId     : Gi1/0/1</maml:para>
-          <maml:para>Read through an address, the local port is named by that address, since only a target of the config has a name to give it.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpNeighbor -Target 127.0.0.1:1 -Timeout 1s</dev:code>
-        <dev:remarks>
-          <maml:para>Get-SnmpNeighbor: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
-          <maml:para>A device that does not answer is a non-terminating error naming the address and the timeout.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 7 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>New-FathomConfig | Set-FathomConfig
-Get-SnmpNeighbor -Target 127.0.0.1:1162 | Get-SnmpNeighbor
-Get-SnmpNeighbor -Target 127.0.0.1:1161 | Get-SnmpNeighbor -Timeout 1s</dev:code>
-        <dev:remarks>
-          <maml:para>Get-SnmpNeighbor: neighbour 'core-1' is not a device in the config and reports no management address
-Get-SnmpNeighbor: '127.0.0.1:161' did not answer within 3s (3 attempts of 1s)</maml:para>
-          <maml:para>In an empty config a neighbour is only its management address: core-2 is told none for core-1, and core-1's word for core-2 is 127.0.0.1 on port 161, where the lab does not listen.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpNeighbor.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpLink</maml:linkText>
-        <maml:uri>Get-SnmpLink.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Find-SnmpDevice</maml:linkText>
-        <maml:uri>Find-SnmpDevice.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpArpEntry</maml:linkText>
-        <maml:uri>Get-SnmpArpEntry.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>about_Fathom</maml:linkText>
-        <maml:uri>about_Fathom.md</maml:uri>
-      </maml:navigationLink>
-    </command:relatedLinks>
-  </command:command>
-  <command:command>
-    <command:details>
-      <command:name>Get-SnmpPort</command:name>
-      <maml:description>
-        <maml:para>A device's ports: up or down and since when, how fast, what has gone wrong on them, and how busy they are.</maml:para>
-      </maml:description>
-      <command:verb>Get</command:verb>
-      <command:noun>SnmpPort</command:noun>
-    </command:details>
-    <maml:description>
-      <maml:para>Get-SnmpPort joins IF-MIB's `ifTable` and `ifXTable` and emits one SnmpInterface per port, in `ifIndex` order: Name (`ifName`, or `ifDescr` where the device gives none), Alias (the port's description), AdminStatus and OperStatus, Speed in bits a second, Since (how long it has been as it is), and Errors and Discards, in and out together, since the counters began. What the device does not say is empty. The table shows a port somebody switched off as `Disabled`.
-
--Over watches the counters for that long and adds InRate and OutRate in bits a second, ErrorRate (errors and discards a second), and Utilization, how busy the busier direction was as a percentage of the speed. Many switches refresh their counters only every few seconds, so 5 seconds or more gives a steadier number than 1. A device that restarts while it is watched has no rates.
-
--Down, -Errors and -Busy each leave out the ports they do not describe; given together, a port must match them all. A port that is switched off is not down.
-
-Beside a name in the config, the read takes the config's words for that target, and -Community, -Timeout, -Retries, -Version and -User override them for this call, as in every read. A device that does not answer writes a non-terminating error, so a piped list of devices carries on past it. Devices piped in are read one after another, so -Over waits once for each.
-
-Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
-    </maml:description>
-    <command:syntax>
-      <command:syntaxItem>
-        <maml:name>Get-SnmpPort</maml:name>
-        <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="false" position="0" aliases="ComputerName, Address, Name">
-          <maml:name>Target</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">Object</command:parameterValue>
-          <dev:type>
-            <maml:name>Object</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Down</maml:name>
-          <maml:description />
-          <dev:type>
-            <maml:name>SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Errors</maml:name>
-          <maml:description />
-          <dev:type>
-            <maml:name>SwitchParameter</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Busy</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
-          <dev:type>
-            <maml:name>Int32</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Over</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Community</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="TimeoutSeconds">
-          <maml:name>Timeout</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">timespan</command:parameterValue>
-          <dev:type>
-            <maml:name>TimeSpan</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Retries</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">int</command:parameterValue>
-          <dev:type>
-            <maml:name>Int32</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Version</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">SnmpVersion</command:parameterValue>
-          <dev:type>
-            <maml:name>SnmpVersion</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
-          <maml:name>User</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">string</command:parameterValue>
-          <dev:type>
-            <maml:name>String</maml:name>
-          </dev:type>
-        </command:parameter>
-        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
-          <maml:name>Config</maml:name>
-          <maml:description />
-          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
-          <dev:type>
-            <maml:name>Fathom.FathomHost</maml:name>
-          </dev:type>
-        </command:parameter>
-      </command:syntaxItem>
-    </command:syntax>
-    <command:parameters>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Busy</maml:name>
-        <maml:description>
-          <maml:para>Only the ports at this percentage of their speed or more, in either direction. Watches for five seconds unless -Over says how long.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
-        <dev:type>
-          <maml:name>Int32</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Community</maml:name>
-        <maml:description>
-          <maml:para>The community string, for an address given inline (`public` when not given); beside a name in the config it overrides the config's community for this call.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Config</maml:name>
-        <maml:description>
-          <maml:para>The config to work in: one New-FathomConfig made, or any other FathomHost. The session's config when not given. An item that carries a Config property binds it by name.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Fathom.FathomHost</command:parameterValue>
-        <dev:type>
-          <maml:name>Fathom.FathomHost</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Down</maml:name>
-        <maml:description>
-          <maml:para>Only the ports that are down and should not be: enabled, with no link.</maml:para>
-        </maml:description>
-        <dev:type>
-          <maml:name>SwitchParameter</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Errors</maml:name>
-        <maml:description>
-          <maml:para>Only the ports losing packets, to errors or discards: while they were watched with -Over, or ever without it.</maml:para>
-        </maml:description>
-        <dev:type>
-          <maml:name>SwitchParameter</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
-        <maml:name>Over</maml:name>
-        <maml:description>
-          <maml:para>Watch the counters this long and work out the rates: seconds (`5`), a number with a unit (`500ms`, `10s`, `1m`), or a timespan (`00:00:10`). No rates when not given, unless -Busy asks for them.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
-        <dev:type>
-          <maml:name>TimeSpan</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Retries</maml:name>
-        <maml:description>
-          <maml:para>How many times a request is sent again after the first goes unanswered; 2 when not given, so a target that stays silent costs three timeouts. `-Retries 0` asks once. Beside a name in the config it overrides the config's retries for this call. A `Retries` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
-        <dev:type>
-          <maml:name>Int32</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
-        <maml:name>Target</maml:name>
-        <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
-        <dev:type>
-          <maml:name>Object</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="TimeoutSeconds">
-        <maml:name>Timeout</maml:name>
-        <maml:description>
-          <maml:para>How long one exchange may take: seconds (`5`), a number with a unit (`500ms`, `2s`, `1m`), or a timespan (`00:00:02`); 5 seconds when not given. Beside a name in the config it overrides the config's timeout for this call. `-TimeoutSeconds` is its alias, so older scripts still bind.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
-        <dev:type>
-          <maml:name>TimeSpan</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="UserName">
-        <maml:name>User</maml:name>
-        <maml:description>
-          <maml:para>For SNMPv3: the name of a user the config declares (`Add-SnmpUser`). Naming one implies `-Version V3`; passphrases never travel as parameters. An unknown name is an error that lists the users the config knows.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
-        <dev:type>
-          <maml:name>String</maml:name>
-        </dev:type>
-      </command:parameter>
-      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
-        <maml:name>Version</maml:name>
-        <maml:description>
-          <maml:para>The protocol version for this call: `V1`, `V2c` or `V3`. v2c when not given for an address; beside a name it overrides the config. A `Version` column in piped rows binds to it.</maml:para>
-        </maml:description>
-        <command:parameterValue required="true" variableLength="true">SnmpVersion</command:parameterValue>
-        <dev:type>
-          <maml:name>SnmpVersion</maml:name>
-        </dev:type>
-      </command:parameter>
-    </command:parameters>
-    <command:inputTypes>
-      <command:inputType>
-        <dev:type>
-          <maml:name>System.String</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target's name or address.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.Snmp.SnmpTarget</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A target.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.IFathomTargetNode</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
-        </maml:description>
-      </command:inputType>
-    </command:inputTypes>
-    <command:returnValues>
-      <command:returnValue>
-        <dev:type>
-          <maml:name>Fathom.SnmpInterface</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>Target, Index, Name, Alias, AdminStatus, OperStatus, IsDown, Speed, Since, Errors, Discards, InRate, OutRate, ErrorRate, Utilization, HasErrors.</maml:para>
-        </maml:description>
-      </command:returnValue>
-    </command:returnValues>
-    <maml:alertSet>
-      <maml:alert>
-        <maml:para>The SDK's side is `node.InterfacesAsync(over)`, an extension on any ISnmpQueryable. At the CLI it is `fathom ports`.</maml:para>
-      </maml:alert>
-    </maml:alertSet>
-    <command:examples>
-      <command:example>
-        <maml:title>--------- EXAMPLE 1 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpPort -Target core-1</dev:code>
-        <dev:remarks>
-          <maml:para>Target          Name           Status     Since      Speed  Errors Discards         In        Out  Busy Alias
-------          ----           ------     -----      -----  ------ --------         --        ---  ---- -----
-core-1          Gi1/0/1        Up         3d 4h     1 Gbps       0        0
-core-1          Gi1/0/2        Down       3d 4h     1 Gbps       0        0</maml:para>
-          <maml:para>Every port of core-1. In, Out and Busy are empty because nothing was watched.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 2 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>'core-1', 'core-2' | Get-SnmpPort -Down</dev:code>
-        <dev:remarks>
-          <maml:para>Target          Name           Status     Since      Speed  Errors Discards         In        Out  Busy Alias
-------          ----           ------     -----      -----  ------ --------         --        ---  ---- -----
-core-1          Gi1/0/2        Down       3d 4h     1 Gbps       0        0</maml:para>
-          <maml:para>The ports that are enabled and have no link, over both switches.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 3 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpPort -Target core-1 -Over 1s | Format-Table -Property Name, Speed, InRate, OutRate, Utilization, ErrorRate</dev:code>
-        <dev:remarks>
-          <maml:para>Name         Speed InRate OutRate Utilization ErrorRate
-----         ----- ------ ------- ----------- ---------
-Gi1/0/1 1000000000   0.00    0.00        0.00      0.00
-Gi1/0/2 1000000000   0.00    0.00        0.00      0.00</maml:para>
-          <maml:para>Two readings one second apart, as numbers a script compares. The lab is idle, so its rates are zero.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 4 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpPort -Target core-1 -Busy 80
-Get-SnmpPort -Target core-1 -Errors -Over 1s</dev:code>
-        <dev:remarks>
-          <maml:para>The ports at 80 percent of their speed or more, watched for five seconds, and the ports losing packets right now. The lab has neither.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpPort -Target core-1 -Down | Get-SnmpValue -Object sysName</dev:code>
-        <dev:remarks>
-          <maml:para>Target             Object                       Value
-------             ------                       -----
-core-1             sysName.0                    core-1</maml:para>
-          <maml:para>A port piped onward is the device it is on.</maml:para>
-        </dev:remarks>
-      </command:example>
-      <command:example>
-        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
-        <maml:introduction>
-        </maml:introduction>
-        <dev:code>Get-SnmpPort -Target 127.0.0.1:1 -Timeout 1s</dev:code>
-        <dev:remarks>
-          <maml:para>Get-SnmpPort: '127.0.0.1:1' did not answer within 3s (3 attempts of 1s)</maml:para>
-          <maml:para>A device that does not answer is a non-terminating error naming the address and the timeout.</maml:para>
-        </dev:remarks>
-      </command:example>
-    </command:examples>
-    <command:relatedLinks>
-      <maml:navigationLink>
-        <maml:linkText>Online Version</maml:linkText>
-        <maml:uri>https://schroeder247.github.io/fathom/powershell/Get-SnmpPort.html</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpNeighbor</maml:linkText>
-        <maml:uri>Get-SnmpNeighbor.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Get-SnmpTable</maml:linkText>
-        <maml:uri>Get-SnmpTable.md</maml:uri>
-      </maml:navigationLink>
-      <maml:navigationLink>
-        <maml:linkText>Watch-SnmpValue</maml:linkText>
-        <maml:uri>Watch-SnmpValue.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>about_Fathom</maml:linkText>
@@ -7285,7 +5969,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="Columns, Property">
         <maml:name>Column</maml:name>
         <maml:description>
-          <maml:para>Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column the table does not have is refused, naming the ones it has.</maml:para>
+          <maml:para>Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column of a table that extends this one counts too, by name (`ifName` and `ifAlias` of `ifXTable`, for `ifTable`): the two have the same rows, which come back generic, a property per column. Any other column is refused, naming the ones the table has.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
         <dev:type>
@@ -7344,7 +6028,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -7415,14 +6099,6 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once. 
         </dev:type>
         <maml:description>
           <maml:para>A target node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -7608,11 +6284,11 @@ core-1 2     Gi1/0/2         Down</maml:para>
       <command:noun>SnmpValue</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the config's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
+      <maml:para>Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's name (`ifDescr`) every row, walked after the GET; a table's name (`ifTable`) the table, as the rows Get-SnmpTable gives. A name resolves against the config's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
 Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
-A name that is a group of scalars the config knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
+A name that is a group of scalars the config knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetValueAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before. -AsList gives a group and a table as samples too, each object on its own.
 
 With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
 
@@ -7658,6 +6334,13 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
           <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
           <dev:type>
             <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AsList</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -7719,6 +6402,16 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AsList</maml:name>
+        <maml:description>
+          <maml:para>For a table or a group of scalars, each object on its own, a sample with its OID and type, rather than the rows or the record.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Community</maml:name>
         <maml:description>
@@ -7791,7 +6484,7 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -7862,14 +6555,6 @@ Several targets piped in are read side by side, at most -ThrottleLimit at once, 
         </dev:type>
         <maml:description>
           <maml:para>A target node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -8688,15 +7373,15 @@ dc-a, rack 4</maml:para>
     <command:details>
       <command:name>Invoke-SnmpWalk</command:name>
       <maml:description>
-        <maml:para>Walk a subtree of a device, one sample per object.</maml:para>
+        <maml:para>Walk a subtree of a device: a sample for each object, or a table as its rows.</maml:para>
       </maml:description>
       <command:verb>Invoke</command:verb>
       <command:noun>SnmpWalk</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
+      <maml:para>Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree that is a table (`ifTable`, or its row `ifEntry`) comes back as the table: the rows Get-SnmpTable gives, once the walk is done. -AsList gives its objects one by one instead, as every other subtree does. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
 
-Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
+Each sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
 
 Several targets piped in are walked side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.</maml:para>
     </maml:description>
@@ -8717,6 +7402,13 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
           <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
           <dev:type>
             <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>AsList</maml:name>
+          <maml:description />
+          <dev:type>
+            <maml:name>SwitchParameter</maml:name>
           </dev:type>
         </command:parameter>
         <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
@@ -8778,6 +7470,16 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>AsList</maml:name>
+        <maml:description>
+          <maml:para>For a table, each object on its own, a sample with its OID and type, rather than the table's rows.</maml:para>
+        </maml:description>
+        <command:parameterValue required="false" variableLength="false">SwitchParameter</command:parameterValue>
+        <dev:type>
+          <maml:name>SwitchParameter</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="true (ByPropertyName)" position="Named" aliases="none">
         <maml:name>Community</maml:name>
         <maml:description>
@@ -8821,7 +7523,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -8896,14 +7598,6 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
       </command:inputType>
       <command:inputType>
         <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
           <maml:name>System.Management.Automation.PSObject</maml:name>
         </dev:type>
         <maml:description>
@@ -8917,7 +7611,7 @@ Several targets piped in are walked side by side, at most -ThrottleLimit at once
           <maml:name>Fathom.SnmpVariableSample</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>One per object beneath the subtree.</maml:para>
+          <maml:para>One per object beneath the subtree; for a table, its rows unless -AsList is given.</maml:para>
         </maml:description>
       </command:returnValue>
     </command:returnValues>
@@ -8959,18 +7653,18 @@ core-1             sysORUpTime.3                00:00:00.00</maml:para>
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }</dev:code>
+        <dev:code>Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }</dev:code>
         <dev:remarks>
           <maml:para>ifInOctets.1 = 5,242,880 octets
 ifInOctets.2 = 0 octets</maml:para>
-          <maml:para>One column of the table, filtered by name on the way past; each Value is a number, so it formats as one.</maml:para>
+          <maml:para>One column of the table, its objects listed one by one and filtered by name on the way past; each Value is a number, so it formats as one.</maml:para>
         </dev:remarks>
       </command:example>
       <command:example>
         <maml:title>--------- EXAMPLE 3 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>$columns = Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Group-Object -Property { $_.Definition.Name } -NoElement
+        <dev:code>$columns = Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList | Group-Object -Property { $_.Definition.Name } -NoElement
 $columns | Select-Object -First 3
 $columns.Count</dev:code>
         <dev:remarks>
@@ -10223,7 +8917,7 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
+          <maml:para>The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -10323,14 +9017,6 @@ An agent that refuses a write answers an error-status, which arrives as the SDK'
         </dev:type>
         <maml:description>
           <maml:para>A target node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour heard over LLDP, from Get-SnmpNeighbor.</maml:para>
         </maml:description>
       </command:inputType>
       <command:inputType>
@@ -10591,7 +9277,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="true" variableLength="false" globbing="true" pipelineInput="true (ByValue, ByPropertyName)" position="0" aliases="ComputerName, Address, Name">
         <maml:name>Target</maml:name>
         <maml:description>
-          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, an SnmpNeighbor, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
+          <maml:para>The device: a target's name in the config, or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a node of the config's tree, or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Object</command:parameterValue>
         <dev:type>
@@ -10662,14 +9348,6 @@ Which target a call addresses, and the lab the examples below run against, are w
         </dev:type>
         <maml:description>
           <maml:para>A node of the config's tree.</maml:para>
-        </maml:description>
-      </command:inputType>
-      <command:inputType>
-        <dev:type>
-          <maml:name>Fathom.SnmpNeighbor</maml:name>
-        </dev:type>
-        <maml:description>
-          <maml:para>A neighbour another device heard: the device at the other end of the cable.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -15889,7 +14567,7 @@ sysLocation.0                dc-a, rack 4             &lt;&gt;            dc-a, 
         <maml:title>--------- EXAMPLE 2 ---------</maml:title>
         <maml:introduction>
         </maml:introduction>
-        <dev:code>Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable) -ExcludeCounter</dev:code>
+        <dev:code>Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList) -ExcludeCounter</dev:code>
         <dev:remarks>
           <maml:para>Name                         Reference                SideIndicator Difference
 ----                         ---------                ------------- ----------

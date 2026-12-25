@@ -245,8 +245,4 @@ The SDK's side is `$config.Environments.ExploreAsync(hops)`, which returns how m
 
 [Get-SnmpIdentity](Get-SnmpIdentity.md)
 
-[Get-SnmpNeighbor](Get-SnmpNeighbor.md)
-
-[Get-SnmpLink](Get-SnmpLink.md)
-
 [about_Fathom](about_Fathom.md)

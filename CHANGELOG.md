@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Columns of the tables that extend a table.** `fathom table sw-1 ifTable --columns ifName,ifOperStatus,ifAlias` and
+  `Get-SnmpTable -Column` put `ifXTable`'s names beside `ifTable`'s states: the MIB says the two have the same rows (AUGMENTS).
+  In C#: `SnmpTable.Columns`, and `SnmpTable.TryGetDefinition` says whether an object is a table.
+
 - **`fathom set` writes a scope.** `fathom set campus/hq sysContact noc@example.net` writes every device beneath the scope, as
   `Set-SnmpValue` does. It asks about each device (`y`, `a` for all the rest, `n`, `q`), tries every one, and names and counts
   those that did not take the write.
@@ -33,8 +37,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 - **Several devices by one `-Target`**: a scope's path (`campus/hq`), a wildcard (`sw-*`) or `*`, as the command line has it.
 
-- **CDP neighbours.** A Cisco device that hears no one by LLDP is asked by CDP, so `neighbors`, `links`, `find` and their cmdlets
-  work on a network that runs CDP alone. `SnmpNeighbor.Source` says which it was.
+- **CDP neighbours.** A Cisco device that hears no one by LLDP is asked by CDP, so `NeighborsAsync` and
+  `LinksAsync` work on a network that runs CDP alone. `SnmpNeighbor.Source` says which it was.
 
 - **A trap says who sent it.** `fathom trap listen` and `Receive-SnmpTrap` give the name of the config's target at the address it
   came from. In C#: `scope.ByAddressAsync()`.
@@ -44,21 +48,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   The `webhook` sink posts each alert to chat, a pager or a script, and the `file` sink keeps samples as lines of JSON, a file a
   day; `fathom watch` and the PowerShell module run both. In C#: `samples.Alerts(rules)`, `FathomAlert`, `IFathomAlertSink`.
 
-- **Find a machine.** `fathom find 10.0.0.12` and `Find-SnmpMachine` say which switch and port a machine is on, by its IP or
-  MAC address: the routers' ARP tables, then every switch's bridge table at once, asked by index. Uplinks are left out, by
-  LLDP or by how many machines are behind a port; `--path` (`-Path`) shows them. It reads the VLAN, asks a Cisco IOS switch in
-  each of its VLANs, and names the devices that did not answer. In C#: `scope.LocateAsync(machine)`.
-
 - **A config built from the command line.** `fathom config init campus` starts a file, and `fathom config add 10.0.0.0/24` asks
   every address its name and puts the devices that answer in it, a line each; your comments and layout stay. `--to campus/hq`
   says where, `--what-if` shows it first, `--no-probe` adds an address without asking. In PowerShell it is
   `Find-SnmpDevice -Network 10.0.0.0/24 | Add-SnmpTarget -Environment campus`, then `Save-FathomConfig`. In C#:
   `SnmpSweep.SweepAsync`, `FathomConfigText.AddTargets` and `FathomConfigFile.Write`.
-
-- **`fathom ports` and `Get-SnmpPort`**: a device's ports in one list, joined from `ifTable` and `ifXTable`: name, up, down or
-  disabled and since when, speed, errors and discards. `--down`, `--errors` and `--busy <percent>` leave the ones to look at;
-  `--over 10s` (`-Over`) watches the counters and adds bits in and out, percent busy and errors a second. The CLI command takes
-  a scope too and names each device that did not answer. In C# it is `device.InterfacesAsync(over)`, a list of `SnmpInterface`.
 
 - **`Test-FathomConfig`** says whether a file would load, true or false, with what is wrong and where, and starts nothing:
   `fathom config validate` for a script. `FathomConfigFile.UserFolder` and `InFolder` are the folder both shells read from.
@@ -755,6 +749,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
+  tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
 
 - **The rpm installs on openSUSE.** It asked for OpenSSL by the name Fedora and RHEL give the package, `openssl-libs`; it takes
   SUSE's `libopenssl3` as well.
@@ -1648,6 +1645,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A table asked for is a table.** `fathom get` and `walk`, `Get-SnmpValue` and `Invoke-SnmpWalk` give a table's rows, as
+  `fathom table` and `Get-SnmpTable` do, whether it is named by table, by row (`ifEntry`) or by OID. `--list` (`-AsList`) gives
+  its objects one by one, as before. Aligned columns are the default at the command line, folded into parts on a narrow
+  terminal; `--output text` has the tabs.
+
+- **Only SNMP commands.** `fathom neighbors` and `links`, `Get-SnmpNeighbor`, `Get-SnmpLink` and `Get-SnmpArpEntry` are gone,
+  and so is an `SnmpNeighbor` as a `-Target`: what they read is a table, `fathom table sw-1 lldpRemTable` or `ipNetToPhysicalTable`
+  (`ipNetToMediaTable` on an older device). Discovery by `lldp://`, and `NeighborsAsync` and `LinksAsync` in C#, stay.
 
 - **A watch's rule speaks when it becomes true, not at every sample.** A port that stays down is one record of event 1010, and
   one of the new event 1055 when it is up again; before, it was a record a poll. `Repeat: 0s` on the rule (`Repeat` on

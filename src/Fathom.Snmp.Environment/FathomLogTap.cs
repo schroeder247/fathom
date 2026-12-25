@@ -49,7 +49,7 @@ public sealed class FathomLogTap : IFathomSampleSink
         {
             string value = sample.Failure?.Message ?? FathomAlert.Speed(sample) ?? sample.Value.ToString();
             string about = alert.Interface is { } port ? $"{FathomAlert.Device(sample)} {port}" : FathomAlert.Device(sample);
-            string? over = SnmpInterfaces.Elapsed(alert.Duration);
+            string? over = FathomAlert.Elapsed(alert.Duration);
             if (alert.State is FathomAlertState.Cleared) FathomLog.RuleCleared(_logger, alert.Rule.Level, over, alert.Rule.Message, about, sample.Environment, sample.Scope, sample.Target, alert.Interface, sample.Object.Name, value, sample.At);
             else FathomLog.Rule(_logger, alert.Rule.Level, alert.Rule.Message, about, sample.Environment, sample.Scope, sample.Target, alert.Interface, sample.Object.Name, value, sample.At);
         }

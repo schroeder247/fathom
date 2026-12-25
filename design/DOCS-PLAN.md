@@ -200,7 +200,7 @@ Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *devi
 the config's section, and *watching* the practice), *listener* for the notification receiver (the agent's
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
 is the host), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
-`export`, and — with a config (`--config fathom.yaml`) — `identify`, `neighbors`, `links`, `watch`, `config show`,
+`export`, and — with a config (`--config fathom.yaml`) — `identify`, `watch`, `config show`,
 `config validate`; each mirrors
 a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfig`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.

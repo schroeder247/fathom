@@ -50,16 +50,21 @@ internal static class SnmpRowView
     /// <param name="columns">The columns read, when the table was read for some of them: what the row then shows.</param>
     public static IEnumerable<PSObject> Rows(MibNode table, IReadOnlyList<SnmpVariableSample> walk, SnmpMib mib, MibTypes types, string target, IReadOnlyList<MibNode>? columns = null)
     {
-        if (types.TryGetTable(table.Oid, out MibObject? compiled))
+        if (IsWithin(table, columns) && types.TryGetTable(table.Oid, out MibObject? compiled))
         {
             foreach (object row in SnmpCompiled.Rows(SnmpCompiled.Shape(compiled, walk))) yield return Chosen(SnmpCompiled.Stamped(row, target, compiled), columns);
             yield break;
         }
 
-        SnmpTable rows = SnmpTable.Shape(mib, table.Name, walk);
+        SnmpTable rows = SnmpTable.Shape(mib, table.Name, walk, columns);
         IReadOnlySet<string> indexing = Indexing(rows.Name, mib);      // the table's own name: it may have been asked for by OID
         foreach (SnmpRow row in rows) yield return Chosen(From(row, target, mib, indexing), columns);
     }
+
+    /// <summary>Whether every column chosen is the table's own, and none of a table that extends it (<c>ifName</c>, for <c>ifTable</c>).</summary>
+    /// <param name="table">The table's definition.</param>
+    /// <param name="columns">The columns read.</param>
+    public static bool IsWithin(MibNode table, IReadOnlyList<MibNode>? columns) => columns is null || columns.All(column => column.Oid.StartsWith(table.Oid));
 
     // The default view of a row read for some of its columns is those columns, after the device and the row's index as text:
     // the INDEX column may not be among them, and then its property is as empty as any other left unread.

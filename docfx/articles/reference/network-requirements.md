@@ -43,9 +43,6 @@ Before you run one:
   also ping each target they cover.
 - **The widest network is a /16**, 65,534 addresses. A wider one is refused.
 
-`neighbors`, `links` and `find`, and their cmdlets, read the tables of devices the config has. They scan only when the
-scope they cover is one of those above.
-
 ## Things that go wrong on the path
 
 - **Ports below 1024 need privilege to bind.** Receiving on 162 or serving on 161 needs elevation on Linux and macOS

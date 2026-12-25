@@ -25,13 +25,20 @@ internal sealed record CliTerminal(Func<string?>? ReadLine, Func<string?>? ReadS
     /// </summary>
     public bool ErrorIsTerminal { get; init; }
 
+    /// <summary>How many characters a line of the screen holds; <see langword="null"/> when stdout is a file or a pipe.</summary>
+    public int? Width { get; init; }
+
     /// <summary>
     /// The process's console, when its input is a terminal; <see cref="None"/> when it is a pipe or a file. A
     /// secret is read key by key with <see cref="Console.ReadKey(bool)"/> intercepting each one, which is how .NET
     /// reads without echo — there is no masked <c>ReadLine</c> in the BCL.
     /// </summary>
     public static CliTerminal Console()
-        => (System.Console.IsInputRedirected ? None : new(System.Console.ReadLine, ReadHidden)) with { ErrorIsTerminal = !System.Console.IsErrorRedirected };
+        => (System.Console.IsInputRedirected ? None : new(System.Console.ReadLine, ReadHidden)) with
+        {
+            ErrorIsTerminal = !System.Console.IsErrorRedirected,
+            Width = System.Console.IsOutputRedirected || System.Console.WindowWidth is not (> 0 and var width) ? null : width,
+        };
 
     /// <summary>One answer, or the command's end, whichever comes first.</summary>
     /// <param name="cancellationToken">Ends the wait: Ctrl-C at a question is not answered with Enter.</param>

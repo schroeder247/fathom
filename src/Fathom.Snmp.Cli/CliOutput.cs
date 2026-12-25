@@ -51,10 +51,12 @@ internal abstract class CliRecordWriter : IAsyncDisposable
     /// <param name="output">Where it writes.</param>
     /// <param name="columns">The command's columns, in order.</param>
     /// <param name="textHeader">Whether text starts with the columns, tab-joined (a table's rows are lines of cells).</param>
-    public static CliRecordWriter Create(CliOutputFormat format, TextWriter output, IReadOnlyList<string> columns, bool textHeader = false) => format switch
+    /// <param name="width">How many characters a line of the screen holds; aligned columns that need more are written in parts, one under another. <see langword="null"/> for a file or a pipe, whose lines are whole.</param>
+    /// <param name="keys">How many of the leading columns say which row it is, and so start every part.</param>
+    public static CliRecordWriter Create(CliOutputFormat format, TextWriter output, IReadOnlyList<string> columns, bool textHeader = false, int? width = null, int keys = 1) => format switch
     {
         CliOutputFormat.Text => new TextWriterOfRecords(output, columns, textHeader),
-        CliOutputFormat.Table => new AlignedWriter(output, columns),
+        CliOutputFormat.Table => new AlignedWriter(output, columns, width ?? int.MaxValue, keys),
         CliOutputFormat.Json => new JsonArrayWriter(output, columns),
         CliOutputFormat.Jsonl => new JsonLinesWriter(output, columns),
         CliOutputFormat.Csv => new CsvWriter(output, columns),
@@ -108,7 +110,7 @@ internal abstract class CliRecordWriter : IAsyncDisposable
         public override Task CommentAsync(string line) => output.WriteLineAsync(line);
     }
 
-    private sealed class AlignedWriter(TextWriter output, IReadOnlyList<string> columns) : CliRecordWriter
+    private sealed class AlignedWriter(TextWriter output, IReadOnlyList<string> columns, int width, int keys) : CliRecordWriter
     {
         private readonly List<string[]> _rows = [];
 
@@ -121,13 +123,27 @@ internal abstract class CliRecordWriter : IAsyncDisposable
         public override async ValueTask DisposeAsync()
         {
             int[] widths = [.. columns.Select((column, i) => _rows.Select(row => row[i].Length).Append(column.Length).Max())];
-            await WriteRowAsync([.. columns]).ConfigureAwait(false);
-            foreach (string[] row in _rows) await WriteRowAsync(row).ConfigureAwait(false);
+            // As many columns as the line holds, then the next ones under them behind the same keys, as snmptable -Cw does: a
+            // line the terminal wraps is no table. A column wider than the line is written whole, on its own.
+            for (int next = Math.Min(keys, columns.Count), part = 0; next < columns.Count || part == 0; part++)
+            {
+                List<int> shown = [.. Enumerable.Range(0, Math.Min(keys, columns.Count))];
+                int used = shown.Sum(i => widths[i] + 2) - 2;
+                for (int first = next; next < columns.Count && (next == first || used + 2 + widths[next] <= width); next++)
+                {
+                    used += 2 + widths[next];
+                    shown.Add(next);
+                }
+
+                if (part > 0) await output.WriteLineAsync().ConfigureAwait(false);
+                await WriteRowAsync(columns, shown).ConfigureAwait(false);
+                foreach (string[] row in _rows) await WriteRowAsync(row, shown).ConfigureAwait(false);
+            }
 
             await base.DisposeAsync().ConfigureAwait(false);
 
-            Task WriteRowAsync(string[] cells) => output.WriteLineAsync(
-                string.Join("  ", cells.Select((cell, i) => i == cells.Length - 1 ? cell : cell.PadRight(widths[i]))).TrimEnd());
+            Task WriteRowAsync(IReadOnlyList<string> cells, List<int> shown)
+                => output.WriteLineAsync(string.Join("  ", shown.Select(i => cells[i].PadRight(widths[i]))).TrimEnd());
         }
     }
 

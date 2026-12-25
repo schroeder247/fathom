@@ -51,10 +51,11 @@ at `endOfMibView`.
 
 ## Filter, group, stop early
 
-Every sample carries its object's name and the MIB's definition of it, so the shell's own verbs do the rest:
+A walk of a table gives the table, as [Get-SnmpTable](../../powershell/Get-SnmpTable.md) does; `-AsList` gives its objects one
+by one. Every sample carries its object's name and the MIB's definition of it, so the shell's own verbs do the rest:
 
 ```powershell
-Invoke-SnmpWalk -Target core-2 -Subtree ifTable | Where-Object -FilterScript { $_.Definition.Name -eq 'ifInOctets' }
+Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList | Where-Object -FilterScript { $_.Definition.Name -eq 'ifInOctets' }
 ```
 
 ```Output
@@ -65,7 +66,7 @@ core-2             ifInOctets.2                 1048576
 ```
 
 ```powershell
-Invoke-SnmpWalk -Target core-2 -Subtree ifTable | Group-Object -Property { $_.Definition.Name } | Format-Table -Property Name, Count
+Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList | Group-Object -Property { $_.Definition.Name } | Format-Table -Property Name, Count
 ```
 
 ```Output

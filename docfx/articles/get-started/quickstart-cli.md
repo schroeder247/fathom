@@ -58,7 +58,7 @@ GETBULK; `--page-size` says how many objects each request asks for.
 ## 3. Table
 
 ```text
-fathom table 127.0.0.1:1161 ifTable --output table
+fathom table 127.0.0.1:1161 ifTable
 ```
 
 Output (the first nine columns):
@@ -69,7 +69,7 @@ index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOpe
 2      2        Gi1/0/2  ethernetCsmacd  1500   1000000000  up             down          00:00:00
 ```
 
-One line a row, keyed by its index; the columns are the ones the device implements, named and rendered by the MIB.
+`get` and `walk` of a table print the same table; `--list` prints its objects one by one. One line a row, keyed by its index; the columns are the ones the device implements, named and rendered by the MIB.
 `--output json` or `--output csv` writes the same rows for a program or a spreadsheet.
 
 ## 4. Ask what something is
@@ -121,10 +121,8 @@ the commands that work over a tree exist:
 fathom get core-1 sysName --config samples/Lab/lab.yaml       # a name from the configuration, with its words
 fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: every target beneath it
 fathom identify --config samples/Lab/lab.yaml                 # what every target is: vendor, model, version, serial
-fathom ports lab --down --config samples/Lab/lab.yaml         # every port that has lost its link, over the whole scope
-fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP or CDP)
-fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
-fathom find 10.40.0.9 --config samples/Lab/lab.yaml           # which switch and port that machine is on
+fathom table lab ifTable --columns ifDescr,ifOperStatus --config samples/Lab/lab.yaml   # every port of every device, in one table
+fathom table core-1 lldpRemTable --config samples/Lab/lab.yaml   # what is plugged into each port
 fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout
 fathom template lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```
@@ -162,5 +160,5 @@ fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
 ## Next steps
 
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `watch`, `compare`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`.
+  `resolve`, `watch`, `compare`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.
