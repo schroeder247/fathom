@@ -411,12 +411,13 @@ internal sealed class CliSyntax
             "fathom table 10.0.0.1 ifTable",
             "fathom table 10.0.0.1 ifTable --columns ifName,ifOperStatus,ifAlias",
             "fathom table core-1 ifXTable --config fathom.yaml");
-        Command set = Define("set", "Write values, typed by the MIB, in one request (Set-SnmpValue). Asks first on a terminal.", verbs.SetAsync,
+        Command set = Define("set", "Write values, typed by the MIB, in one request a device; a scope is every device beneath it (Set-SnmpValue). Asks first on a terminal, for each device.", verbs.SetAsync,
             [Target, Assignments], [Yes, WhatIf, ValueType, .. reach, Config, Mibs, Output],
             "fathom set 10.0.0.1 sysLocation \"rack 9\" --community private",
             "fathom set 10.0.0.1 ifAdminStatus.3 down --community private --yes",
             "fathom set 10.0.0.1 sysContact noc@example.net sysLocation \"rack 9\" --what-if",
-            "fathom set 10.0.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --yes");
+            "fathom set 10.0.0.1 1.3.6.1.4.1.9999.1.0 42 --type integer --yes",
+            "fathom set campus/hq sysContact noc@example.net --what-if --config fathom.yaml");
         Command probe = Define("probe", "Is it up, and is it an agent? A ping, then one read (Test-SnmpTarget).", verbs.ProbeAsync,
             [Targets], [.. reach, Config, Mibs, Output],
             "fathom probe 10.0.0.1 10.0.0.2",
