@@ -1396,7 +1396,7 @@ command line and the module stand on.
 - **What was refused:** a `--value` option, a `get` that prints, a fallback to a file when there is no keyring, and an option to
   open a keychain item to every program.
 
-### 5.9at Plain SNMP commands, and a table asked for is a table (general II.4; amends 5.9t)
+### 5.9au Plain SNMP commands, and a table asked for is a table (general II.4; amends 5.9t)
 
 The maintainer, 2026-12-25: "Not sure we need port specific commands. I think we just have snmp commands. And commands that ask
 for a table should give a table unless specified otherwise"; and of `fathom find`: "No this isn't a tool for that it's and snmp tool."

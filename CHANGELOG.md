@@ -737,6 +737,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
+  tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
+
 - **The rpm installs on openSUSE.** It asked for OpenSSL by the name Fedora and RHEL give the package, `openssl-libs`; it takes
   SUSE's `libopenssl3` as well.
 
