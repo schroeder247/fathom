@@ -709,6 +709,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`FathomHost.ConfigError`** clears once a corrected file is in force. It cleared a moment sooner, so a script that waited for it
+  could still read the settings the file had replaced.
+
 - **`Watch-SnmpValue -First`** ends when the rules have judged the last sample it wrote, not a tenth of a second later: on a busy
   machine the warning went to the next command.
 
