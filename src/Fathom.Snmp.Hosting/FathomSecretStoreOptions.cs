@@ -4,6 +4,7 @@ using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Fathom;
 
@@ -39,6 +40,16 @@ public sealed class FathomSecretStoreOptions : IFathomNamedOptions
 
     /// <summary>The kind's own words — <c>Path</c> for <c>files</c>, <c>Prefix</c> for <c>environment</c>.</summary>
     public IDictionary<string, string> Settings { get; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Whether <see cref="Allow"/> lets the config read a secret.</summary>
+    /// <param name="path">The secret's path in the store.</param>
+    public bool Allows(string path)
+    {
+        if (Allow.Count == 0) return true;
+        var allowed = new Matcher(StringComparison.OrdinalIgnoreCase);
+        allowed.AddIncludePatterns(Allow);
+        return allowed.Match(path).HasMatches;
+    }
 }
 
 /// <summary>A declared store being opened: what a kind is given to say where its config comes from.</summary>

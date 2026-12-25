@@ -42,7 +42,7 @@ and encrypted v3, and stays silent to v1 and v2c.
 
 - Supply communities and passphrases from a secret source, not the config file: key-per-file (systemd
   `LoadCredential`, a Kubernetes secret volume) or environment variables. [Run as a service](run-as-a-service.md)
-  shows both.
+  shows both. On a machine a person signs in to, [the operating system's own store](keep-secrets-in-the-os-store.md) keeps them.
 - Store localized keys rather than passphrases where you can (`ConvertTo-SnmpUsmKey`, `AuthKey` and `PrivKey`): a
   key cannot be reused as a password elsewhere.
 - **Turn redaction on in an application host.** Every secret property is classified, and `AddFathom()` registers a

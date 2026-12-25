@@ -128,7 +128,7 @@ public sealed class FathomConfigTextTests
     [InlineData("Fathom:\n  Environments:\n    campus: &a\n      Targets:\n        sw-1: { Address: 10.0.0.1 }\n    b: *a\n")]
     [InlineData("Fathom:\n  Environments:\n    campus:\n      Targets: 5\n")]
     public void A_file_where_a_line_would_change_something_else_is_refused(string text)
-        => Assert.Contains("Add the targets by hand", Assert.Throws<InvalidOperationException>(() => Add(text, "campus")).Message, StringComparison.Ordinal);
+        => Assert.Contains("Add it by hand", Assert.Throws<InvalidOperationException>(() => Add(text, "campus")).Message, StringComparison.Ordinal);
 
     [Fact]
     public void Braces_over_several_lines_are_passed_whole()

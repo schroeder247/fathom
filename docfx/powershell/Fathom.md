@@ -129,6 +129,15 @@ Change a secret store: where the secrets the config refers to are kept.
 ### [Remove-FathomSecretStore](Remove-FathomSecretStore.md)
 Take out a secret store: where the secrets the config refers to are kept.
 
+### [Get-FathomSecret](Get-FathomSecret.md)
+List the secrets saved in the operating system's own stores, and the ones the config refers to.
+
+### [Set-FathomSecret](Set-FathomSecret.md)
+Save a secret in the operating system's own store.
+
+### [Remove-FathomSecret](Remove-FathomSecret.md)
+Remove a secret from the operating system's own store.
+
 ### [Get-SnmpAgent](Get-SnmpAgent.md)
 The agents the config serves, and where each answers.
 

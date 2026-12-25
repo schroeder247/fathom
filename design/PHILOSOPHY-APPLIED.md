@@ -1378,6 +1378,24 @@ what comes out: `template`, not `export`; `record`, beside `serve`, which plays 
 `Set-` changes what it is given: `Set-SnmpIdentify` replaced its section whole, so it was the one `Set-` that forgot.
 `Removed(...)` answers three of the old command line names with the new one: a sentence, not an alias.
 
+### 5.9as The operating system's stores are kinds too, and the only ones Fathom writes (general II.2, VII)
+
+The maintainer, 2026-12-25: "Do system keychains and dpapi. Ensure you have the proper commands and each one of those is
+checked for security adverserialoy". A vault has a tool that writes it; the operating system's stores have none that puts a
+secret where a reference finds it, so here Fathom writes as well as reads, through one public type, `FathomSecretVault`, that the
+command line and the module stand on.
+
+- **Three kinds and not one `system` kind.** They keep a secret from different people, and a config should say which it relies on.
+- **No command shows a secret or takes one as a word.** A word too many is refused without being repeated, and so is a string
+  given to `-Secret`, which the shell's own error would print.
+- **DPAPI: the name is the entropy, and for the machine the file is the protection.** Any user can decrypt or make a
+  `LocalMachine` value, so its file must be the administrators', closed to everybody, and it is refused otherwise.
+- **Keychain: delete, then add.** An update would fill an item another program made first and left open to itself.
+- **One place each, named.** An unknown setting is refused, since a misspelt `Scope` would keep the secret somewhere else in
+  silence; the default keychain is used and never the search list.
+- **What was refused:** a `--value` option, a `get` that prints, a fallback to a file when there is no keyring, and an option to
+  open a keychain item to every program.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

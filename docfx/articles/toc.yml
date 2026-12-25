@@ -120,6 +120,8 @@
           href: how-to/deploy.md
         - name: Monitor Fathom
           href: how-to/monitor-fathom.md
+        - name: Keep secrets in the operating system's store
+          href: how-to/keep-secrets-in-the-os-store.md
         - name: Harden a deployment
           href: how-to/harden-a-deployment.md
         - name: Troubleshoot

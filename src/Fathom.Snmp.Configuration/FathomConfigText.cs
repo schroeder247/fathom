@@ -33,8 +33,26 @@ public static class FathomConfigText
         ArgumentNullException.ThrowIfNull(text);
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         ArgumentNullException.ThrowIfNull(targets);
-        if (targets.Count == 0) return text;
-        string[] path = PathOf(scope);
+        return targets.Count == 0 ? text : Add(text, PathOf(scope), scope, targets);
+    }
+
+    /// <summary>The text with a secret store declared, <c>Secrets</c> made if it is not there.</summary>
+    /// <param name="text">The file's text: YAML or JSON.</param>
+    /// <param name="store">Its name, which references say: <c>secret://ops/…</c>.</param>
+    /// <param name="kind">Its kind.</param>
+    /// <exception cref="InvalidOperationException">The file declares it already, or cannot be added to as it is written; the message says why.</exception>
+    /// <exception cref="FormatException">The text is not YAML.</exception>
+    public static string AddSecretStore(string text, string store, string kind)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        ArgumentException.ThrowIfNullOrWhiteSpace(store);
+        ArgumentException.ThrowIfNullOrWhiteSpace(kind);
+        if (store.IndexOfAny([':', '/']) >= 0) throw new ArgumentException($"'{store}' cannot be a store's name; ':' and '/' are how a config writes a path", nameof(store));
+        return Add(text, [FathomConfig.Section, "Secrets"], "Secrets", [new(store, [new("Kind", kind)])]);
+    }
+
+    private static string Add(string text, string[] path, string scope, IReadOnlyList<KeyValuePair<string, IReadOnlyList<KeyValuePair<string, string>>>> targets)
+    {
         Dictionary<string, string?> before = Read(text);
         string prefix = string.Join(':', path);
         foreach ((string name, _) in targets)
@@ -44,7 +62,7 @@ public static class FathomConfigText
 
         // What it reads as now is what it read as, and the targets; anything else is a file this does not know how to add to.
         var asked = new Dictionary<string, string?>(before, StringComparer.OrdinalIgnoreCase);
-        for (int i = 1; i <= path.Length; i++) asked.Remove(string.Join(':', path[..i]));            // an empty Targets: that now holds some
+        for (int i = 1; i <= path.Length; i++) asked.Remove(string.Join(':', path[..i]));            // an empty section that now holds some
         foreach ((string name, IReadOnlyList<KeyValuePair<string, string>> words) in targets)
             foreach ((string word, string value) in words) asked[$"{prefix}:{name}:{word}"] = value;
         Dictionary<string, string?> now;
@@ -68,7 +86,7 @@ public static class FathomConfigText
         return Ended(text, "\n") + $"    {Plain(environment)}:\n      Community: {Plain(community)}\n";
     }
 
-    private static InvalidOperationException Cannot(string why, Exception? inner = null) => new($"the file cannot be added to as it is written: {why}. Add the targets by hand", inner);
+    private static InvalidOperationException Cannot(string why, Exception? inner = null) => new($"the file cannot be added to as it is written: {why}. Add it by hand", inner);
 
     private static string[] PathOf(string scope)
     {
