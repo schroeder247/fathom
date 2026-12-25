@@ -16,19 +16,26 @@ public sealed class KeychainTests(SystemStore system)
     [Fact(Skip = "macOS", SkipUnless = nameof(MacOS))]
     public void An_item_another_program_left_open_is_replaced_and_not_filled()
     {
-        Dictionary<string, string> settings = system.Fresh();
-        (string chain, string service) = (settings["Keychain"], settings["Service"]);
-        FathomSecretVault vault = FathomSecretVault.Open("keychain", settings);
-        vault.Set("lab", "ours");
-        string ours = AccessTo(chain, service);
-        Assert.True(vault.Remove("lab"));
+        // A keychain of its own: dump-keychain walks every item, and fails on one that another test removes under it.
+        const string service = "fathom-open-item";
+        string chain = Path.Combine(system.Folder, "planted.keychain-db");
+        SystemStore.Run("security", "create-keychain", "-p", "fathom", chain);
+        try
+        {
+            SystemStore.Run("security", "unlock-keychain", "-p", "fathom", chain);
+            FathomSecretVault vault = FathomSecretVault.Open("keychain", new Dictionary<string, string> { ["Keychain"] = chain, ["Service"] = service });
+            vault.Set("lab", "ours");
+            string ours = AccessTo(chain, service);
+            Assert.True(vault.Remove("lab"));
 
-        SystemStore.Run("security", "add-generic-password", "-A", "-s", service, "-a", "lab", "-w", "planted", chain);
-        Assert.NotEqual(Readers(ours), Readers(AccessTo(chain, service)));
-        vault.Set("lab", "ours");
+            SystemStore.Run("security", "add-generic-password", "-A", "-s", service, "-a", "lab", "-w", "planted", chain);
+            Assert.NotEqual(Readers(ours), Readers(AccessTo(chain, service)));
+            vault.Set("lab", "ours");
 
-        Assert.Equal("ours", vault.Get("lab"));
-        Assert.Equal(Readers(ours), Readers(AccessTo(chain, service)));
+            Assert.Equal("ours", vault.Get("lab"));
+            Assert.Equal(Readers(ours), Readers(AccessTo(chain, service)));
+        }
+        finally { SystemStore.Run("security", "delete-keychain", chain); }
 
         static string[] Readers(string item) => [.. item.Split('\n').Where(line => line.Contains("applications", StringComparison.Ordinal))];
     }
