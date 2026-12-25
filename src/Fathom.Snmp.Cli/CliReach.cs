@@ -609,12 +609,24 @@ internal readonly record struct CliSource(ISnmpQueryable Source, ISnmpChannel? M
     /// </summary>
     public Func<SnmpVariableSample, string?> Naming()
     {
-        HashSet<string> shared = Targets.CountBy(target => target.Name, StringComparer.OrdinalIgnoreCase)
-            .Where(name => name.Value > 1).Select(name => name.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> shared = Shared();
         return sample => sample.Target is { } target && shared.Contains(target)
             ? string.Join('/', new[] { sample.Environment, sample.Scope, target }.OfType<string>())
             : sample.Target;
     }
+
+    /// <summary>What a target is called before it has answered anything: as <see cref="Naming"/> will call it.</summary>
+    public Func<SnmpTarget, string> Calling()
+    {
+        HashSet<string> shared = Shared();
+        Dictionary<SnmpTarget, string> paths = new(ReferenceEqualityComparer.Instance);
+        if (shared.Count > 0 && Source is IFathomScope scope)
+            foreach (FathomTargetNode node in scope.Targets.OfType<FathomTargetNode>()) paths[node.Target] = node.Path.Replace('.', '/');
+        return target => shared.Contains(target.Name) && paths.TryGetValue(target, out string? path) ? path : target.Name;
+    }
+
+    private HashSet<string> Shared() => Targets.CountBy(target => target.Name, StringComparer.OrdinalIgnoreCase)
+        .Where(name => name.Value > 1).Select(name => name.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     public ValueTask DisposeAsync() => Minted?.DisposeAsync() ?? ValueTask.CompletedTask;
 }

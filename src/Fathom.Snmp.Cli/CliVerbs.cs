@@ -148,8 +148,9 @@ internal sealed partial class CliApp
 
     /// <summary>
     /// <c>set</c>: object–value pairs, each value typed by the object's MIB -- an enumeration's label, an OID's
-    /// name, text -- written in one PDU (RFC 3416 §4.2.5 makes it one transaction). Everything is checked before
-    /// anything is asked; then it asks, or <c>--yes</c> does not, or <c>--what-if</c> says what it would do.
+    /// name, text -- written in one PDU a device (RFC 3416 §4.2.5 makes it one transaction there). A scope is every device
+    /// beneath it. Everything is checked before anything is asked; then it asks, or <c>--yes</c> does not, or
+    /// <c>--what-if</c> says what it would do.
     /// </summary>
     internal Task<int> SetAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
@@ -190,17 +191,17 @@ internal sealed partial class CliApp
         }
 
         await using CliSource at = await reach.AtAsync(address, cancellationToken).ConfigureAwait(false);
-        SnmpTarget target = at.Source switch
-        {
-            ISnmpChannel minted => minted.Target,
-            IFathomTargetNode node => node.Target,
-            _ => throw new InvalidOperationException($"'{address}' is a scope; set writes to one target"),
-        };
+        // A write reaches what is beneath the word it was given (CONVENTIONS §1): a device, or every device of a scope.
+        IReadOnlyList<SnmpTarget> targets = at.Targets;
+        if (targets.Count == 0) throw new InvalidOperationException($"'{address}' has no devices in it, so there is nothing to write to");
+        bool many = at.Source is IFathomScope and not IFathomTargetNode;
+        Func<SnmpTarget, string> called = at.Calling();
         string[] written = [.. writes.Select(w => $"{reach.Mib.Describe(w.Write.Oid)} = {reach.Mib.Format(w.Write.Value, w.Definition)}")];
 
         if (parse.GetValue(_syntax.WhatIf))
         {
-            foreach (string write in written) await _out.WriteLineAsync($"what if: set {write} on {target.Name}").ConfigureAwait(false);
+            foreach (SnmpTarget target in targets)
+                foreach (string write in written) await _out.WriteLineAsync($"what if: set {write} on {called(target)}").ConfigureAwait(false);
             return CliExit.Done;
         }
 
@@ -209,20 +210,86 @@ internal sealed partial class CliApp
             // A write changes a production device, so it asks -- the module's High impact. A script cannot answer,
             // and is told how to say it meant it rather than left waiting on a prompt nobody sees.
             if (!_terminal.IsInteractive)
-                throw new InvalidOperationException("set changes the device, and there is no terminal to ask on: add --yes to write without asking, or --what-if to see what would be written");
-            if (!await ConfirmedAsync($"write {string.Join(", ", written)} on {target.Name}?", cancellationToken).ConfigureAwait(false))
+                throw new InvalidOperationException(
+                    $"set changes {(many ? $"{Devices(targets.Count)}" : "the device")}, and there is no terminal to ask on: add --yes to write without asking, or --what-if to see what would be written");
+            string write = string.Join(", ", written);
+            targets = many ? await ChosenAsync(write, targets, called, cancellationToken).ConfigureAwait(false)
+                : await ConfirmedAsync($"write {write} on {called(targets[0])}?", cancellationToken).ConfigureAwait(false) ? targets : [];
+            if (targets.Count == 0)
             {
                 await NoteAsync(parse, "nothing written").ConfigureAwait(false);
                 return CliExit.Done;
             }
         }
 
-        await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(target);
+        Varbind[] values = [.. writes.Select(w => w.Write)];
         await using CliRecordWriter output = Samples(parse);
-        await foreach (SnmpVariableSample sample in channel.SetAsync([.. writes.Select(w => w.Write)], cancellationToken).ConfigureAwait(false))
-            await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? target.Name }, at.Named)).ConfigureAwait(false);
+        if (many) return await SetEachAsync(reach, at, output, targets, values, cancellationToken).ConfigureAwait(false);
+
+        await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(targets[0]);
+        await foreach (SnmpVariableSample sample in channel.SetAsync(values, cancellationToken).ConfigureAwait(false))
+            await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? targets[0].Name }, at.Named)).ConfigureAwait(false);
         return CliExit.Done;
     }, cancellationToken);
+
+    private static string Devices(int count) => count == 1 ? "1 device" : $"{count} devices";
+
+    /// <summary>
+    /// A write over a scope: every device is tried, what each took is printed, each that did not is named on stderr with
+    /// why, and the last line counts them. That count is said under <c>--quiet</c> too: it is a failure's line, not a note.
+    /// </summary>
+    private async Task<int> SetEachAsync(CliReach reach, CliSource at, CliRecordWriter output, IReadOnlyList<SnmpTarget> targets, Varbind[] values, CancellationToken cancellationToken)
+    {
+        Func<SnmpVariableSample, string?> naming = at.Naming();
+        HashSet<string> took = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, Exception> failed = new(StringComparer.OrdinalIgnoreCase);
+        // Only the devices that were said yes to: the scope narrowed to them is a scope, with the scope's own write.
+        IFathomScope chosen = ((IFathomScope)at.Source).Where(new HashSet<SnmpTarget>(targets, ReferenceEqualityComparer.Instance).Contains);
+        await foreach (SnmpVariableSample sample in chosen.SetAsync(values, cancellationToken).ConfigureAwait(false))
+        {
+            string name = naming(sample) ?? string.Empty;
+            if (sample.Failure is { } failure)
+            {
+                if (!failed.TryAdd(name, failure)) continue;
+                // No answer is not a refusal: the reply may be what was lost, so the device may hold the new value.
+                string lost = failure is SnmpUnreachableException ? "; it may have taken the write all the same, so read it back" : string.Empty;
+                await _error.WriteLineAsync($"fathom: {name}: {reach.Explain(failure, sample.Target)}{lost}").ConfigureAwait(false);
+                continue;
+            }
+
+            took.Add(name);
+            await output.WriteAsync(Record(reach, sample with { Target = name }, at.Named)).ConfigureAwait(false);
+        }
+
+        if (failed.Count > 0) await _error.WriteLineAsync($"fathom: {failed.Count} of {Devices(targets.Count)} did not take the write: {string.Join(", ", failed.Keys)}").ConfigureAwait(false);
+        return CliExit.Of(took.Count, failed.Values);
+    }
+
+    /// <summary>
+    /// The devices of a scope the operator says yes to, asked one at a time as <c>Set-SnmpValue</c> asks: <c>a</c> is this one
+    /// and the rest, <c>q</c> none of the rest, and anything but a yes is a no. Nothing is written until every question is answered.
+    /// </summary>
+    private async Task<IReadOnlyList<SnmpTarget>> ChosenAsync(string write, IReadOnlyList<SnmpTarget> targets, Func<SnmpTarget, string> called, CancellationToken cancellationToken)
+    {
+        List<SnmpTarget> chosen = [];
+        for (int i = 0; i < targets.Count; i++)
+        {
+            await _error.WriteAsync($"write {write} on {called(targets[i])} ({i + 1} of {targets.Count})? [y]es, [a]ll the rest, [N]o, [q]uit: ").ConfigureAwait(false);
+            await _error.FlushAsync(cancellationToken).ConfigureAwait(false);
+            switch ((await _terminal.AnswerAsync(cancellationToken).ConfigureAwait(false))?.Trim().ToUpperInvariant())
+            {
+                case "Y" or "YES":
+                    chosen.Add(targets[i]);
+                    break;
+                case "A" or "ALL":
+                    return [.. chosen, .. targets.Skip(i)];
+                case null or "Q" or "QUIT":                                  // the end of input answers for no one
+                    return chosen;
+            }
+        }
+
+        return chosen;
+    }
 
     // Net-SNMP's snmpset type letters, which a set does not take between an object and its value: named in the error when one turns up.
     private static bool IsTypeLetter(string word) => word is "=" or "i" or "u" or "s" or "x" or "d" or "n" or "o" or "t" or "a" or "c" or "g" or "b" or "U" or "I" or "F" or "D";

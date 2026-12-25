@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **`fathom set` writes a scope.** `fathom set campus/hq sysContact noc@example.net` writes every device beneath the scope, as
+  `Set-SnmpValue` does. It asks about each device (`y`, `a` for all the rest, `n`, `q`), tries every one, and names and counts
+  those that did not take the write.
+
 - **Secrets in the operating system's own store.** `Fathom.Snmp.Secrets.System` adds the secret store kinds `dpapi` (Windows),
   `keychain` (macOS) and `secret-service` (Linux) with `AddFathomSystemSecrets()`; the command line and the module have them.
   `fathom secret init`, `set`, `list` and `remove`, and `Set-`, `Get-` and `Remove-FathomSecret`, write them: a secret is asked for
