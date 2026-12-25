@@ -62,6 +62,8 @@ nor from every program you run yourself:
 - **On macOS the program is what is trusted, not the script.** A secret saved from PowerShell can be read by any script `pwsh`
   runs, and one saved by a program started as `dotnet app.dll` by any other started that way. macOS asks again after the program
   is updated, unless it is signed.
+- **A config reads what it refers to as you.** One from somebody else could name your store, refer to a secret in it and send it to
+  a device of theirs. Run only configs you trust, and say in your own, with the store's `Allow`, which secrets it is for.
 - The names of the secrets are not secret in any of them. Do not put anything in a name.
 
 ## 3. Give a service its secrets
