@@ -15,7 +15,7 @@ namespace Fathom;
 /// </remarks>
 /// <param name="Store">The store's name under <c>Secrets</c>.</param>
 /// <param name="Path">The secret's path in it, its segments joined by <c>/</c>.</param>
-internal sealed record FathomSecretReference(string Store, string Path)
+public sealed record FathomSecretReference(string Store, string Path)
 {
     private const string Scheme = "secret://";
 

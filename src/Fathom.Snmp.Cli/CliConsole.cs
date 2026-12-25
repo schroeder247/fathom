@@ -40,6 +40,12 @@ internal sealed class CliConsole : IDisposable
     /// <summary>Where diagnostics, questions and the log go.</summary>
     public TextWriter Error { get; }
 
+    /// <summary>
+    /// Where a list or a secret is read from. A pipe is UTF-8, as what is written to one is: the console's own reader would
+    /// read it in the console's code page, which on Windows is seldom that, and give another text without saying so.
+    /// </summary>
+    public TextReader In { get; } = Console.IsInputRedirected ? new StreamReader(Console.OpenStandardInput(), Utf8) : Console.In;
+
     /// <summary>Open the process's streams.</summary>
     public static CliConsole Open()
     {
@@ -87,6 +93,7 @@ internal sealed class CliConsole : IDisposable
     /// <inheritdoc/>
     public void Dispose()
     {
+        if (!ReferenceEquals(In, Console.In)) In.Dispose();
         if (!ReferenceEquals(Out, Console.Out)) Out.Dispose();
         if (!ReferenceEquals(Error, Console.Error)) Error.Dispose();
         if (_restore is not null) Console.OutputEncoding = _restore;

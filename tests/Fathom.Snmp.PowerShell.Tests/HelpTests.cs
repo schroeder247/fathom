@@ -78,7 +78,7 @@ public sealed partial class HelpTests
         Assert.True(wrong.Count == 0, string.Join('\n', wrong));
     }
 
-    [GeneratedRegex(@"### EXAMPLE \d+\s+```powershell\n(?<code>.*?)\n```", RegexOptions.Singleline, 5000)]
+    [GeneratedRegex(@"### EXAMPLE \d+\s+(?:<!-- not run:[^\n]*\n)?```powershell\n(?<code>.*?)\n```", RegexOptions.Singleline, 5000)]
     private static partial Regex CodeBlock();
 
     /// <summary>about_Fathom ships with the module and is the page's text.</summary>

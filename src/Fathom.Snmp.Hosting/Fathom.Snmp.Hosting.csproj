@@ -50,5 +50,7 @@
          layers beneath say theirs, one catalogue and one category, and tell a reference to a secret from any other
          word (FathomSecretReference). -->
     <InternalsVisibleTo Include="Fathom.Snmp.AspNetCore" />
+    <!-- Which secrets a config refers to (FathomSecretWords), and what a store may not hold, are said in one place. -->
+    <InternalsVisibleTo Include="Fathom.Snmp.Secrets.System" />
   </ItemGroup>
 </Project>

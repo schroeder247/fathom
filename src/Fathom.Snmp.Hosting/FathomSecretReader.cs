@@ -3,7 +3,6 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using Fathom.Snmp;
-using Microsoft.Extensions.FileSystemGlobbing;
 
 namespace Fathom;
 
@@ -146,15 +145,9 @@ internal sealed class FathomSecretReader
         if (declared is null || !declared.TryGetValue(reference.Store, out FathomSecretStoreOptions? options))
             throw new InvalidOperationException(
                 $"'{reference}' names the store '{reference.Store}', which Fathom:Secrets does not declare ({(declared is { Count: > 0 } ? $"it declares {string.Join(", ", declared.Keys)}" : "it declares none")})");
-        if (options.Allow.Count > 0)
-        {
-            var allowed = new Matcher(StringComparison.OrdinalIgnoreCase);
-            allowed.AddIncludePatterns(options.Allow);
-            if (!allowed.Match(reference.Path).HasMatches)
-                throw new InvalidOperationException($"'{reference}' is not among what Fathom:Secrets:{reference.Store}:Allow lets this config read ({string.Join(", ", options.Allow)})");
-        }
-
-        return options;
+        return options.Allows(reference.Path)
+            ? options
+            : throw new InvalidOperationException($"'{reference}' is not among what Fathom:Secrets:{reference.Store}:Allow lets this config read ({string.Join(", ", options.Allow)})");
     }
 
     private Asked Ask(string name, FathomSecretStoreOptions options, IReadOnlyCollection<string> keys)

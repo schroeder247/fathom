@@ -82,6 +82,12 @@
       href: Set-FathomSecretStore.md
     - name: Remove-FathomSecretStore
       href: Remove-FathomSecretStore.md
+    - name: Get-FathomSecret
+      href: Get-FathomSecret.md
+    - name: Set-FathomSecret
+      href: Set-FathomSecret.md
+    - name: Remove-FathomSecret
+      href: Remove-FathomSecret.md
     - name: Get-SnmpAgent
       href: Get-SnmpAgent.md
     - name: Add-SnmpAgent

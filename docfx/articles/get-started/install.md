@@ -256,6 +256,7 @@ A file `Mibs/ACME-FAN-MIB.mib` is then the class `Fathom.Mibs.AcmeFanMib`
 | `Fathom.Snmp.Secrets.AzureKeyVault` | the config's secrets in Azure Key Vault: the `azure-key-vault` secret store kind |
 | `Fathom.Snmp.Secrets.HashiCorpVault` | the config's secrets in HashiCorp Vault: the `hashicorp-vault` secret store kind |
 | `Fathom.Snmp.Secrets.Aws` | the config's secrets in AWS Secrets Manager: the `aws-secrets-manager` secret store kind |
+| `Fathom.Snmp.Secrets.System` | the config's secrets in the operating system's own store: the `dpapi`, `keychain` and `secret-service` kinds, and saving them there |
 | `Fathom.Snmp.AspNetCore` | `MapFathom()`: the config, the tree and the plane as HTTP endpoints |
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, or served into another master as a subagent |
 | `Fathom.Snmp.PowerShell` | the cmdlets |
