@@ -240,7 +240,7 @@ public static class SnmpMachines
 
     private static bool Is(SnmpNeighbor next, Hit device)
         => (device.Chassis is { } chassis && string.Equals(chassis, next.ChassisId, StringComparison.OrdinalIgnoreCase))
-            || (device.SysName is { Length: > 0 } name && string.Equals(name, next.SystemName, StringComparison.OrdinalIgnoreCase));
+            || (device.SysName is { Length: > 0 } name && string.Equals(next.Source is "cdp" ? SnmpCdp.Host(name) : name, next.SystemName, StringComparison.OrdinalIgnoreCase));
 
     // By index throughout: dot1dTpFdbPort.<mac>, and dot1qTpFdbPort.<database>.<mac> for each database the switch has. Port 0 is
     // a MAC it has heard of and cannot place.
@@ -317,7 +317,6 @@ public static class SnmpMachines
             SysName = Text(system),
             Chassis = words.TryGetValue(chassis, out SnmpValue id) && id.Type is SmiType.OctetString && words.TryGetValue(kind, out SnmpValue subtype) && subtype.TryGetUInt64(out ulong type) ? SnmpTopology.Render(id.As<byte[]>(), (int)type) : null,
         };
-        if (hit.Chassis is null) return hit;                                                     // no LLDP: nobody to hear
         IReadOnlyList<SnmpNeighbor> neighbors = await hit.Device.NeighborsAsync(cancellationToken).ConfigureAwait(false);
         return hit with { Neighbor = neighbors.FirstOrDefault(neighbor => On(neighbor.Local, hit)) };
     }

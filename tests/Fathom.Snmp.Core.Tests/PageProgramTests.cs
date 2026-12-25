@@ -1,7 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Net;
-using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Text;
@@ -67,7 +65,7 @@ public sealed partial class PageProgramTests
         Assert.NotEqual("", shown);
 
         // The page's port is a fixed one, and test projects run side by side: the program gets a port of its own.
-        string port = FreePort().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string port = FreePort.Next().ToString(System.Globalization.CultureInfo.InvariantCulture);
         Block[] blocks = [.. Blocks(page).Where(of).Select(block => block with { Code = block.Code.Replace("16161", port, StringComparison.Ordinal) })];
         Assembly program = Compiled(page, blocks);
 
@@ -129,13 +127,6 @@ public sealed partial class PageProgramTests
 
     private static IReadOnlyList<MetadataReference> References { get; } =
         [.. ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).Select(path => MetadataReference.CreateFromFile(path))];
-
-    private static int FreePort()
-    {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
-    }
 
     private static string Text(string page) => File.ReadAllText(Path.Combine(Repository.Root, "docfx", page)).ReplaceLineEndings("\n");
 

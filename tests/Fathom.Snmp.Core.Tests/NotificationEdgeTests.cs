@@ -2,7 +2,6 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics;
 using System.Net;
-using System.Net.Sockets;
 using Fathom.Snmp;
 using Fathom.Tests;
 using Microsoft.Extensions.Configuration;
@@ -69,17 +68,6 @@ public sealed class NotificationEdgeTests
         Assert.Equal(4200UL, received.Varbinds[0].Value.AsUInt64());
     }
 
-    // Two UDP ports the system has free now, read while both are held so they differ. Each release line's test host runs
-    // this test at the same moment, so a fixed port is taken by whichever binds it first.
-    private static (int First, int Second) TwoFreePorts()
-    {
-        using var first = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        using var second = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        first.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        second.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return (((IPEndPoint)first.LocalEndPoint!).Port, ((IPEndPoint)second.LocalEndPoint!).Port);
-    }
-
     /// <summary>
     /// A receiver's words changed in place (<c>Set-FathomConfig -Receivers</c> with a new Bind): the name now
     /// describes another socket, so the factory closes the old one and opens the new — not hands back the
@@ -88,7 +76,7 @@ public sealed class NotificationEdgeTests
     [Fact]
     public async Task A_receiver_whose_bind_changed_is_reopened_on_the_new_bind()
     {
-        (int first, int second) = TwoFreePorts();
+        (int first, int second) = (FreePort.Next(), FreePort.Next());
         IConfigurationRoot configuration = new ConfigurationBuilder()
             .AddInMemoryCollection([new("Fathom:Receivers:public:Bind", $"127.0.0.1:{first}")])
             .Build();

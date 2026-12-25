@@ -361,7 +361,7 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
           <TableRowEntry>
             <TableColumnItems>
               <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Source</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Target) { $_.Target } else { $_.Source }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Notification</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Uptime</PropertyName></TableColumnItem>
               <TableColumnItem><PropertyName>Payload</PropertyName></TableColumnItem>

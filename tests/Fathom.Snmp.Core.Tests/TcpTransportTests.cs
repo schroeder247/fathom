@@ -281,10 +281,7 @@ public sealed class TcpTransportTests
     [Fact]
     public async Task Nothing_listening_is_unreachable()
     {
-        var probe = new TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        var closed = (IPEndPoint)probe.LocalEndpoint;
-        probe.Stop();
+        var closed = new IPEndPoint(IPAddress.Loopback, FreePort.Next());
         var log = new FakeLogger<TcpSnmpExchange>();
         await using var exchange = new TcpSnmpExchange(log);
         await using var channel = new SnmpChannel(Target(closed), exchange, new BerSnmpCodec());

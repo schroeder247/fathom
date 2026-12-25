@@ -40,6 +40,9 @@ public sealed record SnmpNeighbor(
     string? SystemDescription,
     IReadOnlyList<IPAddress> ManagementAddresses)
 {
+    /// <summary>What said so: <c>lldp</c>, or <c>cdp</c> for a Cisco device that heard no one by LLDP.</summary>
+    public string Source { get; init; } = "lldp";
+
     /// <inheritdoc/>
     public override string ToString() => $"{Local} -> {SystemName ?? ChassisId}:{PortId}";
 }
@@ -57,12 +60,15 @@ public sealed record SnmpLink(SnmpPort A, SnmpPort B, string Source = "lldp")
 /// <summary>
 /// <b>Topology as a query.</b> An environment is an address space; what devices report about each other is a
 /// derived view over typed tables, called at whatever scope is the blast radius — never a node in the tree,
-/// never an engine. <see cref="NeighborsAsync"/> reads one device's LLDP tables; <see cref="LinksAsync"/> joins
-/// every device's neighbours to the devices of the scope by chassis id.
+/// never an engine. <see cref="NeighborsAsync"/> reads one device's LLDP tables, or its CDP one; <see cref="LinksAsync"/> joins
+/// every device's neighbours to the devices of the scope by chassis id, or by name for CDP.
 /// </summary>
 public static class SnmpTopology
 {
-    /// <summary>The neighbours a device hears, port by port, with how to reach them.</summary>
+    /// <summary>
+    /// The neighbours a device hears, port by port, with how to reach them: by LLDP, or by CDP
+    /// (<see cref="SnmpNeighbor.Source"/>) when a Cisco device heard no one by LLDP.
+    /// </summary>
     /// <param name="device">The device.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the socket.</param>
     public static async ValueTask<IReadOnlyList<SnmpNeighbor>> NeighborsAsync(this ISnmpQueryable device, CancellationToken cancellationToken = default)
@@ -71,7 +77,7 @@ public static class SnmpTopology
         string target = device switch { IFathomTargetNode node => node.Target.Name, ISnmpChannel channel => channel.Target.Name, _ => "device" };
 
         IReadOnlyList<LldpMib.LldpRemEntry> remote = [.. (await device.GetAsync(LldpMib.LldpRemTable, cancellationToken).ConfigureAwait(false)).Values];
-        if (remote.Count == 0) return [];
+        if (remote.Count == 0) return await SnmpCdp.NeighborsAsync(device, target, cancellationToken).ConfigureAwait(false);
         IReadOnlyDictionary<int, LldpMib.LldpLocPortEntry> ports = await device.GetAsync(LldpMib.LldpLocPortTable, cancellationToken).ConfigureAwait(false);
         IReadOnlyList<LldpMib.LldpRemManAddrEntry> addresses = await device.GetAsync(LldpMib.LldpRemManAddrTable, cancellationToken).ConfigureAwait(false);
         return Neighbors(target, remote, ports, addresses);
@@ -174,7 +180,8 @@ public static class SnmpTopology
     /// <summary>
     /// The links between the devices of a scope: every device's neighbours, joined to the devices of the scope
     /// by the chassis id each one claims (<c>lldpLocChassisId</c>). A neighbour no device of the scope claims is
-    /// not a link here — it is a neighbour, and <see cref="NeighborsAsync"/> still lists it.
+    /// not a link here — it is a neighbour, and <see cref="NeighborsAsync"/> still lists it. A device that heard no one by
+    /// LLDP is asked by CDP, whose neighbours are joined by the name each device gives itself (<c>sysName</c>).
     /// </summary>
     /// <param name="scope">The scope: the environment, a site, a rack.</param>
     /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
@@ -197,14 +204,18 @@ public static class SnmpTopology
         int Place(SnmpTarget? target) => target is null ? int.MaxValue : place.GetValueOrDefault(target, int.MaxValue);
 
         var claims = new Dictionary<string, string>(StringComparer.Ordinal);                  // chassis id -> target
+        var hosts = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);         // sysName's host -> target; null when two say it
         var answered = new HashSet<SnmpTarget>(ReferenceEqualityComparer.Instance);
-        foreach (IGrouping<SnmpTarget?, SnmpVariableSample> said in (await SnmpSnapshot.PerTargetAsync(scope.GetAsync(ChassisAsked, cancellationToken), cancellationToken).ConfigureAwait(false))
+        foreach (IGrouping<SnmpTarget?, SnmpVariableSample> said in (await SnmpSnapshot.PerTargetAsync(scope.GetAsync([.. ChassisAsked, SnmpV2Mib.SysName], cancellationToken), cancellationToken).ConfigureAwait(false))
             .Where(answer => SnmpSnapshot.FailureOf(answer) is null)
             .OrderBy(answer => Place(answer.Key)))
         {
             if (said.Key is not { } target) continue;
             answered.Add(target);
-            if (Chassis(SnmpVariableSet.From(said)) is { } chassis) claims[chassis.Id] = target.Name;
+            SnmpVariableSet read = SnmpVariableSet.From(said);
+            if (Chassis(read) is { } chassis) claims[chassis.Id] = target.Name;
+            if (read.TryGetValue(SnmpV2Mib.SysName.Instance.ToOid(), out SnmpValue named) && named.Type is SmiType.OctetString && named.As<string>() is { Length: > 0 } host
+                && !hosts.TryAdd(SnmpCdp.Host(host), target.Name)) hosts[SnmpCdp.Host(host)] = null;
         }
 
         // A device that could not say which chassis it is is not asked who it hears: it has no links to give, and a second
@@ -212,21 +223,28 @@ public static class SnmpTopology
         IFathomScope asked = scope.Where(answered.Contains);
         IReadOnlyDictionary<SnmpTarget, Heard> hearing;
         await using (asked.ConfigureAwait(false)) hearing = await HeardAsync(asked, cancellationToken).ConfigureAwait(false);
+        // Whoever heard no one by LLDP may have by CDP.
+        IFathomScope quiet = scope.Where(target => answered.Contains(target) && !hearing.ContainsKey(target));
+        IReadOnlyDictionary<SnmpTarget, IReadOnlyList<SnmpNeighbor>> cisco;
+        await using (quiet.ConfigureAwait(false)) cisco = await SnmpCdp.HeardAsync(quiet, cancellationToken).ConfigureAwait(false);
         IEnumerable<(string Target, SnmpNeighbor Neighbor)> heard = hearing
             .Where(answer => answer.Value.Failure is null)
-            .OrderBy(answer => Place(answer.Key))
-            .SelectMany(answer => answer.Value.Neighbors.Select(neighbor => (answer.Value.Target, neighbor)));
+            .Select(answer => (Device: answer.Key, answer.Value.Neighbors))
+            .Concat(cisco.Select(answer => (Device: answer.Key, Neighbors: answer.Value)))
+            .OrderBy(answer => Place(answer.Device))
+            .SelectMany(answer => answer.Neighbors.Select(neighbor => (answer.Device.Name, neighbor)));
 
         var links = new List<SnmpLink>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach ((string target, SnmpNeighbor neighbor) in heard)
         {
-            if (!claims.TryGetValue(neighbor.ChassisId, out string? other)) continue;
+            string? other = neighbor.Source is "cdp" ? hosts.GetValueOrDefault(SnmpCdp.Host(neighbor.ChassisId)) : claims.GetValueOrDefault(neighbor.ChassisId);
+            if (other is null) continue;
             var a = neighbor.Local;
             var b = new SnmpPort(other, 0, neighbor.PortId, neighbor.PortDescription);
             string key = string.CompareOrdinal(a.Target, b.Target) <= 0 ? $"{a}|{b}" : $"{b}|{a}";
             if (!seen.Add(key)) continue;
-            links.Add(new SnmpLink(a, b));
+            links.Add(new SnmpLink(a, b, neighbor.Source));
         }
 
         return links;
