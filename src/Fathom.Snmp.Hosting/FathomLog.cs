@@ -140,6 +140,15 @@ internal static partial class FathomLog
     [LoggerMessage(EventId = 1028, Level = LogLevel.Information, Message = "the followed config validates again; its change is taken")]
     public static partial void ConfigurationChangeTaken(ILogger logger);
 
+    [LoggerMessage(EventId = 1057, Level = LogLevel.Information, Message = "the socket set of {Exchange} follows its changed Exchange words: {Sockets} socket(s) of its own, bound to {Bind}; requests go out on it from now, and the set it replaces closes once what it waits for has answered")]
+    public static partial void ExchangeFollowed(ILogger logger, string exchange, int sockets, string bind);
+
+    [LoggerMessage(EventId = 1058, Level = LogLevel.Warning, Message = "the socket set of {Exchange} could not be opened from its changed Exchange words, so the set in use stays in use: {Reason}")]
+    public static partial void ExchangeNotFollowed(ILogger logger, Exception failure, string exchange, string reason);
+
+    [LoggerMessage(EventId = 1059, Level = LogLevel.Debug, Message = "the socket set of {Exchange} is open: {Sockets} socket(s) of its own, bound to {Bind}")]
+    public static partial void ExchangeOpened(ILogger logger, string exchange, int sockets, string bind);
+
     [LoggerMessage(EventId = 1029, Level = LogLevel.Warning, Message = "'{Service}' names no target in {Environment}, so it explores nothing; the environment holds {Targets}")]
     public static partial void SeedUnknown(ILogger logger, string service, string environment, string targets);
 

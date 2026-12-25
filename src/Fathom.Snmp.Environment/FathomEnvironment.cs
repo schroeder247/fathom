@@ -6,7 +6,6 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using Microsoft.Extensions.Primitives;
 
 namespace Fathom;
 
@@ -453,14 +452,6 @@ public sealed partial class FathomEnvironments : FathomScope
     /// <summary>Something else this root follows — discovery, the corpus — ended with it.</summary>
     /// <param name="subscription">The subscription.</param>
     internal void Following(IDisposable subscription) => _also.Add(subscription);
-
-    /// <summary>Follow a config outside a container: its reload token, re-bound on every change.</summary>
-    /// <param name="configuration">The config.</param>
-    internal void Follow(IConfiguration configuration)
-    {
-        _following?.Dispose();
-        _following = ChangeToken.OnChange(configuration.GetReloadToken, () => Reconcile(FathomConfig.Bind(configuration)));
-    }
 
     /// <summary>
     /// Watch a plan across every environment. The monitor is a live merge: it follows the tree, so a target
