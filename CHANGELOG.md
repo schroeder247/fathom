@@ -728,6 +728,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **A reload that changes every device costs the same for each, however many there are.** Every device whose retries, breaker or
+  other resilience words changed looked through every other device's pipeline for its own old one, so the reload cost the
+  square of the devices: at 4,000 it took 800 MB of memory traffic for that alone. It is now one lookup.
+
 - **`FathomHost.ConfigError`** clears once a corrected file is in force. It cleared a moment sooner, so a script that waited for it
   could still read the settings the file had replaced.
 
