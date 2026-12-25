@@ -59,12 +59,19 @@ public sealed record SnmpAgentXRegistration(uint Session, uint Index, string Con
 /// </remarks>
 public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
 {
-    private readonly SnmpAgentXMasterOptions _options;
+    // The words in force: replaced whole when the config changes them (Follow). A limit or a timeout is read where
+    // it is applied, so it holds from the next connection, session or registration.
+    private volatile SnmpAgentXMasterOptions _options;
     private readonly ILogger _logger;
     private readonly long _started;
     private readonly ConcurrentDictionary<uint, AgentXMasterSession> _sessions = new();
     private readonly ConcurrentDictionary<uint, AgentXMasterConnection> _connections = new();
-    private readonly List<(Socket Socket, EndPoint Endpoint)> _listeners = [];
+    private readonly List<(Socket Socket, EndPoint Endpoint, string Address)> _listeners = [];
+    // The listeners a change of Listen closed: their accept loops end quietly, as a stopping master's do.
+    private readonly HashSet<Socket> _retired = [];
+    private readonly List<Task> _accepting = [];
+    private CancellationToken _serving;
+    private bool _running;
     private readonly List<ChannelWriter<SnmpNotification>> _readers = [];
     private readonly Lock _listening = new();
     private readonly Lock _reading = new();
@@ -94,7 +101,6 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         Time = timeProvider ?? TimeProvider.System;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger(AgentXLog.MasterCategory);
         _started = Time.GetTimestamp();
-        DefaultTimeout = TimeSpan.FromSeconds(Math.Clamp((int)Math.Round(options.Timeout.TotalSeconds), 1, byte.MaxValue));
         Registry = new AgentXRegistry(() => SysUpTime);
         _own = new AgentXOwnObjects(this);
         Registry.Own(_own.Regions);
@@ -114,7 +120,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
 
     internal ILogger Logger => _logger;
 
-    internal TimeSpan DefaultTimeout { get; }
+    internal TimeSpan DefaultTimeout => TimeSpan.FromSeconds(Math.Clamp((int)Math.Round(_options.Timeout.TotalSeconds), 1, byte.MaxValue));
 
     internal SemaphoreSlim Sets => _sets;
 
@@ -189,21 +195,13 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// <param name="cancellationToken">Abandons the start.</param>
     public override Task StartAsync(CancellationToken cancellationToken)
     {
-        UnixFileMode mode = Permissions(_options.SocketPermissions);
-        IEnumerable<string> listen = _options.Listen.Count > 0 ? _options.Listen : [AgentXEndpoint.Default];
+        SnmpAgentXMasterOptions options = _options;
+        UnixFileMode mode = Permissions(options.SocketPermissions);
         lock (_listening)
         {
             try
             {
-                foreach (string address in listen)
-                {
-                    EndPoint endpoint = AgentXEndpoint.Parse(address);
-                    Socket socket = AgentXEndpoint.Listen(endpoint, mode);
-                    _listeners.Add((socket, endpoint));
-                    string described = AgentXEndpoint.Describe(socket.LocalEndPoint ?? endpoint);
-                    _logger.Listening(_options.Agent ?? "*", described);
-                    if (!AgentXEndpoint.Local(endpoint)) _logger.ListeningBeyondHost(described);
-                }
+                foreach (string address in Listening(options)) Open(address, mode, options);
             }
             catch
             {
@@ -214,14 +212,100 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         return base.StartAsync(cancellationToken);
     }
 
+    private static IEnumerable<string> Listening(SnmpAgentXMasterOptions options) => options.Listen.Count > 0 ? options.Listen : [AgentXEndpoint.Default];
+
+    // Under the listeners' lock.
+    private Socket Open(string address, UnixFileMode mode, SnmpAgentXMasterOptions options)
+    {
+        EndPoint endpoint = AgentXEndpoint.Parse(address);
+        Socket socket = AgentXEndpoint.Listen(endpoint, mode);
+        _listeners.Add((socket, endpoint, address));
+        string described = AgentXEndpoint.Describe(socket.LocalEndPoint ?? endpoint);
+        _logger.Listening(options.Agent ?? "*", described);
+        if (!AgentXEndpoint.Local(endpoint)) _logger.ListeningBeyondHost(described);
+        return socket;
+    }
+
+    /// <summary>
+    /// Take the words the config now says. Its limits and timeouts hold from the next connection, session or
+    /// registration; an address it stops naming is closed and one it starts naming is opened, with the sessions already
+    /// open left as they are; changed permissions are set on the Unix sockets it keeps. The agent it extends is fixed
+    /// when that agent is composed, so a change of <see cref="SnmpAgentXMasterOptions.Agent"/> is not taken here.
+    /// </summary>
+    /// <param name="next">The master's options as they stand.</param>
+    /// <returns>Whether everything the words changed was taken; <see langword="false"/> when they name another agent.</returns>
+    /// <exception cref="FormatException">An address or the permissions do not parse; the words in force stay in force.</exception>
+    /// <exception cref="IOException">An address it starts naming cannot be listened on; the words in force stay in force.</exception>
+    /// <exception cref="SocketException">An address it starts naming cannot be listened on; the words in force stay in force.</exception>
+    internal bool Follow(SnmpAgentXMasterOptions next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        SnmpAgentXMasterOptions was = _options;
+        UnixFileMode mode = Permissions(next.SocketPermissions);
+        string[] wanted = [.. Listening(next)];
+        foreach (string address in wanted) _ = AgentXEndpoint.Parse(address);
+        lock (_listening)
+        {
+            if (_running)
+            {
+                // Opened first, so words that cannot be listened on leave every listener as it was.
+                var opened = new List<Socket>();
+                try
+                {
+                    foreach (string address in wanted.Where(address => !_listeners.Exists(held => held.Address == address))) opened.Add(Open(address, mode, next));
+                }
+                catch
+                {
+                    foreach (Socket socket in opened) Close(_listeners.Find(held => held.Socket == socket));
+                    _listeners.RemoveAll(held => opened.Contains(held.Socket));
+                    throw;
+                }
+
+                foreach ((Socket Socket, EndPoint Endpoint, string Address) held in _listeners.FindAll(held => !wanted.Contains(held.Address)))
+                {
+                    _retired.Add(held.Socket);
+                    Close(held);
+                    _listeners.Remove(held);
+                }
+
+                if (next.SocketPermissions != was.SocketPermissions && !OperatingSystem.IsWindows())
+                    foreach (UnixDomainSocketEndPoint unix in _listeners.Select(held => held.Endpoint).OfType<UnixDomainSocketEndPoint>()) File.SetUnixFileMode(unix.ToString(), mode);
+
+                foreach (Socket socket in opened)
+                {
+                    (Socket Socket, EndPoint Endpoint, string Address) held = _listeners.Find(held => held.Socket == socket);
+                    _accepting.Add(AcceptAsync(held.Socket, held.Endpoint, _serving));
+                }
+            }
+
+            _options = next;
+        }
+
+        return string.Equals(next.Agent, was.Agent, StringComparison.OrdinalIgnoreCase);
+    }
+
     /// <inheritdoc/>
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using FathomTelemetry.Detached _ = FathomTelemetry.Detach();     // what subagents send belongs to no one who started it
         using AgentXTelemetry.Running running = Telemetry.Run(this);
-        (Socket Socket, EndPoint Endpoint)[] listeners;
-        lock (_listening) listeners = [.. _listeners];
-        await Task.WhenAll(listeners.Select(listener => AcceptAsync(listener.Socket, listener.Endpoint, stoppingToken))).ConfigureAwait(false);
+        lock (_listening)
+        {
+            _serving = stoppingToken;
+            _running = true;
+            _accepting.AddRange(_listeners.Select(held => AcceptAsync(held.Socket, held.Endpoint, stoppingToken)));
+        }
+
+        // Every accept loop, those a change of Listen started later too: the set is whole once the master is stopping.
+        await Task.Delay(Timeout.InfiniteTimeSpan, Time, stoppingToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        Task[] accepting;
+        lock (_listening)
+        {
+            _running = false;
+            accepting = [.. _accepting];
+        }
+
+        await Task.WhenAll(accepting).ConfigureAwait(false);
     }
 
     /// <summary>Close every session with <c>reasonShutdown</c>, stop listening, and wait for the connections to end.</summary>
@@ -248,22 +332,29 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     // Under the listeners' lock.
     private void CloseListeners()
     {
-        foreach ((Socket socket, EndPoint endpoint) in _listeners)
+        foreach ((Socket Socket, EndPoint Endpoint, string Address) held in _listeners) Close(held);
+        _listeners.Clear();
+    }
+
+    private static void Close((Socket Socket, EndPoint Endpoint, string Address) held)
+    {
+        held.Socket?.Dispose();
+        if (held.Endpoint is UnixDomainSocketEndPoint unix)
         {
-            socket.Dispose();
-            if (endpoint is UnixDomainSocketEndPoint unix)
+            try
             {
-                try
-                {
-                    File.Delete(unix.ToString());
-                }
-                catch (IOException)
-                {
-                    // Another master may already own the path; the file is its, not ours.
-                }
+                File.Delete(unix.ToString());
+            }
+            catch (IOException)
+            {
+                // Another master may already own the path; the file is its, not ours.
             }
         }
-        _listeners.Clear();
+    }
+
+    private bool Retired(Socket listener)
+    {
+        lock (_listening) return _retired.Contains(listener);
     }
 
     /// <summary>Octal permissions, as net-snmp's agentXPerms writes them.</summary>
@@ -291,7 +382,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
                 {
                     accepted = await listener.AcceptAsync(stoppingToken).ConfigureAwait(false);
                 }
-                catch (SocketException failure) when (!_stopping && !stoppingToken.IsCancellationRequested)
+                catch (SocketException failure) when (!_stopping && !stoppingToken.IsCancellationRequested && !Retired(listener))
                 {
                     // Out of descriptors, a connection reset before it was taken: the next accept may be fine. The
                     // master said so and stopped accepting for good, so one refused connection ended AgentX for every
@@ -311,7 +402,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             }
         }
         catch (Exception stopped) when (stopped is OperationCanceledException or ObjectDisposedException or SocketException
-            && (_stopping || stoppingToken.IsCancellationRequested))
+            && (_stopping || stoppingToken.IsCancellationRequested || Retired(listener)))
         {
             // The master is stopping: it closed the listener under the accept, or the host cancelled it.
         }
