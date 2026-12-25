@@ -131,7 +131,7 @@ public abstract class FathomSecretStoreCmdlet : FathomConfigCmdlet
         {
             if (Kind is null)
             {
-                WriteError(new ErrorRecord(new PSArgumentException("a new secret store needs its -Kind: powershell, files, environment, or one registered"), "NoKind", ErrorCategory.InvalidArgument, Name));
+                WriteError(new ErrorRecord(new PSArgumentException("a new secret store needs its -Kind: powershell, files, environment, the operating system's own (dpapi, keychain, secret-service), or one registered"), "NoKind", ErrorCategory.InvalidArgument, Name));
                 return;
             }
 

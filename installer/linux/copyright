@@ -1550,6 +1550,7 @@ Files: usr/lib/fathom-snmp/Fathom.Snmp.AgentX.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Environment.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Hosting.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Mib.Runtime.dll
+ usr/lib/fathom-snmp/Fathom.Snmp.Secrets.System.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Templates.dll
  usr/lib/fathom-snmp/Fathom.Snmp.Wire.dll
  usr/lib/fathom-snmp/fathom.deps.json
@@ -3299,6 +3300,7 @@ Files: */Microsoft.Extensions.Caching.Abstractions.dll
  */System.Diagnostics.EventLog.dll
  */System.IO.Hashing.dll
  */System.Security.Cryptography.Pkcs.dll
+ */System.Security.Cryptography.ProtectedData.dll
  */System.Security.Cryptography.Xml.dll
  */System.Threading.RateLimiting.dll
 Copyright: © Microsoft Corporation. All rights reserved.
@@ -3337,6 +3339,7 @@ Comment: Microsoft.Extensions.Caching.Abstractions 10.0.16, https://github.com/d
  System.Diagnostics.EventLog 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.IO.Hashing 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.Security.Cryptography.Pkcs 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
+ System.Security.Cryptography.ProtectedData 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.Security.Cryptography.Xml 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  System.Threading.RateLimiting 10.0.16, https://github.com/dotnet/dotnet/tree/70751fcf866e05a69b085a8d9e233b5da81aef80
  .

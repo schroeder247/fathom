@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Secrets in the operating system's own store.** `Fathom.Snmp.Secrets.System` adds the secret store kinds `dpapi` (Windows),
+  `keychain` (macOS) and `secret-service` (Linux) with `AddFathomSystemSecrets()`; the command line and the module have them.
+  `fathom secret init`, `set`, `list` and `remove`, and `Set-`, `Get-` and `Remove-FathomSecret`, write them: a secret is asked for
+  or piped in, never taken on the command line and never printed. In C#: `FathomSecretVault`, `FathomSecretReference`.
+
 - **A quick look, without writing a config first.** `fathom watch sw-1 ifOperStatus --interval 5s` and
   `Watch-SnmpValue -Target sw-1 ifOperStatus -Interval 5s` read a device, a scope or an address over and over.
   `fathom table --columns` and `Get-SnmpTable -Column` read only the columns named. In C#: `device.Watch(objects, every)` and

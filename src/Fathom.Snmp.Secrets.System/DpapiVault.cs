@@ -62,7 +62,7 @@ internal sealed partial class DpapiVault(string path, DataProtectionScope scope)
         return new(Path.GetFullPath(Said(settings, "Path") ?? Path.Combine(folder, DefaultService, "secrets.json")), scope);
     }
 
-    public override IReadOnlyList<string> Names() => [.. Held().Keys.Order(StringComparer.OrdinalIgnoreCase)];
+    private protected override IEnumerable<string> Listed() => Held().Keys;
 
     private protected override string? Read(string name)
     {

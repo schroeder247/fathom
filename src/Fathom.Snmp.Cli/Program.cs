@@ -23,5 +23,5 @@ using PosixSignalRegistration interrupt = PosixSignalRegistration.Create(PosixSi
 using PosixSignalRegistration terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
 
 using CliConsole console = CliConsole.Open();
-return await new CliApp(console.Out, console.Error, terminal: CliTerminal.Console(), signal: () => raised, input: Console.In)
+return await new CliApp(console.Out, console.Error, terminal: CliTerminal.Console(), signal: () => raised, input: console.In)
     .RunAsync(args, stopping.Token).ConfigureAwait(false);

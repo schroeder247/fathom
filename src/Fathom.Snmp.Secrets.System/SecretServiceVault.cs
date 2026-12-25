@@ -27,31 +27,39 @@ internal sealed partial class SecretServiceVault(string service) : FathomSecretV
     private const string Schema = "io.github.schroeder247.fathom.Secret";
     private const string ServiceWord = "service";
     private const string NameWord = "name";
+    private const int DontMatchName = 1 << 1;                                             // SECRET_SCHEMA_DONT_MATCH_NAME
     private const int SearchAll = 1 << 1;                                                 // SECRET_SEARCH_ALL, of which none is unlocked and none loaded
 
     public override string Kind => FathomSystemSecrets.SecretService;
 
     public static SecretServiceVault Open(IReadOnlyDictionary<string, string> settings) => new(Said(settings, "Service") ?? DefaultService);
 
-    public override IReadOnlyList<string> Names() => Calling("listing its secrets", (schema, _) =>
+    private protected override IEnumerable<string> Listed()
+        => Hidden(null) ? throw Locked("its secrets") : Found(null).OfType<string>().Distinct(StringComparer.Ordinal);
+
+    // Whether a keyring has it and will not say so. One not unlocked since it started finds an item by its attributes, and says
+    // neither those nor the item's schema: so it is asked without the schema, and what comes back with no name is this.
+    private bool Hidden(string? one) => Found(one, DontMatchName).Contains(null);
+
+    private List<string?> Found(string? one, int flags = 0) => Calling("listing its secrets", (schema, _) =>
     {
-        using Table wanted = Attributes(null);
+        using Table wanted = Attributes(one);
         nint found = secret_password_searchv_sync(schema, wanted.Value, SearchAll, 0, out nint error);
         Check(error, "listing its secrets");
-        var names = new List<string>();
+        var names = new List<string?>();
         using Text key = new(NameWord);
         for (nint at = found; at != 0; at = Marshal.ReadIntPtr(at, IntPtr.Size))                // GList: data, next, prev
         {
             nint item = Marshal.ReadIntPtr(at);
             nint attributes = secret_retrievable_get_attributes(item);
-            if (g_hash_table_lookup(attributes, key.Value) is not 0 and var name) names.Add(Marshal.PtrToStringUTF8(name)!);
+            names.Add(Marshal.PtrToStringUTF8(g_hash_table_lookup(attributes, key.Value)));
             g_hash_table_unref(attributes);
             g_object_unref(item);
         }
 
         g_list_free(found);
-        return (IReadOnlyList<string>)[.. names.Distinct(StringComparer.Ordinal).Order(StringComparer.OrdinalIgnoreCase)];
-    });
+        return names;
+    }, flags);
 
     private protected override string? Read(string name) => Calling($"reading '{name}'", (schema, doing) =>
     {
@@ -59,7 +67,7 @@ internal sealed partial class SecretServiceVault(string service) : FathomSecretV
         nint found = secret_password_lookupv_nonpageable_sync(schema, wanted.Value, 0, out nint error);
         Check(error, doing);
         // A keyring that is locked, and stays so, is answered as one without the secret.
-        if (found == 0) return Names().Contains(name, Same) ? throw new InvalidOperationException($"the keyring that holds '{name}' is locked; unlock it, which the desktop's login does") : null;
+        if (found == 0) return Hidden(name) || Found(name).Count > 0 ? throw Locked($"'{name}'") : null;
         try { return Marshal.PtrToStringUTF8(found); }
         finally { secret_password_free(found); }                                          // which clears it first
     });
@@ -78,10 +86,12 @@ internal sealed partial class SecretServiceVault(string service) : FathomSecretV
         using Table wanted = Attributes(name);
         int removed = secret_password_clearv_sync(schema, wanted.Value, 0, out nint error);
         Check(error, doing);
-        return removed != 0;
+        return removed != 0 || (Hidden(name) ? throw Locked($"'{name}'") : false);
     });
 
-    private static T Calling<T>(string doing, Func<nint, string, T> call)
+    private static InvalidOperationException Locked(string what) => new($"the keyring that holds {what} is locked; unlock it, which signing in to the desktop does");
+
+    private static T Calling<T>(string doing, Func<nint, string, T> call, int flags = 0)
     {
         try
         {
@@ -89,9 +99,15 @@ internal sealed partial class SecretServiceVault(string service) : FathomSecretV
             using Text name = new(Schema), service = new(ServiceWord), secret = new(NameWord);
             _ = g_hash_table_insert(words.Value, service.Value, 0);                           // SECRET_SCHEMA_ATTRIBUTE_STRING
             _ = g_hash_table_insert(words.Value, secret.Value, 0);
-            nint schema = secret_schema_newv(name.Value, 0, words.Value);
+            nint schema = secret_schema_newv(name.Value, flags, words.Value);
             try { return call(schema, doing); }
-            finally { secret_schema_unref(schema); }
+            finally
+            {
+                secret_schema_unref(schema);
+                // libsecret keeps its connection for the next call, and keeps it when the bus has gone: a host that outlived a
+                // restart of the session's bus would not read a secret again. Without one held, the next call makes its own.
+                secret_service_disconnect();
+            }
         }
         catch (DllNotFoundException missing)
         {
@@ -169,6 +185,10 @@ internal sealed partial class SecretServiceVault(string service) : FathomSecretV
     [LibraryImport(Secret)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
     private static partial void secret_schema_unref(nint schema);
+
+    [LibraryImport(Secret)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+    private static partial void secret_service_disconnect();
 
     [LibraryImport(Secret)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]

@@ -99,6 +99,7 @@ public sealed class SystemStoreTests(SystemStore system)
     [InlineData("core:auth")]
     [InlineData("core/\u001b[2Jauth")]
     [InlineData("core\0auth")]
+    [InlineData("core/\u202Ehtua")]
     public void A_name_no_reference_could_say_is_refused(string name)
     {
         FathomSecretVault vault = Vault();

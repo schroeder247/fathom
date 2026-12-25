@@ -39,20 +39,20 @@ internal sealed partial class KeychainVault(string service, string? keychain) : 
     public static KeychainVault Open(IReadOnlyDictionary<string, string> settings)
         => new(Said(settings, "Service") ?? DefaultService, Said(settings, "Keychain") is { } said ? Path.GetFullPath(said) : null);
 
-    public override IReadOnlyList<string> Names()
+    private protected override IEnumerable<string> Listed()
     {
         using Owned chain = Chain();
         using Owned query = Query(chain, null);
         Put(query, "kSecMatchLimit", Constant("kSecMatchLimitAll"));
         Put(query, "kSecReturnAttributes", True);                                         // what an item is called, which macOS gives without asking the user
         int status = SecItemCopyMatching(query.Value, out nint found);
-        if (status is NotFound) return NothingIn<IReadOnlyList<string>>(chain, []);
+        if (status is NotFound) return NothingIn<List<string>>(chain, []);
         Check(status, "listing its secrets");
         using var items = new Owned(found);
         var names = new List<string>();
         for (nint i = 0; i < CFArrayGetCount(items.Value); i++)
             if (CFDictionaryGetValue(CFArrayGetValueAtIndex(items.Value, i), Constant("kSecAttrAccount")) is not 0 and var account) names.Add(Text(account));
-        return [.. names.Order(StringComparer.OrdinalIgnoreCase)];
+        return names;
     }
 
     private protected override string? Read(string name)

@@ -335,6 +335,9 @@ FathomConfig config = new FathomConfig()
 | `azure-key-vault` | Azure Key Vault, with `AddFathomAzureKeyVault()` | `Uri`, required; `ClientId`, a user-assigned managed identity; `TenantId` | the secret `core-routers--auth` |
 | `hashicorp-vault` | HashiCorp Vault's KV version 2 engine, with `AddFathomHashiCorpVault()` | `Address`, else `VAULT_ADDR`; `Mount`, `secret` when it is not said; `Namespace`; `Role` or `RoleId`; `AuthMount` | the field `auth` of the secret `core-routers` |
 | `aws-secrets-manager` | AWS Secrets Manager, with `AddFathomAwsSecretsManager()` | `Region`, else the SDK's own; `Prefix`, what every secret's name starts with | the key `auth` of the secret `core-routers` |
+| `dpapi` | on Windows, a file of values the Data Protection API encrypted, with `AddFathomSystemSecrets()` | `Scope`, `CurrentUser` when it is not said, or `LocalMachine`; `Path`, the file | the secret `core-routers/auth` |
+| `keychain` | on macOS, a keychain, with `AddFathomSystemSecrets()` | `Keychain`, a keychain's file, else the default one; `Service`, `fathom-snmp` when it is not said | the password whose account is `core-routers/auth` |
+| `secret-service` | on Linux, the Secret Service of the user's session (GNOME Keyring, KWallet), with `AddFathomSystemSecrets()` | `Service`, `fathom-snmp` when it is not said | the item named `core-routers/auth` |
 | `powershell` | whatever `Get-Secret` reads, in the PowerShell module only | `Vault`; the default vault when unset | the secret named `core-routers/auth` |
 
 A secret is read when a target, a user or an agent is made from it. One that is missing, empty or not allowed, or a
@@ -355,6 +358,11 @@ or the one `vault login` left. `AuthMount` says where that sign-in is mounted wh
 and needs `secretsmanager:GetSecretValue` on the secrets. The last part of a reference is a key of the secret's key/value
 pairs; a reference of one part, `secret://ops/lab`, is the whole of a secret stored as plain text. With `Prefix: snmp/`
 those two are the secrets `snmp/core-routers` and `snmp/lab`.
+
+`dpapi`, `keychain` and `secret-service` are the operating system's own stores. The command line and the PowerShell module have
+the three without registering them, and [write them](../how-to/keep-secrets-in-the-os-store.md): `fathom secret set`,
+`Set-FathomSecret`, and in C# `FathomSecretVault`. A config that names another system's kind is refused, naming this one's, and
+so is a setting the kind does not have.
 
 With `Refresh`, a secret that changed in its store reaches the targets, users, agents and sinks that use it, and nothing
 else is made again. A store that stops answering takes nothing away: the secrets read before stay in use, event 1052

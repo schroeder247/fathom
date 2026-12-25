@@ -423,5 +423,32 @@ say `| Format-Table Object, Value` — the formatter is doing work the module sh
       </ListControl>
     </View>
 
+    <!-- Whether a secret is there and needed. The config it goes with is not said. -->
+    <View>
+      <Name>Fathom.FathomSecret</Name>
+      <ViewSelectedBy>
+        <TypeName>Fathom.FathomSecret</TypeName>
+      </ViewSelectedBy>
+      <TableControl>
+        <AutoSize />
+        <TableHeaders>
+          <TableColumnHeader />
+          <TableColumnHeader />
+          <TableColumnHeader />
+          <TableColumnHeader />
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Name</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Kind</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Saved</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Used</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+
   </ViewDefinitions>
 </Configuration>

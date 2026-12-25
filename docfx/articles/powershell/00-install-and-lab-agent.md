@@ -60,6 +60,7 @@ Get-FathomConfig
 Get-FathomEnvironment
 Get-FathomPolicy
 Get-FathomScope
+Get-FathomSecret
 Get-FathomSecretStore
 Get-FathomSink
 Get-FathomWatch
@@ -83,6 +84,7 @@ Receive-SnmpTrap
 Remove-FathomEnvironment
 Remove-FathomPolicy
 Remove-FathomScope
+Remove-FathomSecret
 Remove-FathomSecretStore
 Remove-FathomSink
 Remove-FathomWatch
@@ -96,6 +98,7 @@ Set-FathomConfig
 Set-FathomEnvironment
 Set-FathomPolicy
 Set-FathomScope
+Set-FathomSecret
 Set-FathomSecretStore
 Set-FathomSink
 Set-FathomWatch

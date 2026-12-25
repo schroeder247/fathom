@@ -40,9 +40,10 @@ public sealed partial class SystemStore : IDisposable
 
             Process bus = Start("dbus-daemon", null, "--session", "--print-address", "--nofork");
             Session["DBUS_SESSION_BUS_ADDRESS"] = bus.StandardOutput.ReadLine()!;
-            Session["XDG_DATA_HOME"] = Session["XDG_RUNTIME_DIR"] = Folder;
+            // The one word this process needs. The keyring's folders are the keyring's alone: .NET keeps files of its own in
+            // XDG_RUNTIME_DIR, and this one is gone before the process is.
             foreach ((string name, string value) in Session) Assert.Equal(0, SetEnv(name, value, 1));
-            Process keyring = Start("gnome-keyring-daemon", Session, "--foreground", "--unlock", "--components=secrets");
+            Process keyring = Start("gnome-keyring-daemon", new(Session) { ["XDG_DATA_HOME"] = Folder, ["XDG_RUNTIME_DIR"] = Folder }, "--foreground", "--unlock", "--components=secrets");
             keyring.StandardInput.Write("fathom");
             keyring.StandardInput.Close();
             keyring.StandardOutput.ReadLine();                                            // it says where it is once it is there

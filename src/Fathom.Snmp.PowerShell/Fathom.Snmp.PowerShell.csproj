@@ -35,6 +35,8 @@
     <!-- Set-FathomConfig and Import-FathomConfig read YAML through the provider the CLI and every host use;
          YamlDotNet above writes it, for Export-FathomConfig. -->
     <ProjectReference Include="../Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj" />
+    <!-- The FathomSecret cmdlets, and the kinds of store a config may name. -->
+    <ProjectReference Include="../Fathom.Snmp.Secrets.System/Fathom.Snmp.Secrets.System.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fathom.Snmp.psd1" CopyToOutputDirectory="PreserveNewest" />
