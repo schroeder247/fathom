@@ -1,0 +1,4 @@
+#nullable enable
+const Fathom.FathomAwsSecretsManagerServiceCollectionExtensions.Kind = "aws-secrets-manager" -> string!
+Fathom.FathomAwsSecretsManagerServiceCollectionExtensions
+static Fathom.FathomAwsSecretsManagerServiceCollectionExtensions.AddFathomAwsSecretsManager(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.FathomSecretStore!, Amazon.SecretsManager.IAmazonSecretsManager!>? client = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

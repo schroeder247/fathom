@@ -22,6 +22,27 @@ Evaluated AFTER each project body: the conditions here read what the project dec
     <ApiCompatEnableRuleCannotChangeParameterName>true</ApiCompatEnableRuleCannotChangeParameterName>
     <PackageReadmeFile>README.md</PackageReadmeFile>
   </PropertyGroup>
+  <!-- The public surface is written down, and a change to it is a change to a file (design review API-08). Each
+       package lists what it ships in PublicAPI.Shipped.txt (empty until 0.1.0 ships) and what it has added since in
+       PublicAPI.Unshipped.txt; Microsoft.CodeAnalysis.PublicApiAnalyzers fails the build on a public member the
+       lists do not name (RS0016) and on a listed one that is gone (RS0017), so nothing becomes public, changes shape
+       or disappears by accident. After a deliberate change:
+           dotnet format analyzers Fathom.slnx &#45;&#45;diagnostics RS0016 RS0017
+       writes the lists, and the diff of the .txt files is the API review. -->
+  <!-- RS0026 and RS0027 are the analyzer's advice on overloads with optional parameters (one overload with them, and
+       it the longest). They judge shapes that exist today across the surface, not a change to it, so they are an API
+       review of their own and not part of the freeze: off here, to be taken up before 1.0. RS0041 (a member with no
+       nullability said) fires only on what System.Text.Json generates for the config graph's public JSON context, which
+       this repository does not write; those members are listed with the analyzer's own ~ mark. -->
+  <PropertyGroup Condition="'$(EnablePackageValidation)' == 'true'">
+    <NoWarn>$(NoWarn);RS0026;RS0027;RS0041</NoWarn>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnablePackageValidation)' == 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" PrivateAssets="all" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/PublicAPI.Shipped.txt" />
+    <AdditionalFiles Include="$(MSBuildProjectDirectory)/PublicAPI.Unshipped.txt" />
+  </ItemGroup>
+
   <!-- Attributes must match across a package's frameworks, but for one: a source generator stamps GeneratedCode with
        its own version, which is the release line's (System.Text.Json's 10.0 on the LTS build, 11.0 on the STS's), so the
        same generated type differs in that stamp alone. ApiCompatExcludedAttributes.txt lists it, by its doc id. -->

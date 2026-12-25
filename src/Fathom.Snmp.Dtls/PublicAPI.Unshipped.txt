@@ -1,0 +1,21 @@
+#nullable enable
+Fathom.DtlsSnmpExchange
+Fathom.DtlsSnmpExchange.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.DtlsSnmpExchange.DtlsSnmpExchange(System.Func<System.Net.IPEndPoint!, System.Net.Security.SslClientAuthenticationOptions!>! options, Microsoft.Extensions.Logging.ILogger<Fathom.DtlsSnmpExchange!>? logger = null, System.TimeProvider? clock = null, Fathom.FathomMetrics? metrics = null) -> void
+Fathom.DtlsSnmpExchange.ExchangeAsync(System.ReadOnlyMemory<byte> request, int requestId, System.Net.IPEndPoint! target, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
+Fathom.DtlsSnmpExchange.SendAsync(System.ReadOnlyMemory<byte> datagram, System.Net.IPEndPoint! target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Fathom.DtlsSnmpExchange.Statistics.get -> Fathom.SnmpTlstmStatistics!
+Fathom.DtlsSnmpListener
+Fathom.DtlsSnmpListener.Dispose() -> void
+Fathom.DtlsSnmpListener.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.DtlsSnmpListener.DtlsSnmpListener(Fathom.ISnmpAgent! agent, System.Net.IPEndPoint! bind, System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, Fathom.SnmpTlsCertificateMap! clients, Microsoft.Extensions.Logging.ILogger? logger = null, System.TimeSpan? idle = null, System.TimeProvider? clock = null, Fathom.SnmpServerLimits? limits = null, Fathom.FathomMetrics? metrics = null) -> void
+Fathom.DtlsSnmpListener.EndPoint.get -> System.Net.IPEndPoint!
+Fathom.DtlsSnmpListener.Sessions.get -> int
+Fathom.DtlsSnmpListener.Statistics.get -> Fathom.SnmpTlstmStatistics!
+Fathom.DtlsSnmpNotificationReceiver
+Fathom.DtlsSnmpNotificationReceiver.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.DtlsSnmpNotificationReceiver.DroppedCount.get -> long
+Fathom.DtlsSnmpNotificationReceiver.DtlsSnmpNotificationReceiver(System.Net.IPEndPoint! bind, System.Security.Cryptography.X509Certificates.X509Certificate2! certificate, Fathom.SnmpTlsCertificateMap! senders, Fathom.Snmp.FathomStreamPolicy? policy = null, System.TimeProvider? timeProvider = null, Microsoft.Extensions.Logging.ILogger? logger = null, System.TimeSpan? idle = null, Fathom.FathomMetrics? metrics = null) -> void
+Fathom.DtlsSnmpNotificationReceiver.EndPoint.get -> System.Net.IPEndPoint!
+Fathom.DtlsSnmpNotificationReceiver.GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerator<Fathom.SnmpNotification!>!
+Fathom.DtlsSnmpNotificationReceiver.Policy.get -> Fathom.Snmp.FathomStreamPolicy!

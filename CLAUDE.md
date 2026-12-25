@@ -53,5 +53,9 @@ The rules that most often get violated, in short (the doc is authoritative):
   `global.json` pins with the .NET 10 runtime beside it — the libraries target the latest LTS and STS, so their tests
   run on both; Microsoft.Testing.Platform mode, every project pinning its own case count) and keep it
   green before committing. `dotnet format Fathom.slnx --verify-no-changes` is a CI gate too.
+- The public surface of every package is written down in its `PublicAPI.Unshipped.txt`, and the build fails on a public
+  member the list does not name (RS0016) or a listed one that is gone (RS0017). After a deliberate change, write the
+  lists with `dotnet format analyzers src/<Package>/<Package>.csproj --diagnostics RS0016 RS0017` (a member a source
+  generator writes is added by hand, from the build's own message) and review the `.txt` diff as the API change.
 - Commit/push only when asked. Branch off `main` first if you're on it.
 - The living project notes live in the agent's own memory; this file is the repo-local contract.

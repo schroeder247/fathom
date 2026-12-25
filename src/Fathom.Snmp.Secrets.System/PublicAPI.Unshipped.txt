@@ -1,0 +1,38 @@
+#nullable enable
+Fathom.FathomSecretEntry
+Fathom.FathomSecretEntry.<Clone>$() -> Fathom.FathomSecretEntry!
+Fathom.FathomSecretEntry.Deconstruct(out Fathom.FathomSecretReference! Reference, out string! Kind, out bool Saved, out bool Used) -> void
+Fathom.FathomSecretEntry.Equals(Fathom.FathomSecretEntry? other) -> bool
+Fathom.FathomSecretEntry.FathomSecretEntry(Fathom.FathomSecretReference! Reference, string! Kind, bool Saved, bool Used) -> void
+Fathom.FathomSecretEntry.Kind.get -> string!
+Fathom.FathomSecretEntry.Kind.init -> void
+Fathom.FathomSecretEntry.Reference.get -> Fathom.FathomSecretReference!
+Fathom.FathomSecretEntry.Reference.init -> void
+Fathom.FathomSecretEntry.Saved.get -> bool
+Fathom.FathomSecretEntry.Saved.init -> void
+Fathom.FathomSecretEntry.Used.get -> bool
+Fathom.FathomSecretEntry.Used.init -> void
+Fathom.FathomSecretVault
+Fathom.FathomSecretVault.Contains(string! name) -> bool
+Fathom.FathomSecretVault.Get(string! name) -> string?
+Fathom.FathomSecretVault.Names() -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomSecretVault.Remove(string! name) -> bool
+Fathom.FathomSecretVault.Set(string! name, string! secret) -> void
+Fathom.FathomSystemSecrets
+abstract Fathom.FathomSecretVault.Kind.get -> string!
+const Fathom.FathomSystemSecrets.Dpapi = "dpapi" -> string!
+const Fathom.FathomSystemSecrets.Keychain = "keychain" -> string!
+const Fathom.FathomSystemSecrets.SecretService = "secret-service" -> string!
+override Fathom.FathomSecretEntry.Equals(object? obj) -> bool
+override Fathom.FathomSecretEntry.GetHashCode() -> int
+override Fathom.FathomSecretEntry.ToString() -> string!
+static Fathom.FathomSecretEntry.operator !=(Fathom.FathomSecretEntry? left, Fathom.FathomSecretEntry? right) -> bool
+static Fathom.FathomSecretEntry.operator ==(Fathom.FathomSecretEntry? left, Fathom.FathomSecretEntry? right) -> bool
+static Fathom.FathomSecretVault.IsReferredTo(Fathom.FathomConfig! config, Fathom.FathomSecretReference! reference) -> bool
+static Fathom.FathomSecretVault.List(Fathom.FathomConfig! config, string? store = null) -> System.Collections.Generic.IReadOnlyList<Fathom.FathomSecretEntry!>!
+static Fathom.FathomSecretVault.Open(Fathom.FathomConfig! config, Fathom.FathomSecretReference! reference) -> Fathom.FathomSecretVault!
+static Fathom.FathomSecretVault.Open(Fathom.FathomConfig! config, string! store) -> Fathom.FathomSecretVault!
+static Fathom.FathomSecretVault.Open(string! kind, System.Collections.Generic.IReadOnlyDictionary<string!, string!>? settings = null) -> Fathom.FathomSecretVault!
+static Fathom.FathomSystemSecrets.AddFathomSystemSecrets(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomSystemSecrets.Kind.get -> string!
+static Fathom.FathomSystemSecrets.Kinds.get -> System.Collections.Generic.IReadOnlyList<string!>!

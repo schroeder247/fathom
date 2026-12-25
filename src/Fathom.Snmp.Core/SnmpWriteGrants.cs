@@ -26,7 +26,7 @@ namespace Fathom;
 /// A write view an access-control decorator inside grants (VACM) still decides: it sees the request after this
 /// one, and a community it does not map is refused there as any unmapped community is.
 /// </remarks>
-public sealed class SnmpWriteGrants : ISnmpAgent
+internal sealed class SnmpWriteGrants : ISnmpAgent
 {
     private static readonly Func<Oid, bool> Everything = static _ => true;
     private readonly ISnmpAgent _inner;
