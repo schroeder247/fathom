@@ -185,6 +185,9 @@ The cables between the devices of a scope.
 ### [Get-SnmpArpEntry](Get-SnmpArpEntry.md)
 A device's ARP cache: which address is at which MAC, on which interface.
 
+### [Find-SnmpMachine](Find-SnmpMachine.md)
+Which switch and port a machine is on, by its MAC or IP address.
+
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
 Find devices: ask every address of a network its name, or follow the cables from the devices the config has.
 

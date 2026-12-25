@@ -124,6 +124,7 @@ fathom identify --config samples/Lab/lab.yaml                 # what every targe
 fathom ports lab --down --config samples/Lab/lab.yaml         # every port that has lost its link, over the whole scope
 fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
+fathom find 10.40.0.9 --config samples/Lab/lab.yaml           # which switch and port that machine is on
 fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout
 fathom template lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
 ```

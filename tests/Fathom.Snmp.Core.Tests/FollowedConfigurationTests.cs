@@ -118,6 +118,34 @@ public sealed class FollowedConfigurationTests
         Assert.Contains(followed.Log.GetSnapshot(), record => record.Id.Id == 1028);
     }
 
+    /// <summary>
+    /// The error is over when what mends it is in force, and not before: whoever waits for it to clear reads the new config
+    /// next. A change still being announced is held here, where a slow machine held it by chance.
+    /// </summary>
+    [Fact]
+    public async Task The_error_clears_only_once_the_good_configuration_is_in_force()
+    {
+        await using Followed followed = Follow(Lab("00:00:05"));
+        followed.Save(Lab("banana"));
+        using var announcing = new ManualResetEventSlim();
+        using var held = new ManualResetEventSlim();
+        using IDisposable _ = followed.Context.GetReloadToken().RegisterChangeCallback(_ =>
+        {
+            announcing.Set();
+            held.Wait(TimeSpan.FromSeconds(30));
+        }, null);
+
+        Task saving = Task.Run(() => followed.Save(Lab("00:00:07")), TestContext.Current.CancellationToken);
+        Assert.True(announcing.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken));
+        Exception? meanwhile = followed.Context.ConfigError;
+        held.Set();
+        await saving;
+
+        Assert.NotNull(meanwhile);
+        Assert.Null(followed.Context.ConfigError);
+        Assert.Equal(TimeSpan.FromSeconds(7), followed.Context.Options.Environments["lab"].Interval);
+    }
+
     [Fact]
     public async Task A_configuration_that_goes_empty_keeps_its_targets_and_says_so()
     {

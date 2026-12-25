@@ -115,6 +115,11 @@ public static class LabDevices
             new IpMib.IpNetToPhysicalEntry { Index = Oid.Parse("1.1.4.10.40.0.9"), IpNetToPhysicalPhysAddress = PhysicalAddress.Parse("00-1A-2B-00-00-09"), IpNetToPhysicalType = IpMib.IpNetToPhysicalTypeValue.Dynamic, IpNetToPhysicalState = IpMib.IpNetToPhysicalStateValue.Reachable },
         ]);
 
-        return system.With(interfaces).With(lldp).With(managed).With(arp);
+        // The bridge table: that same machine is on core-2's second port, and core-1 has it on the uplink that leads there.
+        int behind = name == "core-2" ? 2 : 1;
+        SnmpVariableSet bridge = SnmpVariableSet.From([.. ports.Select((_, i) => new BridgeMib.Dot1dBasePortEntry { Index = [(uint)(i + 1)], Dot1dBasePort = i + 1, Dot1dBasePortIfIndex = i + 1 })])
+            .With(SnmpVariableSet.From([new BridgeMib.Dot1dTpFdbEntry { Index = Oid.Parse("0.26.43.0.0.9"), Dot1dTpFdbAddress = PhysicalAddress.Parse("00-1A-2B-00-00-09"), Dot1dTpFdbPort = behind, Dot1dTpFdbStatus = BridgeMib.Dot1dTpFdbStatusValue.Learned }]));
+
+        return system.With(interfaces).With(lldp).With(managed).With(arp).With(bridge);
     }
 }

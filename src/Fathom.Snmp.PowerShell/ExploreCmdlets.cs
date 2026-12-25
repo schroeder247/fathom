@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Management.Automation;
+using System.Net;
 using System.Net.NetworkInformation;
 using Fathom.Mibs;
 using Fathom.Snmp;
@@ -218,6 +219,51 @@ internal static class SnmpArp
         entry.Properties.Add(new PSNoteProperty("State", state));
         entry.TypeNames.Insert(0, "Fathom.SnmpArpEntry");
         return entry;
+    }
+}
+
+/// <summary>Which switch and port a machine is on, by its MAC or IP address: ARP tables, then every switch's bridge table, and the port that is not on the way to another switch.</summary>
+[Cmdlet(VerbsCommon.Find, "SnmpMachine")]
+[OutputType(typeof(SnmpMachine))]
+public sealed class FindSnmpMachineCommand : FathomCmdlet
+{
+    /// <summary>The machine's MAC address, however it is written, or its IP address.</summary>
+    [Parameter(Mandatory = true, Position = 0, ValueFromPipeline = true, ValueFromPipelineByPropertyName = true)]
+    [Alias("Mac", "PhysicalAddress", "IPAddress")]
+    public string Address { get; set; } = string.Empty;
+
+    /// <summary>The devices to ask: an environment, or a path <c>acme/hq</c>; the whole config when omitted.</summary>
+    [Parameter(Position = 1)]
+    [ArgumentCompleter(typeof(FathomNameCompleter))]
+    public string? Scope { get; set; }
+
+    /// <summary>The ports on the way to it too; <c>IsHere</c> says which one it is on.</summary>
+    [Parameter]
+    public SwitchParameter Path { get; set; }
+
+    /// <inheritdoc/>
+    protected override void ProcessRecord()
+    {
+        if (!SnmpMachines.TryParse(Address, out _, out IPAddress? address))
+        {
+            WriteError(new ErrorRecord(new FormatException($"'{Address}' is neither a MAC address nor an IP address"), "NotAMachine", ErrorCategory.InvalidArgument, Address));
+            return;
+        }
+
+        FathomHost fathom = Session;
+        IFathomScope at = SnmpPaths.Scope(fathom, Scope);
+        string activity = $"Looking for {Address} on {at.Targets.Count:N0} targets";
+        SnmpMachineSearch found = SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
+        {
+            progress.Report(new ProgressRecord(1, activity, "asking each target's ARP and bridge tables, side by side"));
+            return at.LocateAsync(Address, fathom.Channels, stopping).AsTask().GetAwaiter().GetResult();
+        });
+        foreach ((string target, SnmpException failure) in found.Failures) WriteWarning($"{target} could not be asked, and the machine may be behind it: {SnmpText.Escape(failure.Message)}");
+        foreach (SnmpMachine seen in found.Seen.Where(seen => Path || seen.IsHere)) WriteObject(SnmpShownText.Safe(new PSObject(seen)));
+        if (found.Seen.Count == 0)
+            WriteError(new ErrorRecord(new ItemNotFoundException(found.Known.Count > 0
+                ? $"{found.Known.First().Value} has '{SnmpMachine.Written(found.Known.First().Key)}' for '{Address}', but no switch here has that on a port"
+                : $"'{Address}' is in no {(address is null ? "bridge" : "ARP")} table here"), "MachineNotFound", ErrorCategory.ObjectNotFound, Address));
     }
 }
 
