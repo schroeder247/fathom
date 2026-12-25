@@ -85,7 +85,7 @@ internal sealed class CliProcess : IDisposable
         foreach (string arg in args) start.ArgumentList.Add(arg);
         foreach (string variable in (string[])["FATHOM_CONFIG", "FATHOM_COMMUNITY", "FATHOM_AUTH_PASSPHRASE", "FATHOM_PRIV_PASSPHRASE", "NO_COLOR", "OTEL_EXPORTER_OTLP_ENDPOINT"])
             start.Environment.Remove(variable);
-        start.Environment["FATHOM_MIBS_HOME"] = MibCaches.Home;
+        start.Environment["FATHOM_MIBS_HOME"] = TestFolder.MibsHome;
         foreach ((string name, string? value) in environment ?? new Dictionary<string, string?>())
         {
             if (value is null) start.Environment.Remove(name);
