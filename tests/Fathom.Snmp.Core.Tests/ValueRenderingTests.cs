@@ -33,6 +33,23 @@ public class ValueRenderingTests
     public void A_number_the_enumeration_does_not_name_renders_as_the_number()
         => Assert.Equal("9", Mib.Format(SnmpValue.Integer(9), Mib["ifAdminStatus"]));
 
+    /// <summary>An InetAddress has no DISPLAY-HINT (RFC 4001 §3): it reads as the address or the name its octets are, and what was written reads back.</summary>
+    [Theory]
+    [InlineData("0A280009", "10.40.0.9")]
+    [InlineData("FE80000000000000000000000000000100000004", "fe80::1%4")]
+    [InlineData("73772D312E6578616D706C65", "sw-1.example")]
+    public void An_InetAddress_renders_as_the_address_it_is_and_parses_back(string octets, string text)
+    {
+        SnmpValue value = SnmpValue.OctetString(Convert.FromHexString(octets));
+
+        Assert.Equal(text, Mib.Format(value, Mib["ipNetToPhysicalNetAddress"]));
+        Assert.Equal(value, Mib.Parse(text, Mib["ipNetToPhysicalNetAddress"]));
+    }
+
+    [Fact]
+    public void An_empty_InetAddress_renders_as_nothing()
+        => Assert.Equal("", Mib.Format(SnmpValue.OctetString([]), Mib["ipNetToPhysicalNetAddress"]));
+
     /// <summary>Net-SNMP prints <c>hrStorageRam</c> for <c>hrStorageType</c>; a position the MIB names reads as the name.</summary>
     [Fact]
     public void An_object_identifier_value_renders_as_the_name_the_mib_gives_it()
