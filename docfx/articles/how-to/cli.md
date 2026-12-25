@@ -244,7 +244,7 @@ is `Compare-SnmpValue`.
 ## set
 
 `set` is `Set-SnmpValue`: pairs of an object and a value, written in one request — one transaction, so all of
-them are written or none. The MIB types each value: an enumeration takes its label (`down`) or its number, an OID
+them are written on a device or none. The MIB types each value: an enumeration takes its label (`down`) or its number, an OID
 its name or dotted form, a string its text. What the agent says it now holds is printed.
 
 A write changes a production device, so on a terminal `set` asks first, as the module's High impact does:
@@ -291,6 +291,33 @@ With no terminal to ask on — a script, a pipe — and neither option, nothing 
 ```text
 fathom: set changes the device, and there is no terminal to ask on: add --yes to write without asking, or --what-if to see what would be written
 ```
+
+A scope's path writes every device beneath it, and `*` every device of the config. Look first with `--what-if`, which
+names each one:
+
+```text
+fathom set campus/hq sysContact noc@example.net --what-if --config fathom.yaml
+```
+
+Output:
+
+```text
+what if: set sysContact.0 = noc@example.net on core-1
+what if: set sysContact.0 = noc@example.net on edge-1
+```
+
+On a terminal it then asks about each device: `y` writes it, `a` writes it and all the rest, `q` stops asking, and
+anything else leaves it out. Nothing is sent until the last question is answered.
+
+```text
+write sysContact.0 = noc@example.net on core-1 (1 of 2)? [y]es, [a]ll the rest, [N]o, [q]uit: a
+core-1	sysContact.0 = noc@example.net
+fathom: edge-1: '10.0.0.2:161' did not answer within 6s (3 attempts of 2s); it may have taken the write all the same, so read it back
+fathom: 1 of 2 devices did not take the write: edge-1
+```
+
+Every device is tried, whatever the others do. One that does not take the write is named on stderr with the reason, the
+last line counts them, and the exit code is `6` when some took it and some did not. `--quiet` hides neither line.
 
 A value the object cannot hold is refused before anything is asked or sent, naming what it can hold:
 
