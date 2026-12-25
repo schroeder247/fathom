@@ -1224,6 +1224,10 @@ plane and the data plane at `Path`.
 | `AuthorizationPolicy` | string | the ASP.NET Core authorization policy every route requires; the host's default policy when unset |
 | `AllowAnonymous` | bool | serve every route to anyone, without authorization (a loopback lab); off by default |
 
+A changed `Writable`, `WritableSections` or `Plane` is followed by the next request. `Path`, `AuthorizationPolicy`,
+`WritePolicy` and `AllowAnonymous` are read once, when `MapFathom` maps the routes, because ASP.NET Core fixes a route and
+what it requires at that moment: restart the host to change them.
+
 | Route | What it is |
 | --- | --- |
 | `GET /config`, `PUT /config/{key}` | the config, read (a secret as `***`, a reference to one as it is); written when `Writable` and the container holds a `FathomHost`: one `FathomHost.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, of a new reference to a secret, or that would send a community it does not itself say to a new address, is refused (`403`) |

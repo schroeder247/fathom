@@ -1,0 +1,4 @@
+#nullable enable
+const Fathom.FathomHashiCorpVaultServiceCollectionExtensions.Kind = "hashicorp-vault" -> string!
+Fathom.FathomHashiCorpVaultServiceCollectionExtensions
+static Fathom.FathomHashiCorpVaultServiceCollectionExtensions.AddFathomHashiCorpVault(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.FathomSecretStore!, VaultSharp.IVaultClient!>? client = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

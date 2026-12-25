@@ -1,0 +1,844 @@
+#nullable enable
+Fathom.FathomApiOptions
+Fathom.FathomApiOptions.AllowAnonymous.get -> bool
+Fathom.FathomApiOptions.AllowAnonymous.set -> void
+Fathom.FathomApiOptions.AuthorizationPolicy.get -> string?
+Fathom.FathomApiOptions.AuthorizationPolicy.set -> void
+Fathom.FathomApiOptions.FathomApiOptions() -> void
+Fathom.FathomApiOptions.Path.get -> string!
+Fathom.FathomApiOptions.Path.set -> void
+Fathom.FathomApiOptions.Plane.get -> bool
+Fathom.FathomApiOptions.Plane.set -> void
+Fathom.FathomApiOptions.Writable.get -> bool
+Fathom.FathomApiOptions.Writable.set -> void
+Fathom.FathomApiOptions.WritableSections.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomApiOptions.WritePolicy.get -> string?
+Fathom.FathomApiOptions.WritePolicy.set -> void
+Fathom.FathomBreakerOptions
+Fathom.FathomBreakerOptions.BreakDuration.get -> System.TimeSpan
+Fathom.FathomBreakerOptions.BreakDuration.set -> void
+Fathom.FathomBreakerOptions.FailureRatio.get -> double
+Fathom.FathomBreakerOptions.FailureRatio.set -> void
+Fathom.FathomBreakerOptions.FathomBreakerOptions() -> void
+Fathom.FathomBreakerOptions.MinimumThroughput.get -> int
+Fathom.FathomBreakerOptions.MinimumThroughput.set -> void
+Fathom.FathomBreakerOptions.SamplingDuration.get -> System.TimeSpan
+Fathom.FathomBreakerOptions.SamplingDuration.set -> void
+Fathom.FathomConfig
+Fathom.FathomConfig.Agents.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpAgentOptions!>!
+Fathom.FathomConfig.Api.get -> Fathom.FathomApiOptions?
+Fathom.FathomConfig.Api.set -> void
+Fathom.FathomConfig.Environments.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomEnvironmentOptions!>!
+Fathom.FathomConfig.Exchange.get -> Fathom.SnmpExchangeOptions?
+Fathom.FathomConfig.Exchange.set -> void
+Fathom.FathomConfig.FathomConfig() -> void
+Fathom.FathomConfig.Identify.get -> Fathom.SnmpIdentifyOptions?
+Fathom.FathomConfig.Identify.set -> void
+Fathom.FathomConfig.Logging.get -> Fathom.FathomLoggingOptions?
+Fathom.FathomConfig.Logging.set -> void
+Fathom.FathomConfig.Mibs.get -> Fathom.SnmpMibOptions?
+Fathom.FathomConfig.Mibs.set -> void
+Fathom.FathomConfig.Policies.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomPolicyOptions!>!
+Fathom.FathomConfig.Receivers.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpReceiverOptions!>!
+Fathom.FathomConfig.Resilience.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomResilienceOptions!>!
+Fathom.FathomConfig.Secrets.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomSecretStoreOptions!>!
+Fathom.FathomConfig.Security.get -> Fathom.SnmpSecurityOptions?
+Fathom.FathomConfig.Security.set -> void
+Fathom.FathomConfig.Sinks.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomSinkOptions!>!
+Fathom.FathomConfig.Targets.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpTargetOptions!>!
+Fathom.FathomConfig.Telemetry.get -> Fathom.FathomTelemetryOptions?
+Fathom.FathomConfig.Telemetry.set -> void
+Fathom.FathomConfig.Watches.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomWatchOptions!>!
+Fathom.FathomConfigExtensions
+Fathom.FathomConfigJson
+Fathom.FathomConfigJson.FathomConfigJson() -> void
+Fathom.FathomConfigJson.FathomConfigJson(System.Text.Json.JsonSerializerOptions! options) -> void
+Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Agents = 9 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Api = 12 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Environments = 6 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Identify = 3 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Mibs = 2 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Policies = 4 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Receivers = 8 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Resilience = 5 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Secrets = 0 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Security = 1 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Sinks = 11 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Targets = 7 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSection.Watches = 10 -> Fathom.FathomConfigSection
+Fathom.FathomConfigSections
+Fathom.FathomConfigSource
+Fathom.FathomConfigSource.Build(Microsoft.Extensions.Configuration.IConfigurationBuilder! builder) -> Microsoft.Extensions.Configuration.IConfigurationProvider!
+Fathom.FathomConfigSource.FathomConfigSource(System.Collections.IDictionary? configuration = null) -> void
+Fathom.FathomDiscoverOptions
+Fathom.FathomDiscoverOptions.Channel.get -> Fathom.SnmpChannelOptions?
+Fathom.FathomDiscoverOptions.Channel.set -> void
+Fathom.FathomDiscoverOptions.Community.get -> string?
+Fathom.FathomDiscoverOptions.Community.set -> void
+Fathom.FathomDiscoverOptions.FathomDiscoverOptions() -> void
+Fathom.FathomDiscoverOptions.Networks.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomDiscoverOptions.Service.get -> string!
+Fathom.FathomDiscoverOptions.Service.set -> void
+Fathom.FathomDiscoverOptions.Tags.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.FathomDiscoverOptions.User.get -> string?
+Fathom.FathomDiscoverOptions.User.set -> void
+Fathom.FathomDiscoverOptions.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.FathomDiscoverOptions.Version.set -> void
+Fathom.FathomDiscovery
+Fathom.FathomDiscovery.Dispose() -> void
+Fathom.FathomDiscovery.Endpoints(string! service) -> System.Collections.Generic.IReadOnlyList<System.Net.EndPoint!>!
+Fathom.FathomDiscovery.FathomDiscovery(Microsoft.Extensions.ServiceDiscovery.ServiceEndpointResolver! resolver, Microsoft.Extensions.Options.IOptionsMonitor<Fathom.FathomConfig!>! options, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, System.Diagnostics.Metrics.IMeterFactory? meters = null) -> void
+Fathom.FathomDiscovery.OnChange(System.Action! changed) -> System.IDisposable!
+Fathom.FathomDiscovery.RefreshAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.FathomDiscovery.Resolve(Fathom.Snmp.SnmpTarget! target, bool lookup = false) -> Fathom.Snmp.SnmpTarget!
+Fathom.FathomEnvironmentOptions
+Fathom.FathomEnvironmentOptions.Discover.get -> Fathom.FathomDiscoverOptions?
+Fathom.FathomEnvironmentOptions.Discover.set -> void
+Fathom.FathomEnvironmentOptions.Exchange.get -> Fathom.SnmpExchangeOptions?
+Fathom.FathomEnvironmentOptions.Exchange.set -> void
+Fathom.FathomEnvironmentOptions.FathomEnvironmentOptions() -> void
+Fathom.FathomEnvironmentOptions.Name.get -> string?
+Fathom.FathomEnvironmentOptions.Name.set -> void
+Fathom.FathomEnvironmentOptions.Scopes.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomScopeOptions!>!
+Fathom.FathomEnvironmentOptions.Targets.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpTargetOptions!>!
+Fathom.FathomInForce
+Fathom.FathomInForce.<Clone>$() -> Fathom.FathomInForce!
+Fathom.FathomInForce.Armed.get -> bool
+Fathom.FathomInForce.Armed.init -> void
+Fathom.FathomInForce.AssignedAt.get -> string!
+Fathom.FathomInForce.AssignedAt.init -> void
+Fathom.FathomInForce.Deconstruct(out Fathom.FathomInForceKind Kind, out string! Name, out string! AssignedAt) -> void
+Fathom.FathomInForce.Equals(Fathom.FathomInForce? other) -> bool
+Fathom.FathomInForce.FathomInForce(Fathom.FathomInForceKind Kind, string! Name, string! AssignedAt) -> void
+Fathom.FathomInForce.Interval.get -> System.TimeSpan?
+Fathom.FathomInForce.Interval.init -> void
+Fathom.FathomInForce.IntervalBy.get -> string?
+Fathom.FathomInForce.IntervalBy.init -> void
+Fathom.FathomInForce.Kind.get -> Fathom.FathomInForceKind
+Fathom.FathomInForce.Kind.init -> void
+Fathom.FathomInForce.Name.get -> string!
+Fathom.FathomInForce.Name.init -> void
+Fathom.FathomInForce.Objects.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomInForce.Objects.init -> void
+Fathom.FathomInForceKind
+Fathom.FathomInForceKind.Policy = 1 -> Fathom.FathomInForceKind
+Fathom.FathomInForceKind.Variable = 0 -> Fathom.FathomInForceKind
+Fathom.FathomLevelOptions
+Fathom.FathomLevelOptions.Breaker.get -> Fathom.FathomBreakerOptions?
+Fathom.FathomLevelOptions.Breaker.set -> void
+Fathom.FathomLevelOptions.Community.get -> string?
+Fathom.FathomLevelOptions.Community.set -> void
+Fathom.FathomLevelOptions.Deadline.get -> System.TimeSpan?
+Fathom.FathomLevelOptions.Deadline.set -> void
+Fathom.FathomLevelOptions.Exempt.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomLevelOptions.FathomLevelOptions() -> void
+Fathom.FathomLevelOptions.InFlight.get -> int?
+Fathom.FathomLevelOptions.InFlight.set -> void
+Fathom.FathomLevelOptions.Interval.get -> System.TimeSpan?
+Fathom.FathomLevelOptions.Interval.set -> void
+Fathom.FathomLevelOptions.Logging.get -> Fathom.FathomLoggingOptions?
+Fathom.FathomLevelOptions.Logging.set -> void
+Fathom.FathomLevelOptions.MaxRepetitions.get -> int?
+Fathom.FathomLevelOptions.MaxRepetitions.set -> void
+Fathom.FathomLevelOptions.Policies.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomLevelOptions.Rate.get -> double?
+Fathom.FathomLevelOptions.Rate.set -> void
+Fathom.FathomLevelOptions.Resilience.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomLevelOptions.Retries.get -> int?
+Fathom.FathomLevelOptions.Retries.set -> void
+Fathom.FathomLevelOptions.Stagger.get -> System.TimeSpan?
+Fathom.FathomLevelOptions.Stagger.set -> void
+Fathom.FathomLevelOptions.Timeout.get -> System.TimeSpan?
+Fathom.FathomLevelOptions.Timeout.set -> void
+Fathom.FathomLevelOptions.User.get -> string?
+Fathom.FathomLevelOptions.User.set -> void
+Fathom.FathomLevelOptions.Variables.get -> System.Collections.Generic.IList<Fathom.SnmpVariableOptions!>!
+Fathom.FathomLevelOptions.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.FathomLevelOptions.Version.set -> void
+Fathom.FathomLogKind
+Fathom.FathomLogRule
+Fathom.FathomLogRule.<Clone>$() -> Fathom.FathomLogRule!
+Fathom.FathomLogRule.Deconstruct(out System.Func<Fathom.SnmpVariableSample!, bool>! When, out Microsoft.Extensions.Logging.LogLevel Level, out string! Message) -> void
+Fathom.FathomLogRule.Equals(Fathom.FathomLogRule? other) -> bool
+Fathom.FathomLogRule.FathomLogRule(System.Func<Fathom.SnmpVariableSample!, bool>! When, Microsoft.Extensions.Logging.LogLevel Level, string! Message) -> void
+Fathom.FathomLogRule.For.get -> System.TimeSpan
+Fathom.FathomLogRule.For.init -> void
+Fathom.FathomLogRule.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Fathom.FathomLogRule.Level.init -> void
+Fathom.FathomLogRule.Message.get -> string!
+Fathom.FathomLogRule.Message.init -> void
+Fathom.FathomLogRule.PerDevice.get -> bool
+Fathom.FathomLogRule.PerDevice.init -> void
+Fathom.FathomLogRule.Repeat.get -> System.TimeSpan?
+Fathom.FathomLogRule.Repeat.init -> void
+Fathom.FathomLogRule.When.get -> System.Func<Fathom.SnmpVariableSample!, bool>!
+Fathom.FathomLogRule.When.init -> void
+Fathom.FathomLogRuleOptions
+Fathom.FathomLogRuleOptions.FathomLogRuleOptions() -> void
+Fathom.FathomLogRuleOptions.For.get -> System.TimeSpan?
+Fathom.FathomLogRuleOptions.For.set -> void
+Fathom.FathomLogRuleOptions.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Fathom.FathomLogRuleOptions.Level.set -> void
+Fathom.FathomLogRuleOptions.Message.get -> string!
+Fathom.FathomLogRuleOptions.Message.set -> void
+Fathom.FathomLogRuleOptions.Repeat.get -> System.TimeSpan?
+Fathom.FathomLogRuleOptions.Repeat.set -> void
+Fathom.FathomLogRuleOptions.When.get -> string!
+Fathom.FathomLogRuleOptions.When.set -> void
+Fathom.FathomLogSink
+Fathom.FathomLogSink.FathomLogSink(string! name, Fathom.FathomSinkOptions! options, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null) -> void
+Fathom.FathomLogSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.FathomLoggingOptions
+Fathom.FathomLoggingOptions.Buffer.get -> Microsoft.Extensions.Logging.LogLevel?
+Fathom.FathomLoggingOptions.Buffer.set -> void
+Fathom.FathomLoggingOptions.FathomLoggingOptions() -> void
+Fathom.FathomLoggingOptions.Kinds.get -> System.Collections.Generic.IDictionary<string!, Microsoft.Extensions.Logging.LogLevel>!
+Fathom.FathomLoggingOptions.Level.get -> Microsoft.Extensions.Logging.LogLevel?
+Fathom.FathomLoggingOptions.Level.set -> void
+Fathom.FathomLoggingOptions.Providers.get -> System.Collections.Generic.IDictionary<string!, Microsoft.Extensions.Logging.LogLevel>!
+Fathom.FathomMibServiceCollectionExtensions
+Fathom.FathomPolicyAddOptions
+Fathom.FathomPolicyAddOptions.FathomPolicyAddOptions() -> void
+Fathom.FathomPolicyAddOptions.Tags.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.FathomPolicyAddOptions.Variables.get -> System.Collections.Generic.IList<Fathom.SnmpVariableOptions!>!
+Fathom.FathomPolicyEffect
+Fathom.FathomPolicyEffect.Append = 1 -> Fathom.FathomPolicyEffect
+Fathom.FathomPolicyEffect.Audit = 3 -> Fathom.FathomPolicyEffect
+Fathom.FathomPolicyEffect.Deny = 2 -> Fathom.FathomPolicyEffect
+Fathom.FathomPolicyEffect.Modify = 0 -> Fathom.FathomPolicyEffect
+Fathom.FathomPolicyLogOptions
+Fathom.FathomPolicyLogOptions.FathomPolicyLogOptions() -> void
+Fathom.FathomPolicyLogOptions.Level.get -> Microsoft.Extensions.Logging.LogLevel
+Fathom.FathomPolicyLogOptions.Level.set -> void
+Fathom.FathomPolicyLogOptions.Message.get -> string!
+Fathom.FathomPolicyLogOptions.Message.set -> void
+Fathom.FathomPolicyOptions
+Fathom.FathomPolicyOptions.Add.get -> Fathom.FathomPolicyAddOptions?
+Fathom.FathomPolicyOptions.Add.set -> void
+Fathom.FathomPolicyOptions.Effect.get -> Fathom.FathomPolicyEffect
+Fathom.FathomPolicyOptions.Effect.set -> void
+Fathom.FathomPolicyOptions.FathomPolicyOptions() -> void
+Fathom.FathomPolicyOptions.Holds.get -> System.TimeSpan?
+Fathom.FathomPolicyOptions.Holds.set -> void
+Fathom.FathomPolicyOptions.Log.get -> Fathom.FathomPolicyLogOptions?
+Fathom.FathomPolicyOptions.Log.set -> void
+Fathom.FathomPolicyOptions.Observed.get -> string?
+Fathom.FathomPolicyOptions.Observed.set -> void
+Fathom.FathomPolicyOptions.Set.get -> Fathom.FathomPolicySetOptions?
+Fathom.FathomPolicyOptions.Set.set -> void
+Fathom.FathomPolicyOptions.When.get -> string?
+Fathom.FathomPolicyOptions.When.set -> void
+Fathom.FathomPolicySetOptions
+Fathom.FathomPolicySetOptions.Breaker.get -> Fathom.FathomBreakerOptions?
+Fathom.FathomPolicySetOptions.Breaker.set -> void
+Fathom.FathomPolicySetOptions.Community.get -> string?
+Fathom.FathomPolicySetOptions.Community.set -> void
+Fathom.FathomPolicySetOptions.Deadline.get -> System.TimeSpan?
+Fathom.FathomPolicySetOptions.Deadline.set -> void
+Fathom.FathomPolicySetOptions.FathomPolicySetOptions() -> void
+Fathom.FathomPolicySetOptions.InFlight.get -> int?
+Fathom.FathomPolicySetOptions.InFlight.set -> void
+Fathom.FathomPolicySetOptions.Interval.get -> System.TimeSpan?
+Fathom.FathomPolicySetOptions.Interval.set -> void
+Fathom.FathomPolicySetOptions.MaxRepetitions.get -> int?
+Fathom.FathomPolicySetOptions.MaxRepetitions.set -> void
+Fathom.FathomPolicySetOptions.Rate.get -> double?
+Fathom.FathomPolicySetOptions.Rate.set -> void
+Fathom.FathomPolicySetOptions.Resilience.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomPolicySetOptions.Retries.get -> int?
+Fathom.FathomPolicySetOptions.Retries.set -> void
+Fathom.FathomPolicySetOptions.Stagger.get -> System.TimeSpan?
+Fathom.FathomPolicySetOptions.Stagger.set -> void
+Fathom.FathomPolicySetOptions.Timeout.get -> System.TimeSpan?
+Fathom.FathomPolicySetOptions.Timeout.set -> void
+Fathom.FathomPolicySetOptions.User.get -> string?
+Fathom.FathomPolicySetOptions.User.set -> void
+Fathom.FathomPolicySetOptions.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.FathomPolicySetOptions.Version.set -> void
+Fathom.FathomPollOverrides
+Fathom.FathomPollOverrides.<Clone>$() -> Fathom.FathomPollOverrides!
+Fathom.FathomPollOverrides.Deconstruct(out System.TimeSpan? Interval, out System.TimeSpan? Stagger) -> void
+Fathom.FathomPollOverrides.Equals(Fathom.FathomPollOverrides? other) -> bool
+Fathom.FathomPollOverrides.FathomPollOverrides(System.TimeSpan? Interval = null, System.TimeSpan? Stagger = null) -> void
+Fathom.FathomPollOverrides.Interval.get -> System.TimeSpan?
+Fathom.FathomPollOverrides.Interval.init -> void
+Fathom.FathomPollOverrides.Stagger.get -> System.TimeSpan?
+Fathom.FathomPollOverrides.Stagger.init -> void
+Fathom.FathomPredicates
+Fathom.FathomPull
+Fathom.FathomPull.<Clone>$() -> Fathom.FathomPull!
+Fathom.FathomPull.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! Objects, out System.TimeSpan? Interval) -> void
+Fathom.FathomPull.Equals(Fathom.FathomPull? other) -> bool
+Fathom.FathomPull.FathomPull(string! Name, System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! Objects, System.TimeSpan? Interval) -> void
+Fathom.FathomPull.Interval.get -> System.TimeSpan?
+Fathom.FathomPull.Interval.init -> void
+Fathom.FathomPull.Name.get -> string!
+Fathom.FathomPull.Name.init -> void
+Fathom.FathomPull.Objects.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>!
+Fathom.FathomPull.Objects.init -> void
+Fathom.FathomScopeOptions
+Fathom.FathomScopeOptions.Discover.get -> Fathom.FathomDiscoverOptions?
+Fathom.FathomScopeOptions.Discover.set -> void
+Fathom.FathomScopeOptions.FathomScopeOptions() -> void
+Fathom.FathomScopeOptions.Name.get -> string?
+Fathom.FathomScopeOptions.Name.set -> void
+Fathom.FathomScopeOptions.Scopes.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomScopeOptions!>!
+Fathom.FathomScopeOptions.Targets.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpTargetOptions!>!
+Fathom.FathomSecretReference
+Fathom.FathomSecretReference.<Clone>$() -> Fathom.FathomSecretReference!
+Fathom.FathomSecretReference.Deconstruct(out string! Store, out string! Path) -> void
+Fathom.FathomSecretReference.Equals(Fathom.FathomSecretReference? other) -> bool
+Fathom.FathomSecretReference.FathomSecretReference(string! Store, string! Path) -> void
+Fathom.FathomSecretReference.Key.get -> string!
+Fathom.FathomSecretReference.Path.get -> string!
+Fathom.FathomSecretReference.Path.init -> void
+Fathom.FathomSecretReference.Store.get -> string!
+Fathom.FathomSecretReference.Store.init -> void
+Fathom.FathomSecretStore
+Fathom.FathomSecretStore.<Clone>$() -> Fathom.FathomSecretStore!
+Fathom.FathomSecretStore.Deconstruct(out string! Name, out System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, out System.Collections.Generic.IReadOnlyCollection<string!>! Keys) -> void
+Fathom.FathomSecretStore.Equals(Fathom.FathomSecretStore? other) -> bool
+Fathom.FathomSecretStore.FathomSecretStore(string! Name, System.Collections.Generic.IReadOnlyDictionary<string!, string!>! Settings, System.Collections.Generic.IReadOnlyCollection<string!>! Keys) -> void
+Fathom.FathomSecretStore.Keys.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Fathom.FathomSecretStore.Keys.init -> void
+Fathom.FathomSecretStore.Name.get -> string!
+Fathom.FathomSecretStore.Name.init -> void
+Fathom.FathomSecretStore.Required(string! setting) -> string!
+Fathom.FathomSecretStore.Settings.get -> System.Collections.Generic.IReadOnlyDictionary<string!, string!>!
+Fathom.FathomSecretStore.Settings.init -> void
+Fathom.FathomSecretStoreKind
+Fathom.FathomSecretStoreKind.<Clone>$() -> Fathom.FathomSecretStoreKind!
+Fathom.FathomSecretStoreKind.Add.get -> System.Action<Microsoft.Extensions.Configuration.IConfigurationBuilder!, Fathom.FathomSecretStore!>!
+Fathom.FathomSecretStoreKind.Add.init -> void
+Fathom.FathomSecretStoreKind.Deconstruct(out string! Kind, out System.Action<Microsoft.Extensions.Configuration.IConfigurationBuilder!, Fathom.FathomSecretStore!>! Add) -> void
+Fathom.FathomSecretStoreKind.Equals(Fathom.FathomSecretStoreKind? other) -> bool
+Fathom.FathomSecretStoreKind.FathomSecretStoreKind(string! Kind, System.Action<Microsoft.Extensions.Configuration.IConfigurationBuilder!, Fathom.FathomSecretStore!>! Add) -> void
+Fathom.FathomSecretStoreKind.Kind.get -> string!
+Fathom.FathomSecretStoreKind.Kind.init -> void
+Fathom.FathomSecretStoreOptions
+Fathom.FathomSecretStoreOptions.Allow.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomSecretStoreOptions.Allows(string! path) -> bool
+Fathom.FathomSecretStoreOptions.FathomSecretStoreOptions() -> void
+Fathom.FathomSecretStoreOptions.Kind.get -> string!
+Fathom.FathomSecretStoreOptions.Kind.set -> void
+Fathom.FathomSecretStoreOptions.Refresh.get -> System.TimeSpan?
+Fathom.FathomSecretStoreOptions.Refresh.set -> void
+Fathom.FathomSecretStoreOptions.Settings.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.FathomSecretStoreServiceCollectionExtensions
+Fathom.FathomSectionAttribute
+Fathom.FathomSectionAttribute.FathomSectionAttribute(string! name) -> void
+Fathom.FathomSectionAttribute.Name.get -> string!
+Fathom.FathomSectionServiceCollectionExtensions
+Fathom.FathomSinkKind
+Fathom.FathomSinkKind.<Clone>$() -> Fathom.FathomSinkKind!
+Fathom.FathomSinkKind.Create.get -> System.Func<System.IServiceProvider!, string!, Fathom.FathomSinkOptions!, Fathom.IFathomSink!>!
+Fathom.FathomSinkKind.Create.init -> void
+Fathom.FathomSinkKind.Deconstruct(out string! Kind, out System.Func<System.IServiceProvider!, string!, Fathom.FathomSinkOptions!, Fathom.IFathomSink!>! Create) -> void
+Fathom.FathomSinkKind.Equals(Fathom.FathomSinkKind? other) -> bool
+Fathom.FathomSinkKind.FathomSinkKind(string! Kind, System.Func<System.IServiceProvider!, string!, Fathom.FathomSinkOptions!, Fathom.IFathomSink!>! Create) -> void
+Fathom.FathomSinkKind.Kind.get -> string!
+Fathom.FathomSinkKind.Kind.init -> void
+Fathom.FathomSinkOptions
+Fathom.FathomSinkOptions.Buffer.get -> int?
+Fathom.FathomSinkOptions.Buffer.set -> void
+Fathom.FathomSinkOptions.FathomSinkOptions() -> void
+Fathom.FathomSinkOptions.Kind.get -> string!
+Fathom.FathomSinkOptions.Kind.set -> void
+Fathom.FathomSinkOptions.Settings.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.FathomSinkOptions.Where.get -> string?
+Fathom.FathomSinkOptions.Where.set -> void
+Fathom.FathomSinkServiceCollectionExtensions
+Fathom.FathomTelemetryOptions
+Fathom.FathomTelemetryOptions.FathomTelemetryOptions() -> void
+Fathom.FathomTelemetryOptions.PerDevice.get -> bool
+Fathom.FathomTelemetryOptions.PerDevice.set -> void
+Fathom.FathomWatchOptions
+Fathom.FathomWatchOptions.FathomWatchOptions() -> void
+Fathom.FathomWatchOptions.Rules.get -> System.Collections.Generic.IList<Fathom.FathomLogRuleOptions!>!
+Fathom.FathomWatchOptions.Sinks.get -> System.Collections.Generic.IList<string!>!
+Fathom.FathomWatchOptions.Where.get -> string?
+Fathom.FathomWatchOptions.Where.set -> void
+Fathom.IFathomLevelWords
+Fathom.IFathomLevelWords.Exempt.get -> System.Collections.Generic.IList<string!>!
+Fathom.IFathomLevelWords.Interval.get -> System.TimeSpan?
+Fathom.IFathomLevelWords.Interval.set -> void
+Fathom.IFathomLevelWords.Logging.get -> Fathom.FathomLoggingOptions?
+Fathom.IFathomLevelWords.Logging.set -> void
+Fathom.IFathomLevelWords.Policies.get -> System.Collections.Generic.IList<string!>!
+Fathom.IFathomLevelWords.Stagger.get -> System.TimeSpan?
+Fathom.IFathomLevelWords.Stagger.set -> void
+Fathom.IFathomLevelWords.Variables.get -> System.Collections.Generic.IList<Fathom.SnmpVariableOptions!>!
+Fathom.IFathomScopeWords
+Fathom.IFathomScopeWords.Discover.get -> Fathom.FathomDiscoverOptions?
+Fathom.IFathomScopeWords.Discover.set -> void
+Fathom.IFathomScopeWords.Name.get -> string?
+Fathom.IFathomScopeWords.Name.set -> void
+Fathom.IFathomScopeWords.Scopes.get -> System.Collections.Generic.IDictionary<string!, Fathom.FathomScopeOptions!>!
+Fathom.IFathomScopeWords.Targets.get -> System.Collections.Generic.IDictionary<string!, Fathom.SnmpTargetOptions!>!
+Fathom.IFathomSink
+Fathom.IFathomSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.IFathomSinkKind
+Fathom.IFathomSinkKind.Kind.get -> string!
+Fathom.ISnmpAgentBuilder
+Fathom.ISnmpAgentBuilder.Name.get -> string!
+Fathom.ISnmpAgentBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Fathom.ISnmpAgentHostFactory
+Fathom.ISnmpAgentHostFactory.Create(string! name) -> Fathom.ISnmpListener!
+Fathom.ISnmpBuilder
+Fathom.ISnmpBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Fathom.ISnmpNotificationReceiverBuilder
+Fathom.ISnmpNotificationReceiverBuilder.Name.get -> string!
+Fathom.ISnmpNotificationReceiverBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Fathom.ISnmpNotificationReceiverFactory
+Fathom.ISnmpNotificationReceiverFactory.Create(string! name) -> Fathom.ISnmpNotificationReceiver!
+Fathom.ISnmpReachWords
+Fathom.ISnmpReachWords.Community.get -> string?
+Fathom.ISnmpReachWords.Community.set -> void
+Fathom.ISnmpReachWords.Resilience.get -> System.Collections.Generic.IList<string!>!
+Fathom.ISnmpReachWords.User.get -> string?
+Fathom.ISnmpReachWords.User.set -> void
+Fathom.ISnmpReachWords.Version.get -> Fathom.Snmp.SnmpVersion?
+Fathom.ISnmpReachWords.Version.set -> void
+Fathom.ISnmpTargetBuilder
+Fathom.ISnmpTargetBuilder.Name.get -> string!
+Fathom.ISnmpTargetBuilder.Services.get -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+Fathom.ISnmpWireWords
+Fathom.ISnmpWireWords.Breaker.get -> Fathom.FathomBreakerOptions?
+Fathom.ISnmpWireWords.Breaker.set -> void
+Fathom.ISnmpWireWords.Deadline.get -> System.TimeSpan?
+Fathom.ISnmpWireWords.Deadline.set -> void
+Fathom.ISnmpWireWords.InFlight.get -> int?
+Fathom.ISnmpWireWords.InFlight.set -> void
+Fathom.ISnmpWireWords.MaxRepetitions.get -> int?
+Fathom.ISnmpWireWords.MaxRepetitions.set -> void
+Fathom.ISnmpWireWords.Rate.get -> double?
+Fathom.ISnmpWireWords.Rate.set -> void
+Fathom.ISnmpWireWords.Retries.get -> int?
+Fathom.ISnmpWireWords.Retries.set -> void
+Fathom.ISnmpWireWords.Timeout.get -> System.TimeSpan?
+Fathom.ISnmpWireWords.Timeout.set -> void
+Fathom.MibTypesSource
+Fathom.MibTypesSource.Current.get -> Fathom.MibTypes!
+Fathom.MibTypesSource.Dispose() -> void
+Fathom.MibTypesSource.Generation.get -> int
+Fathom.MibTypesSource.GetReloadToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Fathom.MibTypesSource.MibTypesSource(Microsoft.Extensions.Options.IOptionsMonitor<Fathom.FathomConfig!>! options, Fathom.SnmpMibSource! names, Fathom.IMibAssemblyCompiler? compiler = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null) -> void
+Fathom.SnmpAgentBuilderExtensions
+Fathom.SnmpAgentOptions
+Fathom.SnmpAgentOptions.Bind.get -> string!
+Fathom.SnmpAgentOptions.Bind.set -> void
+Fathom.SnmpAgentOptions.Communities.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.SnmpAgentOptions.Community.get -> string?
+Fathom.SnmpAgentOptions.Community.set -> void
+Fathom.SnmpAgentOptions.Concurrency.get -> int?
+Fathom.SnmpAgentOptions.Concurrency.set -> void
+Fathom.SnmpAgentOptions.EngineId.get -> string?
+Fathom.SnmpAgentOptions.EngineId.set -> void
+Fathom.SnmpAgentOptions.EngineIdFile.get -> string?
+Fathom.SnmpAgentOptions.EngineIdFile.set -> void
+Fathom.SnmpAgentOptions.Enterprise.get -> uint?
+Fathom.SnmpAgentOptions.Enterprise.set -> void
+Fathom.SnmpAgentOptions.SecurityLevel.get -> Fathom.Snmp.SnmpSecurityLevel?
+Fathom.SnmpAgentOptions.SecurityLevel.set -> void
+Fathom.SnmpAgentOptions.Serves.get -> string?
+Fathom.SnmpAgentOptions.Serves.set -> void
+Fathom.SnmpAgentOptions.SnmpAgentOptions() -> void
+Fathom.SnmpAgentOptions.WriteCommunities.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.SnmpAgentOptions.WriteCommunity.get -> string?
+Fathom.SnmpAgentOptions.WriteCommunity.set -> void
+Fathom.SnmpAgentOptions.WriteUsers.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpBuilderExtensions
+Fathom.SnmpChannelOptions
+Fathom.SnmpChannelOptions.Breaker.get -> Fathom.FathomBreakerOptions?
+Fathom.SnmpChannelOptions.Breaker.set -> void
+Fathom.SnmpChannelOptions.Deadline.get -> System.TimeSpan?
+Fathom.SnmpChannelOptions.Deadline.set -> void
+Fathom.SnmpChannelOptions.InFlight.get -> int?
+Fathom.SnmpChannelOptions.InFlight.set -> void
+Fathom.SnmpChannelOptions.MaxRepetitions.get -> int?
+Fathom.SnmpChannelOptions.MaxRepetitions.set -> void
+Fathom.SnmpChannelOptions.Port.get -> int?
+Fathom.SnmpChannelOptions.Port.set -> void
+Fathom.SnmpChannelOptions.Rate.get -> double?
+Fathom.SnmpChannelOptions.Rate.set -> void
+Fathom.SnmpChannelOptions.Retries.get -> int?
+Fathom.SnmpChannelOptions.Retries.set -> void
+Fathom.SnmpChannelOptions.SnmpChannelOptions() -> void
+Fathom.SnmpChannelOptions.Timeout.get -> System.TimeSpan?
+Fathom.SnmpChannelOptions.Timeout.set -> void
+Fathom.SnmpGraphUsmUserStore
+Fathom.SnmpGraphUsmUserStore.GetUsers() -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.SnmpGraphUsmUserStore.SnmpGraphUsmUserStore(Microsoft.Extensions.Options.IOptionsMonitor<Fathom.FathomConfig!>! options, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> void
+Fathom.SnmpIdentifyOptions
+Fathom.SnmpIdentifyOptions.Every.get -> System.TimeSpan?
+Fathom.SnmpIdentifyOptions.Every.set -> void
+Fathom.SnmpIdentifyOptions.Hops.get -> int
+Fathom.SnmpIdentifyOptions.Hops.set -> void
+Fathom.SnmpIdentifyOptions.SnmpIdentifyOptions() -> void
+Fathom.SnmpMibSource
+Fathom.SnmpMibSource.Current.get -> Fathom.SnmpMib!
+Fathom.SnmpMibSource.Dispose() -> void
+Fathom.SnmpMibSource.Generation.get -> int
+Fathom.SnmpMibSource.GetReloadToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Fathom.SnmpMibSource.Reload() -> void
+Fathom.SnmpMibSource.SnmpMibSource(Microsoft.Extensions.Options.IOptionsMonitor<Fathom.FathomConfig!>! options, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, System.TimeProvider? clock = null) -> void
+Fathom.SnmpReceiverOptions
+Fathom.SnmpReceiverOptions.Bind.get -> string!
+Fathom.SnmpReceiverOptions.Bind.set -> void
+Fathom.SnmpReceiverOptions.Buffer.get -> int?
+Fathom.SnmpReceiverOptions.Buffer.set -> void
+Fathom.SnmpReceiverOptions.EngineId.get -> string?
+Fathom.SnmpReceiverOptions.EngineId.set -> void
+Fathom.SnmpReceiverOptions.EngineIdFile.get -> string?
+Fathom.SnmpReceiverOptions.EngineIdFile.set -> void
+Fathom.SnmpReceiverOptions.Enterprise.get -> uint?
+Fathom.SnmpReceiverOptions.Enterprise.set -> void
+Fathom.SnmpReceiverOptions.SnmpReceiverOptions() -> void
+Fathom.SnmpReceiverOptions.WhenFull.get -> System.Threading.Channels.BoundedChannelFullMode
+Fathom.SnmpReceiverOptions.WhenFull.set -> void
+Fathom.SnmpSecurityOptions
+Fathom.SnmpSecurityOptions.SnmpSecurityOptions() -> void
+Fathom.SnmpSecurityOptions.ToUsers(Fathom.Snmp.IFathomSecretProtector? secrets = null) -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!
+Fathom.SnmpSecurityOptions.Users.get -> System.Collections.Generic.IList<Fathom.SnmpUserOptions!>!
+Fathom.SnmpServiceCollectionExtensions
+Fathom.SnmpTargetBuilderExtensions
+Fathom.SnmpTargetOptions
+Fathom.SnmpTargetOptions.Address.get -> string!
+Fathom.SnmpTargetOptions.Address.set -> void
+Fathom.SnmpTargetOptions.Channel.get -> Fathom.SnmpChannelOptions?
+Fathom.SnmpTargetOptions.Channel.set -> void
+Fathom.SnmpTargetOptions.Name.get -> string?
+Fathom.SnmpTargetOptions.Name.set -> void
+Fathom.SnmpTargetOptions.SnmpTargetOptions() -> void
+Fathom.SnmpTargetOptions.Tags.get -> System.Collections.Generic.IDictionary<string!, string!>!
+Fathom.SnmpUserOptions
+Fathom.SnmpUserOptions.Auth.get -> Fathom.Snmp.AuthProtocol
+Fathom.SnmpUserOptions.Auth.set -> void
+Fathom.SnmpUserOptions.AuthKey.get -> string?
+Fathom.SnmpUserOptions.AuthKey.set -> void
+Fathom.SnmpUserOptions.AuthPassword.get -> string?
+Fathom.SnmpUserOptions.AuthPassword.set -> void
+Fathom.SnmpUserOptions.Name.get -> string!
+Fathom.SnmpUserOptions.Name.set -> void
+Fathom.SnmpUserOptions.Priv.get -> Fathom.Snmp.PrivProtocol
+Fathom.SnmpUserOptions.Priv.set -> void
+Fathom.SnmpUserOptions.PrivKey.get -> string?
+Fathom.SnmpUserOptions.PrivKey.set -> void
+Fathom.SnmpUserOptions.PrivPassword.get -> string?
+Fathom.SnmpUserOptions.PrivPassword.set -> void
+Fathom.SnmpUserOptions.SnmpUserOptions() -> void
+Fathom.SnmpVariableOptions
+Fathom.SnmpVariableOptions.Exempt.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpVariableOptions.Interval.get -> System.TimeSpan?
+Fathom.SnmpVariableOptions.Interval.set -> void
+Fathom.SnmpVariableOptions.Logging.get -> Fathom.FathomLoggingOptions?
+Fathom.SnmpVariableOptions.Logging.set -> void
+Fathom.SnmpVariableOptions.Name.get -> string?
+Fathom.SnmpVariableOptions.Name.set -> void
+Fathom.SnmpVariableOptions.Objects.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpVariableOptions.Policies.get -> System.Collections.Generic.IList<string!>!
+Fathom.SnmpVariableOptions.SnmpVariableOptions() -> void
+Fathom.SnmpVariableOptions.Stagger.get -> System.TimeSpan?
+Fathom.SnmpVariableOptions.Stagger.set -> void
+const Fathom.FathomConfig.DefaultEnvironment = "default" -> string!
+const Fathom.FathomConfig.Section = "Fathom" -> string!
+const Fathom.FathomDiscoverOptions.NeighborScheme = "lldp://" -> string!
+const Fathom.FathomLogKind.Polls = "Polls" -> string!
+const Fathom.FathomLogKind.Reads = "Reads" -> string!
+const Fathom.FathomLogKind.Rules = "Rules" -> string!
+const Fathom.FathomLogKind.Wire = "Wire" -> string!
+const Fathom.FathomPredicates.MaxTextDepth = 32 -> int
+const Fathom.FathomPredicates.MaxTextLength = 2048 -> int
+override Fathom.FathomConfigJson.GetTypeInfo(System.Type! type) -> System.Text.Json.Serialization.Metadata.JsonTypeInfo?
+override Fathom.FathomInForce.Equals(object? obj) -> bool
+override Fathom.FathomInForce.GetHashCode() -> int
+override Fathom.FathomInForce.ToString() -> string!
+override Fathom.FathomLogRule.Equals(object? obj) -> bool
+override Fathom.FathomLogRule.GetHashCode() -> int
+override Fathom.FathomLogRule.ToString() -> string!
+override Fathom.FathomPollOverrides.Equals(object? obj) -> bool
+override Fathom.FathomPollOverrides.GetHashCode() -> int
+override Fathom.FathomPollOverrides.ToString() -> string!
+override Fathom.FathomPull.Equals(object? obj) -> bool
+override Fathom.FathomPull.GetHashCode() -> int
+override Fathom.FathomPull.ToString() -> string!
+override Fathom.FathomSecretReference.Equals(object? obj) -> bool
+override Fathom.FathomSecretReference.GetHashCode() -> int
+override Fathom.FathomSecretReference.ToString() -> string!
+override Fathom.FathomSecretStore.Equals(object? obj) -> bool
+override Fathom.FathomSecretStore.GetHashCode() -> int
+override Fathom.FathomSecretStore.ToString() -> string!
+override Fathom.FathomSecretStoreKind.Equals(object? obj) -> bool
+override Fathom.FathomSecretStoreKind.GetHashCode() -> int
+override Fathom.FathomSecretStoreKind.ToString() -> string!
+override Fathom.FathomSinkKind.Equals(object? obj) -> bool
+override Fathom.FathomSinkKind.GetHashCode() -> int
+override Fathom.FathomSinkKind.ToString() -> string!
+override Fathom.SnmpTargetOptions.ToString() -> string!
+static Fathom.FathomApiOptions.DefaultWritableSections.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Fathom.FathomConfig.Bind(Microsoft.Extensions.Configuration.IConfiguration! section) -> Fathom.FathomConfig!
+static Fathom.FathomConfig.Bind(System.Collections.IDictionary! configuration) -> Fathom.FathomConfig!
+static Fathom.FathomConfig.Declared(Fathom.FathomConfig! options, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>!
+static Fathom.FathomConfig.Declared(Microsoft.Extensions.Configuration.IConfiguration! section, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>!
+static Fathom.FathomConfig.Settled(Fathom.FathomConfig! options, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> System.Collections.Generic.IEnumerable<(Fathom.Snmp.SnmpTarget! Target, Fathom.FathomTargetResilience! Resilience)>!
+static Fathom.FathomConfig.ToConfiguration(System.Collections.IDictionary! configuration) -> Microsoft.Extensions.Configuration.IConfiguration!
+static Fathom.FathomConfig.ToDictionary(Fathom.FathomConfig! configuration) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+static Fathom.FathomConfig.ToJson(Fathom.FathomConfig! configuration) -> string!
+static Fathom.FathomConfig.ToRedactedDictionary(Fathom.FathomConfig! configuration) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+static Fathom.FathomConfig.ToRedactedDictionary(Fathom.FathomConfig! configuration, Microsoft.Extensions.Compliance.Redaction.Redactor! redactor) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+static Fathom.FathomConfig.ToRedactedJson(Fathom.FathomConfig! configuration) -> string!
+static Fathom.FathomConfigExtensions.Add(this System.Collections.Generic.IDictionary<string!, Fathom.SnmpTargetOptions!>! targets, string! name, string! address) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.Add<T>(this System.Collections.Generic.IDictionary<string!, T!>! section, string! name) -> T!
+static Fathom.FathomConfigExtensions.Add<T>(this System.Collections.Generic.IDictionary<string!, T!>! section, string! name, System.Action<T!>! configure) -> System.Collections.Generic.IDictionary<string!, T!>!
+static Fathom.FathomConfigExtensions.AddUser(this Fathom.FathomConfig! configuration, string! name, Fathom.Snmp.AuthProtocol auth = Fathom.Snmp.AuthProtocol.None, string? authPassword = null, Fathom.Snmp.PrivProtocol priv = Fathom.Snmp.PrivProtocol.None, string? privPassword = null) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Agent(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.SnmpAgentOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Append(this Fathom.FathomPolicyOptions! policy, System.Action<Fathom.FathomPolicyAddOptions!>! add) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Assign(this Fathom.SnmpTargetOptions! target, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.Assign(this Fathom.SnmpVariableOptions! variable, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.Assign<T>(this T! words, params System.Collections.Generic.IEnumerable<string!>! policies) -> T!
+static Fathom.FathomConfigExtensions.Audit(this Fathom.FathomPolicyOptions! policy, string! message, Microsoft.Extensions.Logging.LogLevel level = Microsoft.Extensions.Logging.LogLevel.Information) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Deny(this Fathom.FathomPolicyOptions! policy) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Discover<T>(this T! words, string! service, System.Action<Fathom.FathomDiscoverOptions!>? configure = null) -> T!
+static Fathom.FathomConfigExtensions.Environment(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomEnvironmentOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Exempt(this Fathom.SnmpTargetOptions! target, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.Exempt(this Fathom.SnmpVariableOptions! variable, params System.Collections.Generic.IEnumerable<string!>! policies) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.Exempt<T>(this T! words, params System.Collections.Generic.IEnumerable<string!>! policies) -> T!
+static Fathom.FathomConfigExtensions.Modify(this Fathom.FathomPolicyOptions! policy, System.Action<Fathom.FathomPolicySetOptions!>! set) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Observing(this Fathom.FathomPolicyOptions! policy, System.Func<Fathom.SnmpVariableSample!, bool>! condition) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Observing(this Fathom.FathomPolicyOptions! policy, string! condition) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Policy(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomPolicyOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Receiver(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.SnmpReceiverOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Resilience(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomResilienceOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Rule(this Fathom.FathomWatchOptions! watch, string! when, Microsoft.Extensions.Logging.LogLevel level, string! message, System.TimeSpan? held = null, System.TimeSpan? repeat = null) -> Fathom.FathomWatchOptions!
+static Fathom.FathomConfigExtensions.Scope<T>(this T! words, string! name, System.Action<Fathom.FathomScopeOptions!>! configure) -> T!
+static Fathom.FathomConfigExtensions.SecretStore(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomSecretStoreOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Sink(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomSinkOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Strategies(this Fathom.FathomResilienceOptions! resilience, System.Action<Polly.ResiliencePipelineBuilder!>! strategies) -> Fathom.FathomResilienceOptions!
+static Fathom.FathomConfigExtensions.Target(this Fathom.FathomConfig! configuration, string! name, string! address, System.Action<Fathom.SnmpTargetOptions!>? configure = null) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Target<T>(this T! words, string! name, string! address, System.Action<Fathom.SnmpTargetOptions!>? configure = null) -> T!
+static Fathom.FathomConfigExtensions.Variable(this Fathom.FathomPolicyAddOptions! add, string! object, System.Action<Fathom.SnmpVariableOptions!>? configure = null) -> Fathom.FathomPolicyAddOptions!
+static Fathom.FathomConfigExtensions.Variable(this Fathom.SnmpTargetOptions! target, string! object, System.Action<Fathom.SnmpVariableOptions!>? configure = null) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.Variable<T>(this T! words, string! object, System.Action<Fathom.SnmpVariableOptions!>? configure = null) -> T!
+static Fathom.FathomConfigExtensions.Watch(this Fathom.FathomConfig! configuration, string! name, System.Action<Fathom.FathomWatchOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.Where(this Fathom.FathomPolicyOptions! policy, System.Func<Fathom.Snmp.SnmpTarget!, bool>! condition) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Where(this Fathom.FathomPolicyOptions! policy, string! condition) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.Where(this Fathom.FathomSinkOptions! sink, string! predicate) -> Fathom.FathomSinkOptions!
+static Fathom.FathomConfigExtensions.Where(this Fathom.FathomWatchOptions! watch, System.Func<Fathom.SnmpVariableSample!, bool>! predicate) -> Fathom.FathomWatchOptions!
+static Fathom.FathomConfigExtensions.Where(this Fathom.FathomWatchOptions! watch, string! predicate) -> Fathom.FathomWatchOptions!
+static Fathom.FathomConfigExtensions.WithAllowed(this Fathom.FathomSecretStoreOptions! store, params System.Collections.Generic.IEnumerable<string!>! patterns) -> Fathom.FathomSecretStoreOptions!
+static Fathom.FathomConfigExtensions.WithApi(this Fathom.FathomConfig! configuration, System.Action<Fathom.FathomApiOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithBind(this Fathom.SnmpAgentOptions! agent, string! bind) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithBind(this Fathom.SnmpReceiverOptions! receiver, string! bind) -> Fathom.SnmpReceiverOptions!
+static Fathom.FathomConfigExtensions.WithBreaker<T>(this T! words, System.Action<Fathom.FathomBreakerOptions!>? configure = null) -> T!
+static Fathom.FathomConfigExtensions.WithBuffer(this Fathom.FathomLoggingOptions! logging, Microsoft.Extensions.Logging.LogLevel level) -> Fathom.FathomLoggingOptions!
+static Fathom.FathomConfigExtensions.WithBuffer(this Fathom.FathomSinkOptions! sink, int samples) -> Fathom.FathomSinkOptions!
+static Fathom.FathomConfigExtensions.WithBuffer(this Fathom.SnmpReceiverOptions! receiver, int capacity, System.Threading.Channels.BoundedChannelFullMode whenFull = System.Threading.Channels.BoundedChannelFullMode.Wait) -> Fathom.SnmpReceiverOptions!
+static Fathom.FathomConfigExtensions.WithChannel(this Fathom.SnmpTargetOptions! target, System.Action<Fathom.SnmpChannelOptions!>! configure) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithCommunity(this Fathom.FathomDiscoverOptions! discover, string! community) -> Fathom.FathomDiscoverOptions!
+static Fathom.FathomConfigExtensions.WithCommunity(this Fathom.SnmpAgentOptions! agent, string! community) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithCommunity(this Fathom.SnmpTargetOptions! target, string! community) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithCommunity<T>(this T! words, string! community) -> T!
+static Fathom.FathomConfigExtensions.WithConcurrency(this Fathom.SnmpAgentOptions! agent, int concurrency) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithDeadline<T>(this T! words, System.TimeSpan deadline) -> T!
+static Fathom.FathomConfigExtensions.WithEngineId(this Fathom.SnmpAgentOptions! agent, string! engineId) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithExchange(this Fathom.FathomConfig! configuration, System.Action<Fathom.SnmpExchangeOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithExchange(this Fathom.FathomEnvironmentOptions! environment, System.Action<Fathom.SnmpExchangeOptions!>! configure) -> Fathom.FathomEnvironmentOptions!
+static Fathom.FathomConfigExtensions.WithHolds(this Fathom.FathomPolicyOptions! policy, System.TimeSpan holds) -> Fathom.FathomPolicyOptions!
+static Fathom.FathomConfigExtensions.WithIdentify(this Fathom.FathomConfig! configuration, System.TimeSpan? every = null, int hops = 1) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithInFlight<T>(this T! words, int inFlight) -> T!
+static Fathom.FathomConfigExtensions.WithInterval(this Fathom.FathomPolicySetOptions! set, System.TimeSpan interval) -> Fathom.FathomPolicySetOptions!
+static Fathom.FathomConfigExtensions.WithInterval(this Fathom.SnmpTargetOptions! target, System.TimeSpan interval) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithInterval(this Fathom.SnmpVariableOptions! variable, System.TimeSpan interval) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.WithInterval<T>(this T! words, System.TimeSpan interval) -> T!
+static Fathom.FathomConfigExtensions.WithKind(this Fathom.FathomLoggingOptions! logging, string! kind, Microsoft.Extensions.Logging.LogLevel level) -> Fathom.FathomLoggingOptions!
+static Fathom.FathomConfigExtensions.WithKind(this Fathom.FathomSecretStoreOptions! store, string! kind) -> Fathom.FathomSecretStoreOptions!
+static Fathom.FathomConfigExtensions.WithKind(this Fathom.FathomSinkOptions! sink, string! kind) -> Fathom.FathomSinkOptions!
+static Fathom.FathomConfigExtensions.WithLevel(this Fathom.FathomLoggingOptions! logging, Microsoft.Extensions.Logging.LogLevel level) -> Fathom.FathomLoggingOptions!
+static Fathom.FathomConfigExtensions.WithLogging(this Fathom.FathomConfig! configuration, System.Action<Fathom.FathomLoggingOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithLogging(this Fathom.SnmpTargetOptions! target, System.Action<Fathom.FathomLoggingOptions!>! configure) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithLogging(this Fathom.SnmpVariableOptions! variable, System.Action<Fathom.FathomLoggingOptions!>! configure) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.WithLogging<T>(this T! words, System.Action<Fathom.FathomLoggingOptions!>! configure) -> T!
+static Fathom.FathomConfigExtensions.WithMaxRepetitions<T>(this T! words, int maxRepetitions) -> T!
+static Fathom.FathomConfigExtensions.WithMibs(this Fathom.FathomConfig! configuration, System.Action<Fathom.SnmpMibOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithName<T>(this T! words, string! name) -> T!
+static Fathom.FathomConfigExtensions.WithNetworkCommunity(this Fathom.SnmpAgentOptions! agent, string! network, string! community) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithNetworkWriteCommunity(this Fathom.SnmpAgentOptions! agent, string! network, string! community) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithNetworks(this Fathom.FathomDiscoverOptions! discover, params System.Collections.Generic.IEnumerable<string!>! networks) -> Fathom.FathomDiscoverOptions!
+static Fathom.FathomConfigExtensions.WithObjects(this Fathom.SnmpVariableOptions! variable, params System.Collections.Generic.IEnumerable<string!>! objects) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.WithPort(this Fathom.SnmpChannelOptions! channel, int port) -> Fathom.SnmpChannelOptions!
+static Fathom.FathomConfigExtensions.WithProvider(this Fathom.FathomLoggingOptions! logging, string! alias, Microsoft.Extensions.Logging.LogLevel level) -> Fathom.FathomLoggingOptions!
+static Fathom.FathomConfigExtensions.WithRate<T>(this T! words, double perSecond) -> T!
+static Fathom.FathomConfigExtensions.WithRefresh(this Fathom.FathomSecretStoreOptions! store, System.TimeSpan every) -> Fathom.FathomSecretStoreOptions!
+static Fathom.FathomConfigExtensions.WithResilience<T>(this T! words, params string![]! names) -> T!
+static Fathom.FathomConfigExtensions.WithRetries<T>(this T! words, int retries) -> T!
+static Fathom.FathomConfigExtensions.WithSecurity(this Fathom.FathomConfig! configuration, System.Action<Fathom.SnmpSecurityOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithServes(this Fathom.SnmpAgentOptions! agent, string! path) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithSetting(this Fathom.FathomSecretStoreOptions! store, string! key, string! value) -> Fathom.FathomSecretStoreOptions!
+static Fathom.FathomConfigExtensions.WithSetting(this Fathom.FathomSinkOptions! sink, string! key, bool value) -> Fathom.FathomSinkOptions!
+static Fathom.FathomConfigExtensions.WithSetting(this Fathom.FathomSinkOptions! sink, string! key, string! value) -> Fathom.FathomSinkOptions!
+static Fathom.FathomConfigExtensions.WithSinks(this Fathom.FathomWatchOptions! watch, params System.Collections.Generic.IEnumerable<string!>! sinks) -> Fathom.FathomWatchOptions!
+static Fathom.FathomConfigExtensions.WithStagger(this Fathom.FathomPolicySetOptions! set, System.TimeSpan stagger) -> Fathom.FathomPolicySetOptions!
+static Fathom.FathomConfigExtensions.WithStagger(this Fathom.SnmpTargetOptions! target, System.TimeSpan stagger) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithStagger(this Fathom.SnmpVariableOptions! variable, System.TimeSpan stagger) -> Fathom.SnmpVariableOptions!
+static Fathom.FathomConfigExtensions.WithStagger<T>(this T! words, System.TimeSpan stagger) -> T!
+static Fathom.FathomConfigExtensions.WithTags(this Fathom.FathomDiscoverOptions! discover, params System.Collections.Generic.IEnumerable<string!>! tags) -> Fathom.FathomDiscoverOptions!
+static Fathom.FathomConfigExtensions.WithTags(this Fathom.FathomPolicyAddOptions! add, params System.Collections.Generic.IEnumerable<string!>! tags) -> Fathom.FathomPolicyAddOptions!
+static Fathom.FathomConfigExtensions.WithTags(this Fathom.SnmpTargetOptions! target, params System.Collections.Generic.IEnumerable<string!>! tags) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithTelemetry(this Fathom.FathomConfig! configuration, System.Action<Fathom.FathomTelemetryOptions!>! configure) -> Fathom.FathomConfig!
+static Fathom.FathomConfigExtensions.WithTimeout<T>(this T! words, System.TimeSpan timeout) -> T!
+static Fathom.FathomConfigExtensions.WithUser(this Fathom.FathomDiscoverOptions! discover, string! user) -> Fathom.FathomDiscoverOptions!
+static Fathom.FathomConfigExtensions.WithUser(this Fathom.SnmpTargetOptions! target, string! user) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithUser<T>(this T! words, string! user) -> T!
+static Fathom.FathomConfigExtensions.WithVersion(this Fathom.SnmpTargetOptions! target, Fathom.Snmp.SnmpVersion version) -> Fathom.SnmpTargetOptions!
+static Fathom.FathomConfigExtensions.WithVersion<T>(this T! words, Fathom.Snmp.SnmpVersion version) -> T!
+static Fathom.FathomConfigExtensions.WithWriteCommunity(this Fathom.SnmpAgentOptions! agent, string! community) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigExtensions.WithWriteUsers(this Fathom.SnmpAgentOptions! agent, params string![]! users) -> Fathom.SnmpAgentOptions!
+static Fathom.FathomConfigJson.Default.get -> Fathom.FathomConfigJson!
+static Fathom.FathomConfigSections.InOrder.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomConfigSection>!
+static Fathom.FathomConfigSections.Key(Fathom.FathomConfigSection section) -> string!
+static Fathom.FathomConfigSections.OptionsType(Fathom.FathomConfigSection section) -> System.Type!
+static Fathom.FathomDiscovery.Services(Fathom.FathomConfig! configuration) -> System.Collections.Generic.IEnumerable<string!>!
+static Fathom.FathomInForce.operator !=(Fathom.FathomInForce? left, Fathom.FathomInForce? right) -> bool
+static Fathom.FathomInForce.operator ==(Fathom.FathomInForce? left, Fathom.FathomInForce? right) -> bool
+static Fathom.FathomLogKind.All.get -> System.Collections.Generic.IReadOnlyList<string!>!
+static Fathom.FathomLogKind.Category(string! kind, string? path) -> string!
+static Fathom.FathomLogRule.Parse(string! when, Microsoft.Extensions.Logging.LogLevel level, string! message) -> Fathom.FathomLogRule!
+static Fathom.FathomLogRule.operator !=(Fathom.FathomLogRule? left, Fathom.FathomLogRule? right) -> bool
+static Fathom.FathomLogRule.operator ==(Fathom.FathomLogRule? left, Fathom.FathomLogRule? right) -> bool
+static Fathom.FathomLogSink.Kind.get -> string!
+static Fathom.FathomMibServiceCollectionExtensions.AddMibDirectory(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! directory) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomMibServiceCollectionExtensions.AddMibModule(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, string! text) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomMibServiceCollectionExtensions.AddMibModuleFile(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! path) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomMibServiceCollectionExtensions.AddSnmpMib(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomPollOverrides.operator !=(Fathom.FathomPollOverrides? left, Fathom.FathomPollOverrides? right) -> bool
+static Fathom.FathomPollOverrides.operator ==(Fathom.FathomPollOverrides? left, Fathom.FathomPollOverrides? right) -> bool
+static Fathom.FathomPredicates.Compile(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate) -> System.Func<Fathom.SnmpVariableSample!, bool>!
+static Fathom.FathomPredicates.Compile(string! predicate) -> System.Func<Fathom.SnmpVariableSample!, bool>!
+static Fathom.FathomPredicates.Parse(string! predicate) -> System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>!
+static Fathom.FathomPredicates.Project(string! selector) -> System.Func<Fathom.SnmpVariableSample!, object?>!
+static Fathom.FathomPull.operator !=(Fathom.FathomPull? left, Fathom.FathomPull? right) -> bool
+static Fathom.FathomPull.operator ==(Fathom.FathomPull? left, Fathom.FathomPull? right) -> bool
+static Fathom.FathomSecretReference.Is(string? value) -> bool
+static Fathom.FathomSecretReference.Parse(string! value) -> Fathom.FathomSecretReference!
+static Fathom.FathomSecretReference.operator !=(Fathom.FathomSecretReference? left, Fathom.FathomSecretReference? right) -> bool
+static Fathom.FathomSecretReference.operator ==(Fathom.FathomSecretReference? left, Fathom.FathomSecretReference? right) -> bool
+static Fathom.FathomSecretStore.operator !=(Fathom.FathomSecretStore? left, Fathom.FathomSecretStore? right) -> bool
+static Fathom.FathomSecretStore.operator ==(Fathom.FathomSecretStore? left, Fathom.FathomSecretStore? right) -> bool
+static Fathom.FathomSecretStoreKind.BuiltIn.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomSecretStoreKind!>!
+static Fathom.FathomSecretStoreKind.operator !=(Fathom.FathomSecretStoreKind? left, Fathom.FathomSecretStoreKind? right) -> bool
+static Fathom.FathomSecretStoreKind.operator ==(Fathom.FathomSecretStoreKind? left, Fathom.FathomSecretStoreKind? right) -> bool
+static Fathom.FathomSecretStoreServiceCollectionExtensions.AddFathomSecretStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! kind, System.Action<Microsoft.Extensions.Configuration.IConfigurationBuilder!, Fathom.FathomSecretStore!>! add) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomSecretStoreServiceCollectionExtensions.AddUnreadFathomSecrets(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomSectionServiceCollectionExtensions.AddFathomSection<TOptions>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Microsoft.Extensions.Configuration.IConfiguration!, TOptions!>! bind) -> Microsoft.Extensions.Options.OptionsBuilder<TOptions!>!
+static Fathom.FathomSinkKind.operator !=(Fathom.FathomSinkKind? left, Fathom.FathomSinkKind? right) -> bool
+static Fathom.FathomSinkKind.operator ==(Fathom.FathomSinkKind? left, Fathom.FathomSinkKind? right) -> bool
+static Fathom.FathomSinkServiceCollectionExtensions.AddFathomSink<TSink>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomSinkServiceCollectionExtensions.AddFathomSink<TSink>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, string!, Fathom.FathomSinkOptions!, TSink!>! create) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpAgentBuilderExtensions.AddDecorator(this Fathom.ISnmpAgentBuilder! builder, System.Func<Fathom.ISnmpAgent!, Fathom.ISnmpAgent!>! decorate) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentBuilderExtensions.AddDecorator(this Fathom.ISnmpAgentBuilder! builder, System.Func<System.IServiceProvider!, Fathom.ISnmpAgent!, Fathom.ISnmpAgent!>! decorate) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentBuilderExtensions.AddVacm(this Fathom.ISnmpAgentBuilder! builder, System.Action<Fathom.Vacm!>! configure) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentBuilderExtensions.AddVacm(this Fathom.ISnmpAgentBuilder! builder, System.Func<System.IServiceProvider!, Fathom.Vacm!>! vacm) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentBuilderExtensions.RequireCommunity(this Fathom.ISnmpAgentBuilder! builder, string! community) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpAgentBuilderExtensions.RequireCommunity(this Fathom.ISnmpAgentBuilder! builder, string! network, string! community) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpBuilderExtensions.AddClient<TClient>(this Fathom.ISnmpBuilder! builder) -> Fathom.ISnmpBuilder!
+static Fathom.SnmpBuilderExtensions.ConfigureChannelDefaults(this Fathom.ISnmpBuilder! builder, System.Func<Fathom.ISnmpChannel!, Fathom.ISnmpChannel!>! decorate) -> Fathom.ISnmpBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddFathomSecretProtection(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<System.IServiceProvider!, string!>! passphrase) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmp(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! section, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Fathom.ISnmpBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmp(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Fathom.FathomConfig!>! configuration, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Fathom.ISnmpBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmp(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Fathom.ISnmpBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpAgent(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, System.Func<System.IServiceProvider!, Fathom.ISnmpAgent!>! agent, System.Action<Fathom.SnmpAgentOptions!>? configure = null) -> Fathom.ISnmpAgentBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpChannelDecorator(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.ISnmpChannel!, Fathom.ISnmpChannel!>! decorate) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpClient<TClient>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpClient<TClient>(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, string! address, System.Action<Fathom.SnmpTargetOptions!>? configure = null) -> Fathom.ISnmpTargetBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpNotificationReceiver(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, System.Action<Fathom.SnmpReceiverOptions!>? configure = null) -> Fathom.ISnmpNotificationReceiverBuilder!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpNotificationSender(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.SnmpServiceCollectionExtensions.AddSnmpTarget(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, string! name, string! address, System.Action<Fathom.SnmpTargetOptions!>? configure = null) -> Fathom.ISnmpTargetBuilder!
+static Fathom.SnmpTargetBuilderExtensions.AddDecorator(this Fathom.ISnmpTargetBuilder! builder, System.Func<Fathom.ISnmpChannel!, Fathom.ISnmpChannel!>! decorate) -> Fathom.ISnmpTargetBuilder!
+static Fathom.SnmpTargetBuilderExtensions.AddDecorator(this Fathom.ISnmpTargetBuilder! builder, System.Func<System.IServiceProvider!, Fathom.ISnmpChannel!, Fathom.ISnmpChannel!>! decorate) -> Fathom.ISnmpTargetBuilder!
+~Fathom.FathomConfigJson.AuthProtocol.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.AuthProtocol>
+~Fathom.FathomConfigJson.Boolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<bool>
+~Fathom.FathomConfigJson.BoundedChannelFullMode.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Threading.Channels.BoundedChannelFullMode>
+~Fathom.FathomConfigJson.CircuitBreakerManualControl.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.CircuitBreaker.CircuitBreakerManualControl>
+~Fathom.FathomConfigJson.CircuitBreakerStateProvider.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.CircuitBreaker.CircuitBreakerStateProvider>
+~Fathom.FathomConfigJson.CircuitBreakerStrategyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.CircuitBreaker.CircuitBreakerStrategyOptions>
+~Fathom.FathomConfigJson.CircuitState.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.CircuitBreaker.CircuitState>
+~Fathom.FathomConfigJson.ConcurrencyLimiterOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Threading.RateLimiting.ConcurrencyLimiterOptions>
+~Fathom.FathomConfigJson.DelayBackoffType.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.DelayBackoffType>
+~Fathom.FathomConfigJson.Double.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<double>
+~Fathom.FathomConfigJson.FathomApiOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomApiOptions>
+~Fathom.FathomConfigJson.FathomBreakerOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomBreakerOptions>
+~Fathom.FathomConfigJson.FathomConfig.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomConfig>
+~Fathom.FathomConfigJson.FathomDiscoverOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomDiscoverOptions>
+~Fathom.FathomConfigJson.FathomEnvironmentOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomEnvironmentOptions>
+~Fathom.FathomConfigJson.FathomLogRuleOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomLogRuleOptions>
+~Fathom.FathomConfigJson.FathomLoggingOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomLoggingOptions>
+~Fathom.FathomConfigJson.FathomPolicyAddOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomPolicyAddOptions>
+~Fathom.FathomConfigJson.FathomPolicyEffect.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomPolicyEffect>
+~Fathom.FathomConfigJson.FathomPolicyLogOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomPolicyLogOptions>
+~Fathom.FathomConfigJson.FathomPolicyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomPolicyOptions>
+~Fathom.FathomConfigJson.FathomPolicySetOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomPolicySetOptions>
+~Fathom.FathomConfigJson.FathomResilienceOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomResilienceOptions>
+~Fathom.FathomConfigJson.FathomScopeOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomScopeOptions>
+~Fathom.FathomConfigJson.FathomSecretStoreOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomSecretStoreOptions>
+~Fathom.FathomConfigJson.FathomSinkOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomSinkOptions>
+~Fathom.FathomConfigJson.FathomTelemetryOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomTelemetryOptions>
+~Fathom.FathomConfigJson.FathomWatchOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.FathomWatchOptions>
+~Fathom.FathomConfigJson.FuncBreakDurationGeneratorArgumentsValueTaskTimeSpan.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.CircuitBreaker.BreakDurationGeneratorArguments, System.Threading.Tasks.ValueTask<System.TimeSpan>>>
+~Fathom.FathomConfigJson.FuncCircuitBreakerPredicateArgumentsObjectValueTaskBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.CircuitBreaker.CircuitBreakerPredicateArguments<object>, System.Threading.Tasks.ValueTask<bool>>>
+~Fathom.FathomConfigJson.FuncDouble.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<double>>
+~Fathom.FathomConfigJson.FuncOnCircuitClosedArgumentsObjectValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.CircuitBreaker.OnCircuitClosedArguments<object>, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncOnCircuitHalfOpenedArgumentsValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.CircuitBreaker.OnCircuitHalfOpenedArguments, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncOnCircuitOpenedArgumentsObjectValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.CircuitBreaker.OnCircuitOpenedArguments<object>, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncOnRateLimiterRejectedArgumentsValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.RateLimiting.OnRateLimiterRejectedArguments, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncOnRetryArgumentsObjectValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.Retry.OnRetryArguments<object>, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncOnTimeoutArgumentsValueTask.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.Timeout.OnTimeoutArguments, System.Threading.Tasks.ValueTask>>
+~Fathom.FathomConfigJson.FuncRateLimiterArgumentsValueTaskRateLimitLease.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.RateLimiting.RateLimiterArguments, System.Threading.Tasks.ValueTask<System.Threading.RateLimiting.RateLimitLease>>>
+~Fathom.FathomConfigJson.FuncRetryDelayGeneratorArgumentsObjectValueTaskNullableTimeSpan.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.Retry.RetryDelayGeneratorArguments<object>, System.Threading.Tasks.ValueTask<System.TimeSpan?>>>
+~Fathom.FathomConfigJson.FuncRetryPredicateArgumentsObjectValueTaskBoolean.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.Retry.RetryPredicateArguments<object>, System.Threading.Tasks.ValueTask<bool>>>
+~Fathom.FathomConfigJson.FuncTimeoutGeneratorArgumentsValueTaskTimeSpan.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Func<Polly.Timeout.TimeoutGeneratorArguments, System.Threading.Tasks.ValueTask<System.TimeSpan>>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomEnvironmentOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomEnvironmentOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomPolicyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomPolicyOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomResilienceOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomResilienceOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomScopeOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomScopeOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomSecretStoreOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomSecretStoreOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomSinkOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomSinkOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringFathomWatchOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.FathomWatchOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringLogLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Microsoft.Extensions.Logging.LogLevel>>
+~Fathom.FathomConfigJson.IDictionaryStringSnmpAgentOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.SnmpAgentOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringSnmpReceiverOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.SnmpReceiverOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringSnmpTargetOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, Fathom.SnmpTargetOptions>>
+~Fathom.FathomConfigJson.IDictionaryStringString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IDictionary<string, string>>
+~Fathom.FathomConfigJson.IListFathomLogRuleOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<Fathom.FathomLogRuleOptions>>
+~Fathom.FathomConfigJson.IListSnmpUserOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<Fathom.SnmpUserOptions>>
+~Fathom.FathomConfigJson.IListSnmpVariableOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<Fathom.SnmpVariableOptions>>
+~Fathom.FathomConfigJson.IListString.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Collections.Generic.IList<string>>
+~Fathom.FathomConfigJson.Int32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int>
+~Fathom.FathomConfigJson.LogLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Microsoft.Extensions.Logging.LogLevel>
+~Fathom.FathomConfigJson.NullableDouble.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<double?>
+~Fathom.FathomConfigJson.NullableInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<int?>
+~Fathom.FathomConfigJson.NullableLogLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Microsoft.Extensions.Logging.LogLevel?>
+~Fathom.FathomConfigJson.NullableSnmpSecurityLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.SnmpSecurityLevel?>
+~Fathom.FathomConfigJson.NullableSnmpVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.SnmpVersion?>
+~Fathom.FathomConfigJson.NullableTimeSpan.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.TimeSpan?>
+~Fathom.FathomConfigJson.NullableUInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<uint?>
+~Fathom.FathomConfigJson.PrivProtocol.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.PrivProtocol>
+~Fathom.FathomConfigJson.QueueProcessingOrder.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.Threading.RateLimiting.QueueProcessingOrder>
+~Fathom.FathomConfigJson.RateLimiterStrategyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.RateLimiting.RateLimiterStrategyOptions>
+~Fathom.FathomConfigJson.RetryStrategyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.Retry.RetryStrategyOptions>
+~Fathom.FathomConfigJson.SnmpAgentOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpAgentOptions>
+~Fathom.FathomConfigJson.SnmpChannelOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpChannelOptions>
+~Fathom.FathomConfigJson.SnmpExchangeOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpExchangeOptions>
+~Fathom.FathomConfigJson.SnmpIdentifyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpIdentifyOptions>
+~Fathom.FathomConfigJson.SnmpMibOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpMibOptions>
+~Fathom.FathomConfigJson.SnmpReceiverOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpReceiverOptions>
+~Fathom.FathomConfigJson.SnmpSecurityLevel.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.SnmpSecurityLevel>
+~Fathom.FathomConfigJson.SnmpSecurityOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpSecurityOptions>
+~Fathom.FathomConfigJson.SnmpTargetOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpTargetOptions>
+~Fathom.FathomConfigJson.SnmpUserOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpUserOptions>
+~Fathom.FathomConfigJson.SnmpVariableOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.SnmpVariableOptions>
+~Fathom.FathomConfigJson.SnmpVersion.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Fathom.Snmp.SnmpVersion>
+~Fathom.FathomConfigJson.String.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<string>
+~Fathom.FathomConfigJson.TimeSpan.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<System.TimeSpan>
+~Fathom.FathomConfigJson.TimeoutStrategyOptions.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<Polly.Timeout.TimeoutStrategyOptions>
+~Fathom.FathomConfigJson.UInt32.get -> System.Text.Json.Serialization.Metadata.JsonTypeInfo<uint>

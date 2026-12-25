@@ -688,6 +688,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **The public API is written down.** Every package lists its public surface in `PublicAPI.Unshipped.txt`, and the build fails
+  on a public member that is added, changed or removed without the list saying so (`Microsoft.CodeAnalysis.PublicApiAnalyzers`).
+  The building blocks stay public. Three helpers nothing outside the SDK used are internal now: `VarbindCodec`,
+  `SnmpWriteGrants` and `FathomPolicies` (breaking only for code that named them).
+
 - **The docs and the help say what scans a network.** `fathom config add`, `Find-SnmpDevice`, `Add-FathomScope`,
   `Set-FathomScope`, `Set-SnmpIdentitySchedule`, `about_Fathom` and every page that names a network say it, and
   [Network requirements](https://schroeder247.github.io/fathom/articles/reference/network-requirements.html#what-scans-a-network)

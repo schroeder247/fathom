@@ -150,7 +150,7 @@ public sealed record SnmpMessage
 /// encoding writes into a caller buffer; decoding slices the datagram (only OID arcs and octet payloads
 /// materialize).
 /// </summary>
-public static class VarbindCodec
+internal static class VarbindCodec
 {
     /// <summary>Encode one varbind (tail-first): value, then OID, then the SEQUENCE header.</summary>
     public static void Encode(ref BerWriter writer, in Varbind variable)

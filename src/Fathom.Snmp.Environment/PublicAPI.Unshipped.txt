@@ -1,0 +1,743 @@
+#nullable enable
+const Fathom.FathomEnvironmentMetrics.MeterName = "Fathom.Snmp.Environment" -> string!
+const Fathom.FathomHealthCheck.Name = "fathom" -> string!
+Fathom.FathomAlert
+Fathom.FathomAlert.<Clone>$() -> Fathom.FathomAlert!
+Fathom.FathomAlert.Deconstruct(out Fathom.FathomLogRule! Rule, out Fathom.FathomAlertState State, out Fathom.SnmpVariableSample! Sample, out System.DateTimeOffset Since) -> void
+Fathom.FathomAlert.Duration.get -> System.TimeSpan
+Fathom.FathomAlert.Equals(Fathom.FathomAlert? other) -> bool
+Fathom.FathomAlert.FathomAlert(Fathom.FathomLogRule! Rule, Fathom.FathomAlertState State, Fathom.SnmpVariableSample! Sample, System.DateTimeOffset Since) -> void
+Fathom.FathomAlert.Rule.get -> Fathom.FathomLogRule!
+Fathom.FathomAlert.Rule.init -> void
+Fathom.FathomAlert.Sample.get -> Fathom.SnmpVariableSample!
+Fathom.FathomAlert.Sample.init -> void
+Fathom.FathomAlert.Since.get -> System.DateTimeOffset
+Fathom.FathomAlert.Since.init -> void
+Fathom.FathomAlert.State.get -> Fathom.FathomAlertState
+Fathom.FathomAlert.State.init -> void
+Fathom.FathomAlert.Subject.get -> string!
+Fathom.FathomAlerts
+Fathom.FathomAlertState
+Fathom.FathomAlertState.Cleared = 2 -> Fathom.FathomAlertState
+Fathom.FathomAlertState.Raised = 0 -> Fathom.FathomAlertState
+Fathom.FathomAlertState.Repeated = 1 -> Fathom.FathomAlertState
+Fathom.FathomAnalysis
+Fathom.FathomContainer
+Fathom.FathomContainer.Children.get -> System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>!
+Fathom.FathomContainer.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+Fathom.FathomContainer.FathomContainer(string! name, System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>! children, Fathom.FathomTier tier = Fathom.FathomTier.None, Fathom.FathomPollOverrides? overrides = null, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+Fathom.FathomContainer.Mib.get -> Fathom.SnmpMib?
+Fathom.FathomContainer.Name.get -> string!
+Fathom.FathomContainer.PollOverrides.get -> Fathom.FathomPollOverrides?
+Fathom.FathomContainer.Tier.get -> Fathom.FathomTier
+Fathom.FathomDataPlane
+Fathom.FathomDataPlane.Current.get -> System.Collections.Generic.IEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomDataPlane.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.FathomDataPlane.DroppedCount.get -> long
+Fathom.FathomDataPlane.Enforce(Fathom.FathomEnvironments! root, System.TimeProvider? clock = null, Microsoft.Extensions.Logging.ILogger? audit = null) -> System.IDisposable!
+Fathom.FathomDataPlane.FathomDataPlane(Fathom.FathomMonitor! monitor, Microsoft.Extensions.Logging.ILogger? logger = null) -> void
+Fathom.FathomDataPlane.FathomDataPlane(Fathom.IFathomPollable! source, Fathom.FathomPollPlan! plan) -> void
+Fathom.FathomDataPlane.GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerator<Fathom.SnmpVariableSample!>!
+Fathom.FathomDataPlane.Judging() -> Fathom.FathomJudged!
+Fathom.FathomDataPlane.Leaves.get -> int
+Fathom.FathomDataPlane.Log(Microsoft.Extensions.Logging.ILogger! logger, params System.Collections.Generic.IEnumerable<Fathom.FathomLogRule!>! rules) -> System.IDisposable!
+Fathom.FathomDataPlane.Readers.get -> int
+Fathom.FathomDataPlane.Serve(System.Func<string!, System.Net.IPEndPoint!>? bind = null, string? community = null, Fathom.SnmpMib? mib = null) -> Fathom.SnmpServedTwins!
+Fathom.FathomDataPlane.Status.get -> Fathom.FathomPollStatus!
+Fathom.FathomDataPlane.Subscribe(System.Collections.Generic.IEnumerable<Fathom.FathomWatch!>! watches) -> void
+Fathom.FathomDataPlane.Watch(string! name) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomDataPlane.Watches.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.FathomWatch!>!
+Fathom.FathomDataPlane.Windows(System.TimeSpan width) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSampleBatch!>!
+Fathom.FathomDataPlane.WithBuffer(int capacity) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomEffectiveSetting
+Fathom.FathomEffectiveSetting.<Clone>$() -> Fathom.FathomEffectiveSetting!
+Fathom.FathomEffectiveSetting.Deconstruct(out string! Setting, out string? Value, out string! Origin) -> void
+Fathom.FathomEffectiveSetting.Equals(Fathom.FathomEffectiveSetting? other) -> bool
+Fathom.FathomEffectiveSetting.FathomEffectiveSetting(string! Setting, string? Value, string! Origin) -> void
+Fathom.FathomEffectiveSetting.Origin.get -> string!
+Fathom.FathomEffectiveSetting.Origin.init -> void
+Fathom.FathomEffectiveSetting.Setting.get -> string!
+Fathom.FathomEffectiveSetting.Setting.init -> void
+Fathom.FathomEffectiveSetting.Value.get -> string?
+Fathom.FathomEffectiveSetting.Value.init -> void
+Fathom.FathomEffectiveValue
+Fathom.FathomEffectiveValue.<Clone>$() -> Fathom.FathomEffectiveValue!
+Fathom.FathomEffectiveValue.Deconstruct(out string! Key, out string? Value, out string! Source) -> void
+Fathom.FathomEffectiveValue.Equals(Fathom.FathomEffectiveValue? other) -> bool
+Fathom.FathomEffectiveValue.FathomEffectiveValue(string! Key, string? Value, string! Source) -> void
+Fathom.FathomEffectiveValue.Key.get -> string!
+Fathom.FathomEffectiveValue.Key.init -> void
+Fathom.FathomEffectiveValue.Source.get -> string!
+Fathom.FathomEffectiveValue.Source.init -> void
+Fathom.FathomEffectiveValue.Value.get -> string?
+Fathom.FathomEffectiveValue.Value.init -> void
+Fathom.FathomEnvironment
+Fathom.FathomEnvironment.FathomEnvironment(System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>! children, Fathom.FathomPollOverrides? overrides = null, Fathom.SnmpMib? mib = null, string! name = "environment", Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+Fathom.FathomEnvironment.Mib.get -> Fathom.SnmpMib!
+Fathom.FathomEnvironment.this[string! name].get -> Fathom.IFathomScope!
+Fathom.FathomEnvironment.TryGetValue(string! name, out Fathom.IFathomScope? site) -> bool
+Fathom.FathomEnvironmentComposition
+Fathom.FathomEnvironmentMetrics
+Fathom.FathomEnvironmentMetrics.Dropped(System.Func<long>! count) -> void
+Fathom.FathomEnvironmentMetrics.FathomEnvironmentMetrics(System.Diagnostics.Metrics.IMeterFactory? meters = null, Microsoft.Extensions.Diagnostics.Buffering.GlobalLogBuffer? buffer = null) -> void
+Fathom.FathomEnvironmentMetrics.PerDevice.get -> bool
+Fathom.FathomEnvironmentMetrics.PerDevice.set -> void
+Fathom.FathomEnvironmentMetrics.Polled(string! node, System.TimeSpan took, System.Exception? failure = null) -> void
+Fathom.FathomEnvironmentMetrics.Readers(System.Func<int>! count) -> void
+Fathom.FathomEnvironmentMetrics.Targets(System.Func<int>! count) -> void
+Fathom.FathomEnvironments
+Fathom.FathomEnvironments.ExploreAsync(int hops = 1, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Fathom.FathomEnvironments.FathomEnvironments(System.Collections.Generic.IReadOnlyList<Fathom.FathomEnvironment!>! environments, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+Fathom.FathomEnvironments.IdentifyAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<int>
+Fathom.FathomEnvironments.Identity(string! environment, string! target) -> Fathom.Snmp.SnmpDeviceIdentity?
+Fathom.FathomEnvironments.Mib.get -> Fathom.SnmpMib!
+Fathom.FathomEnvironments.Reconcile(Fathom.FathomConfig! options) -> void
+Fathom.FathomEnvironments.RerouteAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Fathom.FathomEnvironments.this[string! name].get -> Fathom.FathomEnvironment!
+Fathom.FathomEnvironments.TryGetValue(string! name, out Fathom.FathomEnvironment? environment) -> bool
+Fathom.FathomFileSink
+Fathom.FathomFileSink.FathomFileSink(string! name, Fathom.FathomSinkOptions! options) -> void
+Fathom.FathomFileSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.FathomGuards
+Fathom.FathomHealthCheck
+Fathom.FathomHealthCheck.CheckHealthAsync(Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckContext! context, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Microsoft.Extensions.Diagnostics.HealthChecks.HealthCheckResult>!
+Fathom.FathomHealthCheck.FathomHealthCheck(Microsoft.Extensions.Options.IOptionsMonitor<Fathom.FathomConfig!>! options, Fathom.FathomEnvironments! root, System.IServiceProvider! plane) -> void
+Fathom.FathomHealthChecksBuilderExtensions
+Fathom.FathomHost
+Fathom.FathomHost.Agents.get -> Fathom.ISnmpAgentHostFactory!
+Fathom.FathomHost.Channels.get -> Fathom.ISnmpChannelFactory!
+Fathom.FathomHost.ConfigError.get -> System.Exception?
+Fathom.FathomHost.Dispose() -> void
+Fathom.FathomHost.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.FathomHost.Environments.get -> Fathom.FathomEnvironments!
+Fathom.FathomHost.Files.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomHost.GetChildren() -> System.Collections.Generic.IEnumerable<Microsoft.Extensions.Configuration.IConfigurationSection!>!
+Fathom.FathomHost.GetConfigToSave(out System.Collections.Generic.IReadOnlyList<Fathom.FathomEffectiveValue!>! elsewhere) -> Fathom.FathomConfig!
+Fathom.FathomHost.GetConflicts() -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomHost.GetEffectiveConfig() -> System.Collections.Generic.IReadOnlyList<Fathom.FathomEffectiveValue!>!
+Fathom.FathomHost.GetEffectiveSettings(string! target) -> System.Collections.Generic.IReadOnlyList<Fathom.FathomEffectiveSetting!>!
+Fathom.FathomHost.GetReloadToken() -> Microsoft.Extensions.Primitives.IChangeToken!
+Fathom.FathomHost.GetSection(string! key) -> Microsoft.Extensions.Configuration.IConfigurationSection!
+Fathom.FathomHost.GetUnregisteredSinks() -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomHost.IsModified.get -> bool
+Fathom.FathomHost.Mib.get -> Fathom.SnmpMib!
+Fathom.FathomHost.Options.get -> Fathom.FathomConfig!
+Fathom.FathomHost.Plane.get -> Fathom.FathomDataPlane?
+Fathom.FathomHost.Receivers.get -> Fathom.ISnmpNotificationReceiverFactory!
+Fathom.FathomHost.ReleaseListeners() -> System.IDisposable!
+Fathom.FathomHost.Reload() -> void
+Fathom.FathomHost.Senders.get -> Fathom.ISnmpNotificationSenderFactory!
+Fathom.FathomHost.Services.get -> System.IServiceProvider!
+Fathom.FathomHost.Set(string! key, object? value) -> void
+Fathom.FathomHost.Set(System.Collections.IDictionary! keys) -> void
+Fathom.FathomHost.Sources.get -> System.Collections.Generic.IList<Microsoft.Extensions.Configuration.IConfigurationSource!>!
+Fathom.FathomHost.StartAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Fathom.FathomHost.Status.get -> Fathom.FathomPollStatus!
+Fathom.FathomHost.StopAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Fathom.FathomHost.this[string! key].get -> string?
+Fathom.FathomHost.this[string! key].set -> void
+Fathom.FathomHost.ToDictionary() -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+Fathom.FathomHost.Types.get -> Fathom.MibTypes!
+Fathom.FathomHostAccessor
+Fathom.FathomHostAccessor.FathomHostAccessor() -> void
+Fathom.FathomHostAccessor.Host.get -> Fathom.FathomHost?
+Fathom.FathomHostApplicationBuilderExtensions
+Fathom.FathomJudged
+Fathom.FathomJudged.Dispose() -> void
+Fathom.FathomJudged.WaitAsync(Fathom.SnmpVariableSample! sample, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.FathomLogging
+Fathom.FathomLogTap
+Fathom.FathomLogTap.FathomLogTap(Microsoft.Extensions.Logging.ILogger! logger, System.Collections.Generic.IReadOnlyList<Fathom.FathomLogRule!>! rules) -> void
+Fathom.FathomLogTap.Write(Fathom.SnmpVariableSample! sample) -> void
+Fathom.FathomLogTap.WriteAsync(Fathom.SnmpVariableSample! sample, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
+Fathom.FathomMeasurement
+Fathom.FathomMeasurement.<Clone>$() -> Fathom.FathomMeasurement!
+Fathom.FathomMeasurement.At.get -> System.DateTimeOffset
+Fathom.FathomMeasurement.At.init -> void
+Fathom.FathomMeasurement.Deconstruct(out Fathom.SnmpObjectReference Object, out double Value, out string? Unit, out System.DateTimeOffset At) -> void
+Fathom.FathomMeasurement.Discontinuity.get -> bool
+Fathom.FathomMeasurement.Discontinuity.init -> void
+Fathom.FathomMeasurement.Environment.get -> string?
+Fathom.FathomMeasurement.Environment.init -> void
+Fathom.FathomMeasurement.Equals(Fathom.FathomMeasurement? other) -> bool
+Fathom.FathomMeasurement.FathomMeasurement(Fathom.SnmpObjectReference Object, double Value, string? Unit, System.DateTimeOffset At) -> void
+Fathom.FathomMeasurement.Object.get -> Fathom.SnmpObjectReference
+Fathom.FathomMeasurement.Object.init -> void
+Fathom.FathomMeasurement.Scope.get -> string?
+Fathom.FathomMeasurement.Scope.init -> void
+Fathom.FathomMeasurement.Series.get -> string!
+Fathom.FathomMeasurement.Target.get -> string?
+Fathom.FathomMeasurement.Target.init -> void
+Fathom.FathomMeasurement.Unit.get -> string?
+Fathom.FathomMeasurement.Unit.init -> void
+Fathom.FathomMeasurement.Value.get -> double
+Fathom.FathomMeasurement.Value.init -> void
+Fathom.FathomMonitor
+Fathom.FathomMonitor.Current.get -> System.Collections.Generic.IEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomMonitor.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.FathomMonitor.DroppedCount.get -> long
+Fathom.FathomMonitor.GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerator<Fathom.SnmpVariableSample!>!
+Fathom.FathomMonitor.IsEmpty.get -> bool
+Fathom.FathomMonitor.Leaves.get -> int
+Fathom.FathomMonitor.Readers.get -> int
+Fathom.FathomMonitor.StampedBy(Fathom.Snmp.SnmpTarget! target) -> Fathom.FathomMonitor!
+Fathom.FathomMonitor.StampedBy(string! node, Fathom.FathomTier tier) -> Fathom.FathomMonitor!
+Fathom.FathomMonitor.Status.get -> Fathom.FathomPollStatus!
+Fathom.FathomMonitor.WithBuffer(int capacity) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomPollPlan
+Fathom.FathomPollPlan.<Clone>$() -> Fathom.FathomPollPlan!
+Fathom.FathomPollPlan.Deconstruct(out System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! Objects, out System.TimeSpan Interval) -> void
+Fathom.FathomPollPlan.Enforce(Fathom.FathomPollOverrides? enforced) -> Fathom.FathomPollPlan!
+Fathom.FathomPollPlan.Equals(Fathom.FathomPollPlan? other) -> bool
+Fathom.FathomPollPlan.FathomPollPlan(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! Objects, System.TimeSpan Interval) -> void
+Fathom.FathomPollPlan.Interval.get -> System.TimeSpan
+Fathom.FathomPollPlan.Interval.init -> void
+Fathom.FathomPollPlan.IntervalFixed.get -> bool
+Fathom.FathomPollPlan.IntervalFixed.init -> void
+Fathom.FathomPollPlan.IsDeclared.get -> bool
+Fathom.FathomPollPlan.IsDeclared.init -> void
+Fathom.FathomPollPlan.Objects.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>!
+Fathom.FathomPollPlan.Objects.init -> void
+Fathom.FathomPollPlan.Offset.get -> System.TimeSpan
+Fathom.FathomPollPlan.Offset.init -> void
+Fathom.FathomPollPlan.Stagger.get -> System.TimeSpan
+Fathom.FathomPollPlan.Stagger.init -> void
+Fathom.FathomPollPlan.With(Fathom.FathomPollOverrides? overrides) -> Fathom.FathomPollPlan!
+Fathom.FathomPollStatus
+Fathom.FathomPollStatus.<Clone>$() -> Fathom.FathomPollStatus!
+Fathom.FathomPollStatus.Answering.get -> int
+Fathom.FathomPollStatus.Answering.init -> void
+Fathom.FathomPollStatus.Broken.get -> int
+Fathom.FathomPollStatus.Broken.init -> void
+Fathom.FathomPollStatus.Deconstruct(out int Polls, out int Answering, out int Broken, out long Ticks, out long Failures, out System.DateTimeOffset? LastTickAt, out System.TimeSpan? LastDuration, out System.DateTimeOffset? LastFailureAt, out string? LastFailure) -> void
+Fathom.FathomPollStatus.Equals(Fathom.FathomPollStatus? other) -> bool
+Fathom.FathomPollStatus.Failures.get -> long
+Fathom.FathomPollStatus.Failures.init -> void
+Fathom.FathomPollStatus.FathomPollStatus(int Polls, int Answering, int Broken, long Ticks, long Failures, System.DateTimeOffset? LastTickAt, System.TimeSpan? LastDuration, System.DateTimeOffset? LastFailureAt, string? LastFailure) -> void
+Fathom.FathomPollStatus.LastDuration.get -> System.TimeSpan?
+Fathom.FathomPollStatus.LastDuration.init -> void
+Fathom.FathomPollStatus.LastFailure.get -> string?
+Fathom.FathomPollStatus.LastFailure.init -> void
+Fathom.FathomPollStatus.LastFailureAt.get -> System.DateTimeOffset?
+Fathom.FathomPollStatus.LastFailureAt.init -> void
+Fathom.FathomPollStatus.LastTickAt.get -> System.DateTimeOffset?
+Fathom.FathomPollStatus.LastTickAt.init -> void
+Fathom.FathomPollStatus.Polls.get -> int
+Fathom.FathomPollStatus.Polls.init -> void
+Fathom.FathomPollStatus.Ticks.get -> long
+Fathom.FathomPollStatus.Ticks.init -> void
+Fathom.FathomQuery
+Fathom.FathomQuery.Admits(string! node, Fathom.FathomTier tier) -> bool
+Fathom.FathomQuery.Get(params System.ReadOnlySpan<Fathom.SnmpObjectReference> objects) -> Fathom.FathomQuery!
+Fathom.FathomQuery.GetAsyncEnumerator(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerator<Fathom.SnmpVariableSample!>!
+Fathom.FathomQuery.Objects.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>!
+Fathom.FathomQuery.Resolve(Fathom.SnmpMib! mib) -> Fathom.FathomQuery!
+Fathom.FathomQuery.Walk() -> Fathom.FathomQuery!
+Fathom.FathomQuery.Walk(Fathom.SnmpObjectReference root) -> Fathom.FathomQuery!
+Fathom.FathomQuery.Walks.get -> Fathom.SnmpObjectReference?
+Fathom.FathomQuery.Where(string! predicate) -> Fathom.FathomQuery!
+Fathom.FathomQuery.Where(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate) -> Fathom.FathomQuery!
+Fathom.FathomQuery.WithCancellation(System.Threading.CancellationToken cancellationToken) -> Fathom.FathomQuery!
+Fathom.FathomQueryTerms
+Fathom.FathomQueryTerms.Admits(string! node, Fathom.FathomTier tier) -> bool
+Fathom.FathomQueryTerms.ObjectPattern.get -> System.Func<string!, bool>?
+Fathom.FathomQueryTerms.Objects.get -> System.Collections.Immutable.ImmutableHashSet<string!>?
+Fathom.FathomSampleQueries
+Fathom.FathomScope
+Fathom.FathomScope.Count.get -> int
+Fathom.FathomScope.FathomScope(string! name, System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>! children, Fathom.FathomTier tier = Fathom.FathomTier.Scope, Fathom.FathomPollOverrides? overrides = null, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> void
+Fathom.FathomScope.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.IFathomTargetNode!>!
+Fathom.FathomScope.Scopes.get -> Fathom.FathomScopeCollection!
+Fathom.FathomScope.Targets.get -> Fathom.FathomTargetCollection!
+Fathom.FathomScope.this[int index].get -> Fathom.IFathomTargetNode!
+Fathom.FathomScope.this[string! name].get -> Fathom.IFathomTargetNode!
+Fathom.FathomScope.TryGet(string! name, out Fathom.IFathomTargetNode? node) -> bool
+Fathom.FathomScope.Where(System.Func<Fathom.Snmp.SnmpTarget!, bool>! predicate) -> Fathom.IFathomScope!
+Fathom.FathomScopeCollection
+Fathom.FathomScopeCollection.Count.get -> int
+Fathom.FathomScopeCollection.FathomScopeCollection(System.Collections.Generic.IEnumerable<Fathom.IFathomScope!>! scopes) -> void
+Fathom.FathomScopeCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.IFathomScope!>!
+Fathom.FathomScopeCollection.this[int index].get -> Fathom.IFathomScope!
+Fathom.FathomScopeCollection.this[string! name].get -> Fathom.IFathomScope!
+Fathom.FathomScopeCollection.TryGet(string! name, out Fathom.IFathomScope? scope) -> bool
+Fathom.FathomScopeTypedReads
+Fathom.FathomScopeTypedWrites
+Fathom.FathomSeriesSummary
+Fathom.FathomSeriesSummary.<Clone>$() -> Fathom.FathomSeriesSummary!
+Fathom.FathomSeriesSummary.Count.get -> int
+Fathom.FathomSeriesSummary.Count.init -> void
+Fathom.FathomSeriesSummary.Deconstruct(out string! Series, out Fathom.SnmpObjectReference Object, out System.DateTimeOffset Start, out System.TimeSpan Width, out int Count, out double Min, out double Max, out double Mean, out double Last, out string? Unit) -> void
+Fathom.FathomSeriesSummary.End.get -> System.DateTimeOffset
+Fathom.FathomSeriesSummary.Environment.get -> string?
+Fathom.FathomSeriesSummary.Environment.init -> void
+Fathom.FathomSeriesSummary.Equals(Fathom.FathomSeriesSummary? other) -> bool
+Fathom.FathomSeriesSummary.FathomSeriesSummary(string! Series, Fathom.SnmpObjectReference Object, System.DateTimeOffset Start, System.TimeSpan Width, int Count, double Min, double Max, double Mean, double Last, string? Unit) -> void
+Fathom.FathomSeriesSummary.Last.get -> double
+Fathom.FathomSeriesSummary.Last.init -> void
+Fathom.FathomSeriesSummary.Max.get -> double
+Fathom.FathomSeriesSummary.Max.init -> void
+Fathom.FathomSeriesSummary.Mean.get -> double
+Fathom.FathomSeriesSummary.Mean.init -> void
+Fathom.FathomSeriesSummary.Min.get -> double
+Fathom.FathomSeriesSummary.Min.init -> void
+Fathom.FathomSeriesSummary.Object.get -> Fathom.SnmpObjectReference
+Fathom.FathomSeriesSummary.Object.init -> void
+Fathom.FathomSeriesSummary.Scope.get -> string?
+Fathom.FathomSeriesSummary.Scope.init -> void
+Fathom.FathomSeriesSummary.Series.get -> string!
+Fathom.FathomSeriesSummary.Series.init -> void
+Fathom.FathomSeriesSummary.Start.get -> System.DateTimeOffset
+Fathom.FathomSeriesSummary.Start.init -> void
+Fathom.FathomSeriesSummary.Target.get -> string?
+Fathom.FathomSeriesSummary.Target.init -> void
+Fathom.FathomSeriesSummary.Unit.get -> string?
+Fathom.FathomSeriesSummary.Unit.init -> void
+Fathom.FathomSeriesSummary.Width.get -> System.TimeSpan
+Fathom.FathomSeriesSummary.Width.init -> void
+Fathom.FathomServiceCollectionExtensions
+Fathom.FathomSetException
+Fathom.FathomSetException.Failures.get -> System.Collections.Generic.IReadOnlyDictionary<string!, System.Exception!>!
+Fathom.FathomSetException.FathomSetException() -> void
+Fathom.FathomSetException.FathomSetException(string! message) -> void
+Fathom.FathomSetException.FathomSetException(string! message, System.Exception! innerException) -> void
+Fathom.FathomSetException.FathomSetException(string! object, System.Collections.Generic.IReadOnlyDictionary<string!, System.Exception!>! failures, System.Collections.Generic.IReadOnlyCollection<string!>! written) -> void
+Fathom.FathomSetException.Written.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Fathom.FathomSinks
+Fathom.FathomSnapshots
+Fathom.FathomTargetCollection
+Fathom.FathomTargetCollection.Count.get -> int
+Fathom.FathomTargetCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.IFathomTargetNode!>!
+Fathom.FathomTargetCollection.this[int index].get -> Fathom.IFathomTargetNode!
+Fathom.FathomTargetCollection.this[string! name].get -> Fathom.IFathomTargetNode!
+Fathom.FathomTargetCollection.TryGetValue(string! name, out Fathom.IFathomTargetNode? node) -> bool
+Fathom.FathomTargetNode
+Fathom.FathomTargetNode.Active.get -> System.Collections.Generic.IReadOnlyCollection<string!>!
+Fathom.FathomTargetNode.Armed.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomTargetNode.Circuit.get -> Fathom.FathomCircuit
+Fathom.FathomTargetNode.Denied.get -> bool
+Fathom.FathomTargetNode.Enforced.get -> Fathom.FathomPollOverrides?
+Fathom.FathomTargetNode.Expired(System.TimeProvider! clock, Microsoft.Extensions.Logging.ILogger? audit = null) -> bool
+Fathom.FathomTargetNode.FathomTargetNode(Fathom.Snmp.SnmpTarget! target, Fathom.ISnmpQueryable! channel, System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>? variables = null, Fathom.FathomPollOverrides? overrides = null, System.TimeProvider? clock = null, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, string? path = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null, Fathom.FathomEnvironmentMetrics? metrics = null) -> void
+Fathom.FathomTargetNode.InForce.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomInForce!>!
+Fathom.FathomTargetNode.Observed(Fathom.SnmpVariableSample! sample, System.TimeProvider! clock, Microsoft.Extensions.Logging.ILogger? audit = null) -> bool
+Fathom.FathomTargetNode.Path.get -> string!
+Fathom.FathomTargetNode.Pulls.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomPull!>!
+Fathom.FathomTargetNode.Resilience.get -> Fathom.FathomTargetResilience!
+Fathom.FathomTargetNode.Resilience.init -> void
+Fathom.FathomTargetNode.Target.get -> Fathom.Snmp.SnmpTarget!
+Fathom.FathomTargetNode.Variables.get -> Fathom.SnmpVariableScopeCollection!
+Fathom.FathomTargetReferenceReads
+Fathom.FathomWatch
+Fathom.FathomWatch.<Clone>$() -> Fathom.FathomWatch!
+Fathom.FathomWatch.Admits(Fathom.SnmpVariableSample! sample) -> bool
+Fathom.FathomWatch.Deconstruct(out string! Name, out System.Func<Fathom.SnmpVariableSample!, bool>? Where, out System.Collections.Generic.IReadOnlyList<string!>! Sinks, out System.Collections.Generic.IReadOnlyList<Fathom.FathomLogRule!>! Rules) -> void
+Fathom.FathomWatch.Equals(Fathom.FathomWatch? other) -> bool
+Fathom.FathomWatch.FathomWatch(string! Name, System.Func<Fathom.SnmpVariableSample!, bool>? Where, System.Collections.Generic.IReadOnlyList<string!>! Sinks, System.Collections.Generic.IReadOnlyList<Fathom.FathomLogRule!>! Rules) -> void
+Fathom.FathomWatch.Name.get -> string!
+Fathom.FathomWatch.Name.init -> void
+Fathom.FathomWatch.Rules.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomLogRule!>!
+Fathom.FathomWatch.Rules.init -> void
+Fathom.FathomWatch.Sinks.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.FathomWatch.Sinks.init -> void
+Fathom.FathomWatch.Where.get -> System.Func<Fathom.SnmpVariableSample!, bool>?
+Fathom.FathomWatch.Where.init -> void
+Fathom.FathomWatches
+Fathom.FathomWebhookSink
+Fathom.FathomWebhookSink.FathomWebhookSink(string! name, Fathom.FathomSinkOptions! options, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, System.TimeProvider? clock = null) -> void
+Fathom.FathomWebhookSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.FathomAlert!>! alerts, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.IFathomAlertSink
+Fathom.IFathomAlertSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.FathomAlert!>! alerts, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.IFathomEnvironment
+Fathom.IFathomEnvironment.Mib.get -> Fathom.SnmpMib!
+Fathom.IFathomEnvironment.this[string! name].get -> Fathom.IFathomScope!
+Fathom.IFathomEnvironment.TryGetValue(string! name, out Fathom.IFathomScope? site) -> bool
+Fathom.IFathomNode
+Fathom.IFathomNode.Children.get -> System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>!
+Fathom.IFathomNode.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+Fathom.IFathomNode.PollOverrides.get -> Fathom.FathomPollOverrides?
+Fathom.IFathomNode.QueryAsync(Fathom.FathomQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.IFathomPollable
+Fathom.IFathomPollable.Watch(Fathom.FathomPollPlan! plan) -> Fathom.FathomMonitor!
+Fathom.IFathomScope
+Fathom.IFathomScope.Name.get -> string!
+Fathom.IFathomScope.Scopes.get -> Fathom.FathomScopeCollection!
+Fathom.IFathomScope.Targets.get -> Fathom.FathomTargetCollection!
+Fathom.IFathomScope.this[string! name].get -> Fathom.IFathomTargetNode!
+Fathom.IFathomScope.TryGet(string! name, out Fathom.IFathomTargetNode? node) -> bool
+Fathom.IFathomScope.Where(System.Func<Fathom.Snmp.SnmpTarget!, bool>! predicate) -> Fathom.IFathomScope!
+Fathom.IFathomTargetNode
+Fathom.IFathomTargetNode.Enforced.get -> Fathom.FathomPollOverrides?
+Fathom.IFathomTargetNode.InForce.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomInForce!>!
+Fathom.IFathomTargetNode.Pulls.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomPull!>!
+Fathom.IFathomTargetNode.Resilience.get -> Fathom.FathomTargetResilience!
+Fathom.IFathomTargetNode.Target.get -> Fathom.Snmp.SnmpTarget!
+Fathom.IFathomTargetNode.Variables.get -> Fathom.SnmpVariableScopeCollection!
+Fathom.ISnmpVariableScope
+Fathom.ISnmpVariableScope.Branch.get -> Fathom.SnmpObjectReference
+Fathom.ISnmpVariableScope.Refine(Fathom.FathomPollPlan! plan) -> Fathom.FathomPollPlan!
+Fathom.MibClients
+Fathom.SnmpAddresses
+Fathom.SnmpInterface
+Fathom.SnmpInterface.<Clone>$() -> Fathom.SnmpInterface!
+Fathom.SnmpInterface.AdminStatus.get -> Fathom.Mibs.IfMib.IfAdminStatusValue?
+Fathom.SnmpInterface.AdminStatus.init -> void
+Fathom.SnmpInterface.Alias.get -> string?
+Fathom.SnmpInterface.Alias.init -> void
+Fathom.SnmpInterface.Deconstruct(out string! Target, out int Index, out string! Name) -> void
+Fathom.SnmpInterface.Discards.get -> ulong?
+Fathom.SnmpInterface.Discards.init -> void
+Fathom.SnmpInterface.Equals(Fathom.SnmpInterface? other) -> bool
+Fathom.SnmpInterface.ErrorRate.get -> double?
+Fathom.SnmpInterface.ErrorRate.init -> void
+Fathom.SnmpInterface.Errors.get -> ulong?
+Fathom.SnmpInterface.Errors.init -> void
+Fathom.SnmpInterface.HasErrors.get -> bool
+Fathom.SnmpInterface.Index.get -> int
+Fathom.SnmpInterface.Index.init -> void
+Fathom.SnmpInterface.InRate.get -> double?
+Fathom.SnmpInterface.InRate.init -> void
+Fathom.SnmpInterface.IsDown.get -> bool
+Fathom.SnmpInterface.Name.get -> string!
+Fathom.SnmpInterface.Name.init -> void
+Fathom.SnmpInterface.OperStatus.get -> Fathom.Mibs.IfMib.IfOperStatusValue?
+Fathom.SnmpInterface.OperStatus.init -> void
+Fathom.SnmpInterface.OutRate.get -> double?
+Fathom.SnmpInterface.OutRate.init -> void
+Fathom.SnmpInterface.Since.get -> System.TimeSpan?
+Fathom.SnmpInterface.Since.init -> void
+Fathom.SnmpInterface.SnmpInterface(string! Target, int Index, string! Name) -> void
+Fathom.SnmpInterface.Speed.get -> ulong?
+Fathom.SnmpInterface.Speed.init -> void
+Fathom.SnmpInterface.Target.get -> string!
+Fathom.SnmpInterface.Target.init -> void
+Fathom.SnmpInterface.Utilization.get -> double?
+Fathom.SnmpInterfaces
+Fathom.SnmpLink
+Fathom.SnmpLink.<Clone>$() -> Fathom.SnmpLink!
+Fathom.SnmpLink.A.get -> Fathom.SnmpPort!
+Fathom.SnmpLink.A.init -> void
+Fathom.SnmpLink.B.get -> Fathom.SnmpPort!
+Fathom.SnmpLink.B.init -> void
+Fathom.SnmpLink.Deconstruct(out Fathom.SnmpPort! A, out Fathom.SnmpPort! B, out string! Source) -> void
+Fathom.SnmpLink.Equals(Fathom.SnmpLink? other) -> bool
+Fathom.SnmpLink.SnmpLink(Fathom.SnmpPort! A, Fathom.SnmpPort! B, string! Source = "lldp") -> void
+Fathom.SnmpLink.Source.get -> string!
+Fathom.SnmpLink.Source.init -> void
+Fathom.SnmpMachine
+Fathom.SnmpMachine.<Clone>$() -> Fathom.SnmpMachine!
+Fathom.SnmpMachine.Address.get -> System.Net.IPAddress?
+Fathom.SnmpMachine.Address.init -> void
+Fathom.SnmpMachine.Alias.get -> string?
+Fathom.SnmpMachine.Alias.init -> void
+Fathom.SnmpMachine.Deconstruct(out System.Net.NetworkInformation.PhysicalAddress! Mac, out string! Target, out int Index, out string! Port) -> void
+Fathom.SnmpMachine.Equals(Fathom.SnmpMachine? other) -> bool
+Fathom.SnmpMachine.Index.get -> int
+Fathom.SnmpMachine.Index.init -> void
+Fathom.SnmpMachine.IsHere.get -> bool
+Fathom.SnmpMachine.IsHere.init -> void
+Fathom.SnmpMachine.Mac.get -> System.Net.NetworkInformation.PhysicalAddress!
+Fathom.SnmpMachine.Mac.init -> void
+Fathom.SnmpMachine.Neighbor.get -> string?
+Fathom.SnmpMachine.Neighbor.init -> void
+Fathom.SnmpMachine.Port.get -> string!
+Fathom.SnmpMachine.Port.init -> void
+Fathom.SnmpMachine.SnmpMachine(System.Net.NetworkInformation.PhysicalAddress! Mac, string! Target, int Index, string! Port) -> void
+Fathom.SnmpMachine.Target.get -> string!
+Fathom.SnmpMachine.Target.init -> void
+Fathom.SnmpMachine.Vlan.get -> int?
+Fathom.SnmpMachine.Vlan.init -> void
+Fathom.SnmpMachines
+Fathom.SnmpMachineSearch
+Fathom.SnmpMachineSearch.<Clone>$() -> Fathom.SnmpMachineSearch!
+Fathom.SnmpMachineSearch.Deconstruct(out System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>! Seen, out System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>! Known, out System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>! Failures) -> void
+Fathom.SnmpMachineSearch.Equals(Fathom.SnmpMachineSearch? other) -> bool
+Fathom.SnmpMachineSearch.Failures.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>!
+Fathom.SnmpMachineSearch.Failures.init -> void
+Fathom.SnmpMachineSearch.Known.get -> System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>!
+Fathom.SnmpMachineSearch.Known.init -> void
+Fathom.SnmpMachineSearch.Seen.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>!
+Fathom.SnmpMachineSearch.Seen.init -> void
+Fathom.SnmpMachineSearch.SnmpMachineSearch(System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>! Seen, System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>! Known, System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>! Failures) -> void
+Fathom.SnmpNaming
+Fathom.SnmpNeighbor
+Fathom.SnmpNeighbor.<Clone>$() -> Fathom.SnmpNeighbor!
+Fathom.SnmpNeighbor.ChassisId.get -> string!
+Fathom.SnmpNeighbor.ChassisId.init -> void
+Fathom.SnmpNeighbor.ChassisIdSubtype.get -> Fathom.Mibs.LldpMib.LldpChassisIdSubtype?
+Fathom.SnmpNeighbor.ChassisIdSubtype.init -> void
+Fathom.SnmpNeighbor.Deconstruct(out Fathom.SnmpPort! Local, out string! ChassisId, out Fathom.Mibs.LldpMib.LldpChassisIdSubtype? ChassisIdSubtype, out string! PortId, out string? PortDescription, out string? SystemName, out string? SystemDescription, out System.Collections.Generic.IReadOnlyList<System.Net.IPAddress!>! ManagementAddresses) -> void
+Fathom.SnmpNeighbor.Equals(Fathom.SnmpNeighbor? other) -> bool
+Fathom.SnmpNeighbor.Local.get -> Fathom.SnmpPort!
+Fathom.SnmpNeighbor.Local.init -> void
+Fathom.SnmpNeighbor.ManagementAddresses.get -> System.Collections.Generic.IReadOnlyList<System.Net.IPAddress!>!
+Fathom.SnmpNeighbor.ManagementAddresses.init -> void
+Fathom.SnmpNeighbor.PortDescription.get -> string?
+Fathom.SnmpNeighbor.PortDescription.init -> void
+Fathom.SnmpNeighbor.PortId.get -> string!
+Fathom.SnmpNeighbor.PortId.init -> void
+Fathom.SnmpNeighbor.SnmpNeighbor(Fathom.SnmpPort! Local, string! ChassisId, Fathom.Mibs.LldpMib.LldpChassisIdSubtype? ChassisIdSubtype, string! PortId, string? PortDescription, string? SystemName, string? SystemDescription, System.Collections.Generic.IReadOnlyList<System.Net.IPAddress!>! ManagementAddresses) -> void
+Fathom.SnmpNeighbor.Source.get -> string!
+Fathom.SnmpNeighbor.Source.init -> void
+Fathom.SnmpNeighbor.SystemDescription.get -> string?
+Fathom.SnmpNeighbor.SystemDescription.init -> void
+Fathom.SnmpNeighbor.SystemName.get -> string?
+Fathom.SnmpNeighbor.SystemName.init -> void
+Fathom.SnmpPort
+Fathom.SnmpPort.<Clone>$() -> Fathom.SnmpPort!
+Fathom.SnmpPort.Deconstruct(out string! Target, out int Port, out string? Id, out string? Description) -> void
+Fathom.SnmpPort.Description.get -> string?
+Fathom.SnmpPort.Description.init -> void
+Fathom.SnmpPort.Equals(Fathom.SnmpPort? other) -> bool
+Fathom.SnmpPort.Id.get -> string?
+Fathom.SnmpPort.Id.init -> void
+Fathom.SnmpPort.Port.get -> int
+Fathom.SnmpPort.Port.init -> void
+Fathom.SnmpPort.SnmpPort(string! Target, int Port, string? Id, string? Description) -> void
+Fathom.SnmpPort.Target.get -> string!
+Fathom.SnmpPort.Target.init -> void
+Fathom.SnmpQueryables
+Fathom.SnmpTopology
+Fathom.SnmpVariableSampleStreams
+Fathom.SnmpVariableScope
+Fathom.SnmpVariableScope.Branch.get -> Fathom.SnmpObjectReference
+Fathom.SnmpVariableScope.Children.get -> System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>!
+Fathom.SnmpVariableScope.Configuration.get -> Microsoft.Extensions.Configuration.IConfiguration!
+Fathom.SnmpVariableScope.DisposeAsync() -> System.Threading.Tasks.ValueTask
+Fathom.SnmpVariableScope.Enforced.get -> Fathom.FathomPollOverrides?
+Fathom.SnmpVariableScope.GetAsync(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.SnmpVariableScope.PollOverrides.get -> Fathom.FathomPollOverrides?
+Fathom.SnmpVariableScope.Refine(Fathom.FathomPollPlan! plan) -> Fathom.FathomPollPlan!
+Fathom.SnmpVariableScope.SetAsync(System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>! values, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.SnmpVariableScope.SnmpVariableScope(Fathom.SnmpObjectReference branch, Fathom.ISnmpQueryable! channel, Fathom.FathomPollOverrides? overrides = null, System.TimeProvider? clock = null, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null, Fathom.FathomPollOverrides? enforced = null) -> void
+Fathom.SnmpVariableScope.WalkAsync(Fathom.SnmpObjectReference root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.SnmpVariableScope.Watch(Fathom.FathomPollPlan! plan) -> Fathom.FathomMonitor!
+Fathom.SnmpVariableScopeCollection
+Fathom.SnmpVariableScopeCollection.Count.get -> int
+Fathom.SnmpVariableScopeCollection.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.ISnmpVariableScope!>!
+Fathom.SnmpVariableScopeCollection.Mib.get -> Fathom.SnmpMib!
+Fathom.SnmpVariableScopeCollection.SnmpVariableScopeCollection(System.Collections.Generic.IEnumerable<Fathom.ISnmpVariableScope!>! branches, Fathom.SnmpMib? mib = null) -> void
+Fathom.SnmpVariableScopeCollection.this[Fathom.SnmpObjectReference reference].get -> Fathom.ISnmpVariableScope!
+Fathom.SnmpVariableScopeCollection.this[int index].get -> Fathom.ISnmpVariableScope!
+Fathom.SnmpVariableScopeCollection.TryGet(Fathom.SnmpObjectReference reference, out Fathom.ISnmpVariableScope? branch) -> bool
+override Fathom.FathomAlert.Equals(object? obj) -> bool
+override Fathom.FathomAlert.GetHashCode() -> int
+override Fathom.FathomAlert.ToString() -> string!
+override Fathom.FathomEffectiveSetting.Equals(object? obj) -> bool
+override Fathom.FathomEffectiveSetting.GetHashCode() -> int
+override Fathom.FathomEffectiveSetting.ToString() -> string!
+override Fathom.FathomEffectiveValue.Equals(object? obj) -> bool
+override Fathom.FathomEffectiveValue.GetHashCode() -> int
+override Fathom.FathomEffectiveValue.ToString() -> string!
+override Fathom.FathomEnvironments.DisposeAsync() -> System.Threading.Tasks.ValueTask
+override Fathom.FathomEnvironments.Watch(Fathom.FathomPollPlan! plan) -> Fathom.FathomMonitor!
+override Fathom.FathomMeasurement.Equals(object? obj) -> bool
+override Fathom.FathomMeasurement.GetHashCode() -> int
+override Fathom.FathomMeasurement.ToString() -> string!
+override Fathom.FathomPollPlan.Equals(object? obj) -> bool
+override Fathom.FathomPollPlan.GetHashCode() -> int
+override Fathom.FathomPollPlan.ToString() -> string!
+override Fathom.FathomPollStatus.Equals(object? obj) -> bool
+override Fathom.FathomPollStatus.GetHashCode() -> int
+override Fathom.FathomPollStatus.ToString() -> string!
+override Fathom.FathomScope.DisposeAsync() -> System.Threading.Tasks.ValueTask
+override Fathom.FathomSeriesSummary.Equals(object? obj) -> bool
+override Fathom.FathomSeriesSummary.GetHashCode() -> int
+override Fathom.FathomSeriesSummary.ToString() -> string!
+override Fathom.FathomTargetNode.DisposeAsync() -> System.Threading.Tasks.ValueTask
+override Fathom.FathomTargetNode.GetAsync(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+override Fathom.FathomTargetNode.QueryAsync(Fathom.FathomQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+override Fathom.FathomTargetNode.SetAsync(System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>! values, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+override Fathom.FathomTargetNode.WalkAsync(Fathom.SnmpObjectReference root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+override Fathom.FathomTargetNode.Watch(Fathom.FathomPollPlan! plan) -> Fathom.FathomMonitor!
+override Fathom.FathomWatch.Equals(object? obj) -> bool
+override Fathom.FathomWatch.GetHashCode() -> int
+override Fathom.FathomWatch.ToString() -> string!
+override Fathom.SnmpInterface.Equals(object? obj) -> bool
+override Fathom.SnmpInterface.GetHashCode() -> int
+override Fathom.SnmpInterface.ToString() -> string!
+override Fathom.SnmpLink.Equals(object? obj) -> bool
+override Fathom.SnmpLink.GetHashCode() -> int
+override Fathom.SnmpLink.ToString() -> string!
+override Fathom.SnmpMachine.Equals(object? obj) -> bool
+override Fathom.SnmpMachine.GetHashCode() -> int
+override Fathom.SnmpMachine.ToString() -> string!
+override Fathom.SnmpMachineSearch.Equals(object? obj) -> bool
+override Fathom.SnmpMachineSearch.GetHashCode() -> int
+override Fathom.SnmpMachineSearch.ToString() -> string!
+override Fathom.SnmpNeighbor.Equals(object? obj) -> bool
+override Fathom.SnmpNeighbor.GetHashCode() -> int
+override Fathom.SnmpNeighbor.ToString() -> string!
+override Fathom.SnmpPort.Equals(object? obj) -> bool
+override Fathom.SnmpPort.GetHashCode() -> int
+override Fathom.SnmpPort.ToString() -> string!
+static Fathom.FathomAlert.operator !=(Fathom.FathomAlert? left, Fathom.FathomAlert? right) -> bool
+static Fathom.FathomAlert.operator ==(Fathom.FathomAlert? left, Fathom.FathomAlert? right) -> bool
+static Fathom.FathomAlerts.Alerts(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, params System.Collections.Generic.IEnumerable<Fathom.FathomLogRule!>! rules) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomAlert!>!
+static Fathom.FathomAnalysis.Measure(Fathom.SnmpVariableSample! sample) -> Fathom.FathomMeasurement?
+static Fathom.FathomAnalysis.Measurements(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomMeasurement!>!
+static Fathom.FathomAnalysis.Rates(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomMeasurement!>!
+static Fathom.FathomAnalysis.Summaries(this System.Collections.Generic.IAsyncEnumerable<Fathom.FathomMeasurement!>! measurements, System.TimeSpan width) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomSeriesSummary!>!
+static Fathom.FathomAnalysis.Summaries(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSampleBatch!>! windows) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomSeriesSummary!>!
+static Fathom.FathomDataPlane.Over(Fathom.FathomPollPlan! plan, params System.Collections.Generic.IEnumerable<Fathom.IFathomPollable!>! sources) -> Fathom.FathomDataPlane!
+static Fathom.FathomDataPlane.Over(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples) -> Fathom.FathomDataPlane!
+static Fathom.FathomEffectiveSetting.operator !=(Fathom.FathomEffectiveSetting? left, Fathom.FathomEffectiveSetting? right) -> bool
+static Fathom.FathomEffectiveSetting.operator ==(Fathom.FathomEffectiveSetting? left, Fathom.FathomEffectiveSetting? right) -> bool
+static Fathom.FathomEffectiveValue.operator !=(Fathom.FathomEffectiveValue? left, Fathom.FathomEffectiveValue? right) -> bool
+static Fathom.FathomEffectiveValue.operator ==(Fathom.FathomEffectiveValue? left, Fathom.FathomEffectiveValue? right) -> bool
+static Fathom.FathomEnvironmentComposition.Compose(Fathom.FathomConfig! options, Fathom.SnmpMib! mib, System.Func<Fathom.Snmp.SnmpTarget!, Fathom.FathomTargetResilience!, string!, Fathom.ISnmpQueryable!>! channels, System.TimeProvider? clock = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null, System.Func<string!, System.Collections.Generic.IReadOnlyList<System.Net.EndPoint!>!>? discovered = null, Fathom.FathomEnvironmentMetrics? metrics = null, System.Func<Fathom.SnmpMib!>? corpus = null, System.Func<Fathom.Snmp.SnmpTarget!, Fathom.Snmp.SnmpTarget!>? resolve = null, System.Func<System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.UsmUser!>!>? identities = null, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> Fathom.FathomEnvironments!
+static Fathom.FathomEnvironmentComposition.Rules(Fathom.FathomConfig! options) -> System.Collections.Generic.IReadOnlyList<Fathom.FathomLogRule!>!
+static Fathom.FathomEnvironmentComposition.Watches(Fathom.FathomConfig! options) -> System.Collections.Generic.IReadOnlyList<Fathom.FathomWatch!>!
+static Fathom.FathomEnvironments.Build(Microsoft.Extensions.Configuration.IConfiguration! section, Fathom.SnmpMib? mib = null, System.Func<Fathom.Snmp.SnmpTarget!, Fathom.ISnmpQueryable!>? channels = null, Fathom.ISnmpExchange? exchange = null, System.TimeProvider? clock = null, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null, Fathom.Snmp.IFathomSecretProtector? secrets = null) -> Fathom.FathomEnvironments!
+static Fathom.FathomEnvironments.NeighborSources(Fathom.FathomConfig! configuration) -> System.Collections.Generic.IEnumerable<(string! Environment, string! Service)>!
+static Fathom.FathomFileSink.Kind.get -> string!
+static Fathom.FathomGuards.AsReadOnly(this Fathom.IFathomEnvironment! environment) -> Fathom.IFathomEnvironment!
+static Fathom.FathomGuards.AsReadOnly(this Fathom.IFathomScope! scope) -> Fathom.IFathomScope!
+static Fathom.FathomGuards.AsReadOnly(this Fathom.IFathomTargetNode! target) -> Fathom.IFathomTargetNode!
+static Fathom.FathomGuards.AsReadOnly(this Fathom.ISnmpVariableScope! branch) -> Fathom.ISnmpVariableScope!
+static Fathom.FathomGuards.WithinSubtree(this Fathom.IFathomEnvironment! environment, params Fathom.SnmpObjectReference[]! subtrees) -> Fathom.IFathomEnvironment!
+static Fathom.FathomGuards.WithinSubtree(this Fathom.IFathomScope! scope, params Fathom.SnmpObjectReference[]! subtrees) -> Fathom.IFathomScope!
+static Fathom.FathomGuards.WithinSubtree(this Fathom.IFathomTargetNode! target, params Fathom.SnmpObjectReference[]! subtrees) -> Fathom.IFathomTargetNode!
+static Fathom.FathomGuards.WithinSubtree(this Fathom.ISnmpVariableScope! branch, params Fathom.SnmpObjectReference[]! subtrees) -> Fathom.ISnmpVariableScope!
+static Fathom.FathomHealthChecksBuilderExtensions.AddFathom(this Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder! builder, string? name = null, Microsoft.Extensions.Diagnostics.HealthChecks.HealthStatus? failureStatus = null, System.Collections.Generic.IEnumerable<string!>? tags = null, System.TimeSpan? timeout = null) -> Microsoft.Extensions.DependencyInjection.IHealthChecksBuilder!
+static Fathom.FathomHost.From(Fathom.FathomConfig! configuration, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? services = null) -> Fathom.FathomHost!
+static Fathom.FathomHost.From(Microsoft.Extensions.Configuration.IConfiguration! configuration, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? services = null) -> Fathom.FathomHost!
+static Fathom.FathomHost.From(System.Collections.IDictionary! configuration, System.Action<Microsoft.Extensions.DependencyInjection.IServiceCollection!>? services = null) -> Fathom.FathomHost!
+static Fathom.FathomHost.Over(Microsoft.Extensions.Hosting.IHost! host) -> Fathom.FathomHost!
+static Fathom.FathomHostApplicationBuilderExtensions.AddFathom(this Microsoft.Extensions.Hosting.IHostApplicationBuilder! builder, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Microsoft.Extensions.Hosting.IHostApplicationBuilder!
+static Fathom.FathomLogging.Logged(this Fathom.IFathomEnvironment! inner, Microsoft.Extensions.Logging.ILogger! logger) -> Fathom.IFathomEnvironment!
+static Fathom.FathomLogging.Logged(this Fathom.IFathomNode! inner, Microsoft.Extensions.Logging.ILogger! logger, string? name = null) -> Fathom.IFathomNode!
+static Fathom.FathomLogging.Logged(this Fathom.IFathomScope! inner, Microsoft.Extensions.Logging.ILogger! logger) -> Fathom.IFathomScope!
+static Fathom.FathomLogging.Logged(this Fathom.IFathomTargetNode! inner, Microsoft.Extensions.Logging.ILogger! logger) -> Fathom.IFathomTargetNode!
+static Fathom.FathomLogging.Logged(this Fathom.ISnmpQueryable! inner, Microsoft.Extensions.Logging.ILogger! logger, string! name) -> Fathom.ISnmpQueryable!
+static Fathom.FathomLogging.Logged(this Fathom.ISnmpVariableScope! inner, Microsoft.Extensions.Logging.ILogger! logger) -> Fathom.ISnmpVariableScope!
+static Fathom.FathomMeasurement.operator !=(Fathom.FathomMeasurement? left, Fathom.FathomMeasurement? right) -> bool
+static Fathom.FathomMeasurement.operator ==(Fathom.FathomMeasurement? left, Fathom.FathomMeasurement? right) -> bool
+static Fathom.FathomMonitor.Empty.get -> Fathom.FathomMonitor!
+static Fathom.FathomMonitor.Merge(params Fathom.FathomMonitor![]! children) -> Fathom.FathomMonitor!
+static Fathom.FathomMonitor.Merge(System.Collections.Generic.IEnumerable<Fathom.FathomMonitor!>! children) -> Fathom.FathomMonitor!
+static Fathom.FathomMonitor.Over(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! source, System.IAsyncDisposable? owned = null, System.Func<System.Collections.Generic.IEnumerable<Fathom.SnmpVariableSample!>!>? current = null) -> Fathom.FathomMonitor!
+static Fathom.FathomPollPlan.Declared.get -> Fathom.FathomPollPlan!
+static Fathom.FathomPollPlan.DeclaredOf(params System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects) -> Fathom.FathomPollPlan!
+static Fathom.FathomPollPlan.operator !=(Fathom.FathomPollPlan? left, Fathom.FathomPollPlan? right) -> bool
+static Fathom.FathomPollPlan.operator ==(Fathom.FathomPollPlan? left, Fathom.FathomPollPlan? right) -> bool
+static Fathom.FathomPollStatus.Fold(System.Collections.Generic.IEnumerable<Fathom.FathomPollStatus!>! parts) -> Fathom.FathomPollStatus!
+static Fathom.FathomPollStatus.None.get -> Fathom.FathomPollStatus!
+static Fathom.FathomPollStatus.operator !=(Fathom.FathomPollStatus? left, Fathom.FathomPollStatus? right) -> bool
+static Fathom.FathomPollStatus.operator ==(Fathom.FathomPollStatus? left, Fathom.FathomPollStatus? right) -> bool
+static Fathom.FathomQuery.Over(Fathom.ISnmpQueryable! root) -> Fathom.FathomQuery!
+static Fathom.FathomQueryTerms.Anything.get -> Fathom.FathomQueryTerms!
+static Fathom.FathomQueryTerms.Read(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate) -> Fathom.FathomQueryTerms!
+static Fathom.FathomSampleQueries.Select(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, string! selector) -> System.Collections.Generic.IAsyncEnumerable<object?>!
+static Fathom.FathomSampleQueries.Where(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, string! predicate) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.FathomScope.Of(string! name, System.Collections.Generic.IReadOnlyList<Fathom.IFathomNode!>! children, Fathom.FathomPollOverrides? overrides = null, Fathom.SnmpMib? mib = null, Microsoft.Extensions.Configuration.IConfiguration? configuration = null) -> Fathom.FathomScope!
+static Fathom.FathomScopeCollection.Create(System.ReadOnlySpan<Fathom.IFathomScope!> items) -> Fathom.FathomScopeCollection!
+static Fathom.FathomScopeTypedReads.GetAsync<T>(this Fathom.IFathomScope! scope, Fathom.MibScalar<T>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetAsync<T>(this Fathom.IFathomScope! scope, Fathom.Snmp.Oid<T> oid, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.MibScalar<T>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedReads.GetAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.Snmp.Oid<T> oid, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedReads.GetAsync<TGroup>(this Fathom.IFathomScope! scope, Fathom.MibGroup<TGroup>! group, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, TGroup>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TGroup>(this Fathom.IFathomTargetNode! target, Fathom.MibGroup<TGroup>! group, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TGroup>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, T>(this Fathom.IFathomScope! scope, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, T>(this Fathom.IFathomScope! scope, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, T>(this Fathom.IFathomTargetNode! target, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, T>(this Fathom.IFathomTargetNode! target, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, TKey>(this Fathom.IFathomScope! scope, Fathom.MibTable<TRow, TKey>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyDictionary<TKey, TRow>!>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow, TKey>(this Fathom.IFathomTargetNode! target, Fathom.MibTable<TRow, TKey>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<TKey, TRow>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomScope! scope, Fathom.MibRowKey<TRow> key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, TRow>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomScope! scope, Fathom.MibTable<TRow>! table, Fathom.Snmp.Oid index, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, TRow>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomScope! scope, Fathom.MibTable<TRow>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, System.Collections.Generic.IReadOnlyList<TRow>!>!>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomTargetNode! target, Fathom.MibRowKey<TRow> key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TRow>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomTargetNode! target, Fathom.MibTable<TRow>! table, Fathom.Snmp.Oid index, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TRow>
+static Fathom.FathomScopeTypedReads.GetAsync<TRow>(this Fathom.IFathomTargetNode! target, Fathom.MibTable<TRow>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<TRow>!>
+static Fathom.FathomScopeTypedReads.GetOrDefaultAsync<T>(this Fathom.IFathomScope! scope, Fathom.MibScalar<T>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetOrDefaultAsync<T>(this Fathom.IFathomScope! scope, Fathom.Snmp.Oid<T> oid, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedReads.GetOrDefaultAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.MibScalar<T>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+static Fathom.FathomScopeTypedReads.GetOrDefaultAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.Snmp.Oid<T> oid, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+static Fathom.FathomScopeTypedReads.GetTableAsync(this Fathom.IFathomScope! scope, string! table, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.SnmpTable!>!>
+static Fathom.FathomScopeTypedReads.GetTableAsync(this Fathom.IFathomTargetNode! target, string! table, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpTable!>
+static Fathom.FathomScopeTypedWrites.SetAsync<T>(this Fathom.IFathomScope! scope, Fathom.MibScalar<T>! scalar, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedWrites.SetAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.MibScalar<T>! scalar, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedWrites.SetAsync<TRow, T>(this Fathom.IFathomScope! scope, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedWrites.SetAsync<TRow, T>(this Fathom.IFathomScope! scope, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, T>!>
+static Fathom.FathomScopeTypedWrites.SetAsync<TRow, T>(this Fathom.IFathomTargetNode! target, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomScopeTypedWrites.SetAsync<TRow, T>(this Fathom.IFathomTargetNode! target, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, T value, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T>
+static Fathom.FathomSeriesSummary.operator !=(Fathom.FathomSeriesSummary? left, Fathom.FathomSeriesSummary? right) -> bool
+static Fathom.FathomSeriesSummary.operator ==(Fathom.FathomSeriesSummary? left, Fathom.FathomSeriesSummary? right) -> bool
+static Fathom.FathomServiceCollectionExtensions.AddFathom(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, Microsoft.Extensions.Configuration.IConfiguration! section, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomServiceCollectionExtensions.AddFathom(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Fathom.FathomConfig!>! configuration, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomServiceCollectionExtensions.AddFathom(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.SnmpMib!, Fathom.SnmpMib!>? mib = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomSinks.WriteAsync(this Fathom.IFathomSampleSink! sink, System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+static Fathom.FathomSnapshots.GetAsync<TSnapshot>(this Fathom.IFathomScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<string!, TSnapshot>!>
+static Fathom.FathomSnapshots.GetAsync<TSnapshot>(this Fathom.IFathomTargetNode! target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<TSnapshot>
+static Fathom.FathomSnapshots.GetSubtreeAsync(this Fathom.IFathomScope! scope, Fathom.SnmpObjectReference branch, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpVariableSetCollection!>
+static Fathom.FathomSnapshots.GetSubtreeAsync(this Fathom.IFathomTargetNode! target, Fathom.SnmpObjectReference branch, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpVariableSet!>
+static Fathom.FathomSnapshots.GetVariablesAsync(this Fathom.IFathomScope! scope, System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpVariableSetCollection!>
+static Fathom.FathomSnapshots.GetVariablesAsync(this Fathom.IFathomTargetNode! target, System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpVariableSet!>
+static Fathom.FathomTargetReferenceReads.GetOrDefaultAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.MibScalar<T!>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+static Fathom.FathomTargetReferenceReads.GetOrDefaultAsync<T>(this Fathom.IFathomTargetNode! target, Fathom.Snmp.Oid<T!> oid, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<T?>
+static Fathom.FathomWatch.operator !=(Fathom.FathomWatch? left, Fathom.FathomWatch? right) -> bool
+static Fathom.FathomWatch.operator ==(Fathom.FathomWatch? left, Fathom.FathomWatch? right) -> bool
+static Fathom.FathomWatches.Watch(this Fathom.ISnmpQueryable! source, Fathom.SnmpObjectReference object, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.FathomWatches.Watch(this Fathom.ISnmpQueryable! source, Fathom.SnmpObjectReference object, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.FathomWatches.Watch(this Fathom.ISnmpQueryable! source, System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.FathomWatches.Watch(this Fathom.ISnmpQueryable! source, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.FathomWatches.Watch<T>(this Fathom.ISnmpQueryable! source, Fathom.MibScalar<T>! scalar, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<T>(this Fathom.ISnmpQueryable! source, Fathom.MibScalar<T>! scalar, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<TRow, T>(this Fathom.ISnmpQueryable! source, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<TRow, T>(this Fathom.ISnmpQueryable! source, Fathom.MibColumn<TRow, T>! column, Fathom.MibRowKey<TRow> key, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<TRow, T>(this Fathom.ISnmpQueryable! source, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<TRow, T>(this Fathom.ISnmpQueryable! source, Fathom.MibColumn<TRow, T>! column, Fathom.Snmp.Oid index, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpValueSample<T>!>!
+static Fathom.FathomWatches.Watch<TRow>(this Fathom.ISnmpQueryable! source, Fathom.MibTable<TRow>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpRowSample<TRow>!>!
+static Fathom.FathomWatches.Watch<TRow>(this Fathom.ISnmpQueryable! source, Fathom.MibTable<TRow>! table, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpRowSample<TRow>!>!
+static Fathom.FathomWebhookSink.Kind.get -> string!
+static Fathom.MibClients.GetClient<TClient>(this Fathom.IFathomTargetNode! node) -> TClient!
+static Fathom.MibClients.GetClients<TClient>(this Fathom.IFathomScope! scope) -> System.Collections.Generic.IReadOnlyDictionary<string!, TClient!>!
+static Fathom.MibClients.Implements<T>(this Fathom.IFathomTargetNode! node) -> bool
+static Fathom.MibClients.TryAs<T>(this Fathom.IFathomTargetNode! node, out T? conformance) -> bool
+static Fathom.SnmpAddresses.ByAddressAsync(this Fathom.IFathomScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.Net.IPAddress!, Fathom.Snmp.SnmpTarget!>!>!
+static Fathom.SnmpInterface.operator !=(Fathom.SnmpInterface? left, Fathom.SnmpInterface? right) -> bool
+static Fathom.SnmpInterface.operator ==(Fathom.SnmpInterface? left, Fathom.SnmpInterface? right) -> bool
+static Fathom.SnmpInterfaces.BitRate(double? bits) -> string?
+static Fathom.SnmpInterfaces.DefaultOver.get -> System.TimeSpan
+static Fathom.SnmpInterfaces.Elapsed(System.TimeSpan? since) -> string?
+static Fathom.SnmpInterfaces.InterfacesAsync(this Fathom.ISnmpQueryable! device, System.TimeSpan? over = null, System.TimeProvider? clock = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.SnmpInterface!>!>
+static Fathom.SnmpLink.operator !=(Fathom.SnmpLink? left, Fathom.SnmpLink? right) -> bool
+static Fathom.SnmpLink.operator ==(Fathom.SnmpLink? left, Fathom.SnmpLink? right) -> bool
+static Fathom.SnmpMachine.operator !=(Fathom.SnmpMachine? left, Fathom.SnmpMachine? right) -> bool
+static Fathom.SnmpMachine.operator ==(Fathom.SnmpMachine? left, Fathom.SnmpMachine? right) -> bool
+static Fathom.SnmpMachine.Written(System.Net.NetworkInformation.PhysicalAddress! mac) -> string!
+static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, string! machine, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
+static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, System.Net.IPAddress! address, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
+static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, System.Net.NetworkInformation.PhysicalAddress! mac, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
+static Fathom.SnmpMachines.TryParse(string? text, out System.Net.NetworkInformation.PhysicalAddress? mac, out System.Net.IPAddress? address) -> bool
+static Fathom.SnmpMachineSearch.operator !=(Fathom.SnmpMachineSearch? left, Fathom.SnmpMachineSearch? right) -> bool
+static Fathom.SnmpMachineSearch.operator ==(Fathom.SnmpMachineSearch? left, Fathom.SnmpMachineSearch? right) -> bool
+static Fathom.SnmpNaming.WithNames(this Fathom.IFathomEnvironment! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomEnvironment!
+static Fathom.SnmpNaming.WithNames(this Fathom.IFathomNode! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomNode!
+static Fathom.SnmpNaming.WithNames(this Fathom.IFathomScope! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomScope!
+static Fathom.SnmpNaming.WithNames(this Fathom.IFathomTargetNode! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomTargetNode!
+static Fathom.SnmpNaming.WithNames(this Fathom.ISnmpVariableScope! inner, Fathom.SnmpMib! mib) -> Fathom.ISnmpVariableScope!
+static Fathom.SnmpNeighbor.operator !=(Fathom.SnmpNeighbor? left, Fathom.SnmpNeighbor? right) -> bool
+static Fathom.SnmpNeighbor.operator ==(Fathom.SnmpNeighbor? left, Fathom.SnmpNeighbor? right) -> bool
+static Fathom.SnmpPort.operator !=(Fathom.SnmpPort? left, Fathom.SnmpPort? right) -> bool
+static Fathom.SnmpPort.operator ==(Fathom.SnmpPort? left, Fathom.SnmpPort? right) -> bool
+static Fathom.SnmpQueryables.GetAsync(this Fathom.ISnmpQueryable! source, System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Fathom.FathomQuery!
+static Fathom.SnmpQueryables.GetAsync(this Fathom.ISnmpQueryable! source, System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Fathom.FathomQuery!
+static Fathom.SnmpQueryables.Query(this Fathom.ISnmpQueryable! source) -> Fathom.FathomQuery!
+static Fathom.SnmpQueryables.Query(this Fathom.ISnmpQueryable! source, string! predicate) -> Fathom.FathomQuery!
+static Fathom.SnmpQueryables.Query(this Fathom.ISnmpQueryable! source, System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate) -> Fathom.FathomQuery!
+static Fathom.SnmpQueryables.WalkAsync(this Fathom.ISnmpQueryable! source, Fathom.SnmpObjectReference root, System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! predicate, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> Fathom.FathomQuery!
+static Fathom.SnmpTopology.ChassisAsync(this Fathom.ISnmpQueryable! device, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<(string! Id, Fathom.Mibs.LldpMib.LldpChassisIdSubtype Subtype)?>
+static Fathom.SnmpTopology.LinksAsync(this Fathom.IFathomScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.SnmpLink!>!>
+static Fathom.SnmpTopology.NeighborsAsync(this Fathom.ISnmpQueryable! device, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.SnmpNeighbor!>!>
+static Fathom.SnmpTopology.Render(byte[]? id, int subtype, bool chassis = true) -> string!
+static Fathom.SnmpVariableSampleStreams.Chunk(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, int size, System.TimeSpan interval, System.TimeProvider? clock = null) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample![]!>!
+static Fathom.SnmpVariableSampleStreams.Paced(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.TimeProvider? clock = null) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+static Fathom.SnmpVariableSampleStreams.Windows(this System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.TimeSpan width) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSampleBatch!>!
+static Fathom.SnmpVariableScopeCollection.Create(System.ReadOnlySpan<Fathom.ISnmpVariableScope!> items) -> Fathom.SnmpVariableScopeCollection!
+virtual Fathom.FathomContainer.DisposeAsync() -> System.Threading.Tasks.ValueTask
+virtual Fathom.FathomContainer.GetAsync(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+virtual Fathom.FathomContainer.QueryAsync(Fathom.FathomQuery! query, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+virtual Fathom.FathomContainer.SetAsync(System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>! values, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+virtual Fathom.FathomContainer.WalkAsync(Fathom.SnmpObjectReference root, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+virtual Fathom.FathomContainer.Watch(Fathom.FathomPollPlan! plan) -> Fathom.FathomMonitor!

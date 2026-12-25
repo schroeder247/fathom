@@ -213,7 +213,7 @@ internal sealed record FathomShaping(
 /// <b>Policies, read and applied.</b> The one place a policy meets a target, so the composed tree and
 /// <see cref="FathomConfig.Declared(FathomConfig, IFathomSecretProtector)"/> cannot disagree about what a config says.
 /// </summary>
-public static class FathomPolicies
+internal static class FathomPolicies
 {
     // A predicate is text in a config, and a config is read far more often than it is written: once per
     // composition, and a composition happens on every reload. Compiled once per expression and kept, keyed by
