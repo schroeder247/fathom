@@ -344,7 +344,11 @@ public sealed class FathomDiscoverOptions
     /// <summary>The scheme a <see cref="Service"/> uses to name a seed device whose LLDP neighbours become targets: <c>lldp://core-1</c>, or <c>lldp://*</c> for every device already in the scope.</summary>
     public const string NeighborScheme = "lldp://";
 
-    /// <summary>The service to resolve: <c>snmp://switches</c>, <c>switches</c>, or a hostname.</summary>
+    /// <summary>
+    /// The service to resolve: <c>snmp://switches</c>, <c>switches</c>, a hostname, or a network. A network
+    /// (<c>10.0.0.0/24</c>) is scanned: every host address becomes a target, so each read or poll over the scope asks them
+    /// all, the empty ones too.
+    /// </summary>
     [Required(AllowEmptyStrings = false, ErrorMessage = "Discover needs a Service")]
     public string Service { get; set; } = string.Empty;
 

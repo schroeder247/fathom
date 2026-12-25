@@ -20,6 +20,32 @@ Replies to a poll come back to the UDP source port the request left from, which 
 firewall allows them as the return of an outbound flow; a stateless one needs the ephemeral range open inbound from
 the devices.
 
+## What scans a network
+
+Most commands ask only the devices you name. These send to addresses nobody has said hold a device:
+
+| What you run | What it asks |
+| --- | --- |
+| `fathom config add 10.0.0.0/24`, with `--what-if` too | every host address of the network, now |
+| `Find-SnmpDevice -Network 10.0.0.0/24` | the same |
+| `SnmpSweep.SweepAsync` in C# | every target you hand it, now |
+| A scope whose `Discover: Service:` is a network: in the file, `.Discover("10.0.0.0/24")` in C#, `-Discover` on `Add-FathomScope` and `Set-FathomScope` | nothing when the config is read. Every host address becomes a target, so **each** read, poll, probe or identify that covers the scope asks them all, and a poll does it again at every interval |
+| A scope whose `Discover: Service:` is `lldp://…`, when it explores: an `Identify` section, `Set-SnmpIdentitySchedule`, `Find-SnmpDevice`, `ExploreAsync`, `POST /explore` | not a range: the addresses that neighbours advertise, as far out as `Hops` and only inside the scope's `Networks` |
+
+Before you run one:
+
+- **Scan only networks you are responsible for.** To an intrusion detection system it looks like any other scan, so tell
+  whoever watches the network first.
+- **The credential goes to every address.** With v1 or v2c the community is in each request in clear text, whoever holds
+  the address. Scan with a read-only community, or with SNMPv3.
+- **What it sends** is SNMP to one port, 161 unless you say another; it is not a port scan. `config add` and
+  `Find-SnmpDevice` ask 128 addresses at a time, and ask a silent one once more. `fathom probe` and `Test-SnmpTarget`
+  also ping each target they cover.
+- **The widest network is a /16**, 65,534 addresses. A wider one is refused.
+
+`neighbors`, `links` and `find`, and their cmdlets, read the tables of devices the config has. They scan only when the
+scope they cover is one of those above.
+
 ## Things that go wrong on the path
 
 - **Ports below 1024 need privilege to bind.** Receiving on 162 or serving on 161 needs elevation on Linux and macOS

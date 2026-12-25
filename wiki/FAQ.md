@@ -40,6 +40,10 @@ and compile them into C# types if you like. See [The MIB and names](https://schr
 (`fathom get 10.0.0.1 sysName --community public`), and C# can build the same config in code. A file pays off
 once you have more than a few devices.
 
+**Will it scan my network?** Only when you give it a network: `fathom config add 10.0.0.0/24`,
+`Find-SnmpDevice -Network`, or a scope whose `Discover` names one. Everything that can is listed in
+[What scans a network](https://schroeder247.github.io/fathom/articles/reference/network-requirements.html#what-scans-a-network).
+
 **Where do secrets go?** Not in the file you commit. Communities and passphrases come from environment variables,
 a mounted secrets directory or a prompt, and `Export-FathomConfig` writes `'***'` in their place. See
 [Manage credentials at scale](https://schroeder247.github.io/fathom/articles/how-to/credentials-at-scale.html).
