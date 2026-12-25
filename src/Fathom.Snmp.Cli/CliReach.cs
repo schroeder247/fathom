@@ -374,6 +374,10 @@ internal sealed class CliReach : IAsyncDisposable
             ? scope
             : throw new InvalidOperationException($"'{name}' is not a target, an environment or a scope path in the config; the config declares {Declared()}");
 
+    /// <summary>Whether a word names something in the config: a target, a scope's path or the whole tree.</summary>
+    /// <param name="word">The word as written.</param>
+    public bool Holds(string word) => Configuration is not null && TryNamed(word, out _);
+
     private string Declared() => string.Join(", ", Fathom.Environments.Scopes.OfType<FathomEnvironment>().Select(e => e.Name));
 
     /// <summary>

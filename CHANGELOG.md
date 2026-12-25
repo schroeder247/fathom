@@ -6,6 +6,21 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **A quick look, without writing a config first.** `fathom watch sw-1 ifOperStatus --interval 5s` and
+  `Watch-SnmpValue -Target sw-1 ifOperStatus -Interval 5s` read a device, a scope or an address over and over.
+  `fathom table --columns` and `Get-SnmpTable -Column` read only the columns named. In C#: `device.Watch(objects, every)` and
+  `SnmpTable.Columns`.
+
+- **`fathom compare`** says what differs between two recordings, or a recording and the device now, as `Compare-SnmpValue` does.
+
+- **Several devices by one `-Target`**: a scope's path (`campus/hq`), a wildcard (`sw-*`) or `*`, as the command line has it.
+
+- **CDP neighbours.** A Cisco device that hears no one by LLDP is asked by CDP, so `neighbors`, `links`, `find` and their cmdlets
+  work on a network that runs CDP alone. `SnmpNeighbor.Source` says which it was.
+
+- **A trap says who sent it.** `fathom trap listen` and `Receive-SnmpTrap` give the name of the config's target at the address it
+  came from. In C#: `scope.ByAddressAsync()`.
+
 - **Alerts.** A rule waits with `For: 5m`, says it again with `Repeat: 1h`, and says when it is over (event 1055). It can ask
   whether a device is silent (`IsUnreachable`: one alert a device) and how fast a counter goes (`Rate * 8 > 800000000`).
   The `webhook` sink posts each alert to chat, a pager or a script, and the `file` sink keeps samples as lines of JSON, a file a
@@ -667,6 +682,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   - `fathom --help` lists the exit codes, the environment variables and their precedence.
 
 ## Changed
+
+- **Breaking: `fathom identify` and `Get-SnmpIdentity` lead with vendor, model, version and serial number**, read from the
+  device's chassis in ENTITY-MIB. The CLI's columns are `target  answered  vendor  model  version  serial  modules`, it asks only
+  the devices of the scope given, and it no longer logs each one. In C#: `device.HardwareAsync()`.
 
 - **The site's front page starts at the front door.** What Fathom is in two sentences, the three ways in (C#,
   PowerShell, the command line) as cards to their quickstarts, what it does, then one short example whose first read is a typed MIB read

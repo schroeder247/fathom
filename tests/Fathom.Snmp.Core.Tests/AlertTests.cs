@@ -205,12 +205,7 @@ public sealed class AlertTests : IDisposable
         public Receiver(params int[] statuses)
         {
             _statuses = new Queue<int>(statuses);
-            using (var free = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0))
-            {
-                free.Start();
-                Url = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}/hook/s3cret/";
-            }
-
+            Url = $"http://127.0.0.1:{FreePort.Next()}/hook/s3cret/";
             _http.Prefixes.Add(Url);
             _http.Start();
             _ = AnswerAsync();

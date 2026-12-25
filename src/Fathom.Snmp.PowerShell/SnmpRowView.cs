@@ -47,17 +47,30 @@ internal static class SnmpRowView
     /// <param name="mib">How its columns are described.</param>
     /// <param name="types">The compiled modules.</param>
     /// <param name="target">The device it came from.</param>
-    public static IEnumerable<PSObject> Rows(MibNode table, IReadOnlyList<SnmpVariableSample> walk, SnmpMib mib, MibTypes types, string target)
+    /// <param name="columns">The columns read, when the table was read for some of them: what the row then shows.</param>
+    public static IEnumerable<PSObject> Rows(MibNode table, IReadOnlyList<SnmpVariableSample> walk, SnmpMib mib, MibTypes types, string target, IReadOnlyList<MibNode>? columns = null)
     {
         if (types.TryGetTable(table.Oid, out MibObject? compiled))
         {
-            foreach (object row in SnmpCompiled.Rows(SnmpCompiled.Shape(compiled, walk))) yield return SnmpCompiled.Stamped(row, target, compiled);
+            foreach (object row in SnmpCompiled.Rows(SnmpCompiled.Shape(compiled, walk))) yield return Chosen(SnmpCompiled.Stamped(row, target, compiled), columns);
             yield break;
         }
 
         SnmpTable rows = SnmpTable.Shape(mib, table.Name, walk);
         IReadOnlySet<string> indexing = Indexing(rows.Name, mib);      // the table's own name: it may have been asked for by OID
-        foreach (SnmpRow row in rows) yield return From(row, target, mib, indexing);
+        foreach (SnmpRow row in rows) yield return Chosen(From(row, target, mib, indexing), columns);
+    }
+
+    // The default view of a row read for some of its columns is those columns, after the device and the row's index as text:
+    // the INDEX column may not be among them, and then its property is as empty as any other left unread.
+    private static PSObject Chosen(PSObject row, IReadOnlyList<MibNode>? columns)
+    {
+        if (columns is not { Count: > 0 }) return row;
+        if (row.Properties["Index"] is not PSNoteProperty and { Value: Oid index }) row.Properties.Add(new PSNoteProperty("Index", index.ToString()));
+        row.Members.Remove("PSStandardMembers");
+        row.Members.Add(new PSMemberSet("PSStandardMembers",
+            [new PSPropertySet("DefaultDisplayPropertySet", new Collection<string>(["Target", "Index", .. columns.Select(column => column.Name)]))]));
+        return row;
     }
 
     /// <summary>Reshape <paramref name="row"/> into a shell object.</summary>

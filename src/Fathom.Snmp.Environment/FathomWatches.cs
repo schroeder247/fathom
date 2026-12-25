@@ -152,6 +152,31 @@ public static class FathomWatches
     public static IAsyncEnumerable<SnmpVariableSample> Watch(this ISnmpQueryable source, SnmpObjectReference @object, TimeSpan every, CancellationToken cancellationToken = default)
         => SamplesAsync(source, @object, every, cancellationToken);
 
+    /// <summary>Watch several objects as one poll, read every so often: the objects of a tick travel together, in as few messages as hold them.</summary>
+    /// <param name="source">What to watch: a channel, a module client, or a part of a tree composed by hand.</param>
+    /// <param name="objects">The objects: scalars, cells, columns, tables or branches.</param>
+    /// <param name="every">How often to read them.</param>
+    /// <param name="cancellationToken">Stops the watch.</param>
+    /// <exception cref="InvalidOperationException">The config composed <paramref name="source"/>, so its variables say what is polled.</exception>
+    public static IAsyncEnumerable<SnmpVariableSample> Watch(this ISnmpQueryable source, IReadOnlyList<SnmpObjectReference> objects, TimeSpan every, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(objects);
+        ArgumentOutOfRangeException.ThrowIfZero(objects.Count, nameof(objects));
+        return TogetherAsync(source, objects, every, cancellationToken);
+    }
+
+    private static async IAsyncEnumerable<SnmpVariableSample> TogetherAsync(
+        ISnmpQueryable source, IReadOnlyList<SnmpObjectReference> objects, TimeSpan every, [EnumeratorCancellation] CancellationToken cancellationToken)
+    {
+        SnmpMib mib = source.NamesWith();
+        FathomMonitor monitor = Polled(source, [.. objects.Select(mib.Resolve)], every);
+        await using (((IAsyncDisposable)monitor).ConfigureAwait(false))
+        {
+            await foreach (SnmpVariableSample sample in monitor.WithCancellation(cancellationToken).ConfigureAwait(false)) yield return sample;
+        }
+    }
+
     /// <summary>Watch everything the config polls here and beneath.</summary>
     /// <param name="source">What to watch: an environment, a scope, a target or a branch of a configured tree.</param>
     /// <param name="cancellationToken">Stops the watch.</param>
@@ -174,7 +199,7 @@ public static class FathomWatches
     {
         ArgumentNullException.ThrowIfNull(source);
         SnmpObjectReference? asked = named is { } name ? source.NamesWith().Resolve(name) : default(SnmpObjectReference?);     // a bare null would convert through string
-        FathomMonitor monitor = every is { } interval && asked is { } polled ? Polled(source, polled, interval) : Declared(source, asked);
+        FathomMonitor monitor = every is { } interval && asked is { } polled ? Polled(source, [polled], interval) : Declared(source, asked);
         await using (((IAsyncDisposable)monitor).ConfigureAwait(false))      // the monitor is a stream too, so name the half
         {
             if (every is null && monitor.Leaves == 0) throw NothingPolls(source, asked);
@@ -187,10 +212,11 @@ public static class FathomWatches
     private static FathomMonitor Declared(ISnmpQueryable source, SnmpObjectReference? asked)
         => source is IFathomPollable tree ? tree.Watch(asked is { } one ? FathomPollPlan.DeclaredOf(one) : FathomPollPlan.Declared) : FathomMonitor.Empty;
 
-    private static FathomMonitor Polled(ISnmpQueryable source, SnmpObjectReference asked, TimeSpan every)
+    private static FathomMonitor Polled(ISnmpQueryable source, IReadOnlyList<SnmpObjectReference> objects, TimeSpan every)
     {
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(every, TimeSpan.Zero);
-        var plan = new FathomPollPlan([asked], every) { IntervalFixed = true };       // the call's own word, over the tree's
+        SnmpObjectReference asked = objects[0];                                         // what a refusal names
+        var plan = new FathomPollPlan(objects, every) { IntervalFixed = true };       // the call's own word, over the tree's
         switch (source)
         {
             case IFathomNode node when Configured(node):
@@ -203,7 +229,7 @@ public static class FathomWatches
                 // One channel is one device, and its poll is kept by the channel: a second watch of it, through the channel or a
                 // client made over it, is the same poll.
                 ISnmpQueryable wire = source is MibClient client ? client.Channel : source;
-                (wire as ISnmpChannel)?.EnsureCovers(asked);
+                foreach (SnmpObjectReference one in objects) (wire as ISnmpChannel)?.EnsureCovers(one);
                 FathomMonitor monitor = FathomPoll.Start(plan, wire.Knowing(source.NamesWith()), TimeProvider.System, node: Name(source), of: wire is ISnmpChannel named ? named.Unnamed() : wire, mib: source.NamesWith());
                 return wire is ISnmpChannel channel ? monitor.StampedBy(channel.Target) : monitor;
         }

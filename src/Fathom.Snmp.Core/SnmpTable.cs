@@ -183,6 +183,28 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     };
 
     /// <summary>
+    /// The columns of a table by name: what to walk in place of the whole table when a few of them are the question. Each is a
+    /// descriptor (<c>ifOperStatus</c>), or its number in the row as a vendor's document gives it (<c>8</c>).
+    /// </summary>
+    /// <param name="mib">The corpus.</param>
+    /// <param name="table">The table's descriptor or OID.</param>
+    /// <param name="columns">The columns wanted.</param>
+    /// <returns>The columns' definitions, in the order asked for, each once.</returns>
+    /// <exception cref="SnmpUnknownObjectException">There is no such table, or it has no such column; the message lists the ones it has.</exception>
+    public static IReadOnlyList<MibNode> Columns(SnmpMib mib, string table, IEnumerable<string> columns)
+    {
+        ArgumentNullException.ThrowIfNull(mib);
+        ArgumentNullException.ThrowIfNull(columns);
+        MibNode definition = Definition(mib, table);
+        MibNode[] has = [.. mib.Subtree(definition.Oid).Where(node => node.Kind is MibNodeKind.Column && node.Access is not SmiAccess.NotAccessible)];
+        return [.. columns.Select(name =>
+            has.FirstOrDefault(column => string.Equals(column.Name, name, StringComparison.OrdinalIgnoreCase)
+                || (uint.TryParse(name, System.Globalization.CultureInfo.InvariantCulture, out uint number) && column.Oid[^1] == number))
+            ?? throw new SnmpUnknownObjectException(name, $"{definition.Name} has no column '{name}'; it has {string.Join(", ", has.Select(column => column.Name))}"))
+            .Distinct()];
+    }
+
+    /// <summary>
     /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs
     /// are the index; everything else is a group-by.
     /// </summary>
@@ -296,6 +318,23 @@ public static class SnmpTables
 
         SnmpSingleTarget.Ensure(samples, nameof(GetTableAsync));
         return SnmpTable.Shape(mib, table, samples);
+    }
+
+    /// <summary>
+    /// Several subtrees, walked side by side and answered one after the other in the order given: the columns of a table
+    /// (<see cref="SnmpTable.Columns"/>), where a walk of all of it would read many times what is wanted.
+    /// </summary>
+    /// <param name="source">What to read.</param>
+    /// <param name="roots">Where each walk starts.</param>
+    /// <param name="cancellationToken">A cancellation token, which reaches the sockets.</param>
+    public static async IAsyncEnumerable<SnmpVariableSample> WalkAsync(
+        this ISnmpQueryable source, IReadOnlyList<MibNode> roots, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(roots);
+        foreach (List<SnmpVariableSample> walked in await Task.WhenAll(roots.Select(root => source.WalkAsync(root, cancellationToken).ToListAsync(cancellationToken).AsTask())).ConfigureAwait(false))
+            foreach (SnmpVariableSample sample in walked)
+                yield return sample;
     }
 
     /// <summary>Walk the table <typeparamref name="TRow"/> comes from, and bind each row to it.</summary>

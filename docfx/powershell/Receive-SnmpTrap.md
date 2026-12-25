@@ -20,7 +20,7 @@ Receive-SnmpTrap [[-Receiver] <String>] [-First <Int32>] [-Timeout <TimeSpan>] [
 
 ## DESCRIPTION
 
-Receive-SnmpTrap reads one of the config's receivers, the sockets the config's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), and Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`). An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
+Receive-SnmpTrap reads one of the config's receivers, the sockets the config's `Receivers:` section binds, and writes each notification to the pipeline as it arrives: an SnmpNotification, with Source (who sent it), Kind (TrapV2, InformRequest, or Trap for SNMPv1), TrapOid (which notification it is), Uptime (the sender's sysUpTime.0), Varbinds (the payload) and Community. In the shell it also has Notification, the TrapOid as the MIB names it (`linkDown`), Payload, the varbinds as the screen shows them (`ifIndex.2 = 2`), and Target, the name of the config's target at the address it came from; the table shows that name in place of the address. Target is empty for an address no target has, or that several share. An inform is acknowledged by the receiver when it arrives, whether or not anything reads it.
 
 It keeps going until it is stopped: Ctrl+C, -First, -Timeout, or a downstream `Select-Object -First`. Nothing arriving before -Timeout is not an error.
 

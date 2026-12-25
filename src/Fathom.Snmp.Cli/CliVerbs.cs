@@ -81,6 +81,8 @@ internal sealed partial class CliApp
         string name = parse.GetRequiredValue(_syntax.Table);
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken).ConfigureAwait(false);
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
+        // With --columns, each is a walk of its own beside the others, and the rest of the table is never read.
+        IReadOnlyList<MibNode> chosen = parse.GetValue(_syntax.Columns) is { Length: > 0 } wanted ? SnmpTable.Columns(reach.Mib, name, wanted) : [];
 
         // A scope's table is its one walk, folded per target here rather than by the scope's own GetTableAsync: that
         // answers a dictionary which a target that failed is simply absent from, and the command has to say which
@@ -91,7 +93,7 @@ internal sealed partial class CliApp
         {
             MibNode definition = SnmpTable.Definition(reach.Mib, name);
             Func<SnmpVariableSample, string?> naming = at.Naming();
-            ILookup<string?, SnmpVariableSample> walked = (await at.Source.WalkAsync(definition, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false))
+            ILookup<string?, SnmpVariableSample> walked = (await (chosen.Count > 0 ? at.Source.WalkAsync(chosen, cancellationToken) : at.Source.WalkAsync(definition, cancellationToken)).ToListAsync(cancellationToken).ConfigureAwait(false))
                 .ToLookup(naming, StringComparer.OrdinalIgnoreCase);
             // As the scope holds its targets, not as they answered; one with no such table answered nothing, and is answered.
             Dictionary<string, int> place = new(StringComparer.OrdinalIgnoreCase);
@@ -112,11 +114,15 @@ internal sealed partial class CliApp
         }
         else
         {
-            tables[at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty] = await at.Source.GetTableAsync(name, reach.Mib, cancellationToken).ConfigureAwait(false);
+            tables[at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty] = chosen.Count == 0
+                ? await at.Source.GetTableAsync(name, reach.Mib, cancellationToken).ConfigureAwait(false)
+                : SnmpTable.Shape(reach.Mib, name, await at.Source.WalkAsync(chosen, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
         }
 
         // The columns are the union of what the rows carry, since a sparse row is normal; a cell a row lacks is empty.
         string[] columns = [.. tables.Values.SelectMany(table => table).SelectMany(row => row.Keys).Distinct()];
+        // Those asked for are in the order asked, after the INDEX objects a row says by its OID.
+        if (chosen.Count > 0) columns = [.. columns.Except(chosen.Select(column => column.Name)), .. chosen.Select(column => column.Name)];
         await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, many ? ["target", "index", .. columns] : ["index", .. columns], textHeader: !many);
         foreach ((string target, SnmpTable table) in tables)
         {
@@ -333,40 +339,53 @@ internal sealed partial class CliApp
     /// <summary><c>identify</c>: ask every target of the scope what it is and implements.</summary>
     internal Task<int> IdentifyAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        string scope = parse.GetValue(_syntax.Scope) ?? "*";
+        string named = parse.GetValue(_syntax.Scope) ?? "*";
         await reach.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-        _ = reach.Named(scope);                  // a typo is refused before anything is asked
-        await reach.Fathom.Environments.IdentifyAsync(cancellationToken).ConfigureAwait(false);
+        SnmpTarget[] targets = [.. reach.Named(named).Targets.Select(node => node.Target)];     // a typo is refused before anything is asked
 
-        // The tree recomposes with the answers, so the targets are read again from the scope's name.
-        List<string> dark = [];
-        int asked = 0;
-        await using (CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "answered", "model", "vendor", "modules"]))
+        // Every target at once, each answering for itself, in the scope asked for and nowhere else.
+        (SnmpTarget Target, SnmpDeviceIdentity? Who, SnmpHardware? Hardware, SnmpException? Failure)[] said = await Task.WhenAll(targets.Select(async target =>
         {
-            foreach (SnmpTarget target in reach.Named(scope).Targets.Select(node => node.Target))
+            ISnmpChannel channel = reach.Fathom.Channels.Create(target);
+            await using (channel.ConfigureAwait(false))
             {
-                asked++;
-                SnmpDeviceIdentity? who = target.Identity;
-                if (who is null) dark.Add(target.Name);
+                try
+                {
+                    SnmpDeviceIdentity who = await channel.IdentifyAsync(reach.Mib, cancellationToken).ConfigureAwait(false);
+                    return (target, who, await channel.HardwareAsync(cancellationToken).ConfigureAwait(false), (SnmpException?)null);
+                }
+                catch (SnmpException failure)
+                {
+                    return (target, (SnmpDeviceIdentity?)null, (SnmpHardware?)null, failure);
+                }
+            }
+        })).ConfigureAwait(false);
+
+        await using (CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "answered", "vendor", "model", "version", "serial", "modules"]))
+        {
+            foreach ((SnmpTarget target, SnmpDeviceIdentity? who, SnmpHardware? hardware, SnmpException? failure) in said)
+            {
+                if (failure is not null) await _error.WriteLineAsync($"fathom: {target.Name}: {reach.Explain(failure, target.Name)}").ConfigureAwait(false);
+                string? vendor = hardware?.Vendor ?? who?.Vendor, model = hardware?.Model ?? who?.Model;
+                string modules = who is null ? string.Empty : string.Join(", ", who.Modules);
                 await output.WriteAsync(new CliRecord(
                     who is null
                         ? $"{target.Name}\tdid not answer"
-                        : $"{target.Name}\t{who.Model}{(who.Vendor is null ? "" : $" ({who.Vendor})")}\t{string.Join(", ", who.Modules)}",
-                    target.Name, who is not null, who?.Model, who?.Vendor, who is null ? null : string.Join(", ", who.Modules))).ConfigureAwait(false);
+                        : string.Join('\t', target.Name, vendor ?? "-", model, hardware?.Version ?? "-", hardware?.Serial ?? "-", modules),
+                    target.Name, who is not null, vendor, model, hardware?.Version, hardware?.Serial, who is null ? null : modules)).ConfigureAwait(false);
             }
         }
 
-        // Which ones did not answer, on stderr, and the code that says whether that was all of them or some, so a
-        // script that identifies before it acts can tell that part of the scope is dark.
-        if (dark.Count == 0) return CliExit.Done;
-        return await FailedAsync(dark.Count == asked ? CliExit.NoAnswer : CliExit.Partial, $"{string.Join(", ", dark)} did not answer").ConfigureAwait(false);
+        // The code says whether every target answered, some or none, so a script that identifies before it acts can tell
+        // that part of the scope is dark.
+        return CliExit.Of(said.Count(one => one.Failure is null), [.. said.Select(one => one.Failure).OfType<Exception>()]);
     }, cancellationToken);
 
     /// <summary><c>neighbors</c>: who is on each port, read off the device itself, as <c>Get-SnmpNeighbor</c> reads them.</summary>
     internal Task<int> NeighborsAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
-        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "port", "neighbor", "neighbor_port", "management_addresses"]);
+        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "port", "neighbor", "neighbor_port", "management_addresses", "source"]);
         bool many = at.Source is IFathomScope and not IFathomTargetNode;
         if (!many)
         {
@@ -406,7 +425,7 @@ internal sealed partial class CliApp
             string addresses = string.Join(", ", neighbor.ManagementAddresses.Select(a => a.ToString()));
             await output.WriteAsync(new CliRecord(
                 $"{neighbor.Local}\t{neighbor.SystemName ?? neighbor.ChassisId}\t{neighbor.PortId}\t{addresses}",
-                target, neighbor.Local, neighbor.SystemName ?? neighbor.ChassisId, neighbor.PortId, addresses)).ConfigureAwait(false);
+                target, neighbor.Local, neighbor.SystemName ?? neighbor.ChassisId, neighbor.PortId, addresses, neighbor.Source)).ConfigureAwait(false);
         }
     }
 
@@ -421,20 +440,65 @@ internal sealed partial class CliApp
     }, cancellationToken);
 
     /// <summary><c>watch</c>: print every sample the config's variables pull, or one watch's, until Ctrl-C.</summary>
-    internal Task<int> WatchAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    internal Task<int> WatchAsync(ParseResult parse, CancellationToken cancellationToken)
+        => parse.GetValue(_syntax.Watched) is { Length: > 0 } ? WatchTargetAsync(parse, cancellationToken) : WatchPlaneAsync(parse, cancellationToken);
+
+    // What the config polls: its plane, or one of its watches.
+    private Task<int> WatchPlaneAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        if (reach.Fathom.Plane is not { } plane) throw new InvalidOperationException("watch: the config pulls nothing; give an environment, scope or target Variables: (the objects to pull)");
+        string? predicate = parse.GetValue(_syntax.Predicate);
+        if (predicate is not null && reach.Holds(predicate))
+            throw new ArgumentException($"watch: say what to read from {predicate}, as fathom watch {predicate} ifOperStatus --interval 5s");
+        if (reach.Fathom.Plane is not { } plane) throw new InvalidOperationException("watch: the config pulls nothing; give an environment, scope or target Variables: (the objects to pull), or say what to read, fathom watch <target> <object>...");
         IAsyncEnumerable<SnmpVariableSample> watched = parse.GetValue(_syntax.WatchName) is { } name ? plane.Watch(name) : plane;   // an unknown name is refused before anything polls
         await reach.Fathom.StartAsync(cancellationToken).ConfigureAwait(false);
-        IAsyncEnumerable<SnmpVariableSample> samples = parse.GetValue(_syntax.Predicate) is { } predicate ? watched.Where(predicate) : watched;
+        // A failure is said on stderr already, by the poll's own log (1006).
+        return await WatchedAsync(parse, reach, predicate is null ? watched : watched.Where(predicate), named: true, static _ => Task.CompletedTask, cancellationToken).ConfigureAwait(false);
+    }, cancellationToken);
+
+    // One target's objects, or every target's of a scope, at the interval the command line says; no config needed. A target
+    // that stops answering is said once, and once more when it is back.
+    private Task<int> WatchTargetAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
+    {
+        SnmpObjectReference[] objects = [.. parse.GetValue(_syntax.Watched)!.Select(name => reach.Mib.Resolve(name))];
+        TimeSpan every = parse.GetValue(_syntax.Interval) ?? TimeSpan.FromSeconds(5);
+        await using CliSource at = await reach.AtAsync(parse.GetValue(_syntax.Predicate)!, cancellationToken).ConfigureAwait(false);
+        Func<SnmpVariableSample, string?> naming = at.Naming();
+        HashSet<string> dark = new(StringComparer.OrdinalIgnoreCase);
+        if (at.Source is not IFathomPollable tree)
+            return await WatchedAsync(parse, reach, at.Source.Watch(objects, every, cancellationToken).Select(Named), at.Named, SaidAsync, cancellationToken).ConfigureAwait(false);
+
+        // The command line's own poll, beside whatever the config's variables say, which nothing here starts.
+        FathomMonitor monitor = tree.Watch(new FathomPollPlan(objects, every) { IntervalFixed = true });
+        await using (((IAsyncDisposable)monitor).ConfigureAwait(false))
+            return await WatchedAsync(parse, reach, monitor.Select(Named), at.Named, SaidAsync, cancellationToken).ConfigureAwait(false);
+
+        SnmpVariableSample Named(SnmpVariableSample sample) => sample with { Target = naming(sample) };
+
+        Task SaidAsync(SnmpVariableSample sample)
+        {
+            string target = sample.Target ?? string.Empty;
+            if (sample.Failure is { } failure) return dark.Add(target) ? _error.WriteLineAsync($"fathom: {target}: {reach.Explain(failure, target)}") : Task.CompletedTask;
+            return dark.Remove(target) ? NoteAsync(parse, $"{target} answers again") : Task.CompletedTask;
+        }
+    }, cancellationToken, settling: true);
+
+    // A stream of samples, a record each as it arrives, until Ctrl-C or --first of them.
+    private async Task<int> WatchedAsync(
+        ParseResult parse, CliReach reach, IAsyncEnumerable<SnmpVariableSample> samples, bool named, Func<SnmpVariableSample, Task> saidAsync, CancellationToken cancellationToken)
+    {
+        int? first = parse.GetValue(_syntax.First);
+        int written = 0;
         await using CliRecordWriter output = Samples(parse);
         try
         {
             await foreach (SnmpVariableSample sample in samples.WithCancellation(cancellationToken).ConfigureAwait(false))
             {
-                if (sample.Failure is not null) continue;                 // said on stderr already, by the poll's own log (1006)
-                await output.WriteAsync(Record(reach, sample, named: true)).ConfigureAwait(false);
+                await saidAsync(sample).ConfigureAwait(false);
+                if (sample.Failure is not null) continue;
+                await output.WriteAsync(Record(reach, sample, named)).ConfigureAwait(false);
                 await _out.FlushAsync(cancellationToken).ConfigureAwait(false);
+                if (++written == first) break;
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -443,7 +507,7 @@ internal sealed partial class CliApp
         }
 
         return CliExit.Done;
-    }, cancellationToken);
+    }
 
     /// <summary>
     /// <c>template</c>: a scope of the config exports what the config says of it -- hosts, groups, templates and

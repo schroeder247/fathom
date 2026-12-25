@@ -15,7 +15,7 @@ Read a conceptual table as rows: its compiled records when the config knows the 
 ## SYNTAX
 
 ```
-Get-SnmpTable [-Target] <Object> [-Table] <String> [-AsDictionary] [-ThrottleLimit <Int32>]
+Get-SnmpTable [-Target] <Object> [-Table] <String> [-Column <String[]>] [-AsDictionary] [-ThrottleLimit <Int32>]
  [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
@@ -24,6 +24,8 @@ Get-SnmpTable [-Target] <Object> [-Table] <String> [-AsDictionary] [-ThrottleLim
 Get-SnmpTable walks the table -Table names and shapes what came back. A table the config knows as a type — every table of the modules the SDK ships typed (SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB, HOST-RESOURCES-MIB) and of every module Import-SnmpMib compiled — comes back as its compiled records, the same objects the SDK's `GetTableAsync` returns in C#: `ifTable` is `Fathom.Mibs.IfMib+IfEntry`, one property per column, each typed as its MIB declares it — an enumerated INTEGER is an enum (`Up`, and `-eq up` still matches), a counter a `Counter32`, TimeTicks a TimeSpan, a MAC a PhysicalAddress, an OID an Oid — and the INDEX columns are properties too (`IfIndex`), decoded from the row's arcs. A column the device did not answer is `$null`, never `0`; one it answered with another type than the MIB declares is `$null` too, and the row's `Unreadable` property holds what it sent. Octets the MIB does not call text are a byte array. A table with no compiled type comes back as the SDK's generic `Fathom.SnmpRow`, with a property per column the device answered and Index as text.
 
 Either way every row carries the Target it came from, so rows from many targets still say whose they are, and Where-Object, Sort-Object, Format-Table, Export-Csv and ConvertTo-Json work on them directly. Property names are case-insensitive in PowerShell, so `ifOperStatus` and `IfOperStatus` name the same column. The default view is the target, the INDEX columns and the first columns after them, four in all; name the columns you want with Format-Table or Select-Object, or see them all with `Select-Object -Property *`.
+
+-Column reads only the columns it names, each a walk of its own, so the rest of a wide table is never asked for; those columns, after the target and the row's index, are what the row shows. The row's other properties are empty.
 
 -AsDictionary emits the table as one object per target instead of streaming its rows: for a compiled table the dictionary of rows keyed by their typed INDEX, in index order — `$t[3]` is the row of interface 3, as `GetAsync` answers in C# and as Get-SnmpModule's table properties hold.
 
@@ -140,6 +142,20 @@ Get-SnmpTable -Target core-1 -Table ifTable | Select-Object -Property Target, If
 
 The rows leave the shell as rows; Export-Csv writes the same lines to a file.
 
+### EXAMPLE 8
+```powershell
+Get-SnmpTable -Target core-1 -Table ifTable -Column ifDescr, ifOperStatus
+```
+
+```Output
+Target Index ifDescr ifOperStatus
+------ ----- ------- ------------
+core-1 1     Gi1/0/1           Up
+core-1 2     Gi1/0/2         Down
+```
+
+Two columns of the table, and only those two are read.
+
 ## PARAMETERS
 
 ### -Retries
@@ -158,7 +174,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -169,7 +185,7 @@ Required: True
 Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName, ByValue)
-Accept wildcard characters: False
+Accept wildcard characters: True
 ```
 
 ### -Table
@@ -182,6 +198,21 @@ Aliases:
 
 Required: True
 Position: 1
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Column
+Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column the table does not have is refused, naming the ones it has.
+
+```yaml
+Type: String[]
+Parameter Sets: (All)
+Aliases: Columns, Property
+
+Required: False
+Position: Named
 Default value: None
 Accept pipeline input: False
 Accept wildcard characters: False

@@ -73,7 +73,8 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     }
 
     /// <summary>
-    /// The device: a target's name in the config (<c>core-1</c>), an address (<c>host</c>, <c>host:port</c>,
+    /// The device: a target's name in the config (<c>core-1</c>), several by a scope's path (<c>campus/hq</c>), a wildcard
+    /// (<c>core-*</c>, <c>campus/*/sw-?</c>) or <c>*</c> for all of them, an address (<c>host</c>, <c>host:port</c>,
     /// <c>[::1]:161</c>), a <see cref="SnmpTarget"/>, a node of the tree, or a row with a <c>Target</c>,
     /// <c>Address</c>, <c>ComputerName</c>, <c>HostName</c>, <c>IPAddress</c>, <c>Host</c> or <c>Name</c>
     /// column — so the tree and a spreadsheet both pipe straight into a read:
@@ -130,20 +131,24 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     /// </summary>
     protected sealed override void ProcessRecord()
     {
-        if (Several(Target) is not { } devices)
-        {
-            ProcessOne();
-            if (_listening is not null) this.WriteLog(Session);
-            return;
-        }
-
-        foreach (object device in devices)
+        foreach (object device in (Several(Target) ?? [Target]).SelectMany(Beneath))
         {
             Target = device;
             ProcessOne();
         }
 
         if (_listening is not null) this.WriteLog(Session);
+    }
+
+    // A name of several devices -- a scope's path (campus/hq), the whole config (*), a wildcard (core-*, campus/*/sw-?) -- is
+    // each of them, as the command line has it. A device's own name comes first, and a word that names nothing in the
+    // config is left as it is, for an address or the error that says it is neither.
+    private IEnumerable<object> Beneath(object device)
+    {
+        if ((device is PSObject wrapped ? wrapped.BaseObject : device) is not string word || SnmpPaths.Several(Session, word) is not { } within) return [device];
+        if (within.Count > 0) return within;
+        Unusable(new ErrorRecord(new ItemNotFoundException($"no target in the config matches '{word}'"), "TargetNotFound", ErrorCategory.ObjectNotFound, word));
+        return [];
     }
 
     // One unusable item -- a name nothing answers to, a row with no device column -- is that item's error, and the
@@ -289,7 +294,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
 
     // An address is checked where it is given, so a name the config does not hold and no host answers to is
     // refused before anything is sent, as the name it most likely is -- not as a DNS failure at the first read.
-    private static System.Net.EndPoint ParseAddress(string address)
+    internal static System.Net.EndPoint ParseAddress(string address)
     {
         try
         {
@@ -883,6 +888,16 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
     [Parameter]
     public SwitchParameter AsDictionary { get; set; }
 
+    /// <summary>
+    /// Only these columns: each is a walk of its own beside the others, so the rest of the table is never read, and they are
+    /// what the row shows. Every other property of the row is empty.
+    /// </summary>
+    [Parameter]
+    [Alias("Columns", "Property")]
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "A PowerShell parameter binds arrays.")]
+    public string[] Column { get; set; } = [];
+
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {
@@ -890,24 +905,26 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
         MibTypes types = Types;
         ISnmpChannelFactory channels = Session.Channels;
         string table = Table;
+        string[] wanted = Column;
         bool keyed = AsDictionary;
         IProgress<ProgressRecord> reporter = Reporter;
-        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, mib, types, target, keyed, (reporter, ProgressIds(target)), cancellationToken);
+        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, wanted, mib, types, target, keyed, (reporter, ProgressIds(target)), cancellationToken);
     }
 
     /// <inheritdoc/>
     private protected override string? Activity(SnmpTarget target) => $"Reading {Table} on {target.Name}";
 
     private static async IAsyncEnumerable<object> RowsAsync(
-        ISnmpChannel channel, string table, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
+        ISnmpChannel channel, string table, string[] wanted, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
         (IProgress<ProgressRecord> Reporter, (int Id, int Parent) Ids) progress,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         // Resolved before the walk: a name that is not a table is refused, naming what it is, before a datagram.
         MibNode definition = SnmpTable.Definition(mib, table);
+        IReadOnlyList<MibNode> columns = wanted.Length > 0 ? SnmpTable.Columns(mib, table, wanted) : [];
         string activity = $"Walking {definition.Name} on {target.Name}";
         var walk = new List<SnmpVariableSample>();
-        await foreach (SnmpVariableSample sample in channel.WalkAsync(definition, cancellationToken).ConfigureAwait(false))
+        await foreach (SnmpVariableSample sample in (columns.Count > 0 ? channel.WalkAsync(columns, cancellationToken) : channel.WalkAsync(definition, cancellationToken)).ConfigureAwait(false))
         {
             walk.Add(sample);
             // Which column the walk is in: a table is walked column by column (RFC 3416 §4.2.2), so it is how far.
@@ -925,7 +942,7 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
             yield break;
         }
 
-        foreach (PSObject row in SnmpRowView.Rows(definition, walk, mib, types, target.Name)) yield return row;
+        foreach (PSObject row in SnmpRowView.Rows(definition, walk, mib, types, target.Name, columns)) yield return row;
     }
 }
 

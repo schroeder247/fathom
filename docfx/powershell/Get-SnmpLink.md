@@ -20,7 +20,7 @@ Get-SnmpLink [[-Scope] <string>] [-Config <FathomHost>] [<CommonParameters>]
 
 ## DESCRIPTION
 
-Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims: A (the port it was heard on), B (the port at the other end) and Source (`lldp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has no LLDP, contributes no links and the rest still do.
+Get-SnmpLink reads every device of a scope — its own chassis id (`lldpLocChassisId`) and its LLDP neighbours — and emits one SnmpLink for each neighbour whose chassis id another device of the same scope claims. A device that hears no one by LLDP is asked for its CDP neighbours, which are matched by the name the other device gives itself: A (the port it was heard on), B (the port at the other end) and Source (`lldp` or `cdp`). A cable heard from both ends is one link. A neighbour that no device of the scope claims is not a link here; Get-SnmpNeighbor still lists it. A device that does not answer, or has neither LLDP nor CDP, contributes no links and the rest still do.
 
 -Scope is a path in the config's tree: an environment (`lab`), a scope beneath it (`lab/dc-a`), or a target (`lab/dc-a/core-1`), which on its own has no other device to be cabled to. The whole config when not given.
 

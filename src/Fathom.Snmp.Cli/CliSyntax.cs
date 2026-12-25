@@ -262,7 +262,44 @@ internal sealed class CliSyntax
 
     public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the config." };
 
-    public Argument<string?> Predicate { get; } = new("predicate") { Description = "Which samples to print, as a LINQ predicate over a sample (Object.Name == \"ifOperStatus\").", Arity = ArgumentArity.ZeroOrOne };
+    public Argument<string?> Predicate { get; } = new("target or predicate")
+    {
+        Description = "Followed by objects, what to watch: an address, or with a config a target or scope. Alone, which of the config's samples to print, as a LINQ predicate (Object.Name == \"ifOperStatus\").",
+        Arity = ArgumentArity.ZeroOrOne,
+    };
+
+    public Argument<string[]> Watched { get; } = new("object")
+    {
+        Description = "The objects to read from the target at every --interval: scalars, instances, columns or tables, by name or OID.",
+        Arity = ArgumentArity.ZeroOrMore,
+    };
+
+    public Option<TimeSpan?> Interval { get; } = new("--interval")
+    {
+        Description = "With objects, how often to read them: 5s, 500ms, 1m; 5s when omitted.",
+        HelpName = "duration",
+        CustomParser = result => ParseDuration(result, "--interval"),
+    };
+
+    public Option<string[]> Columns { get; } = new("--columns")
+    {
+        Description = "Only these columns, in this order; only they are read (ifDescr,ifOperStatus).",
+        HelpName = "names",
+        AllowMultipleArgumentsPerToken = false,
+        CustomParser = result => [.. result.Tokens.SelectMany(token => token.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))],
+    };
+
+    public Argument<string> Before { get; } = new("before") { Description = "The earlier side: a recording (a .snmprec file), or a device read now." };
+
+    public Argument<string> After { get; } = new("after") { Description = "The later side: a recording, or a device read now." };
+
+    public Option<string?> CompareSubtree { get; } = new("--subtree")
+    {
+        Description = "Compare only what is beneath this object (default: what the recording holds, or everything beneath internet, 1.3.6.1).",
+        HelpName = "object",
+    };
+
+    public Option<bool> ExcludeCounters { get; } = new("--exclude-counters") { Description = "Leave out the counters, which always differ, so what is left is what changed." };
 
     public Argument<string?> TemplateTarget { get; } = new("target") { Description = "An address to walk, or with a config a target or scope (every target when omitted).", Arity = ArgumentArity.ZeroOrOne };
 
@@ -292,7 +329,7 @@ internal sealed class CliSyntax
 
     public Option<int?> First { get; } = new("--first")
     {
-        Description = "Stop after this many notifications; at Ctrl-C when omitted.",
+        Description = "Stop after this many samples or notifications; at Ctrl-C when omitted.",
         HelpName = "n",
         CustomParser = result => ParseCount(result, "--first", minimum: 1),
     };
@@ -378,8 +415,9 @@ internal sealed class CliSyntax
             "fathom walk 10.0.0.1 ifTable --output jsonl | jq .value",
             "fathom walk acme/hq system --config fathom.yaml");
         Command table = Define("table", "Read a conceptual table as rows and columns (Get-SnmpTable).", verbs.TableAsync,
-            [Target, Table], [.. reach, Config, Mibs, Output],
+            [Target, Table], [Columns, .. reach, Config, Mibs, Output],
             "fathom table 10.0.0.1 ifTable",
+            "fathom table 10.0.0.1 ifTable --columns ifDescr,ifOperStatus --output table",
             "fathom table core-1 ifXTable --config fathom.yaml");
         Command set = Define("set", "Write values, typed by the MIB, in one request (Set-SnmpValue). Asks first on a terminal.", verbs.SetAsync,
             [Target, Assignments], [Yes, WhatIf, ValueType, .. reach, Config, Mibs, Output],
@@ -400,7 +438,7 @@ internal sealed class CliSyntax
             [Name], [Config, Mibs, Output],
             "fathom resolve sysName",
             "fathom resolve 1.3.6.1.2.1.1.5.0");
-        Command identify = Define("identify", "Ask every target of a scope what it is and implements (Get-SnmpIdentity).", verbs.IdentifyAsync,
+        Command identify = Define("identify", "What every target of a scope is: vendor, model, version, serial number, and the MIBs it implements (Get-SnmpIdentity).", verbs.IdentifyAsync,
             [Scope], [Config, Mibs, Output],
             "fathom identify --config fathom.yaml",
             "fathom identify acme/hq --config fathom.yaml");
@@ -410,7 +448,7 @@ internal sealed class CliSyntax
             "fathom ports 10.0.0.1 --over 5s --output table",
             "fathom ports campus --down --config fathom.yaml",
             "fathom ports core-1 --busy 80 --config fathom.yaml");
-        Command neighbors = Define("neighbors", "Who is on each port, as LLDP hears it (Get-SnmpNeighbor).", verbs.NeighborsAsync,
+        Command neighbors = Define("neighbors", "Who is on each port, as LLDP hears it, or CDP on a Cisco device without LLDP (Get-SnmpNeighbor).", verbs.NeighborsAsync,
             [Neighbor], [Config, Mibs, Output],
             "fathom neighbors core-1 --config fathom.yaml",
             "fathom neighbors acme/hq --config fathom.yaml");
@@ -423,8 +461,10 @@ internal sealed class CliSyntax
             "fathom find 10.0.0.12 --config fathom.yaml",
             "fathom find a45e.6001.000c campus/hq --config fathom.yaml",
             "fathom find 10.0.0.12 --path --config fathom.yaml");
-        Command watch = Define("watch", "Print every sample the config's variables pull, or one watch's, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
-            [Predicate], [WatchName, Config, Mibs, Output],
+        Command watch = Define("watch", "Print a device's objects as they are read, over and over, or every sample the config's variables pull, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
+            [Predicate, Watched], [Interval, First, WatchName, .. reach, Config, Mibs, Output],
+            "fathom watch 10.0.0.1 ifOperStatus --interval 5s",
+            "fathom watch core-1 ifHCInOctets.3 ifHCOutOctets.3 --interval 1s --config fathom.yaml",
             "fathom watch --config fathom.yaml",
             "fathom watch --watch core-ifs --config fathom.yaml",
             "fathom watch --config fathom.yaml --output jsonl | jq 'select(.object == \"ifOperStatus.2\")'",
@@ -435,6 +475,11 @@ internal sealed class CliSyntax
             "fathom template 10.0.0.1 --format prometheus --template-name edge",
             "fathom template acme --config fathom.yaml --template-name Acme");
 
+        Command compare = Define("compare", "What differs between two recordings, or a recording and the device now (Compare-SnmpValue).", verbs.CompareAsync,
+            [Before, After], [CompareSubtree, ExcludeCounters, .. reach, Config, Mibs, Output],
+            "fathom compare monday.snmprec tuesday.snmprec",
+            "fathom compare core-1.snmprec core-1 --exclude-counters --config fathom.yaml",
+            "fathom compare 10.0.0.1 10.0.0.2 --subtree ifTable");
         Command record = Define("record", "Record what a device answers, as a .snmprec file that fathom serve, snmpsim or LibreNMS plays back.", verbs.RecordAsync,
             [Target, RecordSubtree], [RecordOut, .. reach, Config, Mibs],
             "fathom record 10.0.0.1 --out edge-1.snmprec",
@@ -517,8 +562,17 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, watch, show, validate, add })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, show, validate, add })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
+        watch.Validators.Add(result =>
+        {
+            if (result.GetValue(Watched) is not { Length: > 0 } && Configured(result) is null)
+                result.AddError("watch reads the config's tree; give it with --config fathom.yaml, or say what to read from one device: fathom watch <target> <object>...");
+            else if (result.GetValue(Watched) is { Length: > 0 } && result.GetValue(WatchName) is not null)
+                result.AddError("--watch reads one of the config's watches, and a target with objects is a watch of its own: give one or the other");
+            else if (result.GetValue(Watched) is not { Length: > 0 } && result.GetValue(Interval) is not null)
+                result.AddError("--interval says how often to read a target's objects, fathom watch <target> <object>...; what the config polls says its own (Variables: Interval:)");
+        });
         template.Validators.Add(result =>
         {
             if (result.GetValue(TemplateTarget) is null && Configured(result) is null)
@@ -535,11 +589,11 @@ internal sealed class CliSyntax
             });
         }
 
-        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, template, record, send, add })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, watch, compare, template, record, send, add })
             reaching.Validators.Add(CheckSecurity);
-        foreach (Argument<string[]> words in new[] { Objects, Targets, Added })
+        foreach (Argument<string[]> words in new[] { Objects, Targets, Added, Watched })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Machine, Recording, Manager, Notification })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Machine, Recording, Before, After, Manager, Notification })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
         Payload.Validators.Add(NoOptionsInObjects);
@@ -554,7 +608,7 @@ internal sealed class CliSyntax
         Offer(AuthProtocol, [.. Enum.GetNames<AuthProtocol>().Where(name => name != nameof(Snmp.AuthProtocol.None))]);
         Offer(PrivProtocol, [.. Enum.GetNames<PrivProtocol>().Where(name => name != nameof(Snmp.PrivProtocol.None))]);
         Offer(ValueType, [.. ValueTypes.Keys.Where(name => name.Length > 1)]);
-        foreach (Argument named in new Argument[] { Objects, Subtree, Table, Name, Assignments, Notification, Payload })
+        foreach (Argument named in new Argument[] { Objects, Watched, Subtree, Table, Name, Assignments, Notification, Payload })
             named.CompletionSources.Add(context => CliApp.Names(context.WordToComplete));
 
         Command explain = new("help", "Explain a command, with examples: fathom help <command>.");
@@ -564,7 +618,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, record, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, compare, record, serve, config, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("traps", "traps is not a command; use fathom trap listen"),

@@ -237,6 +237,22 @@ SysContact : noc@example.net
 
 The system group read as its compiled record: one GET, every scalar a typed property — sysUpTime a TimeSpan.
 
+### EXAMPLE 13
+```powershell
+Get-SnmpValue -Target lab/dc-a -Object sysName | Sort-Object -Property Target
+Get-SnmpValue -Target '*-2' -Object sysName
+```
+
+```Output
+Target             Object                       Value
+------             ------                       -----
+core-1             sysName.0                    core-1
+core-2             sysName.0                    core-2
+core-2             sysName.0                    core-2
+```
+
+Several devices by one word: every target beneath a scope, then the ones whose names match a wildcard.
+
 ## PARAMETERS
 
 ### -Retries
@@ -255,7 +271,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -266,7 +282,7 @@ Required: True
 Position: 0
 Default value: None
 Accept pipeline input: True (ByPropertyName, ByValue)
-Accept wildcard characters: False
+Accept wildcard characters: True
 ```
 
 ### -Object
