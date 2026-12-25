@@ -18,6 +18,7 @@ The config                Set-FathomConfig, Get-FathomConfig, New-FathomConfig, 
 What is in it             Get-, Add-, Set- and Remove- with FathomEnvironment, FathomScope, SnmpTarget,
                           SnmpUser, FathomWatch, FathomPolicy, FathomSink, FathomSecretStore,
                           SnmpAgent; Set-SnmpIdentitySchedule
+Secrets                   Get-, Set- and Remove-FathomSecret, in the operating system's own store
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget, Compare-SnmpValue
 Explore the network       Get-SnmpIdentity, Get-SnmpPort, Get-SnmpNeighbor, Get-SnmpLink,

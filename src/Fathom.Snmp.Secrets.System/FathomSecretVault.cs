@@ -74,6 +74,7 @@ public abstract class FathomSecretVault
     public static FathomSecretVault Open(FathomConfig config, FathomSecretReference reference)
     {
         ArgumentNullException.ThrowIfNull(reference);
+        Named(reference.Path);                                                            // now, before a caller asks anyone for the secret
         FathomSecretVault vault = Open(config, reference.Store);
         return Declared(config, reference.Store).Allows(reference.Path)
             ? vault
@@ -89,9 +90,7 @@ public abstract class FathomSecretVault
     public static IReadOnlyList<FathomSecretEntry> List(FathomConfig config, string? store = null)
     {
         ArgumentNullException.ThrowIfNull(config);
-        ILookup<string, string> used = FathomSecretWords.In(config).Where(static said => FathomSecretReference.Is(said.Word))
-            .Select(static said => FathomSecretReference.Parse(said.Word))
-            .ToLookup(static reference => reference.Store, static reference => reference.Path, StringComparer.OrdinalIgnoreCase);
+        ILookup<string, string> used = Referred(config).ToLookup(static reference => reference.Store, static reference => reference.Path, StringComparer.OrdinalIgnoreCase);
         IEnumerable<string> stores = store is not null ? [store]
             : config.Secrets.Where(static declared => FathomSystemSecrets.Kinds.Contains(declared.Value.Kind, StringComparer.OrdinalIgnoreCase)).Select(static declared => declared.Key);
         var entries = new List<FathomSecretEntry>();
@@ -106,6 +105,20 @@ public abstract class FathomSecretVault
 
         return entries;
     }
+
+    /// <summary>Whether a config refers to a secret, so that it would be missed.</summary>
+    /// <param name="config">The config.</param>
+    /// <param name="reference">The secret.</param>
+    public static bool IsReferredTo(FathomConfig config, FathomSecretReference reference)
+    {
+        ArgumentNullException.ThrowIfNull(config);
+        ArgumentNullException.ThrowIfNull(reference);
+        // As a config's keys are compared: said too often is a needless warning, too seldom a secret removed from under a host.
+        return Referred(config).Any(one => string.Equals(one.ToString(), reference.ToString(), StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static IEnumerable<FathomSecretReference> Referred(FathomConfig config)
+        => FathomSecretWords.In(config).Where(static said => FathomSecretReference.Is(said.Word)).Select(static said => FathomSecretReference.Parse(said.Word!));
 
     /// <summary>The secret, or <see langword="null"/> when the store has none by that name.</summary>
     /// <param name="name">Its path in the store.</param>
@@ -135,9 +148,17 @@ public abstract class FathomSecretVault
     /// <exception cref="InvalidOperationException">The store cannot be written; the message says why.</exception>
     public bool Remove(string name) => Delete(Named(name));
 
+    /// <summary>Whether the store has a secret, without reading it.</summary>
+    /// <param name="name">Its path in the store.</param>
+    /// <exception cref="InvalidOperationException">The store cannot be read; the message says why.</exception>
+    public bool Contains(string name) => Names().Contains(Named(name), Same);
+
     /// <summary>The names of the secrets in the store. No secret is read to say them.</summary>
     /// <exception cref="InvalidOperationException">The store cannot be read; the message says why.</exception>
-    public abstract IReadOnlyList<string> Names();
+    // A name no reference can say is another program's, or one put there to be printed: neither is a secret of a config's.
+    public IReadOnlyList<string> Names() => [.. Listed().Where(static name => Unsaid(name) is null).Order(StringComparer.OrdinalIgnoreCase)];
+
+    private protected abstract IEnumerable<string> Listed();
 
     private protected abstract string? Read(string name);
 
@@ -150,14 +171,21 @@ public abstract class FathomSecretVault
     private static string Named(string name)
     {
         ArgumentNullException.ThrowIfNull(name);
-        if (name.Any(char.IsControl)) throw new ArgumentException("the secret's name holds a control character", nameof(name));
+        return Unsaid(name) is { } why ? throw new ArgumentException(why, nameof(name)) : name;
+    }
+
+    private static string? Unsaid(string name)
+    {
+        // Format as well as control characters: one that turns the text around it (U+202E) shows a name that is not there.
+        if (name.Any(static letter => char.IsControl(letter) || char.GetUnicodeCategory(letter) is System.Globalization.UnicodeCategory.Format))
+            return "the secret's name holds a control character";
         try { _ = (FathomSecretReference.Parse($"secret://store/{name}"), Utf8.GetByteCount(name)); }
         catch (Exception unnamed) when (unnamed is InvalidOperationException or EncoderFallbackException)
         {
-            throw new ArgumentException($"'{name}' cannot be a secret's name; write its parts separated by '/', none empty and none with a ':'", nameof(name));
+            return $"'{name}' cannot be a secret's name; write its parts separated by '/', none empty and none with a ':'";
         }
 
-        return name;
+        return null;
     }
 
     private static FathomSecretStoreOptions Declared(FathomConfig config, string store)

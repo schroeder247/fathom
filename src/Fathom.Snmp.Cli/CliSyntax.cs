@@ -124,7 +124,7 @@ internal sealed class CliSyntax
 
     public Option<bool> Resolve { get; } = new("--resolve")
     {
-        Description = "Also read every secret the config refers to (secret://store/path), from the stores it names: files and environment here.",
+        Description = "Also read every secret the config refers to (secret://store/path), from the stores it names: files, environment and the operating system's own here.",
     };
 
     public Option<string?> ShowTarget { get; } = new("--target")
@@ -359,6 +359,24 @@ internal sealed class CliSyntax
 
     public Argument<string> MibFile { get; } = new("file") { Description = "A MIB file." };
 
+    /// <summary><c>fathom secret</c>, whose commands read no secret to compose the config.</summary>
+    public Command Secret { get; }
+
+    public Argument<string> NewSecretStore { get; } = new("store") { Description = "The store's name, which references say: ops, for secret://ops/core-routers/auth." };
+
+    // Takes every word there is, so a secret typed after the name is refused by this command and not repeated by the parser.
+    public Argument<string[]> SecretToSet { get; } = new("secret") { Description = "Where it is kept: store/name, or the reference as the config has it. The secret itself is asked for, or read from a pipe.", Arity = ArgumentArity.OneOrMore, HelpName = "store/name" };
+
+    public Argument<string> SecretToRemove { get; } = new("secret") { Description = "Where it is kept: store/name, or the reference as the config has it.", HelpName = "store/name" };
+
+    public Argument<string?> SecretStoreOnly { get; } = new("store") { Description = "One store; every one of the operating system's the config declares when not given.", Arity = ArgumentArity.ZeroOrOne };
+
+    public Option<string?> SecretKind { get; } = new("--kind")
+    {
+        Description = "The store's kind: dpapi on Windows, keychain on macOS, secret-service on Linux. This machine's own when not given.",
+        HelpName = "kind",
+    };
+
     public Argument<string> MibModule { get; } = new("module") { Description = "A compiled module's name (ACME-MIB)." };
 
     public Option<string> MibScope { get; } = new("--scope")
@@ -550,6 +568,26 @@ internal sealed class CliSyntax
         MibScopeOnly.AcceptOnlyFromAmong("current-user", "all-users");
         Examples[config] = ["fathom config init campus --config fathom.yaml", "fathom config add 10.0.0.0/24 --config fathom.yaml", "fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml"];
 
+        Command secretInit = Define("init", "Declare a secret store in the config: the operating system's own, ready for secret set (Add-FathomSecretStore).", verbs.SecretInitAsync,
+            [NewSecretStore], [SecretKind, Config],
+            "fathom secret init ops --config fathom.yaml");
+        Command secretSet = Define("set", "Save a secret, or replace it: typed twice on a terminal, unseen, or one line from a pipe; never a word of the command (Set-FathomSecret).", verbs.SecretSetAsync,
+            [SecretToSet], [Config, Mibs],
+            "fathom secret set ops/core-routers/auth --config fathom.yaml",
+            "pass show snmp/core-routers | fathom secret set ops/core-routers/auth --config fathom.yaml");
+        Command secretList = Define("list", "The secrets saved and the ones the config refers to: in use, not referred to, or missing. Never what they are (Get-FathomSecret).", verbs.SecretListAsync,
+            [SecretStoreOnly], [Config, Mibs, Output],
+            "fathom secret list --config fathom.yaml",
+            "fathom secret list ops --output json --config fathom.yaml");
+        Command secretRemove = Define("remove", "Remove a secret from its store. Asks first on a terminal (Remove-FathomSecret).", verbs.SecretRemoveAsync,
+            [SecretToRemove], [Yes, WhatIf, Config, Mibs],
+            "fathom secret remove ops/core-routers/auth --config fathom.yaml",
+            "fathom secret remove ops/core-routers/auth --yes --config fathom.yaml");
+        Secret = new("secret", "Keep the config's secrets in the operating system's own store: DPAPI on Windows, the Keychain on macOS, the Secret Service on Linux.") { secretInit, secretSet, secretList, secretRemove };
+        Examples[Secret] = ["fathom secret init ops --config fathom.yaml", "fathom secret set ops/core-routers/auth --config fathom.yaml", "fathom secret list --config fathom.yaml"];
+        SecretKind.AcceptOnlyFromAmong([.. FathomSystemSecrets.Kinds]);
+        SecretToSet.Validators.Add(OnlyTheName);
+
         Command completion = Define("completion", "Print the script that completes fathom's commands, options, option values and MIB names in a shell.", verbs.CompletionAsync,
             [Shell], [],
             "fathom completion bash > ~/.local/share/bash-completion/completions/fathom",
@@ -562,7 +600,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, show, validate, add })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, show, validate, add, secretInit, secretSet, secretList, secretRemove })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         watch.Validators.Add(result =>
         {
@@ -618,7 +656,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, compare, record, serve, config, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, compare, record, serve, config, Secret, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("traps", "traps is not a command; use fathom trap listen"),
@@ -733,6 +771,15 @@ internal sealed class CliSyntax
     {
         foreach (Token token in result.Tokens)
             if (LooksLikeAnOption(token.Value)) result.AddError(NotAnOption(token.Value));
+    }
+
+    // Said without the words themselves: what is there by mistake is the secret, and this goes to a terminal or a build's log.
+    private static void OnlyTheName(ArgumentResult result)
+    {
+        if (result.Tokens.Count > 1 || result.Tokens.Any(token => LooksLikeAnOption(token.Value)))
+            result.AddError("secret set takes the secret's name and nothing after it: it asks for the secret, or reads it from a pipe. If you typed the secret here, the shell's history has it; change it");
+        else if (result.Tokens is [{ Value: var name }] && !name.Contains('/', StringComparison.Ordinal))
+            result.AddError("secret set takes where the secret is kept, store/name");
     }
 
     // set's objects are at the even places; its values may be anything, a negative number included.

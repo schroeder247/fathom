@@ -137,6 +137,8 @@ internal static class PowerShellLog
         services.AddSnmpMibCompiler();
         // The session's own vaults, as Get-Secret reads them, are a place a config's secrets may be.
         services.AddFathomSecretStore(PowerShellSecretStore.Kind, PowerShellSecretStore.Add);
+        // And the operating system's own, which Set-FathomSecret writes.
+        services.AddFathomSystemSecrets();
         services.AddSingleton<PowerShellLoggerProvider>();
         services.AddSingleton<FathomHostEnding>();                                     // what the module ends with the config
         services.AddSingleton<ILoggerProvider>(provider => provider.GetRequiredService<PowerShellLoggerProvider>());

@@ -811,6 +811,33 @@ From then on a name is enough: `fathom get core-1 sysName --config fathom.yaml`,
 The community in the file is plain text unless you give a reference: `config init --community secret://files/campus`
 ([secrets](../reference/config-file.md#secrets)).
 
+## Save the config's secrets
+
+`fathom secret` keeps them in the operating system's own store: DPAPI on Windows, the Keychain on macOS, the Secret Service on
+Linux. `init` declares the store in the file, `set` asks for a secret without showing it, and `list` says what is there:
+
+```text
+fathom secret init ops --config fathom.yaml
+fathom secret set ops/core-routers/auth --config fathom.yaml
+fathom secret list --config fathom.yaml
+```
+
+Output of the last, on a Mac:
+
+```text
+secret                          kind      state
+secret://ops/core-routers/auth  keychain  in use
+secret://ops/core-routers/priv  keychain  missing
+secret://ops/old-switch         keychain  not referred to
+```
+
+- No command prints a secret, and none takes one as a word: the process list and the shell's history keep those. A script
+  sends it through a pipe, one line of UTF-8: `pass show snmp/core | fathom secret set ops/core-routers/auth`.
+- `secret remove ops/old-switch` asks first; `--yes` does not, and `--what-if` only says.
+- `config validate --resolve` is the check that every one of them can be read.
+
+Who else can read them, and what a service needs, is in [Keep secrets in the operating system's store](keep-secrets-in-the-os-store.md).
+
 ## Read the config back
 
 `config show` prints every key in force and the source that supplied it — the file (by its full path), environment
@@ -877,8 +904,8 @@ samples/Lab/lab.yaml: valid -- 2 target(s) in 1 environment(s)
 
 A config that refers to secrets ([`secret://store/path`](../reference/config-file.md#secrets)) is validated
 without reading them, so a build with no way into the vault can check the file. `--resolve` reads them too, and exits
-`2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds; a file
-that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
+`2` naming the key and the store of one that is not there. The command has the `files` and `environment` kinds and the
+operating system's own (`dpapi`, `keychain`, `secret-service`); a file that names another, `azure-key-vault` say, is validated without `--resolve`, and its secrets are checked by the host.
 
 Sinks are the same. `fathom` runs the `log`, `file` and `webhook` kinds; a file that names one your service registers, `store` say, is still
 valid, and the command says on standard error which sinks it could not check. `fathom watch` refuses such a file.

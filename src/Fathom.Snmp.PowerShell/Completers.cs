@@ -153,6 +153,7 @@ public sealed class FathomNameCompleter : IArgumentCompleter
                 "FATHOMSINK" => Sinks(fathom),
                 "SNMPAGENT" => fathom.Options.Agents.Select(agent => (agent.Key, $"bound to {agent.Value.Bind}")),
                 "FATHOMSECRETSTORE" => fathom.Options.Secrets.Select(store => (store.Key, $"a {store.Value.Kind} store")),
+                "FATHOMSECRET" => Secrets(fathom),
                 _ => [],
             },
             "Kind" when commandName?.EndsWith("FathomSecretStore", StringComparison.OrdinalIgnoreCase) is true
@@ -185,6 +186,13 @@ public sealed class FathomNameCompleter : IArgumentCompleter
 
     private static IEnumerable<(string Name, string Tooltip)> Sinks(FathomHost fathom)
         => fathom.Options.Sinks.Select(sink => (sink.Key, $"a {sink.Value.Kind} sink"));
+
+    // By name alone, and nothing when a store will not say: a completion asks nobody to unlock one.
+    private static IEnumerable<(string Name, string Tooltip)> Secrets(FathomHost fathom)
+    {
+        try { return FathomSecretVault.List(fathom.Options).Select(entry => ($"{entry.Reference.Store}/{entry.Reference.Path}", entry.Saved ? $"saved, {entry.Kind}" : "referred to, and not saved")); }
+        catch (Exception unread) when (unread is InvalidOperationException or PlatformNotSupportedException) { return []; }
+    }
 
     // Every scope as a path (`acme`, `acme/hq`, `acme/hq/rack-4`), or beneath an environment already given.
     internal static IEnumerable<(string Name, string Tooltip)> Scopes(FathomHost fathom, string? environment)

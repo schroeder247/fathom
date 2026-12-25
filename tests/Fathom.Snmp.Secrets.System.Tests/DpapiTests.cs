@@ -129,18 +129,15 @@ public sealed class DpapiTests(SystemStore system)
     {
         (FathomSecretVault vault, string path) = Open("LocalMachine");
         vault.Set("lab", "a-secret");
-        var planter = new SecurityIdentifier(WellKnownSidType.NetworkServiceSid, null);
+        // Another account's: icacls takes the privilege that giving a file away needs, and .NET does not.
+        const string NetworkService = "*S-1-5-20";
         var file = new FileInfo(path);
-        var owned = new FileSecurity();
-        owned.SetOwner(planter);
-        file.SetAccessControl(owned);
+        SystemStore.Run("icacls", path, "/setowner", NetworkService);
         Assert.Contains("is owned by", Assert.Throws<InvalidOperationException>(() => vault.Get("lab")).Message, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => vault.Set("lab", "another"));
 
         file.Delete();
-        var folder = new DirectorySecurity();
-        folder.SetOwner(planter);
-        file.Directory!.SetAccessControl(folder);
+        SystemStore.Run("icacls", file.DirectoryName!, "/setowner", NetworkService);
         Assert.Contains("the folder", Assert.Throws<InvalidOperationException>(() => vault.Set("lab", "another")).Message, StringComparison.Ordinal);
         Assert.False(File.Exists(path));
     }
