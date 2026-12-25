@@ -174,7 +174,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -204,7 +204,7 @@ Accept wildcard characters: False
 ```
 
 ### -Column
-Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column the table does not have is refused, naming the ones it has.
+Only these columns: by name (`ifOperStatus`), or by their number in the row (`8`). Only they are read, and they are what the row shows. A column of a table that extends this one counts too, by name (`ifName` and `ifAlias` of `ifXTable`, for `ifTable`): the two have the same rows, which come back generic, a property per column. Any other column is refused, naming the ones the table has.
 
 ```yaml
 Type: String[]
@@ -336,9 +336,6 @@ A target.
 
 ### Fathom.IFathomTargetNode
 A target node of the config's tree.
-
-### Fathom.SnmpNeighbor
-A neighbour heard over LLDP, from Get-SnmpNeighbor.
 
 ### System.Management.Automation.PSObject
 A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.

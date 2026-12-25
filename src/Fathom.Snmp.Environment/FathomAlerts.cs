@@ -42,6 +42,15 @@ public sealed record FathomAlert(FathomLogRule Rule, FathomAlertState State, Snm
     internal static string Device(SnmpVariableSample sample)
         => string.Join('/', ((string?[])[sample.Environment, sample.Scope, sample.Target]).Where(part => part is { Length: > 0 }));
 
+    // How long, as a person says it, in its two largest units: 3d 4h, 12m 5s.
+    internal static string Elapsed(TimeSpan since) => since switch
+    {
+        { Days: > 0 and var days, Hours: var hours } => $"{days}d {hours}h",
+        { Hours: > 0 and var hours, Minutes: var minutes } => $"{hours}h {minutes}m",
+        { Minutes: > 0 and var minutes, Seconds: var seconds } => $"{minutes}m {seconds}s",
+        { Seconds: var seconds } => $"{seconds}s",
+    };
+
     // How fast, for a counter: what it has counted since the device started says nothing to who reads an alert.
     internal static string? Speed(SnmpVariableSample sample)
         => sample.Rate is { } rate ? string.Create(CultureInfo.InvariantCulture, $"{rate:0.##}{(sample.Definition?.Units is { Length: > 0 } units ? " " + units : string.Empty)}/s") : null;
@@ -49,7 +58,7 @@ public sealed record FathomAlert(FathomLogRule Rule, FathomAlertState State, Snm
     /// <summary>The alert as one line: <c>port is down: campus/a-sw-01 ifOperStatus.3 = down</c>, <c>cleared after 12m 5s: port is down: …</c>.</summary>
     public override string ToString()
     {
-        string over = State is FathomAlertState.Cleared ? $"cleared after {SnmpInterfaces.Elapsed(Duration)}: " : string.Empty;
+        string over = State is FathomAlertState.Cleared ? $"cleared after {Elapsed(Duration)}: " : string.Empty;
         string said = Sample.Failure is { } failure ? $": {failure.Message}" : Rule.PerDevice ? string.Empty : $" = {Speed(Sample) ?? Sample.Text}";
         return $"{over}{(Rule.Message.Length > 0 ? Rule.Message + ": " : string.Empty)}{Subject}{said}";
     }

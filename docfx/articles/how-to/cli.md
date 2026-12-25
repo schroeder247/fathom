@@ -4,7 +4,7 @@
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `ports` lists a device's ports, `watch` reads objects over and over, `compare` says what changed, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
-`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links` and `find` work over its tree, and
+`config init` and `config add` build a config; with one, `identify` works over its tree, and
 `config show` and `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
@@ -64,6 +64,7 @@ Usage:
   fathom walk <target> <subtree> [options]
 
 Options:
+  --list                          For a table, write each object on its own, with its OID and type, in place of the table's rows.
   --page-size <n>                 How many objects each GETBULK of the walk asks for (default: 25). SNMPv1 walks with GETNEXT.
   --community <text>              The community string, for an address given here. [default: public]
   --timeout <duration>            How long one exchange may take: 2s, 500ms, 00:00:02, or seconds (default: 5s).
@@ -71,6 +72,7 @@ Options:
 Examples:
   fathom walk 10.0.0.1 system
   fathom walk 10.0.0.1 ifTable --page-size 50
+  fathom walk 10.0.0.1 ifTable --list
   fathom walk acme/hq system --config fathom.yaml
 ```
 
@@ -87,14 +89,14 @@ prints the tool's version.
 | `--retries <n>` | `2` | how many times a request is sent again after the first |
 | `--mibs <path>` | none | a MIB file or directory to load before the command resolves names; repeat for more |
 | `--config <file>` | `FATHOM_CONFIG`, else `fathom.yaml` in the per-user config folder | the config (`fathom.yaml`, `.json`, `.ini`, or a key-per-file directory), read as every face reads one: the file, its environment overlay, `Fathom__…` environment variables and the credentials directory over it. A target is then a name in it, a scope a path (`lab`, `lab/dc-a`, `*`), a v3 user a name in its `Security` section |
-| `--output text\|table\|json\|jsonl\|csv` | `text` | how the records are written; see [Output formats](#output-formats) |
+| `--output text\|table\|json\|jsonl\|csv` | `table` for a table, else `text` | how the records are written; see [Output formats](#output-formats) |
 | `--verbose`, `--quiet` | neither | the wire log (each request, each retransmit; for `serve`, each request answered or declined) on stderr; or stderr kept to failures |
 | `--user <name>` | none | the SNMPv3 user; see [SNMPv3](#snmpv3) |
 | `--auth-protocol`, `--priv-protocol` | none | the v3 user's protocols, when the config does not declare the user |
 | `--engine-id <hex>` | discovered | the agent's engine ID, when known: the keys are localized to it and discovery is skipped |
 
 A word given on the command line wins over the environment, which wins over the config file — beside a
-target the config names, too. A command's own options — `get --next`, `walk --page-size`, `set --yes`,
+target the config names, too. A command's own options — `get --next`, `walk --page-size`, `--list`, `set --yes`,
 `--what-if` and `--type`, `template --format` and `--template-name` — are under that command below. A target of `-`
 reads targets from standard input, one a line, as one scope: `cut -f1 hosts.tsv | fathom get - sysName`.
 
@@ -118,6 +120,9 @@ Every line is the MIB name and the value as the MIB renders it: an enumeration b
 its DISPLAY-HINT, an OID value by its name. `sysUpTime.0` is named `sysUpTimeInstance` because the MIB has a name
 for that exact instance.
 
+One table (`fathom get 127.0.0.1:1161 ifTable`) prints as [`table`](#table) does, and `--list` prints its objects one by one,
+as a table named beside other objects does.
+
 With `--next`, each object's successor — the object need not exist to have one — in one GETNEXT, as
 `Get-SnmpValue -Next` reads it:
 
@@ -135,7 +140,8 @@ ifIndex.1 = 1
 ## walk
 
 `walk` is `Invoke-SnmpWalk`: every object beneath the subtree, printed as it arrives (`| head` stops it early),
-ending at the subtree's boundary.
+ending at the subtree's boundary. A walk of a table prints as [`table`](#table) does, once it is read; `--list` prints its
+objects one by one.
 
 ```text
 fathom walk 127.0.0.1:1161 ifOperStatus
@@ -168,10 +174,11 @@ A walk rooted at an instance (`fathom walk 127.0.0.1:1161 sysName.0`) answers th
 ## table
 
 `table` is `Get-SnmpTable`: a conceptual table, by name or OID, one line a row, its cells rendered by the MIB.
-As text, a header and tab-separated cells, so it pipes into `cut`; `--output table` aligns the columns.
+The columns are aligned; on a terminal too narrow for them they are written in parts, one under another, each starting with
+the row's index. `--output text` separates the cells with tabs, for `cut`. `get` and `walk` of a table print the same.
 
 ```text
-fathom table 127.0.0.1:1161 ifTable --output table
+fathom table 127.0.0.1:1161 ifTable
 ```
 
 Output (the first nine columns):
@@ -185,7 +192,7 @@ index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOpe
 `--columns` reads only the columns you name, in your order, which is much faster on a wide table:
 
 ```text
-fathom table 127.0.0.1:1161 ifTable --columns ifDescr,ifOperStatus --output table
+fathom table 127.0.0.1:1161 ifTable --columns ifDescr,ifOperStatus
 ```
 
 Output:
@@ -195,6 +202,9 @@ index  ifDescr  ifOperStatus
 1      Gi1/0/1  up
 2      Gi1/0/2  down
 ```
+
+A column of a table that extends this one (AUGMENTS, in its MIB) counts too, because the two have the same rows:
+`--columns ifName,ifOperStatus,ifAlias` puts a port's name and description, from `ifXTable`, beside its state.
 
 A name that is not a table is refused, saying what it is:
 
@@ -440,7 +450,8 @@ of a config exports as the config says — see [With a config](#with-a-config).
 
 ## Output formats
 
-`--output` writes the same records in the form the reader needs: `text` is the command's own lines (above),
+`--output` writes the same records in the form the reader needs. `text` is the command's own lines (above), and the default for
+all but a table,
 `table` aligned columns, `json` one array of objects a program parses, `jsonl` one object a line, written and
 flushed as each arrives (the form for `watch`, and for anything a script reads as it goes), `csv` the same columns with a header,
 quoted as RFC 4180 says. A read's record is its target, the object's name, its OID, its type, the value as the MIB
@@ -564,68 +575,8 @@ core-2  true      netSnmp  linux                   IF-MIB, IP-MIB, LLDP-MIB
 
 The lab has no ENTITY-MIB, so its version and serial number are empty. A target that did not answer is listed as `did not answer`, and the command exits `6` (`3` when none did).
 
-`ports` is a device's ports, each on a line: up, down or disabled and since when, its speed, and the errors and discards
-it has counted. It takes an address, a target or a scope:
-
-```text
-fathom ports core-1 --config samples/Lab/lab.yaml --output table
-```
-
-Output:
-
-```text
-target  port     status  since  speed   errors  discards  alias
-core-1  Gi1/0/1  up      3d 4h  1 Gbps  0       0
-core-1  Gi1/0/2  down    3d 4h  1 Gbps  0       0
-```
-
-`--down` leaves the ports that are enabled with no link, `--errors` the ones losing packets, and `--busy 80` the ones at 80
-percent of their speed or more. `--over 10s` watches the counters that long and adds what each port carried, how busy it was
-and its errors a second; `--busy` watches for 5 seconds unless `--over` says. As `json`, `jsonl` or `csv` the speeds and rates
-are numbers in bits a second.
-
-`neighbors` is who is on each port, as LLDP hears it, or CDP on a Cisco device that hears no one by LLDP: the port, the neighbour, its port and where it is managed:
-
-```text
-fathom neighbors core-1 --config samples/Lab/lab.yaml
-```
-
-Output:
-
-```text
-core-1:Gi1/0/1	core-2	Gi1/0/24	127.0.0.1
-```
-
-`links` is the cables between a scope's targets:
-
-```text
-fathom links --config samples/Lab/lab.yaml
-```
-
-Output:
-
-```text
-core-1:Gi1/0/1	core-2:Gi1/0/24
-```
-
-`find` says which switch and port a machine is on, by its IP or its MAC address, however that is written:
-
-```text
-fathom find 10.40.0.9 --config samples/Lab/lab.yaml
-```
-
-Output:
-
-```text
-target  port      vlan  mac                address    neighbor  alias
-core-2  Gi1/0/23        00:1A:2B:00:00:09  10.40.0.9
-```
-
-An IP address is looked up in the ARP tables, so the router the machine talks through has to be in the config; a MAC address
-needs only the switches. The ports on the way are left out, and `--path` shows them. `neighbor` is what LLDP hears on the
-port: a phone, or a switch the config does not have, that the machine is behind. A switch that does not answer is named on
-standard error, because the machine may be there, and a machine that is not found is exit code `1` with how far the search got.
-A Cisco IOS switch is asked in each of its VLANs, with `community@vlan` or the SNMPv3 context `vlan-<n>`.
+What is plugged into each port, and which address is at which MAC, are tables like any other: `fathom table core-1 lldpRemTable`
+and `fathom table core-1 ipNetToPhysicalTable` (`ipNetToMediaTable` on an older device).
 
 `watch` without objects runs the config's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
 `--watch <name>` prints only what one of its `Watches:` lets through, and a predicate narrows either, in the plane's
@@ -801,7 +752,7 @@ fathom: fathom.yaml: 2 device(s) added to lab/dc-a
 > `--what-if` still scans; it only leaves the file alone. Scan only networks you are responsible for. See
 > [What scans a network](../reference/network-requirements.md#what-scans-a-network).
 
-From then on a name is enough: `fathom get core-1 sysName --config fathom.yaml`, or `fathom ports lab --down`.
+From then on a name is enough: `fathom get core-1 sysName --config fathom.yaml`.
 
 - `--to` is the environment or the scope, made when it is not there. With one environment in the file you can leave it out.
 - A device is named by the host part of its `sysName`, or by its address when it has none or the name is taken. `--name`

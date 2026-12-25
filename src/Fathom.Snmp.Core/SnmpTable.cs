@@ -170,6 +170,23 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
         return definition;
     }
 
+    /// <summary>
+    /// Whether an object is a conceptual table, or the row of one (<c>ifEntry</c>), and which: how a read that takes any object
+    /// knows that a table was asked for.
+    /// </summary>
+    /// <param name="mib">Where it is defined.</param>
+    /// <param name="asked">The object.</param>
+    /// <param name="table">The table's definition.</param>
+    /// <returns><see langword="false"/> for a scalar, a column, an instance, or a subtree that only holds tables.</returns>
+    public static bool TryGetDefinition(SnmpMib mib, Oid asked, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out MibNode? table)
+    {
+        ArgumentNullException.ThrowIfNull(mib);
+        MibNode? found = Exactly(mib, asked);
+        if (found?.Kind is MibNodeKind.Row) found = Exactly(mib, Above(asked));
+        table = found?.Kind is MibNodeKind.Table ? found : null;
+        return table is not null;
+    }
+
     // The kind as the sentence says it ("a column"): RFC 2578's words, not the enum's casing.
     private static string Kind(MibNodeKind kind) => kind switch
     {
@@ -186,6 +203,10 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// The columns of a table by name: what to walk in place of the whole table when a few of them are the question. Each is a
     /// descriptor (<c>ifOperStatus</c>), or its number in the row as a vendor's document gives it (<c>8</c>).
     /// </summary>
+    /// <remarks>
+    /// A table that AUGMENTS another holds more columns of the same rows (RFC 2578 §7.8), so its columns are columns of this one
+    /// too, by name: <c>ifName</c> and <c>ifAlias</c> of <c>ifXTable</c> beside <c>ifOperStatus</c> of <c>ifTable</c>.
+    /// </remarks>
     /// <param name="mib">The corpus.</param>
     /// <param name="table">The table's descriptor or OID.</param>
     /// <param name="columns">The columns wanted.</param>
@@ -196,13 +217,34 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
         ArgumentNullException.ThrowIfNull(mib);
         ArgumentNullException.ThrowIfNull(columns);
         MibNode definition = Definition(mib, table);
-        MibNode[] has = [.. mib.Subtree(definition.Oid).Where(node => node.Kind is MibNodeKind.Column && node.Access is not SmiAccess.NotAccessible)];
+        MibNode[] has = [.. Readable(mib, definition.Oid)];
         return [.. columns.Select(name =>
             has.FirstOrDefault(column => string.Equals(column.Name, name, StringComparison.OrdinalIgnoreCase)
                 || (uint.TryParse(name, System.Globalization.CultureInfo.InvariantCulture, out uint number) && column.Oid[^1] == number))
+            ?? Augmenting(mib, definition, name)
             ?? throw new SnmpUnknownObjectException(name, $"{definition.Name} has no column '{name}'; it has {string.Join(", ", has.Select(column => column.Name))}"))
             .Distinct()];
     }
+
+    // The node at that very OID, where Find answers the nearest above an instance.
+    private static MibNode? Exactly(SnmpMib mib, Oid oid) => mib.Find(oid) is { } found && found.Oid.Equals(oid) ? found : null;
+
+    private static Oid Above(Oid oid) => Oid.Create([.. oid.Take(oid.Length - 1)]);
+
+    private static IEnumerable<MibNode> Readable(SnmpMib mib, Oid table)
+        => mib.Subtree(table).Where(node => node.Kind is MibNodeKind.Column && node.Access is not SmiAccess.NotAccessible);
+
+    // The column of that name in a table whose rows are this one's: one that AUGMENTS it, the one it AUGMENTS, or another that
+    // AUGMENTS the same.
+    private static MibNode? Augmenting(SnmpMib mib, MibNode table, string name)
+        => mib.Find(name) is { Kind: MibNodeKind.Column, Access: not SmiAccess.NotAccessible } column
+            && Base(mib, Above(column.Oid)) is { } theirs
+            && mib.Subtree(table.Oid).FirstOrDefault(node => node.Kind is MibNodeKind.Row) is { } row
+            && Base(mib, row.Oid) == theirs ? column : null;
+
+    // The row whose INDEX a row has: the one it AUGMENTS, else itself.
+    private static string? Base(SnmpMib mib, Oid row)
+        => Exactly(mib, row) is { Kind: MibNodeKind.Row } found ? found.Augments ?? found.Name : null;
 
     /// <summary>
     /// Shape a walk into rows. The MIB says where the entry is, which arc names the column and which arcs
@@ -216,7 +258,8 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
     /// <param name="mib">How the OIDs are named.</param>
     /// <param name="table">The table's descriptor.</param>
     /// <param name="walk">What the agent returned.</param>
-    public static SnmpTable Shape(SnmpMib mib, string table, IEnumerable<SnmpVariableSample> walk)
+    /// <param name="columns">The columns walked, when they were chosen (<see cref="Columns"/>): those of a table that shares this one's rows join them. Only the table's own are taken when not given.</param>
+    public static SnmpTable Shape(SnmpMib mib, string table, IEnumerable<SnmpVariableSample> walk, IReadOnlyList<MibNode>? columns = null)
     {
         ArgumentNullException.ThrowIfNull(mib);
         ArgumentNullException.ThrowIfNull(walk);
@@ -237,6 +280,9 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
         int[] fixedLengths = [.. parts.Select(part => part!.FixedLength)];
         bool implied = indexed?.Index is [.., { Implied: true }];
 
+        // Each entry a cell may be beneath: this table's, and those of the chosen columns that belong to a table sharing its rows.
+        Oid[] entries = [entry, .. (columns ?? []).Select(column => Above(column.Oid)).Where(other => !other.Equals(entry)).Distinct()];
+
         return new SnmpTable(
             table,
             [
@@ -246,28 +292,29 @@ public sealed class SnmpTable : IReadOnlyList<SnmpRow>
                 .. walk
                     .Select(sample => sample.Object.Oid)
                     .Zip(walk.Select(sample => sample.Value))
-                    .Where(cell => cell.First.StartsWith(entry) && cell.First.Length > entry.Length)
+                    .Select(cell => (cell.First, cell.Second, Entry: Array.Find(entries, within => cell.First.StartsWith(within) && cell.First.Length > within.Length)))
+                    .Where(cell => cell.Entry.Length > 0)
                     .Select(cell =>
                     {
-                        Oid column = entry.Append(cell.First[entry.Length]);
+                        Oid column = cell.Entry.Append(cell.First[cell.Entry.Length]);
                         return (
                             Name: mib.Find(column) is { } named && named.Oid.Equals(column)
                                 ? named.Name
-                                : cell.First[entry.Length].ToString(System.Globalization.CultureInfo.InvariantCulture),
+                                : cell.First[cell.Entry.Length].ToString(System.Globalization.CultureInfo.InvariantCulture),
                             Index: cell.First.Suffix(column),
                             Value: cell.Second);
                     })
                     .GroupBy(cell => cell.Index)
                     .Select(cells =>
                     {
-                        var columns = new OrderedDictionary<string, SnmpValue>(StringComparer.Ordinal);   // the index, then the agent's order
+                        var held = new OrderedDictionary<string, SnmpValue>(StringComparer.Ordinal);      // the index, then the agent's order
                         foreach ((MibNode? part, SnmpValue? said) in parts.Zip(MibValues.SplitIndex(cells.Key, kinds, implied, fixedLengths)))
-                            if (part is { Access: SmiAccess.NotAccessible } && said is { } value) columns[part.Name] = value;
+                            if (part is { Access: SmiAccess.NotAccessible } && said is { } value) held[part.Name] = value;
 
                         foreach ((string name, _, object? answered) in cells)
-                            columns[name] = answered as SnmpValue? ?? SnmpValue.From(answered, null);
+                            held[name] = answered as SnmpValue? ?? SnmpValue.From(answered, null);
 
-                        return new SnmpRow(table, cells.Key, columns);
+                        return new SnmpRow(table, cells.Key, held);
                     }),
             ]);
     }

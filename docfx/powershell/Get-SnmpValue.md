@@ -15,18 +15,18 @@ Read one or more objects from a device in one GET, by MIB name or by OID — or 
 ## SYNTAX
 
 ```
-Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <Int32>] [-MaxRepetitions <Int32>]
+Get-SnmpValue [-Target] <Object> [-Object] <String[]> [-Next] [-NonRepeaters <Int32>] [-MaxRepetitions <Int32>] [-AsList]
  [-ThrottleLimit <Int32>] [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>]
  [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's or a table's name (`ifDescr`) every row, walked after the GET. A name resolves against the config's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
+Get-SnmpValue reads every object -Object names and emits one SnmpVariableSample per instance it read. A name means every instance it names: a scalar's name its one instance (`sysName` reads `sysName.0`) and an instance itself (`IF-MIB::ifInOctets.3`), all of them in one GetRequest — several objects cost one round trip, not one each; a column's name (`ifDescr`) every row, walked after the GET; a table's name (`ifTable`) the table, as the rows Get-SnmpTable gives. A name resolves against the config's MIB when the cmdlet runs, a dotted OID works anywhere a name does, and names tab-complete.
 
 Each sample is the SDK's own: Object (the name and OID), Value, At (when it was read), Definition (the MIB node), and Target (the name of the target it came from). In the shell, Value is the value you compare and compute with, by the rule a Get-SnmpTable cell follows: a counter or a gauge is a number, TimeTicks a timespan, an enumeration its label (`up`), an OID its name (`hrStorageRam`), and an OCTET STRING what its textual convention's DISPLAY-HINT makes of it (a MAC as `00:1A:2B:…`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`). So `Where-Object Value -gt 1000`, `Where-Object Value -eq 'up'`, `Sort-Object Value`, `Measure-Object Value -Sum` and `$_.Value * 8` do what they say, with no cast. Text is the value as the screen and the CLI show it. Raw is the value as the agent sent it, typed, for a script that asks: `$_.Raw.Type`, `$_.Raw.As[long]()`. A v2 exception in the reply (noSuchObject, noSuchInstance) is not a failure: its Value is `$null`, its Text names it, and `$_.Raw.IsException` is true.
 
-A name that is a group of scalars the config knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before.
+A name that is a group of scalars the config knows as a type — `system`, or any group of a module the SDK ships typed or Import-SnmpMib compiled — reads as that group's compiled record instead of samples: `Get-SnmpValue -Object system` is one GET of the group's scalars bound to `Fathom.Mibs.SnmpV2Mib+SystemGroup`, the object C#'s `GetAsync(SnmpV2Mib.System)` returns, each scalar a typed property, with the Target it came from. Other names in the same call are read as samples, as before. -AsList gives a group and a table as samples too, each object on its own.
 
 With -Next the read is one GetNextRequest, `snmpgetnext`: each object's lexicographic successor, whether or not the object itself exists. With -NonRepeaters or -MaxRepetitions it is one GetBulkRequest, `snmpbulkget -Cn -Cr`: the first -NonRepeaters objects are answered once and each of the rest up to -MaxRepetitions times, row by row; v1 has no GETBULK and refuses it. These are parameters of the read rather than cmdlets of their own because each is one read of the same objects, differing only in which instances answer.
 
@@ -271,7 +271,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -341,6 +341,21 @@ Aliases:
 Required: False
 Position: Named
 Default value: 10
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -AsList
+For a table or a group of scalars, each object on its own, a sample with its OID and type, rather than the rows or the record.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
@@ -448,9 +463,6 @@ A target.
 
 ### Fathom.IFathomTargetNode
 A target node of the config's tree.
-
-### Fathom.SnmpNeighbor
-A neighbour heard over LLDP, from Get-SnmpNeighbor.
 
 ### System.Management.Automation.PSObject
 A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.

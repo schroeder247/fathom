@@ -120,16 +120,6 @@
   items:
     - name: Get-SnmpIdentity
       href: Get-SnmpIdentity.md
-    - name: Get-SnmpPort
-      href: Get-SnmpPort.md
-    - name: Get-SnmpNeighbor
-      href: Get-SnmpNeighbor.md
-    - name: Get-SnmpLink
-      href: Get-SnmpLink.md
-    - name: Get-SnmpArpEntry
-      href: Get-SnmpArpEntry.md
-    - name: Find-SnmpMachine
-      href: Find-SnmpMachine.md
     - name: Find-SnmpDevice
       href: Find-SnmpDevice.md
 - name: Watch and listen

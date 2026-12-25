@@ -377,41 +377,6 @@ Fathom.ISnmpVariableScope.Branch.get -> Fathom.SnmpObjectReference
 Fathom.ISnmpVariableScope.Refine(Fathom.FathomPollPlan! plan) -> Fathom.FathomPollPlan!
 Fathom.MibClients
 Fathom.SnmpAddresses
-Fathom.SnmpInterface
-Fathom.SnmpInterface.<Clone>$() -> Fathom.SnmpInterface!
-Fathom.SnmpInterface.AdminStatus.get -> Fathom.Mibs.IfMib.IfAdminStatusValue?
-Fathom.SnmpInterface.AdminStatus.init -> void
-Fathom.SnmpInterface.Alias.get -> string?
-Fathom.SnmpInterface.Alias.init -> void
-Fathom.SnmpInterface.Deconstruct(out string! Target, out int Index, out string! Name) -> void
-Fathom.SnmpInterface.Discards.get -> ulong?
-Fathom.SnmpInterface.Discards.init -> void
-Fathom.SnmpInterface.Equals(Fathom.SnmpInterface? other) -> bool
-Fathom.SnmpInterface.ErrorRate.get -> double?
-Fathom.SnmpInterface.ErrorRate.init -> void
-Fathom.SnmpInterface.Errors.get -> ulong?
-Fathom.SnmpInterface.Errors.init -> void
-Fathom.SnmpInterface.HasErrors.get -> bool
-Fathom.SnmpInterface.Index.get -> int
-Fathom.SnmpInterface.Index.init -> void
-Fathom.SnmpInterface.InRate.get -> double?
-Fathom.SnmpInterface.InRate.init -> void
-Fathom.SnmpInterface.IsDown.get -> bool
-Fathom.SnmpInterface.Name.get -> string!
-Fathom.SnmpInterface.Name.init -> void
-Fathom.SnmpInterface.OperStatus.get -> Fathom.Mibs.IfMib.IfOperStatusValue?
-Fathom.SnmpInterface.OperStatus.init -> void
-Fathom.SnmpInterface.OutRate.get -> double?
-Fathom.SnmpInterface.OutRate.init -> void
-Fathom.SnmpInterface.Since.get -> System.TimeSpan?
-Fathom.SnmpInterface.Since.init -> void
-Fathom.SnmpInterface.SnmpInterface(string! Target, int Index, string! Name) -> void
-Fathom.SnmpInterface.Speed.get -> ulong?
-Fathom.SnmpInterface.Speed.init -> void
-Fathom.SnmpInterface.Target.get -> string!
-Fathom.SnmpInterface.Target.init -> void
-Fathom.SnmpInterface.Utilization.get -> double?
-Fathom.SnmpInterfaces
 Fathom.SnmpLink
 Fathom.SnmpLink.<Clone>$() -> Fathom.SnmpLink!
 Fathom.SnmpLink.A.get -> Fathom.SnmpPort!
@@ -423,41 +388,6 @@ Fathom.SnmpLink.Equals(Fathom.SnmpLink? other) -> bool
 Fathom.SnmpLink.SnmpLink(Fathom.SnmpPort! A, Fathom.SnmpPort! B, string! Source = "lldp") -> void
 Fathom.SnmpLink.Source.get -> string!
 Fathom.SnmpLink.Source.init -> void
-Fathom.SnmpMachine
-Fathom.SnmpMachine.<Clone>$() -> Fathom.SnmpMachine!
-Fathom.SnmpMachine.Address.get -> System.Net.IPAddress?
-Fathom.SnmpMachine.Address.init -> void
-Fathom.SnmpMachine.Alias.get -> string?
-Fathom.SnmpMachine.Alias.init -> void
-Fathom.SnmpMachine.Deconstruct(out System.Net.NetworkInformation.PhysicalAddress! Mac, out string! Target, out int Index, out string! Port) -> void
-Fathom.SnmpMachine.Equals(Fathom.SnmpMachine? other) -> bool
-Fathom.SnmpMachine.Index.get -> int
-Fathom.SnmpMachine.Index.init -> void
-Fathom.SnmpMachine.IsHere.get -> bool
-Fathom.SnmpMachine.IsHere.init -> void
-Fathom.SnmpMachine.Mac.get -> System.Net.NetworkInformation.PhysicalAddress!
-Fathom.SnmpMachine.Mac.init -> void
-Fathom.SnmpMachine.Neighbor.get -> string?
-Fathom.SnmpMachine.Neighbor.init -> void
-Fathom.SnmpMachine.Port.get -> string!
-Fathom.SnmpMachine.Port.init -> void
-Fathom.SnmpMachine.SnmpMachine(System.Net.NetworkInformation.PhysicalAddress! Mac, string! Target, int Index, string! Port) -> void
-Fathom.SnmpMachine.Target.get -> string!
-Fathom.SnmpMachine.Target.init -> void
-Fathom.SnmpMachine.Vlan.get -> int?
-Fathom.SnmpMachine.Vlan.init -> void
-Fathom.SnmpMachines
-Fathom.SnmpMachineSearch
-Fathom.SnmpMachineSearch.<Clone>$() -> Fathom.SnmpMachineSearch!
-Fathom.SnmpMachineSearch.Deconstruct(out System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>! Seen, out System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>! Known, out System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>! Failures) -> void
-Fathom.SnmpMachineSearch.Equals(Fathom.SnmpMachineSearch? other) -> bool
-Fathom.SnmpMachineSearch.Failures.get -> System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>!
-Fathom.SnmpMachineSearch.Failures.init -> void
-Fathom.SnmpMachineSearch.Known.get -> System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>!
-Fathom.SnmpMachineSearch.Known.init -> void
-Fathom.SnmpMachineSearch.Seen.get -> System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>!
-Fathom.SnmpMachineSearch.Seen.init -> void
-Fathom.SnmpMachineSearch.SnmpMachineSearch(System.Collections.Generic.IReadOnlyList<Fathom.SnmpMachine!>! Seen, System.Collections.Generic.IReadOnlyDictionary<System.Net.NetworkInformation.PhysicalAddress!, string!>! Known, System.Collections.Generic.IReadOnlyDictionary<string!, Fathom.Snmp.SnmpException!>! Failures) -> void
 Fathom.SnmpNaming
 Fathom.SnmpNeighbor
 Fathom.SnmpNeighbor.<Clone>$() -> Fathom.SnmpNeighbor!
@@ -552,18 +482,9 @@ override Fathom.FathomTargetNode.Watch(Fathom.FathomPollPlan! plan) -> Fathom.Fa
 override Fathom.FathomWatch.Equals(object? obj) -> bool
 override Fathom.FathomWatch.GetHashCode() -> int
 override Fathom.FathomWatch.ToString() -> string!
-override Fathom.SnmpInterface.Equals(object? obj) -> bool
-override Fathom.SnmpInterface.GetHashCode() -> int
-override Fathom.SnmpInterface.ToString() -> string!
 override Fathom.SnmpLink.Equals(object? obj) -> bool
 override Fathom.SnmpLink.GetHashCode() -> int
 override Fathom.SnmpLink.ToString() -> string!
-override Fathom.SnmpMachine.Equals(object? obj) -> bool
-override Fathom.SnmpMachine.GetHashCode() -> int
-override Fathom.SnmpMachine.ToString() -> string!
-override Fathom.SnmpMachineSearch.Equals(object? obj) -> bool
-override Fathom.SnmpMachineSearch.GetHashCode() -> int
-override Fathom.SnmpMachineSearch.ToString() -> string!
 override Fathom.SnmpNeighbor.Equals(object? obj) -> bool
 override Fathom.SnmpNeighbor.GetHashCode() -> int
 override Fathom.SnmpNeighbor.ToString() -> string!
@@ -695,23 +616,8 @@ static Fathom.MibClients.GetClients<TClient>(this Fathom.IFathomScope! scope) ->
 static Fathom.MibClients.Implements<T>(this Fathom.IFathomTargetNode! node) -> bool
 static Fathom.MibClients.TryAs<T>(this Fathom.IFathomTargetNode! node, out T? conformance) -> bool
 static Fathom.SnmpAddresses.ByAddressAsync(this Fathom.IFathomScope! scope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyDictionary<System.Net.IPAddress!, Fathom.Snmp.SnmpTarget!>!>!
-static Fathom.SnmpInterface.operator !=(Fathom.SnmpInterface? left, Fathom.SnmpInterface? right) -> bool
-static Fathom.SnmpInterface.operator ==(Fathom.SnmpInterface? left, Fathom.SnmpInterface? right) -> bool
-static Fathom.SnmpInterfaces.BitRate(double? bits) -> string?
-static Fathom.SnmpInterfaces.DefaultOver.get -> System.TimeSpan
-static Fathom.SnmpInterfaces.Elapsed(System.TimeSpan? since) -> string?
-static Fathom.SnmpInterfaces.InterfacesAsync(this Fathom.ISnmpQueryable! device, System.TimeSpan? over = null, System.TimeProvider? clock = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.SnmpInterface!>!>
 static Fathom.SnmpLink.operator !=(Fathom.SnmpLink? left, Fathom.SnmpLink? right) -> bool
 static Fathom.SnmpLink.operator ==(Fathom.SnmpLink? left, Fathom.SnmpLink? right) -> bool
-static Fathom.SnmpMachine.operator !=(Fathom.SnmpMachine? left, Fathom.SnmpMachine? right) -> bool
-static Fathom.SnmpMachine.operator ==(Fathom.SnmpMachine? left, Fathom.SnmpMachine? right) -> bool
-static Fathom.SnmpMachine.Written(System.Net.NetworkInformation.PhysicalAddress! mac) -> string!
-static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, string! machine, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
-static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, System.Net.IPAddress! address, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
-static Fathom.SnmpMachines.LocateAsync(this Fathom.IFathomScope! scope, System.Net.NetworkInformation.PhysicalAddress! mac, Fathom.ISnmpChannelFactory? channels = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.SnmpMachineSearch!>
-static Fathom.SnmpMachines.TryParse(string? text, out System.Net.NetworkInformation.PhysicalAddress? mac, out System.Net.IPAddress? address) -> bool
-static Fathom.SnmpMachineSearch.operator !=(Fathom.SnmpMachineSearch? left, Fathom.SnmpMachineSearch? right) -> bool
-static Fathom.SnmpMachineSearch.operator ==(Fathom.SnmpMachineSearch? left, Fathom.SnmpMachineSearch? right) -> bool
 static Fathom.SnmpNaming.WithNames(this Fathom.IFathomEnvironment! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomEnvironment!
 static Fathom.SnmpNaming.WithNames(this Fathom.IFathomNode! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomNode!
 static Fathom.SnmpNaming.WithNames(this Fathom.IFathomScope! inner, Fathom.SnmpMib! mib) -> Fathom.IFathomScope!

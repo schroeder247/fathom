@@ -196,8 +196,6 @@ The SDK's side is `$config.Environments.IdentifyAsync()` (every device, and the 
 
 [Find-SnmpDevice](Find-SnmpDevice.md)
 
-[Get-SnmpNeighbor](Get-SnmpNeighbor.md)
-
 [Get-FathomConfig](Get-FathomConfig.md)
 
 [about_Fathom](about_Fathom.md)

@@ -1396,6 +1396,22 @@ command line and the module stand on.
 - **What was refused:** a `--value` option, a `get` that prints, a fallback to a file when there is no keyring, and an option to
   open a keychain item to every program.
 
+### 5.9at Plain SNMP commands, and a table asked for is a table (general II.4; amends 5.9t)
+
+The maintainer, 2026-12-25: "Not sure we need port specific commands. I think we just have snmp commands. And commands that ask
+for a table should give a table unless specified otherwise"; and of `fathom find`: "No this isn't a tool for that it's and snmp tool."
+
+- **No command for one job on one MIB.** `ports`, `find`, their cmdlets, `InterfacesAsync` and `LocateAsync` are gone. What they
+  read is still read, by the ordinary commands: the interface, bridge and ARP tables are tables. The same day, of what else goes
+  beyond SNMP: "Get rid of the shortcuts." So `neighbors`, `links`, their cmdlets and `Get-SnmpArpEntry` went too. The neighbour
+  reads stay in C#, because `lldp://` discovery stands on them.
+- **The object decides the shape.** A table's name, its row's name and either's OID give rows from every command that reads;
+  `--list` and `-AsList` ask for the objects one by one. The shape is not the format: `--output` says how the rows are written.
+- **What `ports` joined, the MIB joins.** A table takes the columns of the tables that AUGMENT it, so names from `ifXTable` stand
+  beside states from `ifTable` without a line of code that knows either.
+- **5.9t holds for a subtree.** A walk still streams, and `Select-Object -First` still stops it at the device; a table's rows need
+  every column, so they come when its walk is done, and `-AsList` streams.
+
 ### 5.10 Closed-loop throttling (general Part V.3)
 
 The design: telemetry flows up *through the node that limits*, so a target's own reported health

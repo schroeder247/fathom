@@ -161,7 +161,7 @@ Write a config to a JSON or YAML file, without its secrets unless asked.
 Read one or more objects from a device in one GET, by MIB name or by OID.
 
 ### [Invoke-SnmpWalk](Invoke-SnmpWalk.md)
-Walk a subtree of a device, one sample per object.
+Walk a subtree of a device: a sample for each object, or a table as its rows.
 
 ### [Get-SnmpTable](Get-SnmpTable.md)
 Read a conceptual table as rows: its compiled records when the config knows the table as a type, else the SDK's generic rows.
@@ -182,20 +182,11 @@ What differs between two reads: one device across time, or two devices built ali
 ### [Get-SnmpIdentity](Get-SnmpIdentity.md)
 What a device says it is — its sysObjectID, vendor and the modules it implements — or what every device in the config says.
 
-### [Get-SnmpPort](Get-SnmpPort.md)
-A device's ports: up or down and since when, how fast, what has gone wrong on them, and how busy they are.
+### Who is on each port of a device, over LLDP, and how they are reached.
 
-### [Get-SnmpNeighbor](Get-SnmpNeighbor.md)
-Who is on each port of a device, over LLDP, and how they are reached.
+### The cables between the devices of a scope.
 
-### [Get-SnmpLink](Get-SnmpLink.md)
-The cables between the devices of a scope.
-
-### [Get-SnmpArpEntry](Get-SnmpArpEntry.md)
-A device's ARP cache: which address is at which MAC, on which interface.
-
-### [Find-SnmpMachine](Find-SnmpMachine.md)
-Which switch and port a machine is on, by its MAC or IP address.
+### A device's ARP cache: which address is at which MAC, on which interface.
 
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
 Find devices: scan a network, asking every address its name, or follow the cables from the devices the config has.

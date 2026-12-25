@@ -21,8 +21,7 @@ What is in it             Get-, Add-, Set- and Remove- with FathomEnvironment, F
 Secrets                   Get-, Set- and Remove-FathomSecret, in the operating system's own store
 Read and write            Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpModule, Set-SnmpValue,
                           Test-SnmpTarget, Compare-SnmpValue
-Explore the network       Get-SnmpIdentity, Get-SnmpPort, Get-SnmpNeighbor, Get-SnmpLink,
-                          Get-SnmpArpEntry, Find-SnmpDevice, Find-SnmpMachine
+Explore the network       Get-SnmpIdentity, Find-SnmpDevice
 Watch and listen          Watch-SnmpValue, Receive-SnmpTrap, Send-SnmpTrap
 The MIB                   Get-SnmpMibNode, Resolve-SnmpName, Import-SnmpMib
 Credentials and templates ConvertTo-SnmpUsmKey, Export-SnmpTemplate
@@ -70,8 +69,7 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpMo
    declares under that name, at whatever depth: its address, version,
    community or v3 user, timeout and retries all come from the configuration.
    -Community, -Timeout, -Version and -User given beside a name override
-   the configuration's words for that call only (Get-SnmpNeighbor and
-   Get-SnmpArpEntry read through the tree's node and ignore them).
+   the configuration's words for that call only.
    A scope's path ('lab/dc-a'), a wildcard ('core-*', 'lab/*/core-?') and
    '*' are each target they name.
 2. An address. 'host', 'host:port', '10.0.0.1', '[::1]:161'. A target is
@@ -79,8 +77,7 @@ The device cmdlets — Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-SnmpMo
    when not given), -Timeout (5s when not given; -TimeoutSeconds is its
    alias), two retries. For SNMPv3 give -User, the name of a user the
    config's Security section declares; passphrases are never parameters.
-3. A target, a node of the tree or a neighbour, from the pipeline. An
-   SnmpTarget, an SnmpNeighbor from Get-SnmpNeighbor, or an
+3. A target or a node of the tree, from the pipeline. An SnmpTarget or an
    IFathomTargetNode: (Get-FathomConfig).Environments | Get-SnmpValue -Object
    sysName reads every target of the tree, and each sample carries the
    Target it came from. Pipe the environments or a scope: one target node
@@ -98,7 +95,7 @@ Several targets piped into Get-SnmpValue, Invoke-SnmpWalk, Get-SnmpTable, Get-Sn
 
 ## PROGRESS
 
-Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Get-SnmpLink, Export-SnmpTemplate's and Export-SnmpRecording's walks, Set-SnmpValue over piped targets, Watch-SnmpValue (how many samples, and the last one) and Receive-SnmpTrap (how many notifications, and the last). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
+Everything that takes time shows a progress bar on the progress stream, completed when the work ends: a walk (the objects so far and the object it has reached), a table read (the cells walked and the column it is in), a module read (the scalars' GET and each table's walk, as steps of the whole), a fan-out over several targets (n of m done, each target's own read a child bar beneath it), Import-SnmpMib (parse, generate, compile and sign, naming the module), Get-SnmpIdentity, Find-SnmpDevice, Export-SnmpTemplate's and Export-SnmpRecording's walks, Set-SnmpValue over piped targets, Watch-SnmpValue (how many samples, and the last one) and Receive-SnmpTrap (how many notifications, and the last). The SDK reports with the BCL's IProgress<T> from wherever the work runs, and the cmdlet writes each record on the pipeline thread, as PowerShell requires. $ProgressPreference = 'SilentlyContinue' hides it; output, warnings and errors are unchanged by it.
 
 ## WHAT THE CONFIG LOGS
 A config logs what it does on its own: a rule of a watch that became true, and that it is over (Watches: Rules: When, For, Repeat, Level, Message), a definition nothing names (a policy no level assigns, a sink no watch feeds), a policy's audit, the log sink, a poll that failed, a sink that stopped. The module gives every config a logging provider named PowerShell, and Fathom cmdlets write what it logged to the shell's own streams: Warning, Error and Critical records as warnings, Information as information records (tagged Fathom and the record's category; their MessageData is a FathomLogRecord with the level, event id, category, message and structured state), Debug to the debug stream and Trace to the verbose stream. The ordinary preferences and common parameters apply: -WarningAction, -InformationVariable, $InformationPreference = 'Continue' to show information at the prompt.
@@ -112,7 +109,7 @@ A read's own wire is the exception: each request, retransmit and reply, and its 
 ## ERRORS
 A device that does not answer — a timeout, a wrong community (answered with silence, as the standard requires) — writes a NON-TERMINATING error record and carries on to the next device — an id that says which kind of failure it was (FullyQualifiedErrorId SnmpNoAnswer, SnmpAuthenticationFailed, SnmpErrorStatus, SnmpNoSuchObject, SnmpProtocolError, SnmpRefused, SnmpUnknownObject), TargetObject the target, and a category in the shell's own words: ConnectionError when it did not answer, SecurityError when it refused the credential (a wrong v3 passphrase, which the agent reports rather than ignores), InvalidOperation when it answered with an error-status, ProtocolError when the bytes did not parse. The message names the target, the whole wait and the attempts it took: '127.0.0.1:1' did not answer within 15s (3 attempts of 5s). Non-terminating is the point: one dead device must not end a run over a hundred others. Say -ErrorAction Stop to make it stop, which is the shell's own way to ask, and every device verb behaves the same way.
 
-A read, a walk and a table are STREAMS. Objects reach the pipeline as they arrive from the wire, not after the last one, so Invoke-SnmpWalk core-1 ifTable | Select-Object -First 1 stops the walk at the device instead of walking the whole table and discarding it. Ctrl+C stops a walk in flight. A walk also reports progress, so a slow device looks slow rather than hung.
+A read and a walk are STREAMS. Objects reach the pipeline as they arrive from the wire, not after the last one, so Invoke-SnmpWalk core-1 interfaces | Select-Object -First 1 stops the walk at the device instead of walking the whole subtree and discarding it. A TABLE is rows, whichever cmdlet asks for it (Get-SnmpTable, Get-SnmpValue, Invoke-SnmpWalk), and they arrive when the walk of it is done; -AsList streams its objects one by one. Ctrl+C stops a walk in flight. A walk also reports progress, so a slow device looks slow rather than hung.
 
 The module ships views for the SDK's own types, so a sample, a probe, a target, a MIB node and a notification each print as a table of the columns that matter. Format-List gives a sample its full provenance and definition. What a device or a trap's sender wrote is shown with its control characters as escapes (\x1B), in Text, Payload and the views, so it cannot drive the terminal; Value is the text as it was sent. A cell of Get-SnmpTable and a side of Compare-SnmpValue print the same way, line breaks kept: -eq, [string] and ConvertTo-Json have the text as it was sent; -match and Export-Csv have the escapes. ConvertTo-Json writes a .NET object's own properties, so a sample's JSON has the number in Value.Number and the text in Text; Select-Object Target, Object, Value first for the shell's own Value. -ErrorAction Stop with try/catch handles it in a script; the exception is the SDK's own (SnmpUnreachableException, SnmpAuthenticationException for a v3 user the engine refuses, SnmpErrorException for an error-status the agent answers). A call that fans out from the pipeline carries on past a target that fails, writing its error and the other targets' answers; Test-SnmpTarget is the verb for "which of these answer", because a device that does not answer is its answer, not its failure.
 

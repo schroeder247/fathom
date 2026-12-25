@@ -217,6 +217,39 @@ public sealed class TopologyTests
         Assert.Contains("ifTable has no column 'sysName'", Assert.Throws<SnmpUnknownObjectException>(() => SnmpTable.Columns(SnmpMib.Default, "ifTable", ["sysName"])).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A table that AUGMENTS another holds more columns of its rows (RFC 2578 §7.8), so they are read as one table's, from either.</summary>
+    [Theory]
+    [InlineData("ifTable", "ifDescr")]
+    [InlineData("ifXTable", "ifHighSpeed")]
+    public void Columns_of_a_table_that_extends_another_join_its_rows(string table, string own)
+    {
+        SnmpMib mib = SnmpMib.Default;
+        IReadOnlyList<MibNode> columns = SnmpTable.Columns(mib, table, ["ifName", "ifOperStatus", own]);
+        SnmpVariableSample Cell(string column, uint index, SnmpValue value) => new(mib.Resolve(column).Oid.Append(index), value, DateTimeOffset.UnixEpoch);
+        SnmpVariableSample[] walk = [Cell("ifName", 1, SnmpValue.OctetString("Gi1"u8.ToArray())), Cell("ifName", 2, SnmpValue.OctetString("Gi2"u8.ToArray())), Cell("ifOperStatus", 1, SnmpValue.Integer(1))];
+
+        SnmpTable joined = SnmpTable.Shape(mib, table, walk, columns);
+
+        Assert.Equal(["1", "2"], joined.Select(row => row.Index.ToString()));
+        Assert.Equal(["ifName", "ifOperStatus"], joined[0].Keys);
+        Assert.Equal(["ifName"], joined[1].Keys);
+        Assert.Single(SnmpTable.Shape(mib, table, walk)[0].Keys);                                 // columns nobody chose stay out
+        Assert.Throws<SnmpUnknownObjectException>(() => SnmpTable.Columns(mib, table, ["dot3StatsFCSErrors"]));
+    }
+
+    [Theory]
+    [InlineData("ifTable", "ifTable")]
+    [InlineData("ifEntry", "ifTable")]
+    [InlineData("ifDescr", null)]
+    [InlineData("ifDescr.1", null)]
+    [InlineData("interfaces", null)]
+    [InlineData("sysName", null)]
+    public void A_table_is_known_by_its_name_or_its_rows(string asked, string? table)
+    {
+        Assert.Equal(table is not null, SnmpTable.TryGetDefinition(SnmpMib.Default, SnmpMib.Default.Resolve(asked).Oid, out MibNode? found));
+        Assert.Equal(table, found?.Name);
+    }
+
     /// <summary>
     /// <b>Let's also check the connected neighbours.</b> A <c>Discover</c> naming a seed follows its cables:
     /// the neighbours' management addresses become the scope's discovered targets, spoken to with the

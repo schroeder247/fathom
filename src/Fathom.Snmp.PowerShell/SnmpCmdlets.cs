@@ -191,13 +191,13 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     /// <summary>Act on the one device <see cref="Target"/> names now.</summary>
     protected abstract void ProcessTarget();
 
-    // What `-Target a, b` binds: the shell's object[], or a list a script built. A name, a device, a node, a
-    // neighbour and a row are each one device, whatever interfaces they happen to carry.
+    // What `-Target a, b` binds: the shell's object[], or a list a script built. A name, a device, a node
+    // and a row are each one device, whatever interfaces they happen to carry.
     private static IEnumerable<object>? Several(object target) => target switch
     {
         PSObject { BaseObject: PSCustomObject } => null,
         PSObject wrapped => Several(wrapped.BaseObject),
-        string or SnmpTarget or IFathomTargetNode or SnmpNeighbor or System.Net.IPEndPoint or System.Net.IPAddress => null,
+        string or SnmpTarget or IFathomTargetNode or System.Net.IPEndPoint or System.Net.IPAddress => null,
         System.Collections.IList many => many.Cast<object>(),
         _ => null,
     };
@@ -211,7 +211,7 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     /// <summary>A channel to it, minted by the config.</summary>
     protected ISnmpChannel Open() => Session.Channels.Create(Device);
 
-    // A device the config holds -- by name, as a node piped from a scope, as a neighbour it knows -- is what the
+    // A device the config holds -- by name, as a node piped from a scope -- is what the
     // config says it is, with this call's words over it (Override). A node piped from a scope took the
     // config's words alone, so -Timeout, -Retries and -Community applied to `-Target core-1` and not to
     // `$scope | Get-SnmpValue`, the same device.
@@ -219,18 +219,6 @@ public abstract class SnmpCmdletBase : FathomCmdlet, IDisposable
     {
         SnmpTarget device => device,
         IFathomTargetNode node => Override(node.Target, held: true),
-        // A neighbour heard on LLDP: the device it names when that is in the config, else the address it is managed at.
-        SnmpNeighbor neighbor when neighbor.SystemName is { Length: > 0 } named && Session.Environments.TryGet(named, out IFathomTargetNode? known) => Override(known.Target, held: true),
-        SnmpNeighbor neighbor when neighbor.ManagementAddresses.Count > 0 => new SnmpTarget
-        {
-            Name = neighbor.SystemName is { Length: > 0 } named ? named : neighbor.ChassisId,
-            EndPoint = new System.Net.IPEndPoint(neighbor.ManagementAddresses[0], SnmpAddress.DefaultPort),
-            Community = Community,
-            Timeout = Timeout,
-        },
-        SnmpNeighbor neighbor => throw new UnusableTargetException(
-            $"neighbour '{neighbor.SystemName ?? neighbor.ChassisId}' is not a device in the config and reports no management address",
-            "NeighborNotManaged", ErrorCategory.ObjectNotFound, neighbor),
         string name when Held(name, null, null) is { } node => Override(node.Target, held: true),
         // An address as the shell's own accelerator writes one ([ipaddress]'10.0.0.5'), or as Resolve-DnsName and Dns answer:
         // the same device as its text. Read as a row it would be its Address property, the obsolete reversed integer.
@@ -738,7 +726,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 /// <summary>
 /// Read one or more objects from a device, by MIB name or by OID — one GET, or with <c>-Next</c> one GETNEXT,
 /// or with <c>-MaxRepetitions</c>/<c>-NonRepeaters</c> one GETBULK. A name means every instance it names: a scalar's
-/// its one instance, in the GET; a column's or a table's every row, walked. A name that is a group of scalars the
+/// its one instance, in the GET; a column's every row, walked; a table's rows, as <c>Get-SnmpTable</c> gives them. A name that is a group of scalars the
 /// config knows as a type (<c>system</c>) reads as that group's compiled record (<c>SnmpV2Mib+SystemGroup</c>).
 /// </summary>
 /// <remarks>
@@ -753,7 +741,7 @@ public abstract class SnmpReadCmdletBase : SnmpCmdletBase
 ///   <code>Import-Csv hosts.csv | Get-SnmpValue -Object sysName</code>
 /// </example>
 [Cmdlet(VerbsCommon.Get, "SnmpValue")]
-[OutputType(typeof(SnmpVariableSample))]
+[OutputType(typeof(SnmpVariableSample), typeof(PSObject))]
 public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
 {
     /// <summary>What to read: <c>sysDescr</c> (its one instance), <c>ifDescr</c> (every row), <c>IF-MIB::ifInOctets.3</c>, or a dotted OID.</summary>
@@ -786,6 +774,10 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
     [ValidateRange(0, int.MaxValue)]
     public int MaxRepetitions { get; set; } = 10;
 
+    /// <summary>For a table or a group of scalars, each object on its own, a sample with its OID and type, rather than rows or a record.</summary>
+    [Parameter]
+    public SwitchParameter AsList { get; set; }
+
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {
@@ -805,11 +797,13 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
         // A name that is a group of scalars the config knows as a type (system) reads as its record, with the one
         // GET C#'s GetAsync(SnmpV2Mib.System) sends; GETNEXT and GETBULK name instances, never groups.
         MibTypes types = Types;
-        MibObject[] groups = Next || bulk ? [] : [.. asked.Select(reference => types.TryGetGroup(reference.Oid, out MibObject? group) ? group : null).OfType<MibObject>()];
-        if (groups.Length > 0)
+        MibObject[] groups = Next || bulk || AsList ? [] : [.. asked.Select(reference => types.TryGetGroup(reference.Oid, out MibObject? group) ? group : null).OfType<MibObject>()];
+        MibNode[] tables = Next || bulk || AsList ? [] : [.. asked.Select(reference => SnmpTable.TryGetDefinition(mib, reference.Oid, out MibNode? table) ? table : null).OfType<MibNode>()];
+        if (groups.Length + tables.Length > 0)
         {
-            SnmpObjectReference[] plain = [.. asked.Where(reference => !types.TryGetGroup(reference.Oid, out _))];
-            return (target, cancellationToken) => WithGroupsAsync(channels.Create(target), plain, groups, target, cancellationToken);
+            SnmpObjectReference[] plain = [.. asked.Where(reference => !types.TryGetGroup(reference.Oid, out _) && !SnmpTable.TryGetDefinition(mib, reference.Oid, out _))];
+            IProgress<ProgressRecord> reporter = Reporter;
+            return (target, cancellationToken) => WithShapesAsync(channels.Create(target), plain, groups, tables, mib, types, target, (reporter, ProgressIds(target)), cancellationToken);
         }
 
         if (Next) return (target, cancellationToken) => channels.Create(target).GetNextAsync(asked, cancellationToken).Select(sample => Stamped(sample, target));
@@ -818,8 +812,10 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
     }
 
 
-    private static async IAsyncEnumerable<object> WithGroupsAsync(
-        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, SnmpTarget target,
+    // Objects as samples, then each group as its record, then each table as its rows.
+    private static async IAsyncEnumerable<object> WithShapesAsync(
+        ISnmpChannel channel, SnmpObjectReference[] plain, MibObject[] groups, MibNode[] tables, SnmpMib mib, MibTypes types, SnmpTarget target,
+        (IProgress<ProgressRecord> Reporter, (int Id, int Parent) Ids) progress,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
         if (plain.Length > 0)
@@ -830,15 +826,22 @@ public sealed class GetSnmpValueCommand : SnmpReadCmdletBase
 
         foreach (MibObject group in groups)
             yield return SnmpCompiled.Stamped(await SnmpCompiled.GroupAsync(channel, group, cancellationToken).ConfigureAwait(false), target.Name);
+
+        foreach (MibNode table in tables)
+        {
+            await foreach (object row in GetSnmpTableCommand.RowsAsync(channel, table, [], mib, types, target, keyed: false, progress, cancellationToken).ConfigureAwait(false))
+                yield return row;
+        }
     }
 }
 
-/// <summary>Walk a subtree of a device.</summary>
+/// <summary>Walk a subtree of a device: a sample for each object, or for a table its rows, as <c>Get-SnmpTable</c> gives them.</summary>
 /// <example>
 ///   <code>Invoke-SnmpWalk core-1 system</code>
+///   <code>Invoke-SnmpWalk core-1 ifTable -AsList</code>
 /// </example>
 [Cmdlet(VerbsLifecycle.Invoke, "SnmpWalk")]
-[OutputType(typeof(SnmpVariableSample))]
+[OutputType(typeof(SnmpVariableSample), typeof(PSObject))]
 public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
 {
     /// <summary>The subtree to walk.</summary>
@@ -847,12 +850,23 @@ public sealed class InvokeSnmpWalkCommand : SnmpReadCmdletBase
     [ArgumentCompleter(typeof(MibNameCompleter))]
     public string Subtree { get; set; } = "1.3.6.1.2.1";
 
+    /// <summary>For a table, each object on its own, a sample with its OID and type, rather than the rows.</summary>
+    [Parameter]
+    public SwitchParameter AsList { get; set; }
+
     /// <inheritdoc/>
     private protected override Func<SnmpTarget, CancellationToken, IAsyncEnumerable<object>> Reader()
     {
         SnmpMib mib = Mib;
         SnmpObjectReference root = mib.Resolve(Subtree);
         ISnmpChannelFactory channels = Session.Channels;
+        if (!AsList && SnmpTable.TryGetDefinition(mib, root.Oid, out MibNode? table))
+        {
+            MibTypes types = Types;
+            IProgress<ProgressRecord> reporter = Reporter;
+            return (target, cancellationToken) => GetSnmpTableCommand.RowsAsync(channels.Create(target), table, [], mib, types, target, keyed: false, (reporter, ProgressIds(target)), cancellationToken);
+        }
+
         return (target, cancellationToken) => channels.Create(target).WalkAsync(root, cancellationToken).Select(sample => Stamped(sample, target));
     }
 
@@ -904,24 +918,23 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         MibTypes types = Types;
         ISnmpChannelFactory channels = Session.Channels;
-        string table = Table;
-        string[] wanted = Column;
+        // Resolved before the walk: a name that is not a table is refused, naming what it is, before a datagram.
+        MibNode table = SnmpTable.Definition(mib, Table);
+        IReadOnlyList<MibNode> columns = Column.Length > 0 ? SnmpTable.Columns(mib, Table, Column) : [];
         bool keyed = AsDictionary;
         IProgress<ProgressRecord> reporter = Reporter;
-        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, wanted, mib, types, target, keyed, (reporter, ProgressIds(target)), cancellationToken);
+        return (target, cancellationToken) => RowsAsync(channels.Create(target), table, columns, mib, types, target, keyed, (reporter, ProgressIds(target)), cancellationToken);
     }
 
     /// <inheritdoc/>
     private protected override string? Activity(SnmpTarget target) => $"Reading {Table} on {target.Name}";
 
-    private static async IAsyncEnumerable<object> RowsAsync(
-        ISnmpChannel channel, string table, string[] wanted, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
+    /// <summary>A table's rows off one device, streamed when the walk is done, or the table as one object: what every cmdlet asked for a table writes.</summary>
+    internal static async IAsyncEnumerable<object> RowsAsync(
+        ISnmpChannel channel, MibNode definition, IReadOnlyList<MibNode> columns, SnmpMib mib, MibTypes types, SnmpTarget target, bool keyed,
         (IProgress<ProgressRecord> Reporter, (int Id, int Parent) Ids) progress,
         [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        // Resolved before the walk: a name that is not a table is refused, naming what it is, before a datagram.
-        MibNode definition = SnmpTable.Definition(mib, table);
-        IReadOnlyList<MibNode> columns = wanted.Length > 0 ? SnmpTable.Columns(mib, table, wanted) : [];
         string activity = $"Walking {definition.Name} on {target.Name}";
         var walk = new List<SnmpVariableSample>();
         await foreach (SnmpVariableSample sample in (columns.Count > 0 ? channel.WalkAsync(columns, cancellationToken) : channel.WalkAsync(definition, cancellationToken)).ConfigureAwait(false))
@@ -936,9 +949,10 @@ public sealed class GetSnmpTableCommand : SnmpReadCmdletBase
 
         if (keyed)
         {
-            yield return types.TryGetTable(definition.Oid, out MibObject? compiled)
+            // A compiled record has its own table's columns and no other's, so columns of a table that extends it make a generic one.
+            yield return SnmpRowView.IsWithin(definition, columns) && types.TryGetTable(definition.Oid, out MibObject? compiled)
                 ? SnmpCompiled.Stamped(SnmpCompiled.Shape(compiled, walk), target.Name)
-                : SnmpCompiled.Stamped(SnmpTable.Shape(mib, definition.Name, walk), target.Name);
+                : SnmpCompiled.Stamped(SnmpTable.Shape(mib, definition.Name, walk, columns), target.Name);
             yield break;
         }
 

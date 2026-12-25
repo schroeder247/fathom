@@ -35,11 +35,11 @@ printed means nothing changed.
 ## Two devices side by side
 
 The same comparison works across devices: two switches that should be built alike, their `ifTable` read
-and compared. The reads are keyed by OID, so a row of core-1 is compared with the row of core-2 at the same
+and compared, object by object (`-AsList`). The reads are keyed by OID, so a row of core-1 is compared with the row of core-2 at the same
 index:
 
 ```powershell
-Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable)
+Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList)
 ```
 
 ```Output
@@ -59,7 +59,7 @@ port is down and core-2's is up. A counter that moved is a difference too. `-Exc
 `Counter32` and `Counter64` objects out, so what is left is config drift rather than traffic:
 
 ```powershell
-Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable) -ExcludeCounter
+Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList) -ExcludeCounter
 ```
 
 ```Output
