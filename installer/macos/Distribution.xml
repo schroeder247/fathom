@@ -44,7 +44,7 @@ self-contained fathom and PowerShell 7 both run on.
     <pkg-ref id="io.github.schroeder247.fathom-snmp.cli" />
   </choice>
   <choice id="powershell" title="PowerShell module" start_selected="true"
-          description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.">
+          description="The Fathom module for PowerShell 7.6 and later, for every user: Import-Module -Name Fathom.Snmp.">
     <pkg-ref id="io.github.schroeder247.fathom-snmp.powershell" />
   </choice>
   <choice id="sdk" title="SDK packages" start_selected="false"

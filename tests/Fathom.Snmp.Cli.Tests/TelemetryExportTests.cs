@@ -41,7 +41,7 @@ public sealed class TelemetryExportTests
     {
         // A configured target's read that fails is the node's warning (1002), which the command's own line already says.
         using var silent = new UdpClient(new IPEndPoint(IPAddress.Loopback, 0));
-        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-otlp-").FullName, "fathom.yaml");
+        string configuration = Path.Combine(TestFolder.Create("otlp"), "fathom.yaml");
         await File.WriteAllTextAsync(configuration, $"""
             Fathom:
               Environments:

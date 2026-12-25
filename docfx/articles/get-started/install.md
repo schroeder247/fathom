@@ -47,6 +47,14 @@ says how to go on. `<version>` below is the release's, such as `0.1.0-alpha.7`.
 The module's folder is PowerShell's own all-users module path, so `Import-Module -Name Fathom.Snmp` finds it. The
 source's file sits in NuGet's machine-wide config folder, which every `dotnet restore` reads.
 
+If you installed the module of `0.1.0-alpha.6` or earlier, remove it: it is named `Fathom`, no installer replaces it, and
+`Fathom.Snmp` fails to load in a session that has loaded it. Close PowerShell, then in a new one:
+
+<!-- not run: removes an installed module -->
+```powershell
+Remove-Item -Recurse (Get-Module -ListAvailable -Name Fathom).ModuleBase
+```
+
 ### What an uninstall removes
 
 Every installer removes everything it installed, and nothing it did not: a folder it shares with other software, such
@@ -105,11 +113,12 @@ sudo installer -pkg fathom-snmp-<version>-osx-arm64.pkg -target /
 ```
 
 `sudo /usr/local/share/fathom-snmp/uninstall.sh` removes it, and forgets the package's receipts. Until the package is
-signed and notarised, Gatekeeper refuses to open it from Finder: Control-click it and choose *Open*, or allow it under
-System Settings > Privacy & Security. Each release also carries a Homebrew formula for a tap (`fathom-snmp.rb`), which
-installs the command line alone. Use one or the other: on an Intel Mac both put `fathom` in `/usr/local/bin`. An upgrade
-installs what its own choices say, not what was installed before: with the defaults, installed SDK packages keep their
-old version until you choose them again.
+signed and notarised, Gatekeeper refuses to open it from Finder: choose *Done*, then *Open Anyway* under System
+Settings > Privacy & Security (Control-click and *Open* works only before macOS 15). The `installer` command above is
+not stopped. Each release also carries a Homebrew formula for a tap (`fathom-snmp.rb`), which installs the command
+line alone. Use one or the other: on an Intel Mac both put `fathom` in `/usr/local/bin`. An upgrade installs what its
+own choices say, not what was installed before: with the defaults, installed SDK packages keep their old version until
+you choose them again.
 
 ### Linux
 

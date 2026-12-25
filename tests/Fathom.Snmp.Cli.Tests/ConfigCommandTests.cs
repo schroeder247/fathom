@@ -188,7 +188,7 @@ public sealed class ConfigCommandTests : IDisposable
                   Targets:
                     core-1: { Address: 127.0.0.1 }
             """;
-        string secrets = Directory.CreateTempSubdirectory("fathom-secrets-").FullName;
+        string secrets = TestFolder.Create("secrets");
         await File.WriteAllTextAsync(Path.Combine(secrets, "lab"), "community-from-the-file");
         string vault = Write(Referring("{ Kind: azure-key-vault, Settings: { Uri: https://example.vault.azure.net } }", "secret://ops/lab"), "vault.yaml");
         string files = Write(Referring($"{{ Kind: files, Settings: {{ Path: '{secrets}' }} }}", "secret://ops/lab"), "files.yaml");

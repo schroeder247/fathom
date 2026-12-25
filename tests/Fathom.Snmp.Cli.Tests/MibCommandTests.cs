@@ -33,7 +33,7 @@ public sealed class MibCommandTests
 
     private static string Folder(params (string Name, string Text)[] files)
     {
-        string folder = Directory.CreateTempSubdirectory("fathom-cli-mib-").FullName;
+        string folder = TestFolder.Create("mib");
         foreach ((string name, string text) in files) File.WriteAllText(Path.Combine(folder, name), text);
         return folder;
     }

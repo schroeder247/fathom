@@ -39,7 +39,7 @@ umask: 0o022
 description: |-
   Fathom's SNMP module for PowerShell
   The Fathom module for PowerShell 7.6 and later, installed for every user of the
-  machine: Import-Module Fathom.
+  machine: Import-Module Fathom.Snmp.
 # See fathom-snmp.yaml.
 changelog: changelog.yaml
 

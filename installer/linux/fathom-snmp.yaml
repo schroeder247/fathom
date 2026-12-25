@@ -73,12 +73,13 @@ overrides:
     # The C and C++ runtimes by the sonames the binaries need, as rpmbuild would generate them (readelf: libgcc_s.so.1;
     # libstdc++.so.6 up to GLIBCXX_3.4.22), not by package name: an unversioned dependency on a lib* package is
     # rpmlint's explicit-lib-dependency error, and the names differ between Fedora and SUSE. OpenSSL by package: .NET
-    # opens libssl.so.3 or libssl.so.1.1 at run time, whichever is there (RHEL 8 has 1.1), so no one soname is right.
+    # opens whichever libssl is there at run time (.so.4 on Fedora 45, .so.3, .so.1.1 on RHEL 8), so no one soname is
+    # right. Fedora and RHEL call the package openssl-libs, SUSE libopenssl3: a boolean dependency (rpm 4.13) takes either.
     depends:
       - glibc >= 2.27
       - libgcc_s.so.1()(64bit)
       - libstdc++.so.6(GLIBCXX_3.4.22)(64bit)
-      - openssl-libs
+      - (openssl-libs or libopenssl3)
     recommends:
       - ca-certificates
       - tzdata

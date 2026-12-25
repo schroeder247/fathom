@@ -42,6 +42,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     <Compile Include="$(MSBuildThisFileDirectory)Shared/Eventually.cs" Link="Shared/Eventually.cs" />
     <!-- One way to name a port before anything listens on it (Shared/FreePort.cs explains why). -->
     <Compile Include="$(MSBuildThisFileDirectory)Shared/FreePort.cs" Link="Shared/FreePort.cs" />
+    <!-- One place a test process writes, gone when it is (Shared/TestFolder.cs explains why). -->
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/TestFolder.cs" Link="Shared/TestFolder.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- xunit v3 is the MTP-native xunit; the VS adapter stays for IDE discovery only. Versions verified
