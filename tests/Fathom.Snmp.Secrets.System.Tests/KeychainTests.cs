@@ -9,9 +9,14 @@ public sealed class KeychainTests(SystemStore system)
 {
     public static bool MacOS => OperatingSystem.IsMacOS();
 
-    // Who may read each item, in security's words; asking for that shows no secret and asks nobody.
-    private static string AccessTo(string chain, string service)
-        => SystemStore.Run("security", "dump-keychain", "-a", chain).Split("keychain: ").Single(item => item.Contains(service, StringComparison.Ordinal));
+    // Which programs may read the item, in security's words; asking for that shows no secret and asks nobody. An item has one
+    // entry for each thing that may be done with it, in no order: the one that lets it be decrypted is who may read it.
+    private static string Readers(string chain, string service)
+    {
+        string item = SystemStore.Run("security", "dump-keychain", "-a", chain).Split("keychain: ").Single(item => item.Contains(service, StringComparison.Ordinal));
+        string entry = Assert.Single(item.Split("entry "), entry => entry.Split('\n').Any(line => line.Contains("authorizations", StringComparison.Ordinal) && line.Contains("decrypt", StringComparison.Ordinal)));
+        return entry[entry.IndexOf("applications", StringComparison.Ordinal)..].Trim();
+    }
 
     [Fact(Skip = "macOS", SkipUnless = nameof(MacOS))]
     public void An_item_another_program_left_open_is_replaced_and_not_filled()
@@ -25,19 +30,18 @@ public sealed class KeychainTests(SystemStore system)
             SystemStore.Run("security", "unlock-keychain", "-p", "fathom", chain);
             FathomSecretVault vault = FathomSecretVault.Open("keychain", new Dictionary<string, string> { ["Keychain"] = chain, ["Service"] = service });
             vault.Set("lab", "ours");
-            string ours = AccessTo(chain, service);
+            string ours = Readers(chain, service);
+            Assert.StartsWith("applications (1):", ours, StringComparison.Ordinal);        // the program that saved it, and no other
             Assert.True(vault.Remove("lab"));
 
             SystemStore.Run("security", "add-generic-password", "-A", "-s", service, "-a", "lab", "-w", "planted", chain);
-            Assert.NotEqual(Readers(ours), Readers(AccessTo(chain, service)));
+            Assert.Equal("applications: <null>", Readers(chain, service));                 // anybody
             vault.Set("lab", "ours");
 
             Assert.Equal("ours", vault.Get("lab"));
-            Assert.Equal(Readers(ours), Readers(AccessTo(chain, service)));
+            Assert.Equal(ours, Readers(chain, service));
         }
         finally { SystemStore.Run("security", "delete-keychain", chain); }
-
-        static string[] Readers(string item) => [.. item.Split('\n').Where(line => line.Contains("applications", StringComparison.Ordinal))];
     }
 
     [Fact(Skip = "macOS", SkipUnless = nameof(MacOS))]
