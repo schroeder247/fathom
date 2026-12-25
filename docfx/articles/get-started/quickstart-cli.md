@@ -136,6 +136,9 @@ fathom config init campus --community public --config fathom.yaml
 fathom config add 10.0.0.0/24 --config fathom.yaml
 ```
 
+The second one [scans the network](../reference/network-requirements.md#what-scans-a-network): it asks all 254 addresses,
+so run it only on a network you are responsible for. Give it single addresses to ask only those.
+
 A word is first a name in the config and then an address, so `fathom get 127.0.0.1:1162 sysName --config
 samples/Lab/lab.yaml` still reads the device at that address.
 

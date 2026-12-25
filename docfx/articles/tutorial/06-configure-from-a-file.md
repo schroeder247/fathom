@@ -169,6 +169,9 @@ Fathom:
 
 ---
 
+The `campus` scope [scans its network](../reference/network-requirements.md#what-scans-a-network): every read or poll over
+it asks all 254 addresses, the empty ones too. Name only a network you are responsible for.
+
 A target addressed by host name resolves through the same discovery before the tree composes, and again
 when the host's addresses change.
 

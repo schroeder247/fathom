@@ -185,8 +185,10 @@ an environment, a scope, a target's `Channel`, a `Discover`'s `Channel`, a polic
 ## `Exchange`
 
 The socket set every channel shares: one set per container, demultiplexed by request id — or one per
-environment that declares its own. Sized once, when the sockets open; a registration in code
-(`SnmpExchangeOptions`) wins over the config.
+environment that declares its own. A change is followed: a new set is opened from the changed words, requests go
+out on it from then on, and the set it replaces closes once what it was waiting for has answered. Words that
+cannot be opened, such as a `Bind` this host does not have, leave the set in use in use (event 1058). A
+registration in code (`SnmpExchangeOptions`) wins over the config, and is not followed.
 
 | Key | Type | Default | Meaning |
 | --- | --- | --- | --- |
@@ -429,6 +431,9 @@ FathomConfig config = new FathomConfig()
 | `Hops` | 1–16 | how many cables out an exploration follows from each seed; 1 by default. Outside the range the config is refused at start, naming `Fathom:Identify:Hops` |
 
 In code, `root.IdentifyAsync()` and `root.ExploreAsync(hops)` do the same on demand.
+
+Identifying asks every target, so a scope that discovers from a network is
+[scanned](network-requirements.md#what-scans-a-network) each time, and exploring asks devices the config does not list.
 
 ## `Mibs`
 
@@ -878,6 +883,11 @@ A scope whose targets come from a service instead of a list.
 | `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
 | `Channel` | section | the wire words for every discovered target |
 
+> [!IMPORTANT]
+> A `Service` that is a network scans it. Every host address is a target, the empty ones too, so each read, poll or
+> identify over the scope asks them all, with the scope's community, and a poll does it at every interval. See
+> [What scans a network](network-requirements.md#what-scans-a-network).
+
 Discovered targets arrive and leave under a reader that is never restarted: the source's change token
 (a config reload, a DNS record's period) is the same reconcile a config change takes.
 
@@ -1211,7 +1221,7 @@ plane and the data plane at `Path`.
 | `GET /config`, `PUT /config/{key}` | the config, read (a secret as `***`, a reference to one as it is); written when `Writable` and the container holds a `FathomHost`: one `FathomHost.From` built, or a host composed with `builder.AddFathom()`. A write to `Secrets`, of a new reference to a secret, or that would send a community it does not itself say to a new address, is refused (`403`) |
 | `GET /environments`, `GET /environments/{env}/targets`, `GET /targets`, `GET /targets/{name}` | the tree; never a credential |
 | `GET /targets/{name}/get?objects=a,b`, `GET /targets/{name}/table/{table}` | a read through the tree; an unknown object is `400`, an unknown table `404`, as problem details naming it |
-| `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables |
+| `POST /identify`, `POST /explore?hops=n` | the root asks its devices what they are, follows the cables; either can [scan a network](network-requirements.md#what-scans-a-network) |
 | `GET /plane?where=…`, `GET /plane/status` | the data plane as server-sent events, filtered in its own grammar |
 
 Every route requires authorization unless `AllowAnonymous`, the reads of the config, the tree and the plane

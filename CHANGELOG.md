@@ -683,6 +683,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Changed
 
+- **The docs and the help say what scans a network.** `fathom config add`, `Find-SnmpDevice`, `Add-FathomScope`,
+  `Set-FathomScope`, `Set-SnmpIdentitySchedule`, `about_Fathom` and every page that names a network say it, and
+  [Network requirements](https://schroeder247.github.io/fathom/articles/reference/network-requirements.html#what-scans-a-network)
+  lists them all. The help of `config add --what-if` said it sends nothing; it asks every address, and now says so.
+
 - **Breaking: `fathom identify` and `Get-SnmpIdentity` lead with vendor, model, version and serial number**, read from the
   device's chassis in ENTITY-MIB. The CLI's columns are `target  answered  vendor  model  version  serial  modules`, it asks only
   the devices of the scope given, and it no longer logs each one. In C#: `device.HardwareAsync()`.
@@ -731,6 +736,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A reload that changes every device costs the same for each, however many there are.** Every device whose retries, breaker or
   other resilience words changed looked through every other device's pipeline for its own old one, so the reload cost the
   square of the devices: at 4,000 it took 800 MB of memory traffic for that alone. It is now one lookup.
+
+- **The socket settings follow the config.** `Exchange` (how many sockets, what they bind, their buffers), on the host
+  and on an environment, was read once when the sockets were opened, so a change waited for a restart while everything
+  around it was followed. A change now opens a socket set from the new words, requests go out on it from then on, and
+  the set it replaces closes once what it was waiting for has answered (event 1057). Words that cannot be opened, such
+  as a `Bind` this host does not have, leave the set in use in use and say so (1058). An environment that starts or
+  stops naming an `Exchange` moves between its own set and the host's the same way. An `SnmpExchangeOptions` that code
+  registered is still that always.
+
+- **A tree built with no container follows its config the way a host's does.** `FathomEnvironments.Build(section)`
+  followed the section's reload token itself; it now follows the framework's `IOptionsMonitor<FathomConfig>` like every
+  other part, so there is one way a change arrives. A change that does not bind leaves the last good config in force.
 
 - **`FathomHost.ConfigError`** clears once a corrected file is in force. It cleared a moment sooner, so a script that waited for it
   could still read the settings the file had replaced.

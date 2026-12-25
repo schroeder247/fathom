@@ -231,16 +231,20 @@ public static class SnmpServiceCollectionExtensions
         // The exchange is a singleton because that is the whole point of it: one socket set demultiplexed by
         // request id, so a thousand targets do not cost a thousand sockets. Registering it per target would
         // undo the substrate.
-        // Sized by what code registered, else by the config's Exchange words, else by its defaults. Sized
-        // once: sockets are opened at construction, so the substrate is not re-sized live.
+        // Sized by what code registered, which is that always; else by the config's Exchange words, followed: sockets
+        // are opened at construction, so a change of the words opens a new set and the old one closes once what it
+        // waits for has answered (FathomFollowingExchange).
         services.TryAddSingleton<ISnmpExchange>(provider =>
         {
-            var exchange = new UdpSnmpExchange(
-                provider.GetService<SnmpExchangeOptions>() ?? provider.GetRequiredService<IOptions<FathomConfig>>().Value.Exchange,
-                provider.GetRequiredService<ISnmpCodec>(),
-                provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null)),
-                provider.GetService<TimeProvider>());
-            return exchange;
+            ISnmpCodec codec = provider.GetRequiredService<ISnmpCodec>();
+            ILogger? logger = provider.GetService<ILoggerFactory>()?.CreateLogger(FathomLogKind.Category(FathomLogKind.Wire, null));
+            TimeProvider? time = provider.GetService<TimeProvider>();
+            if (provider.GetService<SnmpExchangeOptions>() is { } registered) return new UdpSnmpExchange(registered, codec, logger, time);
+
+            IOptionsMonitor<FathomConfig> options = provider.GetRequiredService<IOptionsMonitor<FathomConfig>>();
+            var following = new FathomFollowingExchange("the host", options.CurrentValue.Exchange, words => new UdpSnmpExchange(words, codec, logger, time), logger: logger, time: time);
+            options.OnChange(next => following.Follow(next.Exchange));
+            return following;
         });
         // The config's logging blocks become filter rules on the host's logging, live-reloaded with the options.
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IConfigureOptions<LoggerFilterOptions>, FathomLoggingFilters>());

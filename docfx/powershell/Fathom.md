@@ -189,7 +189,7 @@ A device's ARP cache: which address is at which MAC, on which interface.
 Which switch and port a machine is on, by its MAC or IP address.
 
 ### [Find-SnmpDevice](Find-SnmpDevice.md)
-Find devices: ask every address of a network its name, or follow the cables from the devices the config has.
+Find devices: scan a network, asking every address its name, or follow the cables from the devices the config has.
 
 ## Watch and listen
 ### [Watch-SnmpValue](Watch-SnmpValue.md)
