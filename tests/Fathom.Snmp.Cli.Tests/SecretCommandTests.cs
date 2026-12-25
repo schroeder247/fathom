@@ -150,7 +150,7 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Contains("already in Secrets", (await Cli.RunAsync("secret", "init", "keys", "--config", path)).Error, StringComparison.Ordinal);
     }
 
-    /// <summary>What is wrong is said: that the file is missing, that there is none at all, or that it is not one to put a line in.</summary>
+    /// <summary>What is wrong is said: that the file is missing, or that it is not one to put a line in.</summary>
     [Fact]
     public async Task A_store_needs_a_config_file_and_a_missing_one_is_said_to_be_missing()
     {
@@ -159,13 +159,6 @@ public sealed class SecretCommandTests : IDisposable
         Assert.Equal(2, code);
         Assert.Contains($"the config '{missing}' does not exist; fathom config init starts one", error, StringComparison.Ordinal);
         Assert.False(File.Exists(missing));
-
-        foreach (string command in (string[])["secret init keys", "config add 127.0.0.1 --no-probe"])
-        {
-            (code, _, error) = await Cli.RunAsync(command.Split(' '));
-            Assert.Equal(2, code);
-            Assert.Contains("there is no config to put a line in", error, StringComparison.Ordinal);
-        }
 
         (code, _, error) = await Cli.RunAsync("secret", "init", "keys", "--config", _folder);
         Assert.Equal(2, code);

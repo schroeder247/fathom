@@ -23,7 +23,7 @@ public sealed class FailureTests
 
     private static string Recording()
     {
-        string path = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName, "edge-1.snmprec");
+        string path = Path.Combine(TestFolder.Create("failure"), "edge-1.snmprec");
         Recorded().SaveSnmprec(path);
         return path;
     }
@@ -46,7 +46,7 @@ public sealed class FailureTests
     [Fact]
     public async Task Config_show_of_a_target_the_configuration_does_not_name_is_a_usage_error_naming_those_it_does()
     {
-        string configuration = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName, "fathom.yaml");
+        string configuration = Path.Combine(TestFolder.Create("failure"), "fathom.yaml");
         await File.WriteAllTextAsync(configuration, """
             Fathom:
               Environments:
@@ -70,7 +70,7 @@ public sealed class FailureTests
     {
         var agent = new Counting(new SnmpAgent(Recorded()));
         await using ISnmpListener device = agent.Serve();
-        string nowhere = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName, "no-such-folder", "edge-1.snmprec");
+        string nowhere = Path.Combine(TestFolder.Create("failure"), "no-such-folder", "edge-1.snmprec");
 
         (int code, string output, string error) = await Cli.RunAsync("record", device.EndPoint.ToString(), "--out", nowhere);
 
@@ -86,7 +86,7 @@ public sealed class FailureTests
         Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "a folder's mode refuses nobody here");
         var agent = new Counting(new SnmpAgent(Recorded()));
         await using ISnmpListener device = agent.Serve();
-        string folder = Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName;
+        string folder = TestFolder.Create("failure");
         UnixMode(folder, UnixFileMode.UserRead | UnixFileMode.UserExecute);
 
         try
@@ -120,7 +120,7 @@ public sealed class FailureTests
     public async Task Removing_a_module_from_a_cache_this_account_may_not_write_is_one_line_that_says_to_elevate()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows() || Environment.IsPrivilegedProcess, "a folder's mode refuses nobody here");
-        string folder = Directory.CreateTempSubdirectory("fathom-cli-failure-").FullName;
+        string folder = TestFolder.Create("failure");
         string mib = Path.Combine(folder, "ACME-GUARDED-MIB.mib");
         await File.WriteAllTextAsync(mib, """
             ACME-GUARDED-MIB DEFINITIONS ::= BEGIN

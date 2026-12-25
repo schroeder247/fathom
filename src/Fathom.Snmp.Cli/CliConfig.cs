@@ -37,9 +37,8 @@ internal sealed partial class CliApp
     }
 
     /// <summary>The file <paramref name="command"/> puts a line in. One that is not there is said to be missing, before what a file has to be is.</summary>
-    private static string Editable(string? path, string command)
+    private static string Editable(string path, string command)
     {
-        if (path is null) throw new ArgumentException($"{command}: there is no config to put a line in; fathom config init starts one, and --config names one");
         if (!File.Exists(path) && !Directory.Exists(path)) throw new FileNotFoundException($"the config '{path}' does not exist; fathom config init starts one", path);
         return !Directory.Exists(path) && Path.GetExtension(path).ToUpperInvariant() is ".YAML" or ".YML" or ".JSON" ? path
             : throw new ArgumentException($"'{path}': {command} puts a line in a YAML or a JSON file");
@@ -52,7 +51,7 @@ internal sealed partial class CliApp
     /// </summary>
     internal Task<int> ConfigAddAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        string path = Editable(reach.Configuration, "config add");
+        string path = Editable(reach.Configuration!, "config add");
         string scope = parse.GetValue(_syntax.Into) is { } into ? into.Trim('/')
             : reach.Fathom.Options.Environments.Count == 1 ? reach.Fathom.Options.Environments.Keys.Single()
             : throw new ArgumentException($"the config has {reach.Fathom.Options.Environments.Count} environments; say which with --to ({string.Join(", ", reach.Fathom.Options.Environments.Keys)})");

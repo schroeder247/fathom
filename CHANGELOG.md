@@ -749,8 +749,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **The installers name the module they install.** The macOS and Windows installers and the Linux package said
   `Import-Module Fathom`; it is `Fathom.Snmp`.
 
-- **`fathom secret init` and `fathom config add` say when the config is not there**, and that `fathom config init` starts one,
-  where they said that they write YAML or JSON.
+- **`fathom secret init` says when the config is not there**, and that `fathom config init` starts one,
+  where it said that it writes YAML or JSON.
 
 - **A clone in a folder named `src` builds.**
 

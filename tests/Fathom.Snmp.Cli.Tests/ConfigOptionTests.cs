@@ -573,7 +573,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     public async Task Devices_of_one_name_are_told_apart()
     {
         await using ISnmpListener acme = Named("acme-core"), globex = Named("globex-core");
-        string config = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-shared-").FullName, "fathom.yaml");
+        string config = Path.Combine(TestFolder.Create("shared"), "fathom.yaml");
         await File.WriteAllTextAsync(config, $$"""
             Fathom:
               Environments:

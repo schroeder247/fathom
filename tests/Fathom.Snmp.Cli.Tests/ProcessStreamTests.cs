@@ -90,7 +90,7 @@ public sealed class ProcessStreamTests
     public async Task Serve_verbose_logs_each_request_it_answered_and_declined_without_the_community()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "the served process is stopped with a signal, sent with kill, which Windows has none of");
-        string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-serve-").FullName, "edge-1.snmprec");
+        string recording = Path.Combine(TestFolder.Create("serve"), "edge-1.snmprec");
         File.WriteAllText(recording, "1.3.6.1.2.1.1.5.0|4|edge-1\n");
         string at = $"127.0.0.1:{FreePort.Next()}";
         using CliProcess fathom = CliProcess.Start(null, "serve", recording, "--listen", at, "--community", "s3cret-lab", "--verbose");
@@ -119,7 +119,7 @@ public sealed class ProcessStreamTests
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "one descriptor shared by two commands is sh's");
         await using ISnmpListener first = Named("the-first-core"), second = Named("core-2");
-        string file = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-redirect-").FullName, "two.txt");
+        string file = Path.Combine(TestFolder.Create("redirect"), "two.txt");
         string fathom = $"'{(Environment.GetEnvironmentVariable("DOTNET_HOST_PATH") is { Length: > 0 } host ? host : "dotnet")}' '{Path.Combine(AppContext.BaseDirectory, "fathom.dll")}'";
         using var shell = System.Diagnostics.Process.Start("sh", ["-c", $"{{ {fathom} get {first.EndPoint} sysName; {fathom} get {second.EndPoint} sysName; echo done; }} > '{file}'"]);
 
