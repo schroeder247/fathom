@@ -7,6 +7,7 @@ Fathom.FathomAlert.Deconstruct(out Fathom.FathomLogRule! Rule, out Fathom.Fathom
 Fathom.FathomAlert.Duration.get -> System.TimeSpan
 Fathom.FathomAlert.Equals(Fathom.FathomAlert? other) -> bool
 Fathom.FathomAlert.FathomAlert(Fathom.FathomLogRule! Rule, Fathom.FathomAlertState State, Fathom.SnmpVariableSample! Sample, System.DateTimeOffset Since) -> void
+Fathom.FathomAlert.Interface.get -> string?
 Fathom.FathomAlert.Rule.get -> Fathom.FathomLogRule!
 Fathom.FathomAlert.Rule.init -> void
 Fathom.FathomAlert.Sample.get -> Fathom.SnmpVariableSample!

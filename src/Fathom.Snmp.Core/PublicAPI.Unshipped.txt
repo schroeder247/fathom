@@ -4262,6 +4262,7 @@ Fathom.SnmpVariableSample.<Clone>$() -> Fathom.SnmpVariableSample!
 Fathom.SnmpVariableSample.At.get -> System.DateTimeOffset
 Fathom.SnmpVariableSample.At.init -> void
 Fathom.SnmpVariableSample.Deconstruct(out Fathom.SnmpObjectReference Object, out Fathom.Snmp.SnmpValue Value, out System.DateTimeOffset At) -> void
+Fathom.SnmpVariableSample.Column(string! name) -> string?
 Fathom.SnmpVariableSample.Definition.get -> Fathom.MibNode?
 Fathom.SnmpVariableSample.Definition.init -> void
 Fathom.SnmpVariableSample.DiscontinuityAt.get -> System.DateTimeOffset?
