@@ -47,7 +47,7 @@ One object was written, and one row says what it was and what it is.
 
 ### EXAMPLE 2
 ```powershell
-Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable) -ExcludeCounter
+Compare-SnmpValue (Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList) (Invoke-SnmpWalk -Target core-2 -Subtree ifTable -AsList) -ExcludeCounter
 ```
 
 ```Output

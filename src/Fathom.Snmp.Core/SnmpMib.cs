@@ -505,7 +505,8 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
     /// <summary>
     /// <b><paramref name="value"/> as its object's definition says it reads</b> — the one rendering rule every
     /// surface shares: an enumerated INTEGER by its label (<c>down</c>), an OBJECT IDENTIFIER by the name this
-    /// MIB gives it (<c>hrStorageRam</c>, as Net-SNMP prints it), and everything else by the DISPLAY-HINT of its
+    /// MIB gives it (<c>hrStorageRam</c>, as Net-SNMP prints it), an InetAddress as the address or name it is
+    /// (<c>10.0.0.9</c>, <c>fe80::1%4</c>), and everything else by the DISPLAY-HINT of its
     /// textual convention (a <c>PhysAddress</c> as <c>00:1A:2B:…</c>, a <c>DateAndTime</c> as
     /// <c>2026-9-14,13:30:0.0,+2:0</c>), falling back to the value's natural rendering.
     /// </summary>
@@ -522,8 +523,13 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         SmiType.Integer when definition?.Enumeration.FirstOrDefault(named => named.Value == value.AsInt64()) is { } label => label.Name,
         SmiType.OctetString when definition is { Enumeration.Count: > 0 } bits => NamedBits(value.As<System.Collections.BitArray>(), bits.Enumeration),
         SmiType.ObjectIdentifier when value.AsOid() is { Length: > 0 } oid && Find(oid) is not null => Describe(oid),
+        // RFC 4001 §3 gives InetAddress no hint, since its octets are read by their number: an address, or a DNS name.
+        SmiType.OctetString when definition is { SyntaxName: InetAddress, DisplayHint: null or "" } && value.As<SnmpInetAddress>() is { IsEmpty: false } address => address.ToString(),
         _ => value.ToString(definition?.DisplayHint),
     };
+
+    // INET-ADDRESS-MIB's convention for an address whose type is a sibling object's.
+    private const string InetAddress = "InetAddress";
 
     /// <summary>
     /// <b>The inverse of <see cref="Format(SnmpValue, MibNode?)"/>: text a caller wrote, as the value the object
@@ -571,6 +577,10 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         // the text in that form, as Format wrote it; a text-only hint (255a) is the text's UTF-8, as before.
         if (definition is { Syntax: SmiType.OctetString, DisplayHint: { Length: > 0 } hint } && DisplayHint.IsOctetHint(hint))
             return SnmpValue.OctetString(DisplayHint.ParseOctets(hint, text));
+
+        // An InetAddress is the address's own octets, never its dotted text; a DNS name is its characters either way.
+        if (definition is { SyntaxName: InetAddress } && SnmpInetAddress.TryParse(text, null, out SnmpInetAddress address))
+            return address.ToSnmpValue();
 
         return SnmpValue.From(text, definition?.Syntax);
     }

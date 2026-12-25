@@ -10,20 +10,20 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Walk a subtree of a device, one sample per object.
+Walk a subtree of a device: a sample for each object, or a table as its rows.
 
 ## SYNTAX
 
 ```
-Invoke-SnmpWalk [-Target] <Object> [-Subtree] <String> [-ThrottleLimit <Int32>] [-Community <String>]
- [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Config <FathomHost>] [<CommonParameters>]
+Invoke-SnmpWalk [-Target] <Object> [-Subtree] <String> [-AsList] [-ThrottleLimit <Int32>]
+ [-Community <String>] [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
+Invoke-SnmpWalk asks a device for every object beneath -Subtree, in OID order, and emits one SnmpVariableSample per object as it arrives. On a v2c or v3 target the walk is GETBULK — up to twenty-five successors per round trip, fewer if the agent answers tooBig — and on a v1 target it is one GETNEXT per object; it ends at the first object outside the subtree, or at endOfMibView. A subtree that is a table (`ifTable`, or its row `ifEntry`) comes back as the table: the rows Get-SnmpTable gives, once the walk is done. -AsList gives its objects one by one instead, as every other subtree does. A subtree with nothing beneath its root — an instance such as `sysName.0` — is read with one GET and answers that instance, as `snmpwalk` does. -Subtree is a MIB name (`system`, `ifTable`, `interfaces`) or a dotted OID.
 
-Every sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
+Each sample has the same shape Get-SnmpValue emits, so the shell's own verbs compose on names and values: `Where-Object { $_.Object.Name -like 'ifInOctets.*' }`, `Group-Object { $_.Definition.Name }`, `Where-Object Value -gt 1000`, `Sort-Object Value`. The walk is a stream: `Select-Object -First` stops it at the device, and a long walk of one target reports progress.
 
 Several targets piped in are walked side by side, at most -ThrottleLimit at once, and each sample says which target it came from. Which target a call addresses, and the lab the examples below run against, are written once in about_Fathom.
 
@@ -62,7 +62,7 @@ The system group of core-1 in OID order, sysORTable's columns included because t
 ### EXAMPLE 2
 
 ```powershell
-Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }
+Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList | Where-Object { $_.Object.Name -like 'ifInOctets.*' } | ForEach-Object { '{0} = {1:N0} octets' -f $_.Object.Name, $_.Value }
 ```
 
 ```Output
@@ -70,12 +70,12 @@ ifInOctets.1 = 5,242,880 octets
 ifInOctets.2 = 0 octets
 ```
 
-One column of the table, filtered by name on the way past; each Value is a number, so it formats as one.
+One column of the table, its objects listed one by one and filtered by name on the way past; each Value is a number, so it formats as one.
 
 ### EXAMPLE 3
 
 ```powershell
-$columns = Invoke-SnmpWalk -Target core-1 -Subtree ifTable | Group-Object -Property { $_.Definition.Name } -NoElement
+$columns = Invoke-SnmpWalk -Target core-1 -Subtree ifTable -AsList | Group-Object -Property { $_.Definition.Name } -NoElement
 $columns | Select-Object -First 3
 $columns.Count
 ```
@@ -154,7 +154,7 @@ Accept wildcard characters: False
 ```
 
 ### -Target
-The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), a neighbour from Get-SnmpNeighbor (the target it names when the config has it, else its management address), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
+The device: a target's name in the config (`core-1`), or its path when more than one has the name (`lab/core-1`), several by a scope's path or a wildcard (`lab/dc-a`, `core-*`, `*` for all), an address (`host`, `host:port`, `[::1]:161`, an `[ipaddress]`), an SnmpTarget, a target node of the config's tree (`(Get-FathomConfig).Environments` pipes in every one), or a piped row (Import-Csv, ConvertFrom-Json, `[pscustomobject]`) with a `Target`, `Address`, `ComputerName`, `HostName`, `IPAddress`, `Host` or `Name` column — a row with both a Name and an address column reads as that name. Names tab-complete, with the address and version as the tooltip.
 
 ```yaml
 Type: Object
@@ -179,6 +179,21 @@ Aliases: Oid
 Required: True
 Position: 1
 Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -AsList
+For a table, each object on its own, a sample with its OID and type, rather than the table's rows.
+
+```yaml
+Type: SwitchParameter
+Parameter Sets: (All)
+Aliases:
+
+Required: False
+Position: Named
+Default value: False
 Accept pipeline input: False
 Accept wildcard characters: False
 ```
@@ -287,16 +302,13 @@ A target.
 ### Fathom.IFathomTargetNode
 A target node of the config's tree.
 
-### Fathom.SnmpNeighbor
-A neighbour heard over LLDP, from Get-SnmpNeighbor.
-
 ### System.Management.Automation.PSObject
 A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Timeout, Version and User columns bind to those parameters.
 
 ## OUTPUTS
 
 ### Fathom.SnmpVariableSample
-One per object beneath the subtree.
+One per object beneath the subtree; for a table, its rows unless -AsList is given.
 
 ## RELATED LINKS
 

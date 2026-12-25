@@ -89,7 +89,7 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("50")]
     public async Task Walk_with_a_page_size_reads_the_same_subtree(string pageSize)
     {
-        (int code, string output, string error) = await Cli.RunAsync("walk", Address, "ifTable", "--page-size", pageSize);
+        (int code, string output, string error) = await Cli.RunAsync("walk", Address, "ifTable", "--list", "--page-size", pageSize);
 
         Assert.True(code == 0, error);
         Assert.Equal(
@@ -125,14 +125,80 @@ public sealed class CliTests : IAsyncLifetime
     public async Task Table_prints_columns_and_one_line_per_row()
     {
         (int code, string output, _) = await Cli.RunAsync("table", Address, "ifTable");
-
         Assert.Equal(0, code);
 
         string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal(2, lines.Length);                        // a header, and one interface
-        Assert.StartsWith("index\t", lines[0], StringComparison.Ordinal);
-        Assert.Contains("ifDescr", lines[0], StringComparison.Ordinal);
-        Assert.Contains("eth0", lines[1], StringComparison.Ordinal);
+        Assert.StartsWith("index  ifIndex  ifDescr", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("1      1        eth0", lines[1], StringComparison.Ordinal);
+    }
+
+    /// <summary>A table asked for is a table, whichever command asks, by its name, its row's or its OID.</summary>
+    [Theory]
+    [InlineData("get", "ifTable")]
+    [InlineData("walk", "ifTable")]
+    [InlineData("walk", "ifEntry")]
+    [InlineData("walk", "1.3.6.1.2.1.2.2")]
+    public async Task A_table_asked_for_by_any_command_is_the_same_table(string command, string asked)
+    {
+        (_, string table, _) = await Cli.RunAsync("table", Address, "ifTable");
+        (_, string csv, _) = await Cli.RunAsync("table", Address, "ifTable", "--output", "csv");
+
+        Assert.Equal((0, table, ""), await Cli.RunAsync(command, Address, asked));
+        Assert.Equal((0, csv, ""), await Cli.RunAsync(command, Address, asked, "--output", "csv"));
+    }
+
+    /// <summary><c>--list</c> is each object on its own, and in a format for programs it carries its OID and type.</summary>
+    [Theory]
+    [InlineData("get")]
+    [InlineData("walk")]
+    public async Task With_list_a_table_is_its_objects(string command)
+    {
+        (int code, string output, _) = await Cli.RunAsync(command, Address, "ifTable", "--list");
+        Assert.Equal(0, code);
+        Assert.Contains("ifDescr.1 = eth0", Cli.Lines(output));
+
+        (_, output, _) = await Cli.RunAsync(command, Address, "ifTable", "--list", "--output", "jsonl");
+        Assert.Contains("\"oid\":\"1.3.6.1.2.1.2.2.1.10.1\",\"type\":\"Counter32\",\"value\":500", output, StringComparison.Ordinal);
+    }
+
+    /// <summary>What only holds tables, a column, and a table beside other objects are lists of objects: none of them is one table.</summary>
+    [Theory]
+    [InlineData("walk", "interfaces")]
+    [InlineData("walk", "ifDescr")]
+    [InlineData("get", "ifDescr")]
+    [InlineData("get", "sysName", "ifTable")]
+    public async Task What_is_not_one_table_is_a_list(string command, params string[] asked)
+    {
+        (int code, string output, _) = await Cli.RunAsync([command, Address, .. asked]);
+
+        Assert.Equal(0, code);
+        Assert.Contains("ifDescr.1 = eth0", Cli.Lines(output));
+    }
+
+    /// <summary>A table wider than the screen is written in parts, each starting with the row's index, as snmptable -Cw does.</summary>
+    [Fact]
+    public async Task A_table_wider_than_the_screen_is_written_in_parts()
+    {
+        (int code, string output, _) = await Cli.RunAsync(CliTerminal.None with { Width = 40 }, new Dictionary<string, string>(), "table", Address, "ifTable");
+
+        Assert.Equal(0, code);
+        string[] parts = output.ReplaceLineEndings("\n").TrimEnd().Split("\n\n");
+        Assert.True(parts.Length > 1);
+        Assert.All(parts, part => Assert.StartsWith("index  ", part, StringComparison.Ordinal));
+        Assert.All(output.Split('\n'), line => Assert.True(line.TrimEnd().Length <= 40, line));
+        Assert.Equal(["ifIndex", "ifDescr", "ifPhysAddress", "ifAdminStatus", "ifInOctets"], parts.SelectMany(part => part.Split('\n')[0].Split(' ', StringSplitOptions.RemoveEmptyEntries).Skip(1)));
+    }
+
+    /// <summary>A device without the table says so, rather than a header over nothing; a program is given its empty array.</summary>
+    [Fact]
+    public async Task A_table_with_no_rows_says_so()
+    {
+        (int code, string output, string error) = await Cli.RunAsync("walk", Address, "ipAddrTable");
+        Assert.Equal((0, ""), (code, output));
+        Assert.Contains("ipAddrTable has no rows", error, StringComparison.Ordinal);
+
+        Assert.Equal((0, "[]", ""), await Cli.RunAsync("walk", Address, "ipAddrTable", "--output", "json") is var (c, o, e) ? (c, o.Trim(), e) : default);
     }
 
     /// <summary>
@@ -162,7 +228,7 @@ public sealed class CliTests : IAsyncLifetime
     [Fact]
     public async Task Table_renders_cells_by_their_definitions()
     {
-        (_, string output, _) = await Cli.RunAsync("table", Address, "ifTable");
+        (_, string output, _) = await Cli.RunAsync("table", Address, "ifTable", "--output", "text");
 
         string[] lines = output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         string[] header = lines[0].Trim().Split('\t');
@@ -395,7 +461,7 @@ public sealed class CliTests : IAsyncLifetime
         (int code, string output, _) = await Cli.RunAsync("--help");
 
         Assert.Equal(0, code);
-        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "ports", "neighbors", "links", "find", "watch", "template", "compare", "help" })
+        foreach (string command in new[] { "get", "walk", "table", "set", "probe", "describe", "resolve", "identify", "watch", "template", "compare", "help" })
             Assert.Contains($"  {command} ", output, StringComparison.Ordinal);
     }
 
@@ -425,10 +491,6 @@ public sealed class CliTests : IAsyncLifetime
     [InlineData("describe", "help", "describe")]
     [InlineData("resolve", "help", "resolve")]
     [InlineData("identify", "help", "identify")]
-    [InlineData("ports", "help", "ports")]
-    [InlineData("neighbors", "help", "neighbors")]
-    [InlineData("links", "help", "links")]
-    [InlineData("find", "help", "find")]
     [InlineData("watch", "help", "watch")]
     [InlineData("compare", "help", "compare")]
     [InlineData("template", "template", "--help")]

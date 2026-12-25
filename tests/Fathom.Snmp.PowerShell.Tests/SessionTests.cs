@@ -344,7 +344,6 @@ public sealed class SessionTests : IAsyncLifetime
     /// </summary>
     [Theory]
     [InlineData("Get-SnmpTable {0} ifTable | Format-List IfDescr")]
-    [InlineData("Get-SnmpNeighbor {0}")]
     [InlineData("Test-SnmpTarget {0} | Format-List SysName")]
     public async Task A_record_prints_a_lone_carriage_return_as_an_escape(string command)
     {
@@ -433,15 +432,14 @@ public sealed class SessionTests : IAsyncLifetime
 
     /// <summary>What a read, a walk of the tree or a watch says beside a name applies to a target the config names too (beta PSB-007).</summary>
     [Theory]
-    [InlineData("Get-SnmpNeighbor")]
-    [InlineData("Get-SnmpPort")]
-    [InlineData("Get-SnmpArpEntry")]
+    [InlineData("Get-SnmpTable odd ifXTable")]
+    [InlineData("Invoke-SnmpWalk odd ifXTable")]
     public void The_words_of_a_command_apply_to_a_target_named_in_the_config(string command)
     {
         Run($"Add-FathomEnvironment lab -Community public; Add-SnmpTarget odd {Odd} -Environment lab");
 
-        Assert.Empty(Run($"{command} odd"));
-        ErrorRecord refused = Assert.Single(Invoke($"{command} odd -Version V3").Errors);
+        Assert.Empty(Run(command));
+        ErrorRecord refused = Assert.Single(Invoke($"{command} -Version V3").Errors);
 
         Assert.StartsWith("UserRequired", refused.FullyQualifiedErrorId, StringComparison.Ordinal);
     }
@@ -477,7 +475,7 @@ public sealed class SessionTests : IAsyncLifetime
     [InlineData("Get-SnmpValue 127.0.0.1:9 sysName -Timeout ([timespan]'-00:00:01')", "ParameterArgumentTransformationError", "-00:00:01")]
     [InlineData("Set-SnmpValue 127.0.0.1:9 1.3.6.1.4.1.9999.1.0 4294967296 -Type Gauge32 -Community x -Confirm:$false", "InvalidSnmpValue", "4294967296")]
     [InlineData("Send-SnmpTrap 127.0.0.1:9 coldStart -Inform -Version V1", "InformNotSupported", "RFC 1157")]
-    [InlineData("Get-SnmpLink -Scope nowhere", "ScopeNotFound", "nowhere")]
+    [InlineData("Export-SnmpTemplate -Scope nowhere", "ScopeNotFound", "nowhere")]
     [InlineData("ConvertTo-SnmpUsmKey (ConvertTo-SecureString 'abcde' -AsPlainText -Force)", "PassphraseTooShort", "RFC 3414")]
     [InlineData("Export-SnmpRecording 127.0.0.1:9 ./absent/x.snmprec -Community x", "PathNotFound", "absent")]
     [InlineData("Add-FathomEnvironment lab -Community x; Add-SnmpTarget 'edge ' 127.0.0.9 -Environment lab; Export-FathomConfig ./out.ini", "ConfigNotWritten", "'edge '")]

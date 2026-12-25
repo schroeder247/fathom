@@ -50,7 +50,7 @@ Four things a rule can ask that are not the value itself:
 | `Tag("role") == "core"` | the tags of the device |
 
 A rule compares with a word or a number you write, so it cannot compare a port's traffic with that port's speed; write the number, or give the
-devices with faster links a watch of their own. [`fathom ports --busy 80`](cli.md) answers by percentage when you ask.
+devices with faster links a watch of their own.
 
 In PowerShell the same watch is `Add-FathomWatch -Name network -Rules @{ When = { ... }; For = '2m'; Level = 'Warning';
 Message = '...' }`; [Build a config in the shell](../powershell/12-build-a-config.md) shows it.

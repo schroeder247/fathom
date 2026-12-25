@@ -100,6 +100,8 @@ public sealed class ManyDevicesTests : IAsyncLifetime
 
         Assert.Matches(@"Target\s+Index\s+ifOperStatus\s+ifDescr", shown);
         Assert.Matches(@"sw-1\s+1\s+Down\s+Gi1/0/1", shown);
+        shown = string.Join('\n', Lines("Get-SnmpTable sw-1 ifTable -Column ifAlias, ifOperStatus | Out-String -Width 120"));   // ifXTable's, beside its own
+        Assert.Matches(@"Target\s+Index\s+ifAlias\s+ifOperStatus", shown);
         Assert.Equal([""], Lines("\"$((Get-SnmpTable sw-1 ifTable -Column ifDescr).IfAdminStatus)\""));                      // never read
         Assert.Contains("ifTable has no column 'ifNope'", Assert.Single(Invoke("Get-SnmpTable sw-1 ifTable -Column ifNope").Errors).ToString(), StringComparison.Ordinal);
     }

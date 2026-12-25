@@ -60,17 +60,16 @@ build runs this page (`DocumentationExampleTests`), so a recipe that stops worki
 
 **Explore the network**
 - [18. What does each device say it is](#18-what-does-each-device-say-it-is)
-- [19. Who is on the other end of each cable](#19-who-is-on-the-other-end-of-each-cable)
-- [20. Every cable in the lab](#20-every-cable-in-the-lab)
-- [21. Which address is at which MAC](#21-which-address-is-at-which-mac)
-- [22. What a device implements](#22-what-a-device-implements)
+- [19. What is plugged into each port](#19-what-is-plugged-into-each-port)
+- [20. Which address is at which MAC](#20-which-address-is-at-which-mac)
+- [21. What a device implements](#21-what-a-device-implements)
 
 **Watch**
-- [23. Watch values as they are polled](#23-watch-values-as-they-are-polled)
+- [22. Watch values as they are polled](#22-watch-values-as-they-are-polled)
 
 **Credentials and templates**
-- [24. Turn an SNMPv3 passphrase into a key](#24-turn-an-snmpv3-passphrase-into-a-key)
-- [25. Export a monitoring template](#25-export-a-monitoring-template)
+- [23. Turn an SNMPv3 passphrase into a key](#23-turn-an-snmpv3-passphrase-into-a-key)
+- [24. Export a monitoring template](#24-export-a-monitoring-template)
 
 ## 1. Point the session at the lab
 
@@ -370,44 +369,37 @@ core-1 netSnmp 1.3.6.1.4.1.8072.3.2.10 {IF-MIB, IP-MIB, LLDP-MIB}
 core-2 netSnmp 1.3.6.1.4.1.8072.3.2.10 {IF-MIB, IP-MIB, LLDP-MIB}
 ```
 
-## 19. Who is on the other end of each cable
+## 19. What is plugged into each port
+
+What a device hears by LLDP is a table:
 
 ```powershell
-Get-SnmpNeighbor -Target core-1 | Format-List -Property Local, SystemName, PortId, ChassisId
+Get-SnmpTable -Target core-1 -Table lldpRemTable | Format-List -Property LldpRemLocalPortNum, LldpRemSysName
 ```
 
 ```Output
-Local      : core-1:Gi1/0/1
-SystemName : core-2
-PortId     : Gi1/0/24
-ChassisId  : 00:1A:2B:00:00:02
+LldpRemLocalPortNum : 1
+LldpRemSysName      : core-2
 ```
 
-## 20. Every cable in the lab
+## 20. Which address is at which MAC
+
+The ARP cache, IPv6 included; an older device has only `ipNetToMediaTable`:
 
 ```powershell
-Get-SnmpLink -Scope lab
+Get-SnmpTable -Target core-1 -Table ipNetToPhysicalTable | Format-Table -Property Target, IpNetToPhysicalNetAddress, IpNetToPhysicalPhysAddress
 ```
 
 ```Output
-A              B               Source
--              -               ------
-core-1:Gi1/0/1 core-2:Gi1/0/24 lldp
+Target IpNetToPhysicalNetAddress IpNetToPhysicalPhysAddress
+------ ------------------------- --------------------------
+core-1 10.40.0.9                 001A2B000009
 ```
 
-## 21. Which address is at which MAC
+To put the machines in it that answer SNMP in the config, pipe the addresses on:
+`(Get-SnmpTable core-1 ipNetToPhysicalTable).IpNetToPhysicalNetAddress | Find-SnmpDevice | Add-SnmpTarget -Environment lab`.
 
-```powershell
-Get-SnmpArpEntry -Target core-1
-```
-
-```Output
-Target             Address                                  PhysicalAddress   Interface State
-------             -------                                  ---------------   --------- -----
-core-1             10.40.0.9                                001A2B000009              1 Reachable
-```
-
-## 22. What a device implements
+## 21. What a device implements
 
 The MIB modules a device implements, as it said when it was identified:
 
@@ -421,7 +413,7 @@ IP-MIB
 LLDP-MIB
 ```
 
-## 23. Watch values as they are polled
+## 22. Watch values as they are polled
 
 A variable on a level of the config starts polling; `Watch-SnmpValue` shows the samples as they arrive, and
 `-First` stops it.
@@ -461,7 +453,7 @@ Fathom:
           Address: 127.0.0.1:1161
 ```
 
-## 24. Turn an SNMPv3 passphrase into a key
+## 23. Turn an SNMPv3 passphrase into a key
 
 RFC 3414 expands a passphrase to a key before any engine is involved; that key, not the passphrase, is what a
 secret store should hold.
@@ -476,7 +468,7 @@ Auth    : HmacSha256
 AuthKey : C053D90769E3867D14A70DE15F69BC2E500F77F5CEDC2CD8B32A8FB1B60A4DC6
 ```
 
-## 25. Export a monitoring template
+## 24. Export a monitoring template
 
 A template for what a device implements, ready to import into Zabbix.
 
