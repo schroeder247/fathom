@@ -10,17 +10,22 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Follow the cables: identify every device, and make each lldp:// seed's neighbours targets of the config, that many hops out.
+Find devices: ask every address of a network its name, or follow the cables from the devices the config has.
 
 ## SYNTAX
 
 ```
 Find-SnmpDevice [[-Hops] <int>] [-Config <FathomHost>] [<CommonParameters>]
+
+Find-SnmpDevice -Network <String[]> [-Community <String>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
+ [-Config <FathomHost>] [<CommonParameters>]
 ```
 
 ## DESCRIPTION
 
-Find-SnmpDevice explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
+With -Network, Find-SnmpDevice asks every address of a network (`10.0.0.0/24`) for its name and emits the ones that answer, each by the name a config would give it: the host part of its sysName, or its address when it has none or another device has that name. It waits 1 second for an address and asks once more, 128 at a time, so a /24 with nobody in it takes about 4 seconds. An address nobody answers at is left out without an error: most of a network is empty, and a device that keeps another community is as silent. What it emits binds to Add-SnmpTarget, which puts the devices in the config; Save-FathomConfig writes them to its file.
+
+Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
 A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
 
@@ -79,6 +84,32 @@ Find-SnmpDevice: Cannot validate argument on parameter 'Hops'. The 0 argument is
 
 At least one hop is needed, and at most sixteen: the shell refuses anything else before the cmdlet runs.
 
+### EXAMPLE 5
+```powershell
+Find-SnmpDevice -Network 127.0.0.1:1161, 127.0.0.1:1162 | Format-Table -Property Name, Address
+```
+
+```Output
+Name   Address
+----   -------
+core-1 127.0.0.1:1161
+core-2 127.0.0.1:1162
+```
+
+The two devices of the lab, by the names they give themselves. Both are on one address, so each is asked at its port; on a network of your own it is `-Network 10.0.0.0/24`.
+
+### EXAMPLE 6
+```powershell
+Find-SnmpDevice -Network 127.0.0.1:1161 | Add-SnmpTarget -Environment branch | Out-Null
+(Get-SnmpTarget -Environment branch).Address
+```
+
+```Output
+127.0.0.1:1161
+```
+
+What a sweep finds goes into the config as it is; `Save-FathomConfig` writes it to the file.
+
 ## PARAMETERS
 
 ### -Hops
@@ -86,11 +117,86 @@ How many cables out to follow from each lldp:// seed: one pass per hop, each ide
 
 ```yaml
 Type: Int32
-Parameter Sets: (All)
+Parameter Sets: Hops
 Aliases:
 
 Required: False
 Position: 0
+Default value: 1
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Network
+The networks to ask every address of (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).
+
+```yaml
+Type: String[]
+Parameter Sets: Network
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: True (ByValue)
+Accept wildcard characters: False
+```
+
+### -Community
+The community to ask with; `public` when not given.
+
+```yaml
+Type: String
+Parameter Sets: Network
+Aliases:
+
+Required: False
+Position: Named
+Default value: public
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -User
+For SNMPv3: a user the config declares (Add-SnmpUser), to ask as.
+
+```yaml
+Type: String
+Parameter Sets: Network
+Aliases: UserName
+
+Required: False
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Timeout
+How long to wait for each address: seconds (`2`), or with a unit (`500ms`, `2s`).
+
+```yaml
+Type: TimeSpan
+Parameter Sets: Network
+Aliases:
+
+Required: False
+Position: Named
+Default value: 1s
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
+### -Retries
+How many times an address that did not answer is asked again. `0` asks once.
+
+```yaml
+Type: Int32
+Parameter Sets: Network
+Aliases:
+
+Required: False
+Position: Named
 Default value: 1
 Accept pipeline input: False
 Accept wildcard characters: False
@@ -116,19 +222,24 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### None
-This cmdlet takes no pipeline input.
+### System.String
+Networks and addresses, for -Network.
 
 ## OUTPUTS
 
 ### Fathom.Snmp.SnmpTarget
 Each target the exploration added to the tree.
 
+### Fathom.SnmpFoundDevice
+With -Network, each device that answered: Name, Address, SysName, UpTime, RoundTrip.
+
 ## NOTES
 
-The SDK's side is `$config.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. A device that does not answer while being identified or read for neighbours is logged, not written as an error.
+The SDK's side is `$config.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. The sweep is `SnmpSweep.SweepAsync`, and `fathom config add 10.0.0.0/24` sweeps and saves in one command. A device that does not answer while being identified or read for neighbours is logged, not written as an error.
 
 ## RELATED LINKS
+
+[Add-SnmpTarget](Add-SnmpTarget.md)
 
 [Get-SnmpIdentity](Get-SnmpIdentity.md)
 

@@ -3698,13 +3698,15 @@ Add-FathomWatch -Name ports -Rules $rule | Out-Null
     <command:details>
       <command:name>Find-SnmpDevice</command:name>
       <maml:description>
-        <maml:para>Follow the cables: identify every device, and make each lldp:// seed's neighbours targets of the config, that many hops out.</maml:para>
+        <maml:para>Find devices: ask every address of a network its name, or follow the cables from the devices the config has.</maml:para>
       </maml:description>
       <command:verb>Find</command:verb>
       <command:noun>SnmpDevice</command:noun>
     </command:details>
     <maml:description>
-      <maml:para>Find-SnmpDevice explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
+      <maml:para>With -Network, Find-SnmpDevice asks every address of a network (`10.0.0.0/24`) for its name and emits the ones that answer, each by the name a config would give it: the host part of its sysName, or its address when it has none or another device has that name. It waits 1 second for an address and asks once more, 128 at a time, so a /24 with nobody in it takes about 4 seconds. An address nobody answers at is left out without an error: most of a network is empty, and a device that keeps another community is as silent. What it emits binds to Add-SnmpTarget, which puts the devices in the config; Save-FathomConfig writes them to its file.
+
+Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
 A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
 
@@ -3732,8 +3734,69 @@ Which target a call addresses, and the lab the examples below run against, are w
           </dev:type>
         </command:parameter>
       </command:syntaxItem>
+      <command:syntaxItem>
+        <maml:name>Find-SnmpDevice</maml:name>
+        <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue)" position="named" aliases="none">
+          <maml:name>Network</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String[]</command:parameterValue>
+          <dev:type>
+            <maml:name>String[]</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Community</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="UserName">
+          <maml:name>User</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">String</command:parameterValue>
+          <dev:type>
+            <maml:name>String</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Timeout</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">TimeSpan</command:parameterValue>
+          <dev:type>
+            <maml:name>TimeSpan</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Retries</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">Int32</command:parameterValue>
+          <dev:type>
+            <maml:name>Int32</maml:name>
+          </dev:type>
+        </command:parameter>
+        <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="named" aliases="none">
+          <maml:name>Config</maml:name>
+          <maml:description />
+          <command:parameterValue required="true" variableLength="false">FathomHost</command:parameterValue>
+          <dev:type>
+            <maml:name>Fathom.FathomHost</maml:name>
+          </dev:type>
+        </command:parameter>
+      </command:syntaxItem>
     </command:syntax>
     <command:parameters>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Community</maml:name>
+        <maml:description>
+          <maml:para>The community to ask with; `public` when not given.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Config</maml:name>
         <maml:description>
@@ -3754,14 +3817,54 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:name>Int32</maml:name>
         </dev:type>
       </command:parameter>
+      <command:parameter required="true" variableLength="false" globbing="false" pipelineInput="True (ByValue)" position="Named" aliases="none">
+        <maml:name>Network</maml:name>
+        <maml:description>
+          <maml:para>The networks to ask every address of (`10.0.0.0/24`, IPv4 and no wider than a /16), or addresses (`host`, `host:port`).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String[]</command:parameterValue>
+        <dev:type>
+          <maml:name>String[]</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Retries</maml:name>
+        <maml:description>
+          <maml:para>How many times an address that did not answer is asked again. `0` asks once.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
+        <dev:type>
+          <maml:name>Int32</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
+        <maml:name>Timeout</maml:name>
+        <maml:description>
+          <maml:para>How long to wait for each address: seconds (`2`), or with a unit (`500ms`, `2s`).</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">TimeSpan</command:parameterValue>
+        <dev:type>
+          <maml:name>TimeSpan</maml:name>
+        </dev:type>
+      </command:parameter>
+      <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="UserName">
+        <maml:name>User</maml:name>
+        <maml:description>
+          <maml:para>For SNMPv3: a user the config declares (Add-SnmpUser), to ask as.</maml:para>
+        </maml:description>
+        <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
+        <dev:type>
+          <maml:name>String</maml:name>
+        </dev:type>
+      </command:parameter>
     </command:parameters>
     <command:inputTypes>
       <command:inputType>
         <dev:type>
-          <maml:name>None</maml:name>
+          <maml:name>System.String</maml:name>
         </dev:type>
         <maml:description>
-          <maml:para>This cmdlet takes no pipeline input.</maml:para>
+          <maml:para>Networks and addresses, for -Network.</maml:para>
         </maml:description>
       </command:inputType>
     </command:inputTypes>
@@ -3774,10 +3877,18 @@ Which target a call addresses, and the lab the examples below run against, are w
           <maml:para>Each target the exploration added to the tree.</maml:para>
         </maml:description>
       </command:returnValue>
+      <command:returnValue>
+        <dev:type>
+          <maml:name>Fathom.SnmpFoundDevice</maml:name>
+        </dev:type>
+        <maml:description>
+          <maml:para>With -Network, each device that answered: Name, Address, SysName, UpTime, RoundTrip.</maml:para>
+        </maml:description>
+      </command:returnValue>
     </command:returnValues>
     <maml:alertSet>
       <maml:alert>
-        <maml:para>The SDK's side is `config.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. A device that does not answer while being identified or read for neighbours is logged, not written as an error.</maml:para>
+        <maml:para>The SDK's side is `config.Environments.ExploreAsync(hops)`, which returns how many devices the tree holds afterwards. The sweep is `SnmpSweep.SweepAsync`, and `fathom config add 10.0.0.0/24` sweeps and saves in one command. A device that does not answer while being identified or read for neighbours is logged, not written as an error.</maml:para>
       </maml:alert>
     </maml:alertSet>
     <command:examples>
@@ -3826,11 +3937,39 @@ Find-SnmpDevice</dev:code>
           <maml:para>At least one hop is needed, and at most sixteen: the shell refuses anything else before the cmdlet runs.</maml:para>
         </dev:remarks>
       </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 5 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Find-SnmpDevice -Network 127.0.0.1:1161, 127.0.0.1:1162 | Format-Table -Property Name, Address</dev:code>
+        <dev:remarks>
+          <maml:para>Name   Address
+----   -------
+core-1 127.0.0.1:1161
+core-2 127.0.0.1:1162</maml:para>
+          <maml:para>The two devices of the lab, by the names they give themselves. Both are on one address, so each is asked at its port; on a network of your own it is `-Network 10.0.0.0/24`.</maml:para>
+        </dev:remarks>
+      </command:example>
+      <command:example>
+        <maml:title>--------- EXAMPLE 6 ---------</maml:title>
+        <maml:introduction>
+        </maml:introduction>
+        <dev:code>Find-SnmpDevice -Network 127.0.0.1:1161 | Add-SnmpTarget -Environment branch | Out-Null
+(Get-SnmpTarget -Environment branch).Address</dev:code>
+        <dev:remarks>
+          <maml:para>127.0.0.1:1161</maml:para>
+          <maml:para>What a sweep finds goes into the config as it is; `Save-FathomConfig` writes it to the file.</maml:para>
+        </dev:remarks>
+      </command:example>
     </command:examples>
     <command:relatedLinks>
       <maml:navigationLink>
         <maml:linkText>Online Version</maml:linkText>
         <maml:uri>https://schroeder247.github.io/fathom/powershell/Find-SnmpDevice.html</maml:uri>
+      </maml:navigationLink>
+      <maml:navigationLink>
+        <maml:linkText>Add-SnmpTarget</maml:linkText>
+        <maml:uri>Add-SnmpTarget.md</maml:uri>
       </maml:navigationLink>
       <maml:navigationLink>
         <maml:linkText>Get-SnmpIdentity</maml:linkText>

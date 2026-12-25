@@ -166,9 +166,10 @@ public sealed class AlertTests : IDisposable
         Assert.Equal((TimeSpan.FromMinutes(2), TimeSpan.Zero), (rule.For, rule.Repeat));
     }
 
-    private static async Task Polled(FathomHost fathom, FakeTimeProvider clock, int times)
+    // Everything that reads the plane is reading before the first tick: a sink attaches as it starts, beside the rules.
+    private static async Task Polled(FathomHost fathom, FakeTimeProvider clock, int times, int readers = 1)
     {
-        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1));
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= readers));
         for (int i = 0; i < times; i++)
         {
             long ticks = fathom.Plane!.Status.Ticks;
@@ -332,7 +333,7 @@ public sealed class AlertTests : IDisposable
             services => services.AddSingleton<TimeProvider>(clock));
         await fathom.StartAsync(TestContext.Current.CancellationToken);
 
-        await Polled(fathom, clock, 3);
+        await Polled(fathom, clock, 3, readers: 2);                                          // the rules and the webhook
         await fathom.StopAsync(TestContext.Current.CancellationToken);
 
         Assert.Contains("port is down: lab/sw-1 ifOperStatus.1 = down", Assert.Single(receiver.Posts).Body, StringComparison.Ordinal);

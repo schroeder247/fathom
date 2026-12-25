@@ -4,8 +4,8 @@
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
 MIB says of an object, `ports` lists a device's ports, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
-With a config, `identify`, `neighbors`, `links` and `watch` work over its tree, and `config show` and
-`config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
+`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links` and `watch` work over its tree, and
+`config show` and `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
 ## Prerequisites
@@ -690,6 +690,52 @@ object as it arrives — `at`, `source`, `version`, `kind`, `notification`, `upt
 is never written. With a config, `traps` reads the receiver its `Receivers:` declares (name it when there
 are several): its buffer, and the v3 users its `Security:` section declares, as a host's receiver does. A v1 trap
 arrives as RFC 3584 translates it, its agent address and enterprise in the payload.
+
+## Build a config
+
+`config init` starts a file with one environment, whose community is `--community` or `public`. It never writes over a
+file that is there, and the file is readable by you alone:
+
+```text
+fathom config init lab --config fathom.yaml
+```
+
+Output:
+
+```text
+fathom.yaml: started, with the environment 'lab'
+```
+
+`config add` asks each address its name and puts the ones that answer in the file. Give it addresses, or a network to
+ask every address of (`10.0.0.0/24`, up to a /16):
+
+```text
+fathom config add 127.0.0.1:1161 127.0.0.1:1162 --to lab/dc-a --config fathom.yaml
+```
+
+Output:
+
+```text
+target  address         sys_name  result
+core-1  127.0.0.1:1161  core-1    added
+core-2  127.0.0.1:1162  core-2    added
+fathom: fathom.yaml: 2 device(s) added to lab/dc-a
+```
+
+From then on a name is enough: `fathom get core-1 sysName --config fathom.yaml`, or `fathom ports lab --down`.
+
+- `--to` is the environment or the scope, made when it is not there. With one environment in the file you can leave it out.
+- A device is named by the host part of its `sysName`, or by its address when it has none or the name is taken. `--name`
+  names a single one yourself.
+- The file is added to, not written again: your comments, order and layout stay. JSON files work too.
+- `--what-if` shows what would be added. A device the config already has is `already there`.
+- A network's silent addresses are left out. An address you gave by itself that does not answer is said on standard error,
+  and the exit code is `6`, or `3` when nothing answered; `--no-probe` adds it without asking.
+- `--community`, `--snmp-version` and `--user` say how to ask, and are written on the targets they added. Leave them out
+  when the environment already says them. An SNMPv3 user has to be in the config's `Security` section first.
+
+The community in the file is plain text unless you give a reference: `config init --community secret://files/campus`
+([secrets](../reference/config-file.md#secrets)).
 
 ## Read the config back
 

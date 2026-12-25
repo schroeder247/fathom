@@ -173,6 +173,21 @@ internal sealed class CliSyntax
 
     public Option<bool> Yes { get; } = new("--yes") { Description = "Write without asking." };
 
+    /// <summary>What <c>config add</c> adds.</summary>
+    public Argument<string[]> Added { get; } = new("device") { Description = "Addresses (host, host:port), or networks to ask every address of: 10.0.0.0/24.", Arity = ArgumentArity.OneOrMore };
+
+    /// <summary>Where <c>config add</c> puts it.</summary>
+    public Option<string?> Into { get; } = new("--to") { Description = "The environment or the scope to put it in (campus, campus/hq), made when it is not there. The config's only environment when omitted.", HelpName = "scope" };
+
+    /// <summary>What <c>config add</c> calls the one device it is given.</summary>
+    public Option<string?> AddedName { get; } = new("--name") { Description = "What to call the device; the host part of its sysName when omitted.", HelpName = "name" };
+
+    /// <summary>Whether <c>config add</c> adds without asking the device.</summary>
+    public Option<bool> Unasked { get; } = new("--no-probe") { Description = "Add the addresses as given, without asking whether an agent answers there." };
+
+    /// <summary>The environment <c>config init</c> starts with.</summary>
+    public Argument<string> FirstEnvironment { get; } = new("environment") { Description = "The first environment's name: a site, a customer, a network.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = static _ => "network" };
+
     public Option<bool> WhatIf { get; } = new("--what-if") { Description = "Say what would be written, and send nothing." };
 
     public Option<CliValueType?> ValueType { get; } = new("--type")
@@ -445,7 +460,17 @@ internal sealed class CliSyntax
             [], [Resolve, Config, Mibs],
             "fathom config validate --config fathom.yaml",
             "fathom config validate --config fathom.yaml --resolve");
-        Command config = new("config", "Read a Fathom config back: what is in force and where it came from, and whether it composes.") { show, validate };
+        Command init = Define("init", "Start a config: a fathom.yaml with one environment, ready for config add.", verbs.ConfigInitAsync,
+            [FirstEnvironment], [Community, Config],
+            "fathom config init campus --config fathom.yaml",
+            "fathom config init campus --community secret://files/campus --config fathom.yaml");
+        Command add = Define("add", "Put devices in the config: the ones that answer, by the name each gives itself; the rest of the file stays as it is (Add-SnmpTarget).", verbs.ConfigAddAsync,
+            [Added], [Into, AddedName, Unasked, WhatIf, .. reach, Config, Mibs, Output],
+            "fathom config add 10.0.0.1 --config fathom.yaml",
+            "fathom config add 10.0.0.0/24 --to campus/hq --config fathom.yaml",
+            "fathom config add 10.0.0.0/24 --what-if --config fathom.yaml",
+            "fathom config add 10.0.0.9 --name spare --no-probe --config fathom.yaml");
+        Command config = new("config", "Build a Fathom config and read it back: start one, add devices, what is in force and where it came from, and whether it composes.") { init, add, show, validate };
 
         Command import = Define("import", "Compile MIB text into a signed assembly of its types, in a scope's cache: its names resolve in every later run, and a config that names the text has its types (Import-SnmpMib).", verbs.MibImportAsync,
             [MibSource], [MibScope],
@@ -467,7 +492,7 @@ internal sealed class CliSyntax
         Examples[mib] = ["fathom mib import ./vendor-mibs", "fathom mib list", "fathom mib verify"];
         MibScope.AcceptOnlyFromAmong("current-user", "all-users");
         MibScopeOnly.AcceptOnlyFromAmong("current-user", "all-users");
-        Examples[config] = ["fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml"];
+        Examples[config] = ["fathom config init campus --config fathom.yaml", "fathom config add 10.0.0.0/24 --config fathom.yaml", "fathom config show --config fathom.yaml", "fathom config validate --config fathom.yaml"];
 
         Command completion = Define("completion", "Print the script that completes fathom's commands, options, option values and MIB names in a shell.", verbs.CompletionAsync,
             [Shell], [],
@@ -481,7 +506,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate })
+        foreach (Command needsConfiguration in new[] { identify, neighbors, links, watch, show, validate, add })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         template.Validators.Add(result =>
         {
@@ -499,9 +524,9 @@ internal sealed class CliSyntax
             });
         }
 
-        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, template, record, send })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, template, record, send, add })
             reaching.Validators.Add(CheckSecurity);
-        foreach (Argument<string[]> words in new[] { Objects, Targets })
+        foreach (Argument<string[]> words in new[] { Objects, Targets, Added })
             words.Validators.Add(NoOptions);
         foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Recording, Manager, Notification })
             word.Validators.Add(NoOptions);

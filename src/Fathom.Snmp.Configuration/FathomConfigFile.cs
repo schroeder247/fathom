@@ -39,6 +39,46 @@ public static class FathomConfigFile
         => DefaultNames.Select(name => Path.Combine(folder, name)).FirstOrDefault(File.Exists);
 
     /// <summary>
+    /// <b>Write a config file whole or not at all</b>: beside itself first and then renamed over, so a full disk or a kill
+    /// leaves the old one as it was, and whoever follows it never reads half of one. A link is written through, not replaced.
+    /// </summary>
+    /// <param name="path">The file.</param>
+    /// <param name="text">What it is to say.</param>
+    /// <param name="secret">
+    /// Whether it holds credentials: then it is its owner's alone on a system with modes (<c>0600</c>), created so, however the
+    /// umask is set and whether or not it was there before. Otherwise a file that is there keeps the mode it has. On Windows a
+    /// file takes its folder's permissions, which in a user's profile are the user's.
+    /// </param>
+    public static void Write(string path, string text, bool secret)
+    {
+        // Through a link to the file it names: renaming over the link would leave a file in its place.
+        string whole = File.Exists(path) && File.ResolveLinkTarget(path, returnFinalTarget: true) is { } linked ? linked.FullName : Path.GetFullPath(path);
+        string staging = Path.Combine(Path.GetDirectoryName(whole)!, $".{Path.GetFileName(whole)}.{Guid.NewGuid():N}.tmp");
+        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
+        if (!OperatingSystem.IsWindows())
+        {
+            if (secret) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            else if (File.Exists(whole)) options.UnixCreateMode = File.GetUnixFileMode(whole);
+        }
+
+        try
+        {
+            using (var stream = new FileStream(staging, options))
+            {
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
+                stream.Flush(flushToDisk: true);
+            }
+
+            File.Move(staging, whole, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(staging);
+            throw;
+        }
+    }
+
+    /// <summary>
     /// <b>Add a Fathom config file and what is laid over it</b>, in that order, to any builder — a host's included,
     /// after its own sources.
     /// </summary>

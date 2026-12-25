@@ -145,16 +145,16 @@ internal static class FathomConfigFiles
         switch (format)
         {
             case FathomConfigFormat.Yaml:
-                WriteText(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole), includeSecret);
+                FathomConfigFile.Write(path, new YamlDotNet.Serialization.SerializerBuilder().WithQuotingNecessaryStrings().Build().Serialize(whole), includeSecret);
                 break;
             case FathomConfigFormat.Json:
-                WriteText(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented), includeSecret);
+                FathomConfigFile.Write(path, System.Text.Json.JsonSerializer.Serialize(whole, Indented), includeSecret);
                 break;
             case FathomConfigFormat.Ini:
-                WriteText(path, Ini(Keys(whole)), includeSecret);
+                FathomConfigFile.Write(path, Ini(Keys(whole)), includeSecret);
                 break;
             case FathomConfigFormat.Environment:
-                WriteText(path, string.Concat(Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}{Environment.NewLine}")), includeSecret);
+                FathomConfigFile.Write(path, string.Concat(Keys(whole).Select(key => $"{string.Join("__", key.Path)}={OneLine(key)}{Environment.NewLine}")), includeSecret);
                 break;
             case FathomConfigFormat.KeyPerFile:
                 KeyPerFile(path, Keys(whole), includeSecret);
@@ -257,42 +257,7 @@ internal static class FathomConfigFiles
             string name = string.Join("__", key.Path);
             if (name.IndexOfAny(System.IO.Path.GetInvalidFileNameChars()) >= 0)
                 throw new ArgumentException($"{string.Join(':', key.Path)}: the key cannot be a file name; write this config as YAML, JSON or INI", nameof(keys));
-            WriteText(System.IO.Path.Combine(directory, name), key.Value, secret);
-        }
-    }
-
-    // A file holding credentials is its owner's alone on a system with modes (0600), however the umask is set and
-    // whether or not the file was there before; one without credentials is written as any other file. On Windows a
-    // file takes its folder's permissions, which in a user's profile are the user's.
-    // Created with that mode, so credentials never sit in a file anyone else may read.
-    // Written whole beside the file and then renamed over it: a full disk or a kill leaves the old file as it was, and
-    // whoever follows the file never reads half of one (beta PSX-029).
-    private static void WriteText(string path, string text, bool secret)
-    {
-        // Through a link to the file it names: renaming over the link would leave a file in its place.
-        string whole = File.Exists(path) && File.ResolveLinkTarget(path, returnFinalTarget: true) is { } linked ? linked.FullName : System.IO.Path.GetFullPath(path);
-        string staging = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(whole)!, $".{System.IO.Path.GetFileName(whole)}.{Guid.NewGuid():N}.tmp");
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, Share = FileShare.None };
-        if (!OperatingSystem.IsWindows())
-        {
-            if (secret) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-            else if (File.Exists(whole)) options.UnixCreateMode = File.GetUnixFileMode(whole);
-        }
-
-        try
-        {
-            using (var stream = new FileStream(staging, options))
-            {
-                stream.Write(System.Text.Encoding.UTF8.GetBytes(text));
-                stream.Flush(flushToDisk: true);
-            }
-
-            File.Move(staging, whole, overwrite: true);
-        }
-        catch
-        {
-            File.Delete(staging);
-            throw;
+            FathomConfigFile.Write(System.IO.Path.Combine(directory, name), key.Value, secret);
         }
     }
 

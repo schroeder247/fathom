@@ -36,6 +36,34 @@ public class DataPlaneTests
     }
 
     /// <summary>
+    /// <b>A reader about to stop waits for the rules.</b> The rules read the plane beside every other reader, so a sample is
+    /// shown before they have said anything of it; what follows them returns when they have.
+    /// </summary>
+    [Fact]
+    public async Task What_the_rules_say_of_a_sample_is_said_when_the_wait_for_it_returns()
+    {
+        static async IAsyncEnumerable<SnmpVariableSample> Samples()
+        {
+            yield return new SnmpVariableSample(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(1), DateTimeOffset.UnixEpoch);
+            await Task.CompletedTask;
+        }
+
+        var logger = new Microsoft.Extensions.Logging.Testing.FakeLogger();
+        using var hold = new ManualResetEventSlim();
+        await using var plane = FathomDataPlane.Over(Samples());
+        using IDisposable rules = plane.Log(logger, new FathomLogRule(_ => hold.Wait(TimeSpan.FromSeconds(30)), Microsoft.Extensions.Logging.LogLevel.Warning, "slow"));
+        using FathomJudged judged = plane.Judging();
+        SnmpVariableSample shown = await plane.FirstAsync(TestContext.Current.CancellationToken);
+
+        Task said = judged.WaitAsync(shown, TestContext.Current.CancellationToken);
+        Assert.False(said.IsCompleted, "the rule is still judging it");
+        hold.Set();
+        await said;
+
+        Assert.Contains(logger.Collector.GetSnapshot(), record => record.Id.Id == 1010);
+    }
+
+    /// <summary>
     /// <b>A rule that throws is that rule's failure, not every rule's.</b> A text rule asking a number of a string throws
     /// for some samples; it used to end the one reader all the rules share, silently, and its fault then escaped the
     /// plane's disposal before the polls were stopped. Now the rule beside it matches every sample, the failing rule is

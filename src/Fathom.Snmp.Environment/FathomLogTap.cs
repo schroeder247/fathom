@@ -37,6 +37,9 @@ public sealed class FathomLogTap : IFathomSampleSink
         return ValueTask.CompletedTask;
     }
 
+    /// <summary>Raised when the rules have said what they say of a sample: <see cref="FathomJudged"/>.</summary>
+    internal event Action<SnmpVariableSample>? Judged;
+
     /// <summary>The synchronous form.</summary>
     /// <param name="sample">The sample.</param>
     public void Write(SnmpVariableSample sample)
@@ -50,6 +53,8 @@ public sealed class FathomLogTap : IFathomSampleSink
             if (alert.State is FathomAlertState.Cleared) FathomLog.RuleCleared(_logger, alert.Rule.Level, over, alert.Rule.Message, device, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, value, sample.At);
             else FathomLog.Rule(_logger, alert.Rule.Level, alert.Rule.Message, device, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, value, sample.At);
         }
+
+        Judged?.Invoke(sample);
 
         void Failed(FathomLogRule rule, Exception failure)
         {

@@ -313,6 +313,28 @@ internal sealed class CliReach : IAsyncDisposable
         return manager;
     }
 
+    /// <summary>
+    /// How a device put into a scope would be reached: the scope's own words, settled as the config settles them, under what the
+    /// command line says instead. A target is put there in this command's host, which nothing else reads, and looked at.
+    /// </summary>
+    /// <param name="scope">The environment, or a scope's path beneath one; made when it is not there.</param>
+    /// <param name="cancellationToken">Ends a passphrase prompt.</param>
+    public async ValueTask<SnmpTarget> IntoAsync(string scope, CancellationToken cancellationToken)
+    {
+        const string Stand = "fathom-config-add";
+        UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
+        string[] path = scope.Split('/', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string key = $"Environments:{string.Join(":Scopes:", path)}:Targets:{Stand}";
+        Fathom.Set($"{key}:Address", "192.0.2.1");                                       // RFC 5737: no device's address
+        SnmpTarget settled = ((IFathomTargetNode)Named($"{string.Join('/', path)}/{Stand}")).Target;
+        Fathom.Set(key, null);
+        return Says(user, null) ? Overridden(settled, user, null) : settled;
+    }
+
+    /// <summary>Whether the config's Security section declares this user, which a target may then name.</summary>
+    /// <param name="user">The user's name.</param>
+    public bool Declares(string user) => (Fathom.Options.Security?.Users ?? []).Any(one => string.Equals(one.Name, user, StringComparison.Ordinal));
+
     /// <summary>Where a manager listens for notifications when its address names no port (RFC 3417 §3).</summary>
     public const int NotificationPort = 162;
 

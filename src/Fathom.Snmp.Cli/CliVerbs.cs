@@ -542,9 +542,11 @@ internal sealed partial class CliApp
     /// target is known -- its version, its user -- and so what its silence or its refusal may mean beyond the
     /// failure's own words.
     /// </summary>
-    private async Task<int> WithReachAsync(ParseResult parse, Func<CliReach, Task<int>> verb, CancellationToken cancellationToken)
+    private async Task<int> WithReachAsync(ParseResult parse, Func<CliReach, Task<int>> verb, CancellationToken cancellationToken, bool settling = false)
     {
-        await using CliReach reach = CliReach.Open(_syntax, parse, Log(parse), _environment, AskSecret, Targets(cancellationToken));
+        // A command that tries a change on its own host has nothing to tell of the host's following it.
+        CliLog log = Log(parse);
+        await using CliReach reach = CliReach.Open(_syntax, parse, settling && !log.Verbose ? log with { Quiet = true } : log, _environment, AskSecret, Targets(cancellationToken));
         try
         {
             return await verb(reach).ConfigureAwait(false);
