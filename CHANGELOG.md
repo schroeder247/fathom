@@ -728,6 +728,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **The socket settings follow the config.** `Exchange` (how many sockets, what they bind, their buffers), on the host
+  and on an environment, was read once when the sockets were opened, so a change waited for a restart while everything
+  around it was followed. A change now opens a socket set from the new words, requests go out on it from then on, and
+  the set it replaces closes once what it was waiting for has answered (event 1057). Words that cannot be opened, such
+  as a `Bind` this host does not have, leave the set in use in use and say so (1058). An environment that starts or
+  stops naming an `Exchange` moves between its own set and the host's the same way. An `SnmpExchangeOptions` that code
+  registered is still that always.
+
+- **A tree built with no container follows its config the way a host's does.** `FathomEnvironments.Build(section)`
+  followed the section's reload token itself; it now follows the framework's `IOptionsMonitor<FathomConfig>` like every
+  other part, so there is one way a change arrives. A change that does not bind leaves the last good config in force.
+
 - **`FathomHost.ConfigError`** clears once a corrected file is in force. It cleared a moment sooner, so a script that waited for it
   could still read the settings the file had replaced.
 

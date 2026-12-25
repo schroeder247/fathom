@@ -58,6 +58,9 @@ Generated from every `[LoggerMessage]` in Fathom.Snmp.AgentX, Fathom.Snmp.Analys
 | Fathom.Snmp.Hosting | 1054 | Information | `FathomLog.SecretsRotated` | `{Count} secret(s) changed in the store '{Store}' ({Kind}); what uses them is made again` |
 | Fathom.Snmp.Hosting | 1055 | None | `FathomLog.RuleCleared` | `cleared after {Duration}: {Message}: {Device} {ObjectName} = {Value} at {At:O}` |
 | Fathom.Snmp.Hosting | 1056 | Error | `FathomLog.AlertUndelivered` | `sink '{Name}' could not deliver an alert to {Host}, and gave it up: {Alert}` |
+| Fathom.Snmp.Hosting | 1057 | Information | `FathomLog.ExchangeFollowed` | `the socket set of {Exchange} follows its changed Exchange words: {Sockets} socket(s) of its own, bound to {Bind}; requests go out on it from now, and the set it replaces closes once what it waits for has answered` |
+| Fathom.Snmp.Hosting | 1058 | Warning | `FathomLog.ExchangeNotFollowed` | `the socket set of {Exchange} could not be opened from its changed Exchange words, so the set in use stays in use: {Reason}` |
+| Fathom.Snmp.Hosting | 1059 | Debug | `FathomLog.ExchangeOpened` | `the socket set of {Exchange} is open: {Sockets} socket(s) of its own, bound to {Bind}` |
 | Fathom.Snmp.Core | 1100 | Debug | `V3Log.OperationStarted` | `{Operation} to {EndPoint}: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1101 | Debug | `V3Log.OperationCompleted` | `{Operation} from {EndPoint} completed: {Count} varbind(s), request-id {RequestId}` |
 | Fathom.Snmp.Core | 1102 | Warning | `V3Log.OperationError` | `{Operation} to {EndPoint} returned error-status {ErrorStatus} at index {ErrorIndex} (request-id {RequestId})` |
