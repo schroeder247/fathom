@@ -1,0 +1,42 @@
+#nullable enable
+Fathom.FathomAnalysisServiceCollectionExtensions
+Fathom.FathomAnomalies
+Fathom.FathomAnomaly
+Fathom.FathomAnomaly.<Clone>$() -> Fathom.FathomAnomaly!
+Fathom.FathomAnomaly.Deconstruct(out Fathom.FathomMeasurement! Measurement, out double Score, out double PValue, out string! Kind) -> void
+Fathom.FathomAnomaly.Equals(Fathom.FathomAnomaly? other) -> bool
+Fathom.FathomAnomaly.FathomAnomaly(Fathom.FathomMeasurement! Measurement, double Score, double PValue, string! Kind) -> void
+Fathom.FathomAnomaly.Kind.get -> string!
+Fathom.FathomAnomaly.Kind.init -> void
+Fathom.FathomAnomaly.Measurement.get -> Fathom.FathomMeasurement!
+Fathom.FathomAnomaly.Measurement.init -> void
+Fathom.FathomAnomaly.PValue.get -> double
+Fathom.FathomAnomaly.PValue.init -> void
+Fathom.FathomAnomaly.Score.get -> double
+Fathom.FathomAnomaly.Score.init -> void
+Fathom.FathomAnomalyOptions
+Fathom.FathomAnomalyOptions.<Clone>$() -> Fathom.FathomAnomalyOptions!
+Fathom.FathomAnomalyOptions.Confidence.get -> double
+Fathom.FathomAnomalyOptions.Confidence.init -> void
+Fathom.FathomAnomalyOptions.Deconstruct(out double Confidence, out int History) -> void
+Fathom.FathomAnomalyOptions.Equals(Fathom.FathomAnomalyOptions? other) -> bool
+Fathom.FathomAnomalyOptions.FathomAnomalyOptions(double Confidence = 95, int History = 30) -> void
+Fathom.FathomAnomalyOptions.History.get -> int
+Fathom.FathomAnomalyOptions.History.init -> void
+Fathom.FathomSpikeSink
+Fathom.FathomSpikeSink.FathomSpikeSink(string! name, Fathom.FathomSinkOptions! options, Microsoft.Extensions.Logging.ILoggerFactory? loggers = null) -> void
+Fathom.FathomSpikeSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+override Fathom.FathomAnomaly.Equals(object? obj) -> bool
+override Fathom.FathomAnomaly.GetHashCode() -> int
+override Fathom.FathomAnomaly.ToString() -> string!
+override Fathom.FathomAnomalyOptions.Equals(object? obj) -> bool
+override Fathom.FathomAnomalyOptions.GetHashCode() -> int
+override Fathom.FathomAnomalyOptions.ToString() -> string!
+static Fathom.FathomAnalysisServiceCollectionExtensions.AddFathomAnalysis(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomAnomalies.ChangePoints(this System.Collections.Generic.IAsyncEnumerable<Fathom.FathomMeasurement!>! measurements, Fathom.FathomAnomalyOptions? options = null) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomAnomaly!>!
+static Fathom.FathomAnomalies.Spikes(this System.Collections.Generic.IAsyncEnumerable<Fathom.FathomMeasurement!>! measurements, Fathom.FathomAnomalyOptions? options = null) -> System.Collections.Generic.IAsyncEnumerable<Fathom.FathomAnomaly!>!
+static Fathom.FathomAnomaly.operator !=(Fathom.FathomAnomaly? left, Fathom.FathomAnomaly? right) -> bool
+static Fathom.FathomAnomaly.operator ==(Fathom.FathomAnomaly? left, Fathom.FathomAnomaly? right) -> bool
+static Fathom.FathomAnomalyOptions.operator !=(Fathom.FathomAnomalyOptions? left, Fathom.FathomAnomalyOptions? right) -> bool
+static Fathom.FathomAnomalyOptions.operator ==(Fathom.FathomAnomalyOptions? left, Fathom.FathomAnomalyOptions? right) -> bool
+static Fathom.FathomSpikeSink.Kind.get -> string!

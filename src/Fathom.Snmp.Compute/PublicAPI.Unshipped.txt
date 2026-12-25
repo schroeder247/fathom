@@ -1,0 +1,80 @@
+#nullable enable
+Fathom.FathomCorrelation
+Fathom.FathomCorrelation.CoMoment.get -> double
+Fathom.FathomCorrelation.CoMoment.init -> void
+Fathom.FathomCorrelation.Count.get -> long
+Fathom.FathomCorrelation.Count.init -> void
+Fathom.FathomCorrelation.Covariance.get -> double
+Fathom.FathomCorrelation.Deconstruct(out long Count, out double MeanX, out double MeanY, out double SumOfSquaredDeviationsX, out double SumOfSquaredDeviationsY, out double CoMoment) -> void
+Fathom.FathomCorrelation.Equals(Fathom.FathomCorrelation other) -> bool
+Fathom.FathomCorrelation.FathomCorrelation() -> void
+Fathom.FathomCorrelation.FathomCorrelation(long Count, double MeanX, double MeanY, double SumOfSquaredDeviationsX, double SumOfSquaredDeviationsY, double CoMoment) -> void
+Fathom.FathomCorrelation.MeanX.get -> double
+Fathom.FathomCorrelation.MeanX.init -> void
+Fathom.FathomCorrelation.MeanY.get -> double
+Fathom.FathomCorrelation.MeanY.init -> void
+Fathom.FathomCorrelation.Result.get -> double
+Fathom.FathomCorrelation.SumOfSquaredDeviationsX.get -> double
+Fathom.FathomCorrelation.SumOfSquaredDeviationsX.init -> void
+Fathom.FathomCorrelation.SumOfSquaredDeviationsY.get -> double
+Fathom.FathomCorrelation.SumOfSquaredDeviationsY.init -> void
+Fathom.FathomMoments
+Fathom.FathomMoments.Count.get -> long
+Fathom.FathomMoments.Count.init -> void
+Fathom.FathomMoments.Deconstruct(out long Count, out double Mean, out double SumOfSquaredDeviations, out double Min, out double Max) -> void
+Fathom.FathomMoments.Equals(Fathom.FathomMoments other) -> bool
+Fathom.FathomMoments.FathomMoments() -> void
+Fathom.FathomMoments.FathomMoments(long Count, double Mean, double SumOfSquaredDeviations, double Min, double Max) -> void
+Fathom.FathomMoments.Max.get -> double
+Fathom.FathomMoments.Max.init -> void
+Fathom.FathomMoments.Mean.get -> double
+Fathom.FathomMoments.Mean.init -> void
+Fathom.FathomMoments.Min.get -> double
+Fathom.FathomMoments.Min.init -> void
+Fathom.FathomMoments.Result.get -> Fathom.FathomStatistics
+Fathom.FathomMoments.SumOfSquaredDeviations.get -> double
+Fathom.FathomMoments.SumOfSquaredDeviations.init -> void
+Fathom.FathomStatistics
+Fathom.FathomStatistics.Count.get -> long
+Fathom.FathomStatistics.Count.init -> void
+Fathom.FathomStatistics.Deconstruct(out long Count, out double Mean, out double Variance, out double SampleVariance, out double Min, out double Max) -> void
+Fathom.FathomStatistics.Equals(Fathom.FathomStatistics other) -> bool
+Fathom.FathomStatistics.FathomStatistics() -> void
+Fathom.FathomStatistics.FathomStatistics(long Count, double Mean, double Variance, double SampleVariance, double Min, double Max) -> void
+Fathom.FathomStatistics.Max.get -> double
+Fathom.FathomStatistics.Max.init -> void
+Fathom.FathomStatistics.Mean.get -> double
+Fathom.FathomStatistics.Mean.init -> void
+Fathom.FathomStatistics.Min.get -> double
+Fathom.FathomStatistics.Min.init -> void
+Fathom.FathomStatistics.SampleVariance.get -> double
+Fathom.FathomStatistics.SampleVariance.init -> void
+Fathom.FathomStatistics.StandardDeviation.get -> double
+Fathom.FathomStatistics.Variance.get -> double
+Fathom.FathomStatistics.Variance.init -> void
+Fathom.IFathomAggregate<TSelf, TResult>
+Fathom.IFathomAggregate<TSelf, TResult>.Result.get -> TResult
+override Fathom.FathomCorrelation.GetHashCode() -> int
+override Fathom.FathomMoments.GetHashCode() -> int
+override Fathom.FathomStatistics.GetHashCode() -> int
+static Fathom.FathomCorrelation.Add(Fathom.FathomCorrelation left, Fathom.FathomCorrelation right) -> Fathom.FathomCorrelation
+static Fathom.FathomCorrelation.AdditiveIdentity.get -> Fathom.FathomCorrelation
+static Fathom.FathomCorrelation.Of(System.ReadOnlySpan<double> x, System.ReadOnlySpan<double> y) -> Fathom.FathomCorrelation
+static Fathom.FathomCorrelation.operator !=(Fathom.FathomCorrelation left, Fathom.FathomCorrelation right) -> bool
+static Fathom.FathomCorrelation.operator +(Fathom.FathomCorrelation left, Fathom.FathomCorrelation right) -> Fathom.FathomCorrelation
+static Fathom.FathomCorrelation.operator ==(Fathom.FathomCorrelation left, Fathom.FathomCorrelation right) -> bool
+static Fathom.FathomMoments.Add(Fathom.FathomMoments left, Fathom.FathomMoments right) -> Fathom.FathomMoments
+static Fathom.FathomMoments.AdditiveIdentity.get -> Fathom.FathomMoments
+static Fathom.FathomMoments.Of(System.ReadOnlySpan<double> values) -> Fathom.FathomMoments
+static Fathom.FathomMoments.operator !=(Fathom.FathomMoments left, Fathom.FathomMoments right) -> bool
+static Fathom.FathomMoments.operator +(Fathom.FathomMoments left, Fathom.FathomMoments right) -> Fathom.FathomMoments
+static Fathom.FathomMoments.operator ==(Fathom.FathomMoments left, Fathom.FathomMoments right) -> bool
+static Fathom.FathomStatistics.Empty.get -> Fathom.FathomStatistics
+static Fathom.FathomStatistics.operator !=(Fathom.FathomStatistics left, Fathom.FathomStatistics right) -> bool
+static Fathom.FathomStatistics.operator ==(Fathom.FathomStatistics left, Fathom.FathomStatistics right) -> bool
+~override Fathom.FathomCorrelation.Equals(object obj) -> bool
+~override Fathom.FathomCorrelation.ToString() -> string
+~override Fathom.FathomMoments.Equals(object obj) -> bool
+~override Fathom.FathomMoments.ToString() -> string
+~override Fathom.FathomStatistics.Equals(object obj) -> bool
+~override Fathom.FathomStatistics.ToString() -> string

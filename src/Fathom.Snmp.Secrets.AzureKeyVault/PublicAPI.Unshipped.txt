@@ -1,0 +1,4 @@
+#nullable enable
+const Fathom.FathomAzureKeyVaultServiceCollectionExtensions.Kind = "azure-key-vault" -> string!
+Fathom.FathomAzureKeyVaultServiceCollectionExtensions
+static Fathom.FathomAzureKeyVaultServiceCollectionExtensions.AddFathomAzureKeyVault(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Func<Fathom.FathomSecretStore!, Azure.Security.KeyVault.Secrets.SecretClient!>? client = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!

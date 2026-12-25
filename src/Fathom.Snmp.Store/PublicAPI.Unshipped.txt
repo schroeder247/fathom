@@ -1,0 +1,55 @@
+#nullable enable
+Fathom.FathomSampleStore
+Fathom.FathomSampleStore.EnsureCreatedAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Fathom.FathomSampleStore.FathomSampleStore(Microsoft.EntityFrameworkCore.IDbContextFactory<Fathom.FathomStoreDbContext!>! databases, Fathom.FathomStoreOptions? options = null, System.TimeProvider? timeProvider = null) -> void
+Fathom.FathomSampleStore.Options.get -> Fathom.FathomStoreOptions!
+Fathom.FathomSampleStore.ReadAsync(System.Linq.Expressions.Expression<System.Func<Fathom.SampleRecord!, bool>!>? where = null, Fathom.SnmpMib? mib = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
+Fathom.FathomSampleStore.WriteAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!
+Fathom.FathomSampleStore.Written.get -> long
+Fathom.FathomStoreDbContext
+Fathom.FathomStoreDbContext.FathomStoreDbContext(Microsoft.EntityFrameworkCore.DbContextOptions<Fathom.FathomStoreDbContext!>! options) -> void
+Fathom.FathomStoreDbContext.Samples.get -> Microsoft.EntityFrameworkCore.DbSet<Fathom.SampleRecord!>!
+Fathom.FathomStoreOptions
+Fathom.FathomStoreOptions.<Clone>$() -> Fathom.FathomStoreOptions!
+Fathom.FathomStoreOptions.BatchSize.get -> int
+Fathom.FathomStoreOptions.BatchSize.set -> void
+Fathom.FathomStoreOptions.Equals(Fathom.FathomStoreOptions? other) -> bool
+Fathom.FathomStoreOptions.FathomStoreOptions() -> void
+Fathom.FathomStoreOptions.FlushInterval.get -> System.TimeSpan
+Fathom.FathomStoreOptions.FlushInterval.set -> void
+Fathom.FathomStoreOptions.Retention.get -> System.TimeSpan?
+Fathom.FathomStoreOptions.Retention.set -> void
+Fathom.FathomStoreServiceCollectionExtensions
+Fathom.FathomStoreSink
+Fathom.FathomStoreSink.FathomStoreSink(string! name, Fathom.FathomSinkOptions! options, Fathom.FathomSampleStore! store) -> void
+Fathom.FathomStoreSink.RunAsync(System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>! samples, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
+Fathom.SampleRecord
+Fathom.SampleRecord.At.get -> System.DateTimeOffset
+Fathom.SampleRecord.At.set -> void
+Fathom.SampleRecord.Bytes.get -> byte[]?
+Fathom.SampleRecord.Bytes.set -> void
+Fathom.SampleRecord.Environment.get -> string?
+Fathom.SampleRecord.Environment.set -> void
+Fathom.SampleRecord.Id.get -> long
+Fathom.SampleRecord.Id.set -> void
+Fathom.SampleRecord.Number.get -> long
+Fathom.SampleRecord.Number.set -> void
+Fathom.SampleRecord.Oid.get -> string!
+Fathom.SampleRecord.Oid.set -> void
+Fathom.SampleRecord.SampleRecord() -> void
+Fathom.SampleRecord.Scope.get -> string?
+Fathom.SampleRecord.Scope.set -> void
+Fathom.SampleRecord.Target.get -> string?
+Fathom.SampleRecord.Target.set -> void
+Fathom.SampleRecord.ToSample() -> Fathom.SnmpVariableSample!
+Fathom.SampleRecord.Type.get -> Fathom.Snmp.SmiType
+Fathom.SampleRecord.Type.set -> void
+override Fathom.FathomStoreDbContext.OnModelCreating(Microsoft.EntityFrameworkCore.ModelBuilder! modelBuilder) -> void
+override Fathom.FathomStoreOptions.Equals(object? obj) -> bool
+override Fathom.FathomStoreOptions.GetHashCode() -> int
+override Fathom.FathomStoreOptions.ToString() -> string!
+static Fathom.FathomStoreOptions.operator !=(Fathom.FathomStoreOptions? left, Fathom.FathomStoreOptions? right) -> bool
+static Fathom.FathomStoreOptions.operator ==(Fathom.FathomStoreOptions? left, Fathom.FathomStoreOptions? right) -> bool
+static Fathom.FathomStoreServiceCollectionExtensions.AddFathomStore(this Microsoft.Extensions.DependencyInjection.IServiceCollection! services, System.Action<Microsoft.EntityFrameworkCore.DbContextOptionsBuilder!>! database, System.Action<Fathom.FathomStoreOptions!>? configure = null) -> Microsoft.Extensions.DependencyInjection.IServiceCollection!
+static Fathom.FathomStoreSink.Kind.get -> string!
+static Fathom.SampleRecord.From(Fathom.SnmpVariableSample! sample) -> Fathom.SampleRecord!
