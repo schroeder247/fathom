@@ -23,7 +23,7 @@ public sealed partial class RecordingCommandTests
     public async Task A_device_recorded_to_a_file_is_served_and_read_back_as_it_was()
     {
         await using ISnmpListener device = Device().Serve();
-        string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-snmprec-").FullName, "edge-1.snmprec");
+        string recording = Path.Combine(TestFolder.Create("snmprec"), "edge-1.snmprec");
 
         (int recorded, _, string said) = await Cli.RunAsync("record", device.EndPoint.ToString(), "--out", recording);
 
@@ -60,7 +60,7 @@ public sealed partial class RecordingCommandTests
 
     private static string Recorded()
     {
-        string recording = Path.Combine(Directory.CreateTempSubdirectory("fathom-cli-agentx-").FullName, "edge-1.snmprec");
+        string recording = Path.Combine(TestFolder.Create("agentx"), "edge-1.snmprec");
         File.WriteAllLines(recording, ["1.3.6.1.2.1.1.1.0|4|Acme edge switch", "1.3.6.1.2.1.1.5.0|4|edge-1"]);
         return recording;
     }

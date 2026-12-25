@@ -14,7 +14,7 @@ internal sealed partial class CliApp
     /// <summary><c>secret init</c>: a store declared in the config's file. The config is not composed: one that already refers to the store does not compose without it.</summary>
     internal async Task<int> SecretInitAsync(ParseResult parse, CancellationToken cancellationToken)
     {
-        string path = Editable(parse.GetValue(_syntax.Config), "secret init");
+        string path = Editable(parse.GetValue(_syntax.Config)!, "secret init");
         string store = parse.GetRequiredValue(_syntax.NewSecretStore);
         string kind = parse.GetValue(_syntax.SecretKind) ?? FathomSystemSecrets.Kind;
         string text = FathomConfigText.AddSecretStore(await File.ReadAllTextAsync(path, cancellationToken).ConfigureAwait(false), store, kind);

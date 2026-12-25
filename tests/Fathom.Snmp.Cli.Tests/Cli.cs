@@ -14,7 +14,7 @@ namespace Fathom.Cli.Tests;
 internal static class Cli
 {
     /// <summary>Where a run looks for a per-user configuration unless a test says otherwise: a folder that holds none.</summary>
-    public static string NoUserConfiguration { get; } = Directory.CreateTempSubdirectory("fathom-cli-no-user-config-").FullName;
+    public static string NoUserConfiguration { get; } = TestFolder.Create("no-user-config");
 
     public static Task<(int Code, string Out, string Error)> RunAsync(params string[] args)
         => RunAsync(CliTerminal.None, new Dictionary<string, string>(), args);
