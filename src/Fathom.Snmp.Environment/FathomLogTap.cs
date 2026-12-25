@@ -48,10 +48,10 @@ public sealed class FathomLogTap : IFathomSampleSink
         foreach (FathomAlert alert in _alerting.Judge(sample, rule => _logger.IsEnabled(rule.Level), Failed))
         {
             string value = sample.Failure?.Message ?? FathomAlert.Speed(sample) ?? sample.Value.ToString();
-            string device = FathomAlert.Device(sample);
+            string about = alert.Interface is { } port ? $"{FathomAlert.Device(sample)} {port}" : FathomAlert.Device(sample);
             string? over = FathomAlert.Elapsed(alert.Duration);
-            if (alert.State is FathomAlertState.Cleared) FathomLog.RuleCleared(_logger, alert.Rule.Level, over, alert.Rule.Message, device, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, value, sample.At);
-            else FathomLog.Rule(_logger, alert.Rule.Level, alert.Rule.Message, device, sample.Environment, sample.Scope, sample.Target, sample.Object.Name, value, sample.At);
+            if (alert.State is FathomAlertState.Cleared) FathomLog.RuleCleared(_logger, alert.Rule.Level, over, alert.Rule.Message, about, sample.Environment, sample.Scope, sample.Target, alert.Interface, sample.Object.Name, value, sample.At);
+            else FathomLog.Rule(_logger, alert.Rule.Level, alert.Rule.Message, about, sample.Environment, sample.Scope, sample.Target, alert.Interface, sample.Object.Name, value, sample.At);
         }
 
         Judged?.Invoke(sample);

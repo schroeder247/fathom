@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using Fathom.Mibs;
 
 namespace Fathom;
 
@@ -28,14 +29,34 @@ public sealed record FathomAlert(FathomLogRule Rule, FathomAlertState State, Snm
     /// <summary>How long the rule has been true, or was.</summary>
     public TimeSpan Duration => Sample.At - Since;
 
-    /// <summary>What it is about: the device by its path, and the object unless the rule is the device's.</summary>
+    /// <summary>
+    /// The port it is about, as its operator knows it: <c>Gi1/0/5 (uplink to core)</c>, the interface's name and its alias, when
+    /// the variable polls <c>ifName</c> (or <c>ifDescr</c>) and <c>ifAlias</c> beside what the rule is about. <see langword="null"/> otherwise.
+    /// </summary>
+    public string? Interface => Rule.PerDevice ? null : InterfaceOf(Sample);
+
+    /// <summary>What it is about: the device by its path, and the port and the object unless the rule is the device's.</summary>
     public string Subject
     {
         get
         {
             string device = Device(Sample);
-            return Rule.PerDevice ? device : $"{device} {Sample.Object.Name}";
+            return Rule.PerDevice ? device : $"{device} {(Interface is { } port ? port + " " : string.Empty)}{Sample.Object.Name}";
         }
+    }
+
+    // Only for the interfaces' own two tables, whose rows are ifIndex: another table's row 5 is not port 5.
+    private static string? InterfaceOf(SnmpVariableSample sample)
+    {
+        if (!sample.Object.Oid.StartsWith(IfMib.IfTable.Oid) && !sample.Object.Oid.StartsWith(IfMib.IfXTable.Oid)) return null;
+        string? name = sample.Column("ifName") is { Length: > 0 } named ? named : sample.Column("ifDescr");
+        string? alias = sample.Column("ifAlias");
+        return (name, alias) switch
+        {
+            ({ Length: > 0 }, { Length: > 0 }) when alias != name => $"{name} ({alias})",
+            ({ Length: > 0 }, _) => name,
+            _ => alias is { Length: > 0 } ? alias : null,
+        };
     }
 
     // The device by its path, without the parts it does not have: a target of an environment has no scope.
@@ -55,7 +76,7 @@ public sealed record FathomAlert(FathomLogRule Rule, FathomAlertState State, Snm
     internal static string? Speed(SnmpVariableSample sample)
         => sample.Rate is { } rate ? string.Create(CultureInfo.InvariantCulture, $"{rate:0.##}{(sample.Definition?.Units is { Length: > 0 } units ? " " + units : string.Empty)}/s") : null;
 
-    /// <summary>The alert as one line: <c>port is down: campus/a-sw-01 ifOperStatus.3 = down</c>, <c>cleared after 12m 5s: port is down: …</c>.</summary>
+    /// <summary>The alert as one line: <c>port is down: campus/a-sw-01 Gi1/0/3 ifOperStatus.3 = down</c>, <c>cleared after 12m 5s: port is down: …</c>.</summary>
     public override string ToString()
     {
         string over = State is FathomAlertState.Cleared ? $"cleared after {Elapsed(Duration)}: " : string.Empty;

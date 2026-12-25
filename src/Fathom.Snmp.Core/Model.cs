@@ -179,6 +179,22 @@ public sealed record SnmpVariableSample(SnmpObjectReference Object, SnmpValue Va
     public string? Tag(string key) => Tags.TryGetValue(key ?? throw new ArgumentNullException(nameof(key)), out string? value) ? value : null;
 
     /// <summary>
+    /// <b>What another column of the same row said in the same poll</b>, as <see cref="Text"/> renders it: beside an
+    /// <c>ifOperStatus</c>, <c>Column("ifAdminStatus")</c> is <c>down</c> for a port somebody shut and <c>Column("ifName")</c>
+    /// is the port's name. <see langword="null"/> when the variable that polled this sample does not poll that column too, when the
+    /// row has none, and for a sample that did not come from a poll (a one-time read, a store's history).
+    /// </summary>
+    /// <param name="name">The column's name in its MIB: <c>ifAdminStatus</c>. A table that extends another by the same index is the same row, as <c>ifXTable</c> does <c>ifTable</c>.</param>
+    public string? Column(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+        return Definition is { Kind: MibNodeKind.Column } definition && Poll?.Find(name, Object.Oid.Suffix(definition.Oid)) is { } beside && beside.TryGetValue(out _) ? beside.Text : null;
+    }
+
+    /// <summary>What the poll that read this one read with it; for <see cref="Column"/>.</summary>
+    internal SnmpPollRows? Poll { get; init; }
+
+    /// <summary>
     /// The scope it belongs to, as its path from the environment down: <c>hq/rack-1</c> for a target in <c>rack-1</c>
     /// inside <c>hq</c>, as the configuration names it. Each scope node puts its name in front on the way past, so
     /// <c>hq/rack-1</c> and <c>nyc/rack-1</c> stay apart; <see cref="InScope"/> asks for a scope and everything under it.

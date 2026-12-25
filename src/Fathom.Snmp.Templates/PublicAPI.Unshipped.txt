@@ -32,6 +32,8 @@ Fathom.ZabbixTrigger.ZabbixTrigger(string! Expression, bool Prototype, string? T
 Fathom.ZabbixTriggerItem
 Fathom.ZabbixTriggerItem.<Clone>$() -> Fathom.ZabbixTriggerItem!
 Fathom.ZabbixTriggerItem.Deconstruct(out string! Key, out bool Prototype, out string? Table) -> void
+Fathom.ZabbixTriggerItem.Definition.get -> Fathom.MibNode?
+Fathom.ZabbixTriggerItem.Definition.init -> void
 Fathom.ZabbixTriggerItem.Equals(Fathom.ZabbixTriggerItem? other) -> bool
 Fathom.ZabbixTriggerItem.Key.get -> string!
 Fathom.ZabbixTriggerItem.Key.init -> void
@@ -54,4 +56,4 @@ static Fathom.ZabbixTrigger.operator ==(Fathom.ZabbixTrigger? left, Fathom.Zabbi
 static Fathom.ZabbixTriggerItem.operator !=(Fathom.ZabbixTriggerItem? left, Fathom.ZabbixTriggerItem? right) -> bool
 static Fathom.ZabbixTriggerItem.operator ==(Fathom.ZabbixTriggerItem? left, Fathom.ZabbixTriggerItem? right) -> bool
 static Fathom.ZabbixTriggers.Translate(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! when, string! template, System.Func<string!, Fathom.ZabbixTriggerItem?>! items) -> Fathom.ZabbixTrigger!
-static Fathom.ZabbixTriggers.TryTranslate(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! when, string! template, System.Func<string!, Fathom.ZabbixTriggerItem?>! items, bool requireItems) -> Fathom.ZabbixTrigger?
+static Fathom.ZabbixTriggers.TryTranslate(System.Linq.Expressions.Expression<System.Func<Fathom.SnmpVariableSample!, bool>!>! when, string! template, System.Func<string!, Fathom.ZabbixTriggerItem?>! items, bool requireItems, System.Collections.Generic.IReadOnlyCollection<string!>? collected = null) -> Fathom.ZabbixTrigger?
