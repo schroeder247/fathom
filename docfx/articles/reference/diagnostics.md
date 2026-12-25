@@ -214,6 +214,8 @@ on the subagent.
 | Fathom.Snmp.AgentX | 1817 | Information | `AgentXLog.ClosedByManager` | `AgentX session {Session} ('{Description}') closed by a manager through agentxSessionAdminStatus` |
 | Fathom.Snmp.AgentX | 1818 | Error | `AgentXLog.ProcessingFailed` | `Handling a {PduType} from AgentX session {Session} failed; answered processingError` |
 | Fathom.Snmp.AgentX | 1819 | Warning | `AgentXLog.ConnectionRefused` | `The AgentX master refused {Remote}: {Reason}` |
+| Fathom.Snmp.AgentX | 1820 | Information | `AgentXLog.Followed` | `AgentX follows the changed config: {Subject} {What}` |
+| Fathom.Snmp.AgentX | 1821 | Warning | `AgentXLog.NotFollowed` | `AgentX could not follow the changed config for {Subject}, which stays as it was: {Reason}` |
 | Fathom.Snmp.AgentX | 1850 | Information | `AgentXLog.SubagentOpened` | `Subagent '{Name}' opened session {Session} with the master at {Master} and registered {Registered} of {Subtrees} subtree(s)` |
 | Fathom.Snmp.AgentX | 1851 | Warning | `AgentXLog.SubagentRefused` | `Subagent '{Name}': the master refused {Subtree} in context '{Context}' at priority {Priority}: {Error}` |
 | Fathom.Snmp.AgentX | 1852 | Warning | `AgentXLog.SubagentDisconnected` | `Subagent '{Name}' is not connected to the master at {Master}; trying again in {Delay}` |
