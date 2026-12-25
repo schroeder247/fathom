@@ -207,4 +207,31 @@ public class TriggerTranslationTests
         bool triggerFires = expression.Contains(">100", StringComparison.Ordinal) ? observed > 100 : observed < 100;
         Assert.Equal(planeFires, triggerFires);
     }
+
+    // ── the rules as a config writes them ──────────────────────────────────────────────────────────
+
+    private static readonly string[] Collected = ["ifOperStatus", "ifAdminStatus", "ifAlias", "ifInOctets", "ifInErrors", "ifHCInOctets"];
+
+    private static string Written(string when) => ZabbixTriggers.TryTranslate(FathomPredicates.Parse(when), "T",
+        name => Collected.Contains(name) ? new ZabbixTriggerItem(name, Prototype: true, name is "ifAlias" or "ifHCInOctets" ? "ifXTable" : "ifTable") { Definition = SnmpMib.Default.Find(SnmpMib.Default.Resolve(name).Oid) } : null,
+        requireItems: true, Collected)!.Expression;
+
+    [Theory]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus.\") && Value == \"down\"", "last(/T/ifOperStatus)=2")]
+    [InlineData("Object.Name.StartsWith(\"ifOper\") && Text == \"down\"", "last(/T/ifOperStatus)=2")]
+    [InlineData("Object.Name.StartsWith(\"ifIn\") && Rate > 5", "(last(/T/ifInOctets)>5) or (last(/T/ifInErrors)>5)")]
+    [InlineData("Object.Name.StartsWith(\"ifInOctets\") && 1000 < 8 * Rate", "8*last(/T/ifInOctets)>1000")]
+    [InlineData("Object.Name.StartsWith(\"ifInOctets\") && (Rate + 1) * 8 > 1000", "(last(/T/ifInOctets)+1)*8>1000")]
+    [InlineData("Object.Name.StartsWith(\"ifAlias\") && Value == \"up.link\"", "find(/T/ifAlias,,\"iregexp\",\"^up\\.link$\")=1")]
+    [InlineData("Object.Name == \"ifOperStatus\" && Value == 2 && Column(\"ifType\") != \"other\"", "(last(/T/ifOperStatus)=2) and (not (1=0))")]   // not polled, so not other
+    public void A_rule_written_in_a_config_is_a_trigger(string when, string expected) => Assert.Equal(expected, Written(when));
+
+    [Theory]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus\") && Value == \"dwn\"", "'dwn' is not a value of ifOperStatus: up, down")]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus.1\") && Value == 2", "begins the names of some")]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus\") && Rate > 5", "is not a counter")]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus\") && Value == 2 && Column(\"ifAlias\") == \"core\"", "ifTable and ifXTable together")]
+    [InlineData("Object.Name.StartsWith(\"ifOperStatus\") && Value == 2 || IsUnreachable", "Write two rules")]
+    public void What_a_trigger_cannot_say_is_refused_with_the_reason(string when, string reason)
+        => Assert.Contains(reason, Assert.ThrowsAny<InvalidOperationException>(() => Written(when)).Message, StringComparison.Ordinal);
 }

@@ -225,6 +225,7 @@ public sealed partial class FathomWebhookSink : IFathomAlertSink, IFathomSinkKin
             ("environment", sample.Environment),
             ("scope", sample.Scope),
             ("target", sample.Target),
+            ("interface", alert.Interface),
             ("object", alert.Rule.PerDevice ? null : sample.Object.Name),
             ("value", sample.Failure?.Message ?? (alert.Rule.PerDevice ? null : sample.Text)),
             ("rate", alert.Rule.PerDevice ? null : sample.Rate?.ToString("0.##", CultureInfo.InvariantCulture)),
@@ -249,6 +250,6 @@ public sealed partial class FathomWebhookSink : IFathomAlertSink, IFathomSinkKin
     private static string Filled(string template, Func<string, string> field)
         => Field().Replace(template, match => JsonEncodedText.Encode(field(match.Groups[1].Value)).ToString());
 
-    [GeneratedRegex(@"\{(text|state|level|message|environment|scope|target|object|value|rate|since|at)\}", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\{(text|state|level|message|environment|scope|target|interface|object|value|rate|since|at)\}", RegexOptions.CultureInvariant)]
     private static partial Regex Field();
 }

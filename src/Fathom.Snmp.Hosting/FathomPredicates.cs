@@ -216,9 +216,9 @@ public static partial class FathomPredicates
         }
     }
 
-    // A quoted text, or Value beside one across an equality. The lone text is what keeps a comparison spelled inside
+    // A quoted text, or Value (or a column beside it) and one across an equality. The lone text is what keeps a comparison spelled inside
     // another's quotes out of it: a match begins at the first quote and takes the whole text.
-    [GeneratedRegex("""(?<![\w.@])Value\s*(?<op>==?|!=|<>)\s*(?<word>"(?:[^"\\]|\\.)*")|(?<word>"(?:[^"\\]|\\.)*")(?:\s*(?<op>==?|!=|<>)\s*Value\b(?!\s*[.(\[]))?""", RegexOptions.CultureInvariant)]
+    [GeneratedRegex("""(?<![\w.@])(?<read>Value|Column\(\s*"(?:[^"\\]|\\.)*"\s*\))\s*(?<op>==?|!=|<>)\s*(?<word>"(?:[^"\\]|\\.)*")|(?<word>"(?:[^"\\]|\\.)*")(?:\s*(?<op>==?|!=|<>)\s*Value\b(?!\s*[.(\[]))?""", RegexOptions.CultureInvariant)]
     private static partial Regex ValueBesideWord();
 
     // Value == "down", as the shell's { $_.Value -eq 'down' } is written: the label's comparison. A quoted number is left
@@ -228,7 +228,8 @@ public static partial class FathomPredicates
         string word = match.Groups["word"].Value;
         if (!match.Groups["op"].Success || double.TryParse(word.AsSpan(1, word.Length - 2), System.Globalization.CultureInfo.InvariantCulture, out _)) return match.Value;
         string not = match.Groups["op"].Value is "!=" or "<>" ? "!" : string.Empty;
-        return $"{not}string.Equals(Text, {word}, StringComparison.OrdinalIgnoreCase)";
+        string read = match.Groups["read"].Value is { Length: > 0 } column && column[0] is 'C' ? column : "Text";
+        return $"{not}string.Equals({read}, {word}, StringComparison.OrdinalIgnoreCase)";
     });
 
     /// <summary>A predicate written as text, compiled — what the plane's filter and a policy's rules run.</summary>
@@ -283,6 +284,13 @@ public static partial class FathomPredicates
             if (node.Member.DeclaringType == typeof(SnmpVariableSample) && node.Member.Name is nameof(SnmpVariableSample.Object) or nameof(SnmpVariableSample.Rate) or nameof(SnmpVariableSample.Definition))
                 Object = true;
             return base.VisitMember(node);
+        }
+
+        // What stands beside a sample in its row is the row's, so a rule that asks is about an object and not the device.
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            if (node.Method.DeclaringType == typeof(SnmpVariableSample) && node.Method.Name is nameof(SnmpVariableSample.Column)) Object = true;
+            return base.VisitMethodCall(node);
         }
     }
 }

@@ -183,10 +183,10 @@ internal static partial class FathomLog
     public static partial void SecretsRotated(ILogger logger, int count, string store, string kind);
 
     [LoggerMessage(EventId = 1010, Message = "{Message}: {Device} {ObjectName} = {Value} at {At:O}")]
-    public static partial void Rule(ILogger logger, LogLevel level, string message, string device, [TagName("Environment")] string? environment, [TagName("Scope")] string? scope, [TagName("Target")] string? target, string objectName, string value, DateTimeOffset at);
+    public static partial void Rule(ILogger logger, LogLevel level, string message, string device, [TagName("Environment")] string? environment, [TagName("Scope")] string? scope, [TagName("Target")] string? target, [TagName("Interface")] string? @interface, string objectName, string value, DateTimeOffset at);
 
     [LoggerMessage(EventId = 1055, Message = "cleared after {Duration}: {Message}: {Device} {ObjectName} = {Value} at {At:O}")]
-    public static partial void RuleCleared(ILogger logger, LogLevel level, string? duration, string message, string device, [TagName("Environment")] string? environment, [TagName("Scope")] string? scope, [TagName("Target")] string? target, string objectName, string value, DateTimeOffset at);
+    public static partial void RuleCleared(ILogger logger, LogLevel level, string? duration, string message, string device, [TagName("Environment")] string? environment, [TagName("Scope")] string? scope, [TagName("Target")] string? target, [TagName("Interface")] string? @interface, string objectName, string value, DateTimeOffset at);
 
     [LoggerMessage(EventId = 1056, Level = LogLevel.Error, Message = "sink '{Name}' could not deliver an alert to {Host}, and gave it up: {Alert}")]
     public static partial void AlertUndelivered(ILogger logger, Exception exception, string name, string host, string alert);
