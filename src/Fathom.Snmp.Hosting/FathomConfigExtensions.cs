@@ -362,6 +362,7 @@ public static class FathomConfigExtensions
     }
 
     /// <summary>Where this level's targets come from: a service the framework's discovery resolves, and the words every discovered target is spoken to with.</summary>
+    /// <remarks>A network (<c>10.0.0.0/24</c>) is scanned: every host address becomes a target, and each read or poll over the scope asks them all.</remarks>
     public static T Discover<T>(this T words, string service, Action<FathomDiscoverOptions>? configure = null) where T : class, IFathomScopeWords
         => Set(words, o =>
         {

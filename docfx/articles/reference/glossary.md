@@ -38,6 +38,7 @@ lookup.
 | **variable branch** | `ISnmpVariableScope` | what a target pulls beneath one OID prefix (`system`, `ifTable`), and how often |
 | **policy** | `Policies:` | a rule that selects targets by name, tag, network or what they implement, wherever the tree put them, and says what must hold |
 | **discovery** | `Discover:` | where a scope's targets come from when it does not list them: a service, a host name, a network sweep |
+| **sweep**, network scan | `SnmpSweep`, `Discover:` | asking every address of a network, the empty ones too; [what does it](network-requirements.md#what-scans-a-network) |
 
 ## The wire
 

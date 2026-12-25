@@ -17,6 +17,10 @@ public sealed record SnmpFoundDevice(string Name, string Address, string? SysNam
 /// <b>Who answers?</b> Every address asked for its name at once, and the ones that answered. Silence is not a failure here:
 /// most of a network is empty, and a device that keeps another community answers nobody who asks with this one.
 /// </summary>
+/// <remarks>
+/// This is a network scan: every address is sent a request, and with v1 or v2c the community is in it in clear text. Scan
+/// only networks you are responsible for.
+/// </remarks>
 public static class SnmpSweep
 {
     /// <summary>How long a sweep waits for one address when nobody says: long enough for a branch office, short enough for the empty ones.</summary>
