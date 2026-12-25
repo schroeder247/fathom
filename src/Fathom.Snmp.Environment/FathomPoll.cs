@@ -25,7 +25,9 @@ namespace Fathom;
 /// into one), so a slow target never piles requests onto itself and never falls out of cadence for good. A
 /// source that throws — before it returns a sequence or while enumerating — answers this tick with a failure for
 /// each object it asked (<see cref="SnmpVariableSample.Failure"/>), after whatever it yielded first, and is asked
-/// again on the next, because one bad tick must not stop the cadence.
+/// again on the next, because one bad tick must not stop the cadence. A tick's samples go to the readers together, when the
+/// tick has them all: each can then say what the rest of its row said (<see cref="SnmpVariableSample.Column"/>), whichever
+/// column the device sent first.
 /// </remarks>
 internal sealed class FathomPoll : IAsyncDisposable
 {
@@ -202,6 +204,7 @@ internal sealed class FathomPoll : IAsyncDisposable
         // The tick's span, and the root of its trace: every exchange the read costs is a child of it, so one trace is one tick.
         using Activity? activity = FathomEnvironmentTracing.Source.StartActivity(FathomTelemetryNames.SpanPoll);
         activity?.SetTag(FathomTelemetryNames.TagNode, _node).SetTag(FathomTelemetryNames.TagTick, tick);
+        List<SnmpVariableSample> answered = [];
         try
         {
             await foreach (SnmpVariableSample read in _source.GetAsync(_plan.Objects, stop).ConfigureAwait(false))
@@ -209,8 +212,10 @@ internal sealed class FathomPoll : IAsyncDisposable
                 // A counter says how fast it went up since the poll before, here where the one before is held once.
                 SnmpVariableSample sample = Latest.TryGetValue(read.Object, out SnmpVariableSample? before) ? FathomAnalysis.Rated(read, before) : read;
                 Latest[sample.Object] = sample;                                          // true even with no reader
-                foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(sample);   // lock-free; .Keys locks and copies
+                answered.Add(sample);
             }
+
+            Publish(answered);
 
             TimeSpan took = _clock.GetElapsedTime(started);
             if (_streak.Answered() is > 0 and long failed) FathomLog.PollRecovered(_logger, _node, tick, failed);
@@ -224,6 +229,7 @@ internal sealed class FathomPoll : IAsyncDisposable
         }
         catch (OperationCanceledException) when (stop.IsCancellationRequested)
         {
+            Publish(answered);
             throw;
         }
 #pragma warning disable CA1031 // one bad tick must not stop the cadence; it is logged with its id and asked again
@@ -247,11 +253,24 @@ internal sealed class FathomPoll : IAsyncDisposable
             // The tick's answer: a failure for each object it asked, to every reader, where it used to say nothing --
             // so a reader can tell a device that failed from one that was silent. Not into Latest: Current is what
             // the device said, and it said nothing.
+            Publish(answered);
             foreach (SnmpObjectReference asked in _plan.Objects)
             {
                 SnmpVariableSample failed = SnmpVariableSample.FromFailure(asked, failure, at);
                 foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(failed);
             }
+        }
+    }
+
+    // Latest keeps the samples as they were read: one that carried its poll would keep the whole of a poll for a row long gone.
+    private void Publish(List<SnmpVariableSample> answered)
+    {
+        if (answered.Count == 0 || _readers.IsEmpty) return;
+        var rows = new SnmpPollRows(answered);
+        foreach (SnmpVariableSample sample in answered)
+        {
+            SnmpVariableSample published = sample with { Poll = rows };
+            foreach (KeyValuePair<Subscription, byte> reader in _readers) reader.Key.Write(published);   // lock-free; .Keys locks and copies
         }
     }
 

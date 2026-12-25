@@ -154,6 +154,9 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         var templates = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
         var hosts = new List<Dictionary<string, object>>();
 
+        string availability = $"{_template} - availability";
+        Dictionary<string, object>? silence = Silence(availability, configuration);
+
         foreach (IFathomTargetNode node in TemplateShape.Nodes(scope))
         {
             FathomPull[] pulls = [.. node.Pulls.OrderBy(pull => pull.Name, StringComparer.OrdinalIgnoreCase)];
@@ -179,6 +182,13 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
                 if (!templates.ContainsKey(template)) templates[template] = Template(template, pull, configuration, mib, landed, out _);
                 armed.RemoveAll(landed.Contains);
                 linked.Add(template);
+            }
+
+            // Whether it answers at all is asked of a device something is polled from, as the plane asks it.
+            if (silence is not null && linked.Count > 0)
+            {
+                templates.TryAdd(availability, silence);
+                linked.Add(availability);
             }
 
             hosts.Add(Host(node, environment, linked));
@@ -221,7 +231,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
             {
                 Dictionary<string, object> item = Item(scalar.Node, scalar.Instance.ToString(), Delay(plan, mib, scalar.Node), templateName: name);
                 items.TryAdd((string)item["key"], item);
-                known.TryAdd(scalar.Node.Name, new ZabbixTriggerItem((string)item["key"], false, null));
+                known.TryAdd(scalar.Node.Name, new ZabbixTriggerItem((string)item["key"], false, null) { Definition = scalar.Node });
                 ValueMap(valueMaps, scalar.Node, name);
             }
 
@@ -245,46 +255,24 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
                 {
                     Dictionary<string, object> item = Item(column, column.Oid + ".{#SNMPINDEX}", Delay(plan, mib, column), nameSuffix: ": {#SNMPINDEX}", templateName: name);
                     prototypes[table.Node.Name].TryAdd((string)item["key"], item);
-                    known.TryAdd(column.Name, new ZabbixTriggerItem((string)item["key"], true, table.Node.Name));
+                    known.TryAdd(column.Name, new ZabbixTriggerItem((string)item["key"], true, table.Node.Name) { Definition = column });
                     ValueMap(valueMaps, column, name);
                 }
             }
 
-            foreach ((string watchName, FathomWatchOptions watch) in configuration.Watches.OrderBy(pair => pair.Key, StringComparer.Ordinal))
-                for (int i = 0; i < watch.Rules.Count; i++)
+            foreach ((ZabbixTrigger trigger, Dictionary<string, object> written) in Triggers(configuration, name, known))
+            {
+                if (trigger.Prototype && trigger.Table is { } table)
                 {
-                    FathomLogRuleOptions rule = watch.Rules[i];
-                    // A rule about objects this variable does not poll is another template's trigger, or none.
-                    ZabbixTrigger? trigger;
-                    try
-                    {
-                        trigger = ZabbixTriggers.TryTranslate(FathomPredicates.Parse(rule.When), name, objectName => known.GetValueOrDefault(Instance(objectName)), requireItems: false);
-                    }
-                    catch (InvalidOperationException failed)
-                    {
-                        throw new InvalidOperationException($"Fathom:Watches:{watchName}:Rules:{i}:When: {failed.Message}", failed);
-                    }
-
-                    if (trigger is null) continue;
-
-                    var written = new Dictionary<string, object>
-                    {
-                        ["uuid"] = Uuid("trigger", name + watchName + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-                        ["expression"] = trigger.Expression,
-                        ["name"] = rule.Message.Length > 0 ? rule.Message : $"{watchName} rule {i + 1}",
-                        ["priority"] = Priority(rule.Level),
-                    };
-                    if (trigger.Prototype && trigger.Table is { } table)
-                    {
-                        written["name"] = (string)written["name"] + " ({#SNMPINDEX})";
-                        if (!triggerPrototypes.TryGetValue(table, out List<Dictionary<string, object>>? list)) triggerPrototypes[table] = list = [];
-                        list.Add(written);
-                    }
-                    else
-                    {
-                        triggers.Add(written);
-                    }
+                    written["name"] = (string)written["name"] + " ({#SNMPINDEX})";
+                    if (!triggerPrototypes.TryGetValue(table, out List<Dictionary<string, object>>? list)) triggerPrototypes[table] = list = [];
+                    list.Add(written);
                 }
+                else
+                {
+                    triggers.Add(written);
+                }
+            }
         }
 
         // The observed policies armed at this device: each is a trigger too, on the same terms.
@@ -294,7 +282,7 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
                 if (!configuration.Policies.TryGetValue(policyName, out FathomPolicyOptions? policy) || policy.Observed is not { Length: > 0 } observed) continue;
                 // A policy about an object this device's watches never collect cannot fire here, so it is no trigger here either.
                 ZabbixTrigger? trigger;
-                try { trigger = ZabbixTriggers.TryTranslate(FathomPredicates.Parse(observed), name, objectName => known.GetValueOrDefault(Instance(objectName)), requireItems: false); }
+                try { trigger = ZabbixTriggers.TryTranslate(FathomPredicates.Parse(observed), name, objectName => known.GetValueOrDefault(Instance(objectName)), requireItems: false, known.Keys); }
                 catch (InvalidOperationException failed) { throw new InvalidOperationException($"Fathom:Policies:{policyName}:Observed: {failed.Message}", failed); }
                 if (trigger is null) continue;
                 landed.Add(policyName);
@@ -339,6 +327,63 @@ public sealed class ZabbixTemplateExporter : ISnmpTemplateExporter
         if (triggers.Count > 0) template["triggers"] = triggers.ToArray();
         if (valueMaps.Count > 0) template["valuemaps"] = valueMaps.Values.ToArray();
         return template;
+    }
+
+    // The watches' rules a template's items can answer, each as its trigger. A rule about objects this variable does not poll is
+    // another template's trigger, or none.
+    private static IEnumerable<(ZabbixTrigger Trigger, Dictionary<string, object> Written)> Triggers(FathomConfig configuration, string name, Dictionary<string, ZabbixTriggerItem> known)
+    {
+        foreach ((string watchName, FathomWatchOptions watch) in configuration.Watches.OrderBy(pair => pair.Key, StringComparer.Ordinal))
+            for (int i = 0; i < watch.Rules.Count; i++)
+            {
+                FathomLogRuleOptions rule = watch.Rules[i];
+                ZabbixTrigger? trigger;
+                try
+                {
+                    trigger = ZabbixTriggers.TryTranslate(FathomPredicates.Parse(rule.When), name, objectName => known.GetValueOrDefault(Instance(objectName)), requireItems: false, known.Keys);
+                }
+                catch (InvalidOperationException failed)
+                {
+                    throw new InvalidOperationException($"Fathom:Watches:{watchName}:Rules:{i}:When: {failed.Message}", failed);
+                }
+
+                if (trigger is not null)
+                    yield return (trigger, new Dictionary<string, object>
+                    {
+                        ["uuid"] = Uuid("trigger", name + watchName + i.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                        ["expression"] = trigger.Expression,
+                        ["name"] = rule.Message.Length > 0 ? rule.Message : $"{watchName} rule {i + 1}",
+                        ["priority"] = Priority(rule.Level),
+                    });
+            }
+    }
+
+    // The template of the rules that ask whether a device answers, or null when none does. Its one item is Zabbix's own check, and
+    // a host may have an item once, so it is not in the variables' templates: a host links several of those.
+    private Dictionary<string, object>? Silence(string name, FathomConfig configuration)
+    {
+        var item = new ZabbixTriggerItem(ZabbixTriggers.Availability, false, null);
+        Dictionary<string, object>[] triggers = [.. Triggers(configuration, name, new(StringComparer.Ordinal) { [item.Key] = item }).Select(trigger => trigger.Written)];
+        return triggers.Length == 0 ? null : new Dictionary<string, object>
+        {
+            ["uuid"] = Uuid("template", name),
+            ["template"] = name,
+            ["name"] = name,
+            ["groups"] = new[] { new Dictionary<string, object> { ["name"] = _group } },
+            ["items"] = new[]
+            {
+                new Dictionary<string, object>
+                {
+                    ["uuid"] = Uuid("item", name + item.Key),
+                    ["name"] = "SNMP availability",
+                    ["type"] = "INTERNAL",
+                    ["key"] = item.Key,
+                    ["delay"] = "1m",
+                    ["description"] = "Whether the host answers SNMP: 0 it does not, 1 it does, 2 not known yet",
+                },
+            },
+            ["triggers"] = triggers,
+        };
     }
 
     // `ifOperStatus.1` names an instance of `ifOperStatus`; the item is the object's.

@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Globalization;
 using System.Linq.Expressions;
+using Fathom.Snmp;
 
 namespace Fathom;
 
@@ -10,11 +11,19 @@ namespace Fathom;
 /// plane compiles (<see cref="FathomPredicates.Parse"/>); this reads that same tree and writes the subset of it a
 /// trigger can say: <c>Object.Name == "x" &amp;&amp; Value == 2</c> is <c>last(/T/x)=2</c>,
 /// <c>Value.ToString(null).Contains("down")</c> is <c>find(/T/x,,"like","down")=1</c>, and <c>&amp;&amp;</c>,
-/// <c>||</c>, <c>!</c> are <c>and</c>, <c>or</c>, <c>not</c>. What a trigger cannot say is refused by name,
+/// <c>||</c>, <c>!</c> are <c>and</c>, <c>or</c>, <c>not</c>. A label is the number the MIB gives it (<c>Value == "down"</c> is
+/// <c>last(/T/x)=2</c>), a counter's <c>Rate</c> is its item, which Zabbix keeps per second, and
+/// <c>Column("ifAdminStatus")</c> is that column's item in the same row. What a trigger cannot say is refused by name,
 /// the way a lambda is refused in a config, rather than exported as something that looks right.
 /// </summary>
 public static class ZabbixTriggers
 {
+    /// <summary>
+    /// The item a rule on <see cref="SnmpVariableSample.IsUnreachable"/> is about: Zabbix's own word for whether a host answers
+    /// SNMP (0 when it does not). A host may have it once, so the exporter gives it a template of its own.
+    /// </summary>
+    internal const string Availability = "zabbix[host,snmp,available]";
+
     /// <summary>Write a rule's predicate as a trigger expression.</summary>
     /// <param name="when">The predicate, as the plane parsed it.</param>
     /// <param name="template">The template's name, which every item reference carries.</param>
@@ -32,18 +41,57 @@ public static class ZabbixTriggers
     /// <param name="template">The template's name.</param>
     /// <param name="items">What an object's item is called; <see langword="null"/> for an object the template has no item for.</param>
     /// <param name="requireItems">Whether an object without an item is refused rather than answered with <see langword="null"/>.</param>
-    public static ZabbixTrigger? TryTranslate(Expression<Func<SnmpVariableSample, bool>> when, string template, Func<string, ZabbixTriggerItem?> items, bool requireItems)
+    /// <param name="collected">The objects the template has items for, which <c>Object.Name.StartsWith("ifOperStatus")</c> chooses among; when <see langword="null"/>, the beginning is taken for the name.</param>
+    public static ZabbixTrigger? TryTranslate(Expression<Func<SnmpVariableSample, bool>> when, string template, Func<string, ZabbixTriggerItem?> items, bool requireItems, IReadOnlyCollection<string>? collected = null)
     {
         ArgumentNullException.ThrowIfNull(when);
         ArgumentException.ThrowIfNullOrWhiteSpace(template);
         ArgumentNullException.ThrowIfNull(items);
-        var writer = new Writer(template, items);
+        var reads = new Reads();
+        reads.Visit(when.Body);
+        if (reads.Silence && reads.Object)
+            throw new InvalidOperationException("a trigger cannot ask both whether the device answers and what an object says: they are items of two templates. Write two rules");
+        var writer = new Writer(template, items, collected);
         string expression;
         try { expression = writer.Boolean(when.Body, selector: null); }
         catch (UncollectedException) when (!requireItems) { return null; }
         if (writer.Used.Count == 0) throw new InvalidOperationException("the rule names no object: a trigger needs an item, so the predicate must say which object it is about (Object.Name == \"...\")");
-        string? table = writer.Used.Select(item => item.Table).FirstOrDefault(t => t is not null);
-        return new ZabbixTrigger(expression, writer.Used.Any(item => item.Prototype), table);
+        string[] tables = [.. writer.Used.Select(item => item.Table).OfType<string>().Distinct(StringComparer.Ordinal)];
+        if (tables.Length > 1)
+            throw new InvalidOperationException($"a trigger cannot read {string.Join(" and ", tables)} together: Zabbix discovers the rows of each table apart, and a trigger is one table's");
+        return new ZabbixTrigger(expression, writer.Used.Any(item => item.Prototype), tables.FirstOrDefault());
+    }
+
+    // Whether a predicate asks if the device answers, and whether it asks what an object says.
+    private sealed class Reads : ExpressionVisitor
+    {
+        public bool Silence { get; private set; }
+
+        public bool Object { get; private set; }
+
+        protected override Expression VisitMember(MemberExpression node)
+        {
+            if (node.Member.DeclaringType == typeof(SnmpVariableSample))
+            {
+                Silence |= node.Member.Name is nameof(SnmpVariableSample.IsUnreachable);
+                Object |= node.Member.Name is nameof(SnmpVariableSample.Object) or nameof(SnmpVariableSample.Value) or nameof(SnmpVariableSample.Text) or nameof(SnmpVariableSample.Rate);
+            }
+
+            return base.VisitMember(node);
+        }
+
+        protected override Expression VisitMethodCall(MethodCallExpression node)
+        {
+            Object |= IsColumn(node, out _);
+            return base.VisitMethodCall(node);
+        }
+    }
+
+    // `Column("ifAdminStatus")`: another column of the row.
+    private static bool IsColumn(Expression? node, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out string? name)
+    {
+        name = node is MethodCallExpression { Method.Name: nameof(SnmpVariableSample.Column), Arguments: [ConstantExpression { Value: string said }] } call && call.Method.DeclaringType == typeof(SnmpVariableSample) ? said : null;
+        return name is not null;
     }
 
     /// <summary>The predicate names an object the template has no item for.</summary>
@@ -54,7 +102,7 @@ public static class ZabbixTriggers
         public UncollectedException(string message, Exception innerException) : base(message, innerException) { }
     }
 
-    private sealed class Writer(string template, Func<string, ZabbixTriggerItem?> items)
+    private sealed class Writer(string template, Func<string, ZabbixTriggerItem?> items, IReadOnlyCollection<string>? collected)
     {
         public List<ZabbixTriggerItem> Used { get; } = [];
 
@@ -66,12 +114,18 @@ public static class ZabbixTriggers
             {
                 case BinaryExpression { NodeType: ExpressionType.AndAlso } and_:
                     {
-                        // One side may only say which object; then the other side is about that object.
-                        string? named = Selector(and_.Left) ?? Selector(and_.Right) ?? selector;
-                        string? left = Selector(and_.Left) is not null ? null : Boolean(and_.Left, named);
-                        string? right = Selector(and_.Right) is not null ? null : Boolean(and_.Right, named);
-                        if (left is null && right is null) throw new InvalidOperationException("the rule only names an object; a trigger needs a condition on its value");
-                        return left is null ? right! : right is null ? left : $"({left}) and ({right})";
+                        // One part may only say which object; then every other part is about that object. A name's beginning may
+                        // be several objects', and the trigger is then true when it is true of any of them.
+                        Expression[] parts = [.. Parts(and_)];
+                        string[][] named = [.. parts.Select(Selected).OfType<string[]>()];
+                        Expression[] conditions = [.. parts.Where(part => Selected(part) is null)];
+                        if (conditions.Length == 0) throw new InvalidOperationException("the rule only names an object; a trigger needs a condition on its value");
+                        if (named.Length == 0) return All(selector);
+                        string[] names = [.. named.Aggregate((one, other) => [.. one.Intersect(other, StringComparer.Ordinal)])];
+                        if (names.Length == 0) throw new InvalidOperationException("the rule names two objects and asks both of one sample, which is never so; join them with ||");
+                        return names.Length == 1 ? All(names[0]) : string.Join(" or ", names.Select(name => $"({All(name)})"));
+
+                        string All(string? about) => conditions.Length == 1 ? Boolean(conditions[0], about) : string.Join(" and ", conditions.Select(condition => $"({Boolean(condition, about)})"));
                     }
 
                 case BinaryExpression { NodeType: ExpressionType.OrElse } or_:
@@ -80,9 +134,25 @@ public static class ZabbixTriggers
                 case UnaryExpression { NodeType: ExpressionType.Not } not_:
                     return $"not ({Boolean(not_.Operand, selector)})";
 
+                case MemberExpression { Member.Name: nameof(SnmpVariableSample.IsUnreachable), Expression: ParameterExpression }:
+                    return $"{Reference(Availability)}=0";
+
+                // Value == "down" and Column("ifAdminStatus") == "down" as they are parsed, and Text == "down" as it is written.
+                case MethodCallExpression { Method.Name: "Equals", Object: null, Arguments: [var read, ConstantExpression { Value: string word }, ConstantExpression { Value: StringComparison.OrdinalIgnoreCase }] } when IsText(read):
+                    return Labelled(read, word, selector, equal: true, exact: false);
+
+                case BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual, Left: var read, Right: ConstantExpression { Value: string word } } same when IsText(read):
+                    return Labelled(read, word, selector, same.NodeType is ExpressionType.Equal, exact: true);
+
+                case BinaryExpression { NodeType: ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual } compare when IsRate(compare.Left) || IsRate(compare.Right):
+                    // Arithmetic on the item goes on the left, as Comparison has it for a value.
+                    return IsRate(compare.Left)
+                        ? $"{Speed(compare.Left, selector)}{Operator(compare.NodeType)}{Speed(compare.Right, selector)}"
+                        : $"{Speed(compare.Right, selector)}{Operator(Comparison.Reversed(string.Empty, compare.NodeType, string.Empty).Op)}{Speed(compare.Left, selector)}";
+
                 case BinaryExpression { NodeType: ExpressionType.Equal or ExpressionType.NotEqual or ExpressionType.LessThan or ExpressionType.LessThanOrEqual or ExpressionType.GreaterThan or ExpressionType.GreaterThanOrEqual } compare:
                     {
-                        if (Selector(compare) is not null) throw new InvalidOperationException("the rule only names an object; a trigger needs a condition on its value");
+                        if (Selected(compare) is not null) throw new InvalidOperationException("the rule only names an object; a trigger needs a condition on its value");
                         Comparison written = Operands(compare, selector);
                         return $"{written.Item}{Operator(written.Op)}{written.Literal}";
                     }
@@ -102,7 +172,89 @@ public static class ZabbixTriggers
                     return truth ? "1=1" : "1=0";
 
                 default:
-                    throw new InvalidOperationException($"a trigger cannot say '{node}': it compares the value (Value > 90, Value.ToString().Contains(\"x\")), names the object (Object.Name == \"x\"), and joins with &&, ||, !");
+                    throw new InvalidOperationException($"a trigger cannot say '{node}': it compares the value (Value > 90, Value == \"down\", Rate * 8 > 1000, Column(\"x\") != \"down\"), names the object (Object.Name == \"x\"), asks whether the device answers (IsUnreachable), and joins with &&, ||, !");
+            }
+        }
+
+        // a && b && c, however it is bracketed, as its parts.
+        private static IEnumerable<Expression> Parts(Expression node)
+            => node is BinaryExpression { NodeType: ExpressionType.AndAlso } both ? Parts(both.Left).Concat(Parts(both.Right)) : [node];
+
+        // The objects a part names when naming is all it does, or null.
+        private string[]? Selected(Expression node)
+        {
+            if (Selector(node) is { } one) return [one];
+            if (node is not MethodCallExpression { Method.Name: "StartsWith" } begins || !IsObjectName(begins.Object) || !Ordinal(begins.Arguments) || begins.Arguments[0] is not ConstantExpression { Value: string prefix }) return null;
+            // A sample's name ends in its instance, so ifOperStatus. is the column and nothing longer; ifOperStatus.1 begins ports 1, 10 and 11.
+            int dot = prefix.IndexOf('.', StringComparison.Ordinal);
+            if (dot >= 0 && dot < prefix.Length - 1) throw new InvalidOperationException($"a trigger is about every row of a column, and '{prefix}' begins the names of some; write Object.Name.StartsWith(\"{prefix[..(dot + 1)]}\")");
+            string[] matching = collected is null ? [prefix.TrimEnd('.')] : [.. collected.Where(name => $"{name}.".StartsWith(prefix, StringComparison.Ordinal))];
+            return matching.Length > 0 ? matching : throw new UncollectedException($"the rule names objects that begin '{prefix}', which the template has no item for: the watch does not collect them");
+        }
+
+        private static bool IsText(Expression node) => node is MemberExpression { Member.Name: nameof(SnmpVariableSample.Text), Expression: ParameterExpression } || IsColumn(node, out _);
+
+        // A comparison of what the MIB makes of a value: an enumeration's label is its number, which is what the item holds.
+        private string Labelled(Expression read, string word, string? selector, bool equal, bool exact)
+        {
+            string op = Operator(equal ? ExpressionType.Equal : ExpressionType.NotEqual);
+            if (IsColumn(read, out string? column))
+            {
+                // A column nobody polls is null beside the sample, and a comparison with null is known now.
+                if (items(column) is null) return equal ? "1=0" : "1=1";
+                selector = column;
+            }
+
+            string reference = Reference(selector);
+            MibNode? definition = items(selector!)!.Definition;
+            if (definition is { Enumeration: { Count: > 0 } labels })
+            {
+                SmiNamedNumber[] meant = [.. labels.Where(label => string.Equals(label.Name, word, exact ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase))];
+                return meant.Length > 0 ? $"{reference}{op}{meant[0].Value.ToString(CultureInfo.InvariantCulture)}"
+                    : throw new InvalidOperationException($"'{word}' is not a value of {definition.Name}: {string.Join(", ", labels.Select(label => label.Name))}");
+            }
+
+            if (definition?.Syntax is not (SmiType.OctetString or SmiType.ObjectIdentifier))
+                throw new InvalidOperationException($"a trigger cannot compare {selector} with the text '{word}': the MIB gives its values no labels, so compare the number");
+            if (exact) return $"{reference}{op}{Quoted(word)}";
+            string pattern = System.Text.RegularExpressions.Regex.Escape(word).Replace("\"", "\\\"", StringComparison.Ordinal);
+            return $"find({Reference(selector, function: "find")},,\"iregexp\",\"^{pattern}$\"){(equal ? "=1" : "=0")}";
+        }
+
+        // `Rate`, and arithmetic on it: `Rate * 8`.
+        private static bool IsRate(Expression node) => node switch
+        {
+            MemberExpression { Member.Name: nameof(SnmpVariableSample.Rate), Expression: ParameterExpression } => true,
+            UnaryExpression { NodeType: ExpressionType.Convert } convert => IsRate(convert.Operand),
+            BinaryExpression { NodeType: ExpressionType.Multiply or ExpressionType.Divide or ExpressionType.Add or ExpressionType.Subtract } sum => IsRate(sum.Left) || IsRate(sum.Right),
+            _ => false,
+        };
+
+        // The item of a counter is already per second: the exporter has Zabbix keep the change and not the count.
+        private string Speed(Expression node, string? selector)
+        {
+            switch (node)
+            {
+                case UnaryExpression { NodeType: ExpressionType.Convert } convert:
+                    return Speed(convert.Operand, selector);
+                case ConstantExpression:
+                    return Literal(node);
+                case MemberExpression when IsRate(node):
+                    string reference = Reference(selector);
+                    return items(selector!)!.Definition?.Syntax is SmiType.Counter32 or SmiType.Counter64 ? reference
+                        : throw new InvalidOperationException($"{selector} is not a counter, so it has no Rate; compare its Value");
+                case BinaryExpression { NodeType: ExpressionType.Multiply or ExpressionType.Divide or ExpressionType.Add or ExpressionType.Subtract } sum:
+                    char op = sum.NodeType switch { ExpressionType.Multiply => '*', ExpressionType.Divide => '/', ExpressionType.Add => '+', _ => '-' };
+                    return $"{Part(sum.Left)}{op}{Part(sum.Right)}";
+                default:
+                    throw new InvalidOperationException($"a trigger compares a counter's rate to a constant; '{node}' is neither");
+            }
+
+            string Part(Expression part)
+            {
+                while (part is UnaryExpression { NodeType: ExpressionType.Convert } convert) part = convert.Operand;
+                string written = Speed(part, selector);
+                return part is BinaryExpression ? $"({written})" : written;
             }
         }
 
@@ -115,7 +267,7 @@ public static class ZabbixTriggers
             return null;
         }
 
-        private static bool IsObjectName(Expression node)
+        private static bool IsObjectName(Expression? node)
             => node is MemberExpression { Member.Name: "Name", Expression: MemberExpression { Member.Name: "Object", Expression: ParameterExpression } };
 
         // `Value`, `Value.ToInt64()`, `Value.As<int>()`, `Value.ToString()`, `(long)Value`: the sample's value, however it is read.
@@ -252,7 +404,11 @@ public static class ZabbixTriggers
 /// <param name="Key">The item key — <c>sysDescr</c>, or <c>ifOperStatus[{#SNMPINDEX}]</c> for a column.</param>
 /// <param name="Prototype">Whether the item is a prototype, so a trigger over it is one too.</param>
 /// <param name="Table">The table whose discovery rule the prototype belongs to; <see langword="null"/> for a scalar.</param>
-public sealed record ZabbixTriggerItem(string Key, bool Prototype, string? Table);
+public sealed record ZabbixTriggerItem(string Key, bool Prototype, string? Table)
+{
+    /// <summary>The object's definition: what its labels are, and whether it is a counter. A rule that asks either needs it.</summary>
+    public MibNode? Definition { get; init; }
+}
 
 /// <summary>A rule as a trigger: its expression, and whether it is a prototype (over a table's rows).</summary>
 /// <param name="Expression">The Zabbix expression.</param>

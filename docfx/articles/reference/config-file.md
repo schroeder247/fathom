@@ -1098,7 +1098,8 @@ A rule raises an alert when it becomes true of an object, and clears it, once, w
 
 A value is compared with a number or with the label the MIB gives it: `Value == 2` and `Value == "down"` are the same
 question of `ifOperStatus`, and case does not matter in the label. `Text` is the rendered value itself, for a part of it:
-`Text.StartsWith("Gi")`. `Rate` is how fast a polled counter went up since the poll before, in its units a second, and
+`Text.StartsWith("Gi")`. `Column("ifAdminStatus")` is what another column of the same row said in the same poll, compared as a
+value is; it is empty when the same variable does not poll that column. `Rate` is how fast a polled counter went up since the poll before, in its units a second, and
 `IsUnreachable` whether the device did not answer.
 
 # [fathom.yaml](#tab/yaml)
@@ -1202,7 +1203,7 @@ day in UTC, so `history-{date}.jsonl` is a file a day; deleting old ones is your
 
 **`webhook`** takes alerts and not samples: it posts what the rules of the watches that name it raise and clear, so one of
 those watches must have `Rules`. `Body` is the JSON to send in place of the default, with `{text}`, `{state}`, `{level}`,
-`{message}`, `{environment}`, `{scope}`, `{target}`, `{object}`, `{value}`, `{rate}`, `{since}` and `{at}` where they go;
+`{message}`, `{environment}`, `{scope}`, `{target}`, `{interface}`, `{object}`, `{value}`, `{rate}`, `{since}` and `{at}` where they go;
 `Authorization` is sent as that header.
 
 A kind nobody registered is a startup failure naming the key. A sink that fails is logged with its name and

@@ -77,7 +77,8 @@ public static partial class ZabbixTemplateImporter
 
         // Scalars, grouped by the MIB group they sit in and the delay they poll at: sysName and sysUpTime at 5m
         // are one variable called system.
-        foreach (IGrouping<(string Group, string Delay), Dictionary<object, object>> group in Many(template, "items")
+        // Zabbix's own check of the host is no object of the device: a rule asks it as IsUnreachable, and any poll answers.
+        foreach (IGrouping<(string Group, string Delay), Dictionary<object, object>> group in Many(template, "items").Where(item => Text(item, "type") is not "INTERNAL")
             .GroupBy(item => (GroupOf(item, mib), Text(item, "delay") ?? "1m")))
         {
             var variable = new SnmpVariableOptions { Name = Unique(group.Key.Group, made), Interval = Delay(group.Key.Delay) };
@@ -112,7 +113,7 @@ public static partial class ZabbixTemplateImporter
         {
             // The template's triggers are what its subscribers react to: one watch, named after it, holding them.
             var watch = new FathomWatchOptions();
-            foreach ((Dictionary<object, object> trigger, bool prototype) in triggers) watch.Rules.Add(Rule(trigger, templateName, keyToObject, prototype));
+            foreach ((Dictionary<object, object> trigger, bool prototype) in triggers) watch.Rules.Add(Rule(trigger, templateName, keyToObject, prototype, mib));
             configuration.Watches[templateName] = watch;
         }
 
@@ -120,17 +121,14 @@ public static partial class ZabbixTemplateImporter
     }
 
     // A trigger back into the rule it was: the expression's item names the object, its condition the predicate.
-    private static FathomLogRuleOptions Rule(Dictionary<object, object> trigger, string template, Dictionary<string, string> keys, bool prototype)
+    private static FathomLogRuleOptions Rule(Dictionary<object, object> trigger, string template, Dictionary<string, string> keys, bool prototype, SnmpMib mib)
     {
         string expression = Text(trigger, "expression") ?? throw new FormatException($"a trigger of '{template}' has no expression");
-        (string predicate, string key) = Predicate(expression, template);
-        if (!keys.TryGetValue(key, out string? @object))
-            throw new FormatException($"trigger '{Text(trigger, "name")}' of '{template}' refers to item '{key}', which the template does not define");
         string message = Text(trigger, "name") ?? string.Empty;
         if (prototype && message.EndsWith(" ({#SNMPINDEX})", StringComparison.Ordinal)) message = message[..^" ({#SNMPINDEX})".Length];
         return new FathomLogRuleOptions
         {
-            When = $"Object.Name == \"{@object}\" && {predicate}",
+            When = Condition(expression, template, prototype, Named, item => mib.TryResolve(Named(item), out Oid oid) ? TemplateShape.ObjectOf(mib, oid) : null),
             Level = Text(trigger, "priority") switch
             {
                 "INFORMATION" => LogLevel.Information,
@@ -141,37 +139,84 @@ public static partial class ZabbixTemplateImporter
             },
             Message = message,
         };
+
+        string Named(string item) => keys.TryGetValue(item, out string? @object) ? @object
+            : throw new FormatException($"trigger '{Text(trigger, "name")}' of '{template}' refers to item '{item}', which the template does not define");
     }
 
-    // The subset ZabbixTriggers writes, read back: last(/T/key)<op>literal, find(/T/key,,"like","x")=1, and/or/not.
-    private static (string Predicate, string Key) Predicate(string expression, string template)
+    // A trigger's expression as a rule's condition. The first item it reads is the object the rule is about, and any other is a
+    // column beside it; alternatives about different objects each name their own.
+    private static string Condition(string expression, string template, bool prototype, Func<string, string> named, Func<string, MibNode?> defined)
     {
-        string? key = null;
-        string predicate = Walk(expression.Trim());
-        return (predicate, key ?? throw new FormatException($"'{expression}' names no item"));
+        string text = Bare(expression);
+        string[] alternatives = [.. Alternatives(text)];
+        if (alternatives.Select(Subject).Distinct(StringComparer.Ordinal).Count() > 1)
+            return string.Join(" || ", alternatives.Select(one => $"({Condition(one, template, prototype, named, defined)})"));
+
+        string? subject = Subject(text);
+        if (subject is ZabbixTriggers.Availability) return Predicate(text, template, subject, named, defined);
+        if (subject is null) throw new FormatException($"'{expression}' names no item");
+        string predicate = Predicate(text, template, subject, named, defined);
+        if (alternatives.Length > 1) predicate = $"({predicate})";                         // && binds before ||
+        // A column's rows are named with their index, ifOperStatus.5, and a scalar as its item is.
+        return prototype ? $"Object.Name.StartsWith(\"{named(subject)}.\") && {predicate}" : $"Object.Name == \"{named(subject)}\" && {predicate}";
+
+        string? Subject(string part) => Reference().Matches(part).FirstOrDefault(match => match.Groups["template"].Value == template)?.Groups["key"].Value;
+
+        static IEnumerable<string> Alternatives(string either)
+            => Split(Bare(either), " or ") is { } or_ ? Alternatives(or_.Left).Concat(Alternatives(or_.Right)) : [either];
+    }
+
+    private static string Bare(string text)
+    {
+        text = text.Trim();
+        while (text is ['(', ..] && Closes(text) == text.Length - 1) text = text[1..^1].Trim();
+        return text;
+    }
+
+    // The subset ZabbixTriggers writes, read back: last(/T/key)<op>literal, last(/T/key)*8>literal, find(/T/key,,"like","x")=1, and/or/not.
+    private static string Predicate(string expression, string template, string subject, Func<string, string> named, Func<string, MibNode?> defined)
+    {
+        return Walk(expression);
 
         string Walk(string text)
         {
-            text = text.Trim();
-            while (text is ['(', ..] && Closes(text) == text.Length - 1) text = text[1..^1].Trim();
+            text = Bare(text);
             if (Split(text, " or ") is { } or_) return $"({Walk(or_.Left)}) || ({Walk(or_.Right)})";
             if (Split(text, " and ") is { } and_) return $"({Walk(and_.Left)}) && ({Walk(and_.Right)})";
             if (text.StartsWith("not ", StringComparison.Ordinal)) return $"!({Walk(text[4..])})";
+            if (text is "1=1" or "1=0") return text is "1=1" ? "true" : "false";
 
             Match last = Last().Match(text);
             if (last.Success && last.Groups["template"].Value == template)
             {
-                key = Item(last.Groups["key"].Value);
-                string literal = last.Groups["literal"].Value;
+                string key = last.Groups["key"].Value, literal = last.Groups["literal"].Value;
                 string op = last.Groups["op"].Value switch { "=" => "==", "<>" => "!=", var same => same };
-                return literal is ['"', ..] ? $"Value.ToString(null) {op} {literal}" : $"Value {op} {literal}";
+                (string before, string after) = (last.Groups["before"].Value, last.Groups["after"].Value);
+                bool sum = before.Length + after.Length > 0;
+                if (key is ZabbixTriggers.Availability && !sum && (op, literal) is ("==", "0")) return "IsUnreachable";
+                if (key != subject)
+                {
+                    if (!sum && literal is ['"', ..]) return $"Column(\"{named(key)}\") {op} {literal}";
+                    if (!sum && op is "==" or "!=" && defined(key)?.Enumeration.FirstOrDefault(label => label.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) == literal) is { Name: { } name })
+                        return $"Column(\"{named(key)}\") {op} \"{name}\"";
+                    throw Unread(text);
+                }
+
+                // Zabbix keeps a counter as its change per second, so what is compared is the rate.
+                bool counted = op is not ("==" or "!=") && defined(key)?.Syntax is SmiType.Counter32 or SmiType.Counter64;
+                if (sum && !counted) throw Unread(text);
+                return literal is ['"', ..] ? $"Value.ToString(null) {op} {literal}" : $"{before}{(counted ? "Rate" : "Value")}{after} {op} {literal}";
             }
 
             Match find = Find().Match(text);
             if (find.Success && find.Groups["template"].Value == template)
             {
-                key = Item(find.Groups["key"].Value);
-                string needle = find.Groups["needle"].Value;
+                string key = find.Groups["key"].Value, needle = find.Groups["needle"].Value;
+                bool found = find.Groups["found"].Value is "1";
+                if (find.Groups["mode"].Value is "iregexp" && needle is ['^', .. var word, '$'])
+                    return $"{(found ? "" : "!")}string.Equals({(key == subject ? "Text" : $"Column(\"{named(key)}\")")}, \"{Regex.Unescape(word.Replace("\\\"", "\"", StringComparison.Ordinal)).Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)}\", StringComparison.OrdinalIgnoreCase)";
+                if (key != subject || !found) throw Unread(text);
                 return find.Groups["mode"].Value switch
                 {
                     "like" => $"Value.ToString(null).Contains(\"{needle}\")",
@@ -181,10 +226,11 @@ public static partial class ZabbixTemplateImporter
                 };
             }
 
-            throw new FormatException($"'{text}' in '{expression}' is not a trigger this reads back: last(/{template}/key)<op>value, find(/{template}/key,,\"like\",\"x\")=1, and, or, not");
+            throw Unread(text);
         }
 
-        static string Item(string key) => key.EndsWith("[{#SNMPINDEX}]", StringComparison.Ordinal) ? key : key;
+        FormatException Unread(string text)
+            => new($"'{text}' in '{expression}' is not a trigger this reads back: last(/{template}/key)<op>value, last(/{template}/key)*8>value of a counter, find(/{template}/key,,\"like\",\"x\")=1, and, or, not");
     }
 
     // Top-level split on an operator outside parentheses and quotes.
@@ -218,10 +264,16 @@ public static partial class ZabbixTemplateImporter
         return -1;
     }
 
-    [GeneratedRegex(@"^last\(/(?<template>[^/]+)/(?<key>[^)]+)\)(?<op>=|<>|<=|>=|<|>)(?<literal>""(?:[^""\\]|\\.)*""|-?[0-9.]+)$")]
+    // An item a function reads; the key's own brackets and commas are its: zabbix[host,snmp,available].
+    private const string Item = @"/(?<template>[^/]+)/(?<key>[^\[\],)]+(?:\[[^\]]*\])?)";
+
+    [GeneratedRegex(@"(?:last|find)\(" + Item)]
+    private static partial Regex Reference();
+
+    [GeneratedRegex(@"^(?<before>[0-9.+*/(-]*)last\(" + Item + @"\)(?<after>[0-9.+*/)-]*)(?<op><>|<=|>=|=|<|>)(?<literal>""(?:[^""\\]|\\.)*""|-?[0-9.]+)$")]
     private static partial Regex Last();
 
-    [GeneratedRegex(@"^find\(/(?<template>[^/]+)/(?<key>[^,]+),,""(?<mode>like|regexp)"",""(?<needle>(?:[^""\\]|\\.)*)""\)=1$")]
+    [GeneratedRegex(@"^find\(" + Item + @",,""(?<mode>like|regexp|iregexp)"",""(?<needle>(?:[^""\\]|\\.)*)""\)=(?<found>[01])$")]
     private static partial Regex Find();
 
     // The object's name and its instance -- sysUpTime.0, never the corpus's own name for the instance (sysUpTimeInstance).
