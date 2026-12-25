@@ -21,8 +21,11 @@ internal sealed partial class CliApp
         // Names before the device: a typo is refused before a name is looked up or a datagram sent.
         SnmpObjectReference[] objects = [.. parse.GetRequiredValue(_syntax.Objects).Select(name => reach.Mib.Resolve(name))];
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken).ConfigureAwait(false);
-        await using CliRecordWriter output = Samples(parse);
+        // One table asked for is a table; beside other objects its cells are objects like them, since one output has one shape.
+        if (objects is [var only] && !parse.GetValue(_syntax.Next) && AsTable(parse, reach, only) is { } table)
+            return await WriteTableAsync(parse, reach, at, table, [], cancellationToken).ConfigureAwait(false);
 
+        await using CliRecordWriter output = Samples(parse);
         if (!parse.GetValue(_syntax.Next))
             return await WriteAsync(reach, at, output, at.Source.GetAsync(objects, cancellationToken)).ConfigureAwait(false);
 
@@ -71,6 +74,8 @@ internal sealed partial class CliApp
     {
         SnmpObjectReference root = reach.Mib.Resolve(parse.GetRequiredValue(_syntax.Subtree));
         await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken, parse.GetValue(_syntax.PageSize)).ConfigureAwait(false);
+        if (AsTable(parse, reach, root) is { } table) return await WriteTableAsync(parse, reach, at, table, [], cancellationToken).ConfigureAwait(false);
+
         await using CliRecordWriter output = Samples(parse);
         return await WriteAsync(reach, at, output, at.Source.WalkAsync(root, cancellationToken)).ConfigureAwait(false);
     }, cancellationToken);
@@ -79,10 +84,24 @@ internal sealed partial class CliApp
     internal Task<int> TableAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
         string name = parse.GetRequiredValue(_syntax.Table);
-        await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken).ConfigureAwait(false);
-        bool many = at.Source is IFathomScope and not IFathomTargetNode;
-        // With --columns, each is a walk of its own beside the others, and the rest of the table is never read.
+        // Names before the device, as get resolves them. With --columns, each is a walk of its own beside the others, and the
+        // rest of the table is never read.
+        MibNode table = SnmpTable.Definition(reach.Mib, name);
         IReadOnlyList<MibNode> chosen = parse.GetValue(_syntax.Columns) is { Length: > 0 } wanted ? SnmpTable.Columns(reach.Mib, name, wanted) : [];
+        await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Target), cancellationToken).ConfigureAwait(false);
+        return await WriteTableAsync(parse, reach, at, table, chosen, cancellationToken).ConfigureAwait(false);
+    }, cancellationToken);
+
+    /// <summary>The table an object is, unless <c>--list</c> asks for its objects one by one.</summary>
+    private MibNode? AsTable(ParseResult parse, CliReach reach, SnmpObjectReference asked)
+        => !parse.GetValue(_syntax.List) && SnmpTable.TryGetDefinition(reach.Mib, asked.Oid, out MibNode? table) ? table : null;
+
+    /// <summary>A table's rows, whichever command asked for it: aligned columns unless <c>--output</c> says otherwise.</summary>
+    private async Task<int> WriteTableAsync(ParseResult parse, CliReach reach, CliSource at, MibNode definition, IReadOnlyList<MibNode> chosen, CancellationToken cancellationToken)
+    {
+        string name = definition.Oid.ToString();
+        CliOutputFormat format = parse.GetResult(_syntax.Output) is { Implicit: false } ? Format(parse) : CliOutputFormat.Table;
+        bool many = at.Source is IFathomScope and not IFathomTargetNode;
 
         // A scope's table is its one walk, folded per target here rather than by the scope's own GetTableAsync: that
         // answers a dictionary which a target that failed is simply absent from, and the command has to say which
@@ -91,7 +110,6 @@ internal sealed partial class CliApp
         var dark = new List<Exception>();
         if (many)
         {
-            MibNode definition = SnmpTable.Definition(reach.Mib, name);
             Func<SnmpVariableSample, string?> naming = at.Naming();
             ILookup<string?, SnmpVariableSample> walked = (await (chosen.Count > 0 ? at.Source.WalkAsync(chosen, cancellationToken) : at.Source.WalkAsync(definition, cancellationToken)).ToListAsync(cancellationToken).ConfigureAwait(false))
                 .ToLookup(naming, StringComparer.OrdinalIgnoreCase);
@@ -108,7 +126,7 @@ internal sealed partial class CliApp
                 }
                 else
                 {
-                    tables[target] = SnmpTable.Shape(reach.Mib, name, answered);
+                    tables[target] = SnmpTable.Shape(reach.Mib, name, answered, chosen);
                 }
             }
         }
@@ -116,14 +134,22 @@ internal sealed partial class CliApp
         {
             tables[at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty] = chosen.Count == 0
                 ? await at.Source.GetTableAsync(name, reach.Mib, cancellationToken).ConfigureAwait(false)
-                : SnmpTable.Shape(reach.Mib, name, await at.Source.WalkAsync(chosen, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false));
+                : SnmpTable.Shape(reach.Mib, name, await at.Source.WalkAsync(chosen, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false), chosen);
         }
 
         // The columns are the union of what the rows carry, since a sparse row is normal; a cell a row lacks is empty.
         string[] columns = [.. tables.Values.SelectMany(table => table).SelectMany(row => row.Keys).Distinct()];
         // Those asked for are in the order asked, after the INDEX objects a row says by its OID.
         if (chosen.Count > 0) columns = [.. columns.Except(chosen.Select(column => column.Name)), .. chosen.Select(column => column.Name)];
-        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, many ? ["target", "index", .. columns] : ["index", .. columns], textHeader: !many);
+        // A person is told there are no rows, where a header alone would say nothing; a program is given its empty array.
+        if (dark.Count == 0 && format is CliOutputFormat.Table or CliOutputFormat.Text && tables.Values.All(table => table.Count == 0))
+        {
+            await NoteAsync(parse, $"{definition.Name} has no rows here").ConfigureAwait(false);
+            return CliExit.Done;
+        }
+
+        await using CliRecordWriter output = CliRecordWriter.Create(format, _out, many ? ["target", "index", .. columns] : ["index", .. columns], textHeader: !many,
+            width: _terminal.Width, keys: many ? 2 : 1);
         foreach ((string target, SnmpTable table) in tables)
         {
             if (table.Count == 0) continue;
@@ -142,7 +168,7 @@ internal sealed partial class CliApp
         }
 
         return CliExit.Of(many ? at.Targets.Count - dark.Count : tables.Count, dark);
-    }, cancellationToken);
+    }
 
     // ── the write ──────────────────────────────────────────────────────────────────────────────────
 
@@ -379,64 +405,6 @@ internal sealed partial class CliApp
         // The code says whether every target answered, some or none, so a script that identifies before it acts can tell
         // that part of the scope is dark.
         return CliExit.Of(said.Count(one => one.Failure is null), [.. said.Select(one => one.Failure).OfType<Exception>()]);
-    }, cancellationToken);
-
-    /// <summary><c>neighbors</c>: who is on each port, read off the device itself, as <c>Get-SnmpNeighbor</c> reads them.</summary>
-    internal Task<int> NeighborsAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
-    {
-        await using CliSource at = await reach.AtAsync(parse.GetRequiredValue(_syntax.Neighbor), cancellationToken).ConfigureAwait(false);
-        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["target", "port", "neighbor", "neighbor_port", "management_addresses", "source"]);
-        bool many = at.Source is IFathomScope and not IFathomTargetNode;
-        if (!many)
-        {
-            await WriteAsync(output, at.Targets.Count > 0 ? at.Targets[0].Name : string.Empty, await at.Source.NeighborsAsync(cancellationToken).ConfigureAwait(false)).ConfigureAwait(false);
-            return CliExit.Done;
-        }
-
-        // A scope lists each of its targets' under its name. Every target is asked at once and each answers for
-        // itself: one that does not is named with why, and the rest are still listed.
-        (string Target, IReadOnlyList<SnmpNeighbor>? Neighbors, SnmpException? Failure)[] heard = await Task.WhenAll(((IFathomScope)at.Source).Targets.Select(async node =>
-        {
-            try
-            {
-                return (node.Target.Name, (IReadOnlyList<SnmpNeighbor>?)await node.NeighborsAsync(cancellationToken).ConfigureAwait(false), (SnmpException?)null);
-            }
-            catch (SnmpException failure)
-            {
-                return (node.Target.Name, null, failure);
-            }
-        })).ConfigureAwait(false);
-
-        foreach ((string target, IReadOnlyList<SnmpNeighbor>? neighbors, SnmpException? failure) in heard)
-        {
-            if (failure is not null) await _error.WriteLineAsync($"fathom: {target}: {reach.Explain(failure, target)}").ConfigureAwait(false);
-            if (neighbors is null) continue;
-            await output.CommentAsync($"# {target}").ConfigureAwait(false);
-            await WriteAsync(output, target, neighbors).ConfigureAwait(false);
-        }
-
-        return CliExit.Of(heard.Count(one => one.Failure is null), [.. heard.Select(one => one.Failure).OfType<Exception>()]);
-    }, cancellationToken);
-
-    private static async Task WriteAsync(CliRecordWriter output, string target, IReadOnlyList<SnmpNeighbor> neighbors)
-    {
-        foreach (SnmpNeighbor neighbor in neighbors)
-        {
-            string addresses = string.Join(", ", neighbor.ManagementAddresses.Select(a => a.ToString()));
-            await output.WriteAsync(new CliRecord(
-                $"{neighbor.Local}\t{neighbor.SystemName ?? neighbor.ChassisId}\t{neighbor.PortId}\t{addresses}",
-                target, neighbor.Local, neighbor.SystemName ?? neighbor.ChassisId, neighbor.PortId, addresses, neighbor.Source)).ConfigureAwait(false);
-        }
-    }
-
-    /// <summary><c>links</c>: the cables between the scope's targets.</summary>
-    internal Task<int> LinksAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
-    {
-        IFathomScope at = reach.Named(parse.GetValue(_syntax.Scope) ?? "*");
-        await using CliRecordWriter output = CliRecordWriter.Create(Format(parse), _out, ["a", "b"]);
-        foreach (SnmpLink link in await at.LinksAsync(cancellationToken).ConfigureAwait(false))
-            await output.WriteAsync(new CliRecord(null, link.A.ToString(), link.B.ToString())).ConfigureAwait(false);
-        return CliExit.Done;
     }, cancellationToken);
 
     /// <summary><c>watch</c>: print every sample the config's variables pull, or one watch's, until Ctrl-C.</summary>

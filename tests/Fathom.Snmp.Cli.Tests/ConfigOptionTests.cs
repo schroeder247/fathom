@@ -168,9 +168,9 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Contains("IF-MIB", output, StringComparison.Ordinal);
     }
 
-    /// <summary>The tree's commands write the same formats: identify and neighbors as JSON a program parses.</summary>
+    /// <summary>The tree's commands write the same formats: identify as JSON a program parses.</summary>
     [Fact]
-    public async Task Identify_and_neighbors_as_json_parse()
+    public async Task Identify_as_json_parses()
     {
         string configuration = Configuration(".json");
 
@@ -183,13 +183,6 @@ public sealed class ConfigOptionTests : IAsyncLifetime
             Assert.True(core.GetProperty("answered").GetBoolean());
             Assert.Contains("IF-MIB", core.GetProperty("modules").GetString(), StringComparison.Ordinal);
         }
-
-        (code, output, error) = await Cli.RunAsync("neighbors", "acme/hq", "--config", configuration, "--output", "json");
-        Assert.True(code == 0, error);
-        using var heard = System.Text.Json.JsonDocument.Parse(output);
-        System.Text.Json.JsonElement neighbor = Assert.Single(heard.RootElement.EnumerateArray());
-        Assert.Equal("core-1", neighbor.GetProperty("target").GetString());
-        Assert.Equal("core-2", neighbor.GetProperty("neighbor").GetString());
     }
 
     [Fact]
@@ -218,8 +211,6 @@ public sealed class ConfigOptionTests : IAsyncLifetime
     /// <summary>The commands that read the configuration's tree say they need one, naming <c>--config</c>.</summary>
     [Theory]
     [InlineData("identify")]
-    [InlineData("neighbors", "acme")]
-    [InlineData("links")]
     [InlineData("watch")]
     public async Task A_tree_command_without_a_configuration_says_it_needs_one(params string[] args)
     {
@@ -333,29 +324,6 @@ public sealed class ConfigOptionTests : IAsyncLifetime
 
         Assert.Equal(2, code);
         Assert.Contains(name, error, StringComparison.Ordinal);
-    }
-
-    /// <summary>
-    /// <b><c>neighbors &lt;target&gt;</c> prints the target's LLDP neighbours</b> (M11a) — the port, who, their
-    /// port and how they are managed, as <c>Get-SnmpNeighbor</c> returns them; a scope prints each target's,
-    /// under its name.
-    /// </summary>
-    [Fact]
-    public async Task Neighbors_of_a_target_prints_who_is_on_each_port()
-    {
-        string configuration = Configuration(".yaml");
-
-        (int code, string output, string error) = await Cli.RunAsync("neighbors", "core-1", "--config", configuration);
-
-        Assert.Equal("", error);
-        Assert.Equal(0, code);
-        Assert.Contains("core-2", output, StringComparison.Ordinal);
-        Assert.Contains("Gi1/0/24", output, StringComparison.Ordinal);
-        Assert.Contains("10.40.0.2", output, StringComparison.Ordinal);
-
-        (code, output, _) = await Cli.RunAsync("neighbors", "acme/hq", "--config", configuration);
-        Assert.Equal(0, code);
-        Assert.Contains("core-2", output, StringComparison.Ordinal);
     }
 
     /// <summary>

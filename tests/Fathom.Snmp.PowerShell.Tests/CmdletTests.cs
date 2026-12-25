@@ -5,6 +5,7 @@ using System.Collections.ObjectModel;
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Text.Json.Nodes;
+using Fathom.Mibs;
 using Fathom.Snmp;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -413,10 +414,32 @@ public sealed class CmdletTests : IAsyncLifetime
     public void The_output_composes_with_the_shell()
     {
         Collection<PSObject> counters = Run(
-            $"Invoke-SnmpWalk {Address} ifTable | Where-Object {{ $_.Object.Name -like 'ifInOctets.*' }}");
+            $"Invoke-SnmpWalk {Address} ifTable -AsList | Where-Object {{ $_.Object.Name -like 'ifInOctets.*' }}");
 
         Assert.Single(counters);
     }
+
+    /// <summary>A table asked for is a table, whichever cmdlet asks: the rows of Get-SnmpTable, and its objects one by one with -AsList.</summary>
+    [Theory]
+    [InlineData("Get-SnmpValue", "ifTable")]
+    [InlineData("Invoke-SnmpWalk", "ifTable")]
+    [InlineData("Invoke-SnmpWalk", "ifEntry")]
+    [InlineData("Invoke-SnmpWalk", "1.3.6.1.2.1.2.2")]
+    public void A_table_asked_for_is_rows_and_with_AsList_its_objects(string command, string table)
+    {
+        PSObject row = Assert.Single(Run($"{command} {Address} {table}"));
+        Assert.IsType<IfMib.IfEntry>(row.BaseObject);
+        Assert.Equal(Address, row.Properties["Target"].Value);
+
+        Collection<PSObject> objects = Run($"{command} {Address} {table} -AsList");
+        Assert.True(objects.Count > 1);
+        Assert.All(objects, one => Assert.IsType<SnmpVariableSample>(one.BaseObject));
+    }
+
+    /// <summary>A table beside other objects keeps each in its own shape.</summary>
+    [Fact]
+    public void A_table_beside_a_scalar_is_the_sample_and_then_the_rows()
+        => Assert.Equal(["SnmpVariableSample", "IfEntry"], Run($"Get-SnmpValue {Address} ifTable, sysName").Select(one => one.BaseObject.GetType().Name));
 
     // ── L1: one rendering rule ─────────────────────────────────────────────────────────────────────
 
@@ -773,14 +796,13 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     /// <summary>
-    /// <b>Ctrl+C reaches every cmdlet that reads.</b> <c>Get-SnmpIdentity</c>, <c>Get-SnmpLink</c> and
+    /// <b>Ctrl+C reaches every cmdlet that reads.</b> <c>Get-SnmpIdentity</c> and
     /// <c>Find-SnmpDevice</c> called the SDK without a token and waited for it on the pipeline thread, so stopping one
     /// over a fleet with dark devices in it waited out every timeout first. They run on the engine's own stop token
     /// now, as the reads do: stopped, the request in flight is abandoned at once.
     /// </summary>
     [Theory]
     [InlineData("Get-SnmpIdentity")]
-    [InlineData("Get-SnmpLink")]
     [InlineData("Find-SnmpDevice")]
     public async Task Stopping_a_cmdlet_that_explores_abandons_the_request_in_flight(string command)
     {
@@ -1581,7 +1603,7 @@ public sealed class CmdletTests : IAsyncLifetime
     [InlineData("Get-SnmpMibNode -Subtree sysUpT", "sysUpTime")]
     [InlineData("Add-SnmpTarget -Environment l", "lab")]
     [InlineData("Add-SnmpTarget -Environment lab -Scope d", "dc-a")]
-    [InlineData("Get-SnmpLink -Scope lab/d", "lab/dc-a")]
+    [InlineData("Export-SnmpTemplate -Scope lab/d", "lab/dc-a")]
     [InlineData("Add-FathomSink -Kind lo", "log")]
     [InlineData("Remove-SnmpTarget -Name co", "core-1")]
     [InlineData("Get-FathomEnvironment -Name l", "lab")]

@@ -143,7 +143,7 @@ internal sealed class CliSyntax
 
     public Option<CliOutputFormat> Output { get; } = new("--output")
     {
-        Description = "text (name = value, as the MIB renders it; the default), table (aligned columns), json (one array of objects), jsonl (one object a line, written as it arrives: the form for a stream) or csv (with a header).",
+        Description = "text (name = value, as the MIB renders it; the default, except for a table), table (aligned columns; the default for a table), json (one array of objects), jsonl (one object a line, written as it arrives: the form for a stream) or csv (with a header).",
         HelpName = "text|table|json|jsonl|csv",
         CustomParser = ParseOutput,
     };
@@ -171,13 +171,9 @@ internal sealed class CliSyntax
         CustomParser = result => ParseCount(result, "--page-size", minimum: 1),
     };
 
+    public Option<bool> List { get; } = new("--list") { Description = "For a table, write each object on its own, with its OID and type, in place of the table's rows." };
+
     public Option<bool> Yes { get; } = new("--yes") { Description = "Write without asking." };
-
-    /// <summary>Whom <c>find</c> looks for.</summary>
-    public Argument<string> Machine { get; } = new("machine") { Description = "A MAC address, however it is written (a4:5e:60:01:00:0c, a45e.6001.000c), or an IP address." };
-
-    /// <summary>Whether <c>find</c> shows the ports on the way.</summary>
-    public Option<bool> Path { get; } = new("--path") { Description = "Show the ports on the way to it too; 'here' says which one it is on." };
 
     /// <summary>What <c>config add</c> adds.</summary>
     public Argument<string[]> Added { get; } = new("device") { Description = "Addresses (host, host:port), or networks to scan: 10.0.0.0/24 sends every address a request with the community in it, the empty ones too.", Arity = ArgumentArity.OneOrMore };
@@ -237,33 +233,6 @@ internal sealed class CliSyntax
 
     public Argument<string> Scope { get; } = new("scope") { Description = "A scope's path in the config (acme, acme/hq); every target when omitted.", Arity = ArgumentArity.ZeroOrOne, DefaultValueFactory = _ => "*" };
 
-    // ── ports ──────────────────────────────────────────────────────────────────────────────────────
-
-    public Option<TimeSpan?> Over { get; } = new("--over")
-    {
-        Description = "Watch the counters this long and say how busy each port is: 5s, 1m, or seconds. Switches refresh their counters every few seconds, so much less than 5s reads as idle.",
-        HelpName = "duration",
-        CustomParser = result => ParseDuration(result, "--over"),
-    };
-
-    public Option<bool> Down { get; } = new("--down")
-    {
-        Description = "Only the ports that are down and should not be: enabled, with no link.",
-    };
-
-    public Option<bool> Errors { get; } = new("--errors")
-    {
-        Description = "Only the ports losing packets, to errors or discards: during --over, or ever without it.",
-    };
-
-    public Option<int?> Busy { get; } = new("--busy")
-    {
-        Description = "Only the ports at this percentage of their speed or more, either way; watches for 5s unless --over says.",
-        HelpName = "percent",
-        CustomParser = result => ParseCount(result, "--busy", minimum: 0),
-    };
-
-    public Argument<string> Neighbor { get; } = new("target") { Description = "A target's name or a scope's path in the config." };
 
     public Argument<string?> Predicate { get; } = new("target or predicate")
     {
@@ -286,7 +255,7 @@ internal sealed class CliSyntax
 
     public Option<string[]> Columns { get; } = new("--columns")
     {
-        Description = "Only these columns, in this order; only they are read (ifDescr,ifOperStatus).",
+        Description = "Only these columns, in this order; only they are read (ifDescr,ifOperStatus). Those of a table that extends this one count too (ifName, ifAlias).",
         HelpName = "names",
         AllowMultipleArgumentsPerToken = false,
         CustomParser = result => [.. result.Tokens.SelectMany(token => token.Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))],
@@ -424,21 +393,23 @@ internal sealed class CliSyntax
         Config.DefaultValueFactory = _ => verbs.DefaultConfiguration;
 
         Command get = Define("get", "Read objects from a target (Get-SnmpValue).", verbs.GetAsync,
-            [Target, Objects], [Next, .. reach, Config, Mibs, Output],
+            [Target, Objects], [Next, List, .. reach, Config, Mibs, Output],
             "fathom get 10.0.0.1 sysName sysUpTime",
+            "fathom get 10.0.0.1 ifTable",
             "fathom get 10.0.0.1 ifDescr.1 --next",
             "fathom get 10.0.0.9 sysName --user ops --auth-protocol SHA-256 --priv-protocol AES",
             "fathom get core-1 sysName --config fathom.yaml");
         Command walk = Define("walk", "Read every object beneath a subtree (Invoke-SnmpWalk).", verbs.WalkAsync,
-            [Target, Subtree], [PageSize, .. reach, Config, Mibs, Output],
+            [Target, Subtree], [PageSize, List, .. reach, Config, Mibs, Output],
             "fathom walk 10.0.0.1 system",
             "fathom walk 10.0.0.1 ifTable --page-size 50",
-            "fathom walk 10.0.0.1 ifTable --output jsonl | jq .value",
+            "fathom walk 10.0.0.1 ifTable --list",
+            "fathom walk 10.0.0.1 ifTable --list --output jsonl | jq .value",
             "fathom walk acme/hq system --config fathom.yaml");
         Command table = Define("table", "Read a conceptual table as rows and columns (Get-SnmpTable).", verbs.TableAsync,
             [Target, Table], [Columns, .. reach, Config, Mibs, Output],
             "fathom table 10.0.0.1 ifTable",
-            "fathom table 10.0.0.1 ifTable --columns ifDescr,ifOperStatus --output table",
+            "fathom table 10.0.0.1 ifTable --columns ifName,ifOperStatus,ifAlias",
             "fathom table core-1 ifXTable --config fathom.yaml");
         Command set = Define("set", "Write values, typed by the MIB, in one request (Set-SnmpValue). Asks first on a terminal.", verbs.SetAsync,
             [Target, Assignments], [Yes, WhatIf, ValueType, .. reach, Config, Mibs, Output],
@@ -463,25 +434,6 @@ internal sealed class CliSyntax
             [Scope], [Config, Mibs, Output],
             "fathom identify --config fathom.yaml",
             "fathom identify acme/hq --config fathom.yaml");
-        Command ports = Define("ports", "A device's ports: up or down and since when, speed, errors, and with --over how busy (Get-SnmpPort).", verbs.PortsAsync,
-            [Target], [Down, Errors, Busy, Over, .. reach, Config, Mibs, Output],
-            "fathom ports 10.0.0.1",
-            "fathom ports 10.0.0.1 --over 5s --output table",
-            "fathom ports campus --down --config fathom.yaml",
-            "fathom ports core-1 --busy 80 --config fathom.yaml");
-        Command neighbors = Define("neighbors", "Who is on each port, as LLDP hears it, or CDP on a Cisco device without LLDP (Get-SnmpNeighbor).", verbs.NeighborsAsync,
-            [Neighbor], [Config, Mibs, Output],
-            "fathom neighbors core-1 --config fathom.yaml",
-            "fathom neighbors acme/hq --config fathom.yaml");
-        Command links = Define("links", "The cables between a scope's targets (Get-SnmpLink).", verbs.LinksAsync,
-            [Scope], [Config, Mibs, Output],
-            "fathom links --config fathom.yaml",
-            "fathom links acme --config fathom.yaml");
-        Command find = Define("find", "Which switch and port a machine is on, by its MAC or IP address (Find-SnmpMachine).", verbs.FindAsync,
-            [Machine, Scope], [Path, Config, Mibs, Output],
-            "fathom find 10.0.0.12 --config fathom.yaml",
-            "fathom find a45e.6001.000c campus/hq --config fathom.yaml",
-            "fathom find 10.0.0.12 --path --config fathom.yaml");
         Command watch = Define("watch", "Print a device's objects as they are read, over and over, or every sample the config's variables pull, until Ctrl-C (Watch-SnmpValue).", verbs.WatchAsync,
             [Predicate, Watched], [Interval, First, WatchName, .. reach, Config, Mibs, Output],
             "fathom watch 10.0.0.1 ifOperStatus --interval 5s",
@@ -603,7 +555,7 @@ internal sealed class CliSyntax
             [Line], [Position]);
         complete.Hidden = true;
 
-        foreach (Command needsConfiguration in new[] { identify, neighbors, links, find, show, validate, add, secretInit, secretSet, secretList, secretRemove })
+        foreach (Command needsConfiguration in new[] { identify, show, validate, add, secretInit, secretSet, secretList, secretRemove })
             needsConfiguration.Validators.Add(result => RequireConfiguration(result));
         watch.Validators.Add(result =>
         {
@@ -630,11 +582,11 @@ internal sealed class CliSyntax
             });
         }
 
-        foreach (Command reaching in new[] { get, walk, table, set, probe, ports, watch, compare, template, record, send, add })
+        foreach (Command reaching in new[] { get, walk, table, set, probe, watch, compare, template, record, send, add })
             reaching.Validators.Add(CheckSecurity);
         foreach (Argument<string[]> words in new[] { Objects, Targets, Added, Watched })
             words.Validators.Add(NoOptions);
-        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Neighbor, Machine, Recording, Before, After, Manager, Notification })
+        foreach (Argument<string> word in new[] { Target, Subtree, Table, Name, Recording, Before, After, Manager, Notification })
             word.Validators.Add(NoOptions);
         Assignments.Validators.Add(NoOptionsInObjects);
         Payload.Validators.Add(NoOptionsInObjects);
@@ -659,7 +611,7 @@ internal sealed class CliSyntax
 
         Root = new Command("fathom", "SNMP from the command line: read, walk and write devices, and work a Fathom config.")
         {
-            get, walk, table, set, probe, describe, resolve, identify, ports, neighbors, links, find, watch, trap, template, compare, record, serve, config, Secret, mib, completion, explain, complete,
+            get, walk, table, set, probe, describe, resolve, identify, watch, trap, template, compare, record, serve, config, Secret, mib, completion, explain, complete,
             Removed("getnext", "getnext is not a command; use fathom get --next"),
             Removed("bulkget", "bulkget is not a command; use fathom walk --page-size"),
             Removed("traps", "traps is not a command; use fathom trap listen"),
@@ -670,7 +622,7 @@ internal sealed class CliSyntax
         Examples[Root] =
         [
             "fathom get 10.0.0.1 sysName sysUpTime",
-            "fathom walk 10.0.0.1 ifTable --output jsonl",
+            "fathom walk 10.0.0.1 ifTable --list --output jsonl",
             "fathom get 10.0.0.9 sysName --user ops --auth-protocol SHA-256 --priv-protocol AES",
             "fathom set 10.0.0.1 sysLocation \"rack 9\" --community private",
             "fathom probe - < hosts.txt",

@@ -572,7 +572,7 @@ public sealed class BuilderTests : IAsyncLifetime
         }
     }
 
-    /// <summary>Identity, neighbours, links and the ARP cache are cmdlets; identifying the tree lets the policy select on what a device said.</summary>
+    /// <summary>Identity is a cmdlet; identifying the tree lets the policy select on what a device said.</summary>
     [Fact]
     public void The_module_explores_what_the_devices_say()
     {
@@ -582,22 +582,27 @@ public sealed class BuilderTests : IAsyncLifetime
         Assert.Equal(2, identities.Count);
         Assert.Contains("LLDP-MIB", (string[])identities[0].Properties["Modules"].Value);
         Assert.Equal("yes", Run("(Get-FathomConfig).Environments.Targets['core-1'].Target.Tags['lldp']").Single().BaseObject.ToString());   // recomposed: the policy selected on what it said
-
-        PSObject neighbor = Run("Get-SnmpNeighbor core-1").Single();
-        Assert.Equal("core-2", Text(neighbor, "SystemName"));
-        Assert.Equal("Gi1/0/24", Text(neighbor, "PortId"));
-
-        PSObject link = Run("Get-SnmpLink lab").Single();
-        Assert.Equal("core-1:Gi1/0/1 <-> core-2:Gi1/0/24", link.BaseObject.ToString());
-
-        PSObject arp = Run("Get-SnmpArpEntry core-1").Single();
-        Assert.Equal("10.40.0.9", Text(arp, "Address"));
-        Assert.Equal("AABBCCDDEE09", Text(arp, "PhysicalAddress"));
     }
 
     /// <summary>
-    /// A device that never followed RFC 4293 keeps its neighbours in <c>ipNetToMediaTable</c> alone, and read as a device
-    /// with none. A switch's address table says which VLAN and which address, not the arcs they are spelled in.
+    /// The machines in a device's ARP cache become targets by the pipeline: the table's addresses are asked who answers
+    /// (<c>Find-SnmpDevice</c>), or put in the config as they are.
+    /// </summary>
+    [Fact]
+    public async Task The_addresses_in_an_arp_cache_pipe_into_the_config()
+    {
+        await using ISnmpListener router = SnmpVariableSet.From([new IpMib.IpNetToPhysicalEntry { Index = Oid.Parse("1.1.4.127.0.0.9"), IpNetToPhysicalType = IpMib.IpNetToPhysicalTypeValue.Dynamic }]).Serve();
+        string addresses = $"(Get-SnmpTable 127.0.0.1:{router.EndPoint.Port} ipNetToPhysicalTable).IpNetToPhysicalNetAddress";
+
+        Assert.Empty(Run($"{addresses} | Find-SnmpDevice -Timeout 100ms -Retries 0"));      // asked, and nobody is there
+        Run($"Add-FathomEnvironment campus -Community public; {addresses} | ForEach-Object {{ Add-SnmpTarget -Name $_ -Address $_ -Environment campus }}");
+
+        Assert.Equal("127.0.0.9", Text(Run("Get-SnmpTarget -Environment campus").Single(), "Name"));
+    }
+
+    /// <summary>
+    /// An older device keeps its ARP cache in <c>ipNetToMediaTable</c>, an ordinary table whose rows say which address is at
+    /// which MAC. A switch's address table says which VLAN and which address, not the arcs they are spelled in.
     /// </summary>
     [Fact]
     public async Task An_older_switch_says_its_neighbours_and_addresses()
@@ -606,66 +611,14 @@ public sealed class BuilderTests : IAsyncLifetime
             .With(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.17.7.1.2.2.1.2.20.170.187.204.221.238.9"), SnmpValue.Integer(7))])).Serve();
         string at = $"127.0.0.1:{older.EndPoint.Port}";
 
-        PSObject arp = Run($"Get-SnmpArpEntry {at}").Single();
+        PSObject arp = Run($"Get-SnmpTable {at} ipNetToMediaTable").Single();
         PSObject learned = Run($"Get-SnmpTable {at} dot1qTpFdbTable").Single();
 
-        Assert.Equal(("3", "10.40.0.9", "AABBCCDDEE09", "Dynamic"), (Text(arp, "Interface"), Text(arp, "Address"), Text(arp, "PhysicalAddress"), Text(arp, "Type")));
-        Assert.Null(arp.Properties["State"].Value);
+        IpMib.IpNetToMediaEntry entry = Assert.IsType<IpMib.IpNetToMediaEntry>(arp.BaseObject);
+        Assert.Equal(("3.10.40.0.9", "AABBCCDDEE09", IpMib.IpNetToMediaTypeValue.Dynamic), (entry.Index.ToString(), entry.IpNetToMediaPhysAddress?.ToString(), entry.IpNetToMediaType));
         Assert.Equal(("20", "AA:BB:CC:DD:EE:09", "7"), (Text(learned, "dot1qFdbId"), Text(learned, "dot1qTpFdbAddress"), Text(learned, "dot1qTpFdbPort")));
         var shown = (PSPropertySet)((PSMemberSet)learned.Members["PSStandardMembers"]).Members["DefaultDisplayPropertySet"];
         Assert.Equal(["Target", "dot1qFdbId", "dot1qTpFdbAddress", "dot1qTpFdbPort"], shown.ReferencedPropertyNames);
-    }
-
-    /// <summary>A machine is found by its address through ARP and by its MAC on a switch, and an entry of the ARP cache pipes in.</summary>
-    [Fact]
-    public async Task Find_SnmpMachine_says_the_switch_and_the_port()
-    {
-        await using ISnmpListener device = SnmpVariableSet.From(
-        [
-            new Varbind(Oid.Parse("1.3.6.1.2.1.17.4.3.1.2.170.187.204.221.238.9"), SnmpValue.Integer(7)),
-            new Varbind(Oid.Parse("1.3.6.1.2.1.31.1.1.1.1.7"), SnmpValue.OctetString("Gi1/0/7"u8.ToArray())),
-            new Varbind(Oid.Parse("1.3.6.1.2.1.4.22.1.2.3.10.40.0.9"), SnmpValue.OctetString((byte[])[0xAA, 0xBB, 0xCC, 0xDD, 0xEE, 9])),
-        ]).Serve();
-        Run($"New-FathomConfig | Set-FathomConfig; Add-SnmpTarget -Name sw-1 -Address 127.0.0.1:{device.EndPoint.Port} -Environment campus | Out-Null");
-
-        Assert.Equal(("sw-1", "Gi1/0/7"), (Text(Run("Find-SnmpMachine 10.40.0.9").Single(), "Target"), Text(Run("Find-SnmpMachine aabb.ccdd.ee09 campus").Single(), "Port")));
-        Assert.Equal("Gi1/0/7", Text(Run("Get-SnmpArpEntry sw-1 | Find-SnmpMachine").Single(), "Port"));
-        Assert.Matches(@"sw-1\s+Gi1/0/7\s+AA:BB:CC:DD:EE:09", string.Concat(Run("Find-SnmpMachine 10.40.0.9 | Out-String -Width 200")));
-
-        using var shell = System.Management.Automation.PowerShell.Create();
-        shell.Runspace = _runspace;
-        Assert.Empty(shell.AddScript("Find-SnmpMachine 10.40.0.10").Invoke());
-        Assert.Contains("in no ARP table", Assert.Single(shell.Streams.Error).ToString(), StringComparison.Ordinal);
-    }
-
-    /// <summary>A device's ports are one list, filtered by what is wrong with them, and shown as a person reads a port.</summary>
-    [Fact]
-    public async Task Get_SnmpPort_lists_the_ports_and_the_ones_that_are_down_or_losing_packets()
-    {
-        static IfMib.IfEntry Port(uint index, IfMib.IfOperStatusValue status, uint errors) => new()
-        {
-            Index = [index],
-            IfIndex = (int)index,
-            IfDescr = $"Gi1/0/{index}",
-            IfSpeed = 1_000_000_000,
-            IfAdminStatus = IfMib.IfAdminStatusValue.Up,
-            IfOperStatus = status,
-            IfLastChange = TimeSpan.FromHours(20),
-            IfInErrors = new Counter32(errors),
-            IfInOctets = new Counter32(1_000),
-        };
-        await using ISnmpListener device = SnmpVariableSet.From([new Varbind(SnmpNotifications.SysUpTime0, SnmpValue.TimeTicks(24 * 360_000))])
-            .With(SnmpVariableSet.From([Port(1, IfMib.IfOperStatusValue.Up, 0), Port(2, IfMib.IfOperStatusValue.Down, 0), Port(3, IfMib.IfOperStatusValue.Up, 9)])).Serve();
-        string at = $"127.0.0.1:{device.EndPoint.Port}";
-
-        Assert.Equal(["Gi1/0/1", "Gi1/0/2", "Gi1/0/3"], Run($"Get-SnmpPort {at}").Select(port => Text(port, "Name")));
-        Assert.Equal("Gi1/0/2", Text(Run($"Get-SnmpPort {at} -Down").Single(), "Name"));
-        Assert.Equal("Gi1/0/3", Text(Run($"Get-SnmpPort {at} -Errors").Single(), "Name"));
-        Assert.Equal("0", Text(Run($"Get-SnmpPort {at} -Over 100ms")[0], "Utilization"));
-        Assert.Empty(Run($"Get-SnmpPort {at} -Busy 1 -Over 100ms"));
-
-        string shown = string.Concat(Run($"Get-SnmpPort {at} -Over 100ms | Out-String -Width 200"));
-        Assert.Matches(@"Gi1/0/2\s+Down\s+4h 0m\s+1 Gbps\s+0\s+0 bps\s+0%", shown);
     }
 
     /// <summary>The projection of a scope: hosts, groups, templates and triggers, from the module.</summary>

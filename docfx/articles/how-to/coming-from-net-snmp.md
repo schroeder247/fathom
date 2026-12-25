@@ -10,7 +10,7 @@ address or, with a config, a name.
 | `snmpbulkget -Cn1 -Cr10` | | `Get-SnmpValue -Target host -Object sysUpTime, ifDescr -NonRepeaters 1 -MaxRepetitions 10` | a walk and a table read use GETBULK for you |
 | `snmpgetnext` | `fathom get host ifIndex --next` | `Get-SnmpValue -Target host -Object ifIndex -Next` | `GetNextAsync` |
 | `snmpwalk`, `snmpbulkwalk` | `fathom walk host system` | `Invoke-SnmpWalk -Target host -Subtree system` | `WalkAsync("system")` |
-| `snmptable` | `fathom table host ifTable` | `Get-SnmpTable -Target host -Table ifTable` | `GetTableAsync("ifTable")` |
+| `snmptable` | `fathom table host ifTable`, or `get` or `walk` of a table | `Get-SnmpTable -Target host -Table ifTable` | `GetTableAsync("ifTable")` |
 | `snmpset` | `fathom set host sysLocation "rack 9"` | `Set-SnmpValue -Target host -Object sysLocation -Value 'rack 9'` | `SetAsync` |
 | `snmpstatus`, a ping | `fathom probe host` | `Test-SnmpTarget -Target host` | `SnmpProbe` |
 | `snmptranslate -On sysName` | `fathom resolve sysName` | `Resolve-SnmpName -Name sysName` | `mib.TryResolve("sysName", out Oid oid)`, `mib.Describe(oid)` |
