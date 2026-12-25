@@ -225,17 +225,10 @@ public sealed class CompositionTests
         }
     }
 
-    private static int FreePort()
-    {
-        using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
-        probe.Start();
-        return ((IPEndPoint)probe.LocalEndpoint).Port;
-    }
-
     [Fact]
     public async Task Readiness_says_a_subagent_has_no_master_until_it_has_one()
     {
-        int port = FreePort();
+        int port = FreePort.Next();
         HostApplicationBuilder builder = Builder();
         builder.Services.AddSnmpAgentXSubagent("enterprise", _ => new SnmpAgent(Enterprise()), subagent =>
         {
@@ -270,7 +263,7 @@ public sealed class CompositionTests
         HostApplicationBuilder builder = Builder();
         builder.Services.AddSnmpAgentXSubagent("measured", _ => new SnmpAgent(Enterprise()), subagent =>
         {
-            subagent.Master = $"tcp:127.0.0.1:{FreePort()}";
+            subagent.Master = $"tcp:127.0.0.1:{FreePort.Next()}";
             subagent.Subtrees.Add("1.3.6.1.4.1.99999");
             subagent.MaxReconnectDelay = TimeSpan.FromSeconds(1);
         });

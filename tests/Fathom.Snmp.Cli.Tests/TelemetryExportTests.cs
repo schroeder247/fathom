@@ -88,11 +88,8 @@ public sealed class TelemetryExportTests
 
         public Collector()
         {
-            // HttpListener takes no port 0: the platform picks a free one, and the listener is given it.
-            using var free = new TcpListener(IPAddress.Loopback, 0);
-            free.Start();
-            Address = $"http://127.0.0.1:{((IPEndPoint)free.LocalEndpoint).Port}";
-            free.Stop();
+            // HttpListener takes no port 0.
+            Address = $"http://127.0.0.1:{FreePort.Next()}";
             _http.Prefixes.Add(Address + "/");
             _http.Start();
             _ = TakeAsync();

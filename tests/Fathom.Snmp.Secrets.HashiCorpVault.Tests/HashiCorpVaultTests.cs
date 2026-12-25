@@ -2,7 +2,6 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections.Concurrent;
 using System.Net;
-using System.Net.Sockets;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Xunit;
@@ -17,7 +16,7 @@ namespace Fathom.Secrets.Tests;
 public sealed class HashiCorpVaultTests : IDisposable
 {
     private readonly HttpListener _vault = new();
-    private readonly string _address = $"http://localhost:{FreePort()}/";
+    private readonly string _address = $"http://localhost:{FreePort.Next()}/";
     private readonly ConcurrentQueue<string> _asked = [];
 
     public HashiCorpVaultTests()
@@ -32,13 +31,6 @@ public sealed class HashiCorpVaultTests : IDisposable
     {
         _vault.Close();
         foreach (string name in (string[])["VAULT_TOKEN", "VAULT_ADDR", "VAULT_SECRET_ID"]) Environment.SetEnvironmentVariable(name, null);
-    }
-
-    private static int FreePort()
-    {
-        using var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        return ((IPEndPoint)listener.LocalEndpoint).Port;
     }
 
     private async Task AnswerAsync()

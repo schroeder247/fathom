@@ -90,13 +90,6 @@ public sealed class SessionTests : IAsyncLifetime
         return output;
     }
 
-    private static int FreePort()
-    {
-        using var socket = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
-        socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
-        return ((IPEndPoint)socket.LocalEndPoint!).Port;
-    }
-
     private string Listening(int receiver, int agent)
     {
         string path = Path.Combine(_folder, "fathom.yaml");
@@ -119,8 +112,8 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void A_session_that_listens_on_a_fixed_port_can_be_set_again_and_import_a_mib()
     {
-        int port = FreePort();
-        string path = Listening(port, FreePort());
+        int port = FreePort.Next();
+        string path = Listening(port, FreePort.Next());
         string mib = Path.Combine(_folder, "ACME-HELD-MIB.mib");
         File.WriteAllText(mib, """
             ACME-HELD-MIB DEFINITIONS ::= BEGIN
@@ -167,8 +160,8 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void An_import_keeps_the_file_and_the_traps_waiting()
     {
-        int port = FreePort();
-        string path = Listening(port, FreePort());
+        int port = FreePort.Next();
+        string path = Listening(port, FreePort.Next());
 
         Collection<PSObject> said = Run($$"""
             Set-FathomConfig '{{path}}'
@@ -198,9 +191,9 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void A_receiver_open_before_the_first_user_takes_its_v3_traps()
     {
-        int port = FreePort();
+        int port = FreePort.Next();
         Collection<PSObject> said = Run($$"""
-            Set-FathomConfig '{{Listening(port, FreePort())}}'
+            Set-FathomConfig '{{Listening(port, FreePort.Next())}}'
             $open = (Get-FathomConfig).Receivers.Create('traps')
             $pass = ConvertTo-SecureString 'trap-auth-1' -AsPlainText -Force
             Add-SnmpUser late -Auth HmacSha1 -AuthPassword $pass | Out-Null
@@ -216,7 +209,7 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void An_agent_open_before_the_first_user_answers_it_over_v3()
     {
-        int port = FreePort();
+        int port = FreePort.Next();
         string recording = Path.Combine(_folder, "served.snmprec");
         File.WriteAllText(recording, "1.3.6.1.2.1.1.5.0|4|me\n");
 
@@ -271,8 +264,8 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void A_port_somebody_else_holds_is_named_and_the_session_listens_on()
     {
-        int port = FreePort();
-        Run($"Set-FathomConfig '{Listening(port, FreePort())}'");
+        int port = FreePort.Next();
+        Run($"Set-FathomConfig '{Listening(port, FreePort.Next())}'");
         using var other = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp);
         other.Bind(new IPEndPoint(IPAddress.Loopback, 0));
         int taken = ((IPEndPoint)other.LocalEndPoint!).Port;
@@ -288,8 +281,8 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void A_trap_shows_its_community_only_when_asked()
     {
-        int port = FreePort();
-        Run($"Set-FathomConfig '{Listening(port, FreePort())}'; $text = 'x'; {Trapped(port, "$trap = ")}");
+        int port = FreePort.Next();
+        Run($"Set-FathomConfig '{Listening(port, FreePort.Next())}'; $text = 'x'; {Trapped(port, "$trap = ")}");
 
         string shown = string.Concat(Run("""
             $trap | Format-List * -Force | Out-String
@@ -307,8 +300,8 @@ public sealed class SessionTests : IAsyncLifetime
     [Fact]
     public void Control_characters_are_escaped_where_text_is_shown()
     {
-        int port = FreePort();
-        Run($"Set-FathomConfig '{Listening(port, FreePort())}'");
+        int port = FreePort.Next();
+        Run($"Set-FathomConfig '{Listening(port, FreePort.Next())}'");
         _runspace.SessionStateProxy.SetVariable("text", Hostile);
 
         string trap = string.Concat(Run($"{Trapped(port)} | Format-List Payload | Out-String -Width 400"));

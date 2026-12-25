@@ -165,13 +165,7 @@ public sealed class SubagentTests
     [Fact]
     public async Task A_master_that_is_not_there_is_waited_for()
     {
-        int port;
-        using (var probe = new TcpListener(IPAddress.Loopback, 0))
-        {
-            probe.Start();
-            port = ((IPEndPoint)probe.LocalEndpoint).Port;
-        }
-        (SnmpAgentXSubagent subagent, FakeLogCollector log, ILoggerFactory loggers) = Subagent($"tcp:127.0.0.1:{port}");
+        (SnmpAgentXSubagent subagent, FakeLogCollector log, ILoggerFactory loggers) = Subagent($"tcp:127.0.0.1:{FreePort.Next()}");
         using (loggers)
         using (subagent)
         {
