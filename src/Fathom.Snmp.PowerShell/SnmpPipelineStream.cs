@@ -29,8 +29,9 @@ internal static class SnmpPipelineStream
     /// <param name="last">The last item, as the bar names it.</param>
     /// <param name="stopping">The pipeline's stop, and any limit of the cmdlet's own.</param>
     /// <param name="settled">When <paramref name="first"/> ends it: returns once all the log says of the last item is logged.</param>
+    /// <param name="view">The item as the shell is given it; the item itself when omitted.</param>
     public static int Write<T>(PSCmdlet cmdlet, FathomHost fathom, IAsyncEnumerator<T> reading, int? first,
-        string activity, string noun, Func<T, string> last, CancellationToken stopping, Func<T, CancellationToken, Task>? settled = null)
+        string activity, string noun, Func<T, string> last, CancellationToken stopping, Func<T, CancellationToken, Task>? settled = null, Func<T, object>? view = null)
     {
         PowerShellLoggerProvider? log = PowerShellLog.Of(fathom);
         Task<bool>? logged = null;
@@ -56,7 +57,7 @@ internal static class SnmpPipelineStream
                 T current = reading.Current;
                 shown = current;
                 // Whole: a notification is also the list of its varbinds, and is one object on the pipeline.
-                cmdlet.WriteObject(current, enumerateCollection: false);
+                cmdlet.WriteObject(view is null ? current : view(current), enumerateCollection: false);
                 ++written;
                 if (TimeProvider.System.GetElapsedTime(since) > TimeSpan.FromMilliseconds(250) || written == 1)
                 {

@@ -120,9 +120,9 @@ the commands that work over a tree exist:
 ```bash
 fathom get core-1 sysName --config samples/Lab/lab.yaml       # a name from the configuration, with its words
 fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: every target beneath it
-fathom identify --config samples/Lab/lab.yaml                 # what every target is, which modules it implements
+fathom identify --config samples/Lab/lab.yaml                 # what every target is: vendor, model, version, serial
 fathom ports lab --down --config samples/Lab/lab.yaml         # every port that has lost its link, over the whole scope
-fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP)
+fathom neighbors core-1 --config samples/Lab/lab.yaml         # who is on each port (LLDP or CDP)
 fathom links --config samples/Lab/lab.yaml                    # the cables between the scope's targets
 fathom find 10.40.0.9 --config samples/Lab/lab.yaml           # which switch and port that machine is on
 fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout
@@ -159,5 +159,5 @@ fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
 ## Next steps
 
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`, `watch`.
+  `resolve`, `watch`, `compare`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`, `neighbors`, `links`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

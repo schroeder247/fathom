@@ -43,12 +43,12 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
 
             try
             {
-                SnmpDeviceIdentity who = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
+                (SnmpDeviceIdentity who, SnmpHardware hardware) = SnmpProgress.Run(this, $"Identifying {name}", 1, (progress, stopping) =>
                 {
-                    progress.Report(new ProgressRecord(1, $"Identifying {name}", "reading sysObjectID, sysDescr and sysORTable"));
-                    return node.IdentifyAsync(fathom.Mib, stopping).AsTask().GetAwaiter().GetResult();
+                    progress.Report(new ProgressRecord(1, $"Identifying {name}", "reading sysObjectID, sysDescr, sysORTable and its hardware"));
+                    return (node.IdentifyAsync(fathom.Mib, stopping).AsTask().GetAwaiter().GetResult(), node.HardwareAsync(stopping).AsTask().GetAwaiter().GetResult());
                 });
-                WriteObject(View(name, who));
+                WriteObject(View(name, who, hardware));
             }
             catch (SnmpException failure)
             {
@@ -61,23 +61,35 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
 
         int count = fathom.Environments.Targets.Count;
         string activity = $"Identifying {count:N0} targets";
-        SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
+        (SnmpTarget Target, SnmpHardware? Hardware)[] said = SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
-            progress.Report(new ProgressRecord(1, activity, "reading each target's sysObjectID, sysDescr and sysORTable, side by side"));
-            fathom.Environments.IdentifyAsync(stopping).AsTask().GetAwaiter().GetResult();
-            return count;
+            progress.Report(new ProgressRecord(1, activity, "reading each target's sysObjectID, sysDescr, sysORTable and hardware, side by side"));
+            return IdentifiedAsync(fathom, stopping).GetAwaiter().GetResult();
         });
         this.WriteLog(fathom);                                                          // who answered and who did not, as the config logged it
-        foreach (SnmpTarget target in fathom.Environments.Targets.Select(node => node.Target))
-            WriteObject(View(target.Name, target.Identity));
+        foreach ((SnmpTarget target, SnmpHardware? hardware) in said) WriteObject(View(target.Name, target.Identity, hardware));
     }
 
-    internal static PSObject View(string target, SnmpDeviceIdentity? who)
+    // The tree composes again with who answered, and those are asked what is on their label.
+    private static async Task<(SnmpTarget Target, SnmpHardware? Hardware)[]> IdentifiedAsync(FathomHost fathom, CancellationToken stopping)
+    {
+        await fathom.Environments.IdentifyAsync(stopping).ConfigureAwait(false);
+        return await Task.WhenAll(fathom.Environments.Targets.Select(async node =>
+        {
+            if (node.Target.Identity is null) return (node.Target, null);
+            try { return (node.Target, (SnmpHardware?)await node.HardwareAsync(stopping).ConfigureAwait(false)); }
+            catch (SnmpException) { return (node.Target, null); }                           // it said who it is a moment ago: that stands
+        })).ConfigureAwait(false);
+    }
+
+    internal static PSObject View(string target, SnmpDeviceIdentity? who, SnmpHardware? hardware = null)
     {
         var view = new PSObject();
         view.Properties.Add(new PSNoteProperty("Target", target));
-        view.Properties.Add(new PSNoteProperty("Model", who?.Model));
-        view.Properties.Add(new PSNoteProperty("Vendor", who?.Vendor));
+        view.Properties.Add(new PSNoteProperty("Vendor", hardware?.Vendor ?? who?.Vendor));
+        view.Properties.Add(new PSNoteProperty("Model", hardware?.Model ?? who?.Model));
+        view.Properties.Add(new PSNoteProperty("Version", hardware?.Version));
+        view.Properties.Add(new PSNoteProperty("Serial", hardware?.Serial));
         view.Properties.Add(new PSNoteProperty("Enterprise", who?.Enterprise));
         view.Properties.Add(new PSNoteProperty("Modules", who is null ? Array.Empty<string>() : who.Modules.ToArray()));
         view.Properties.Add(new PSNoteProperty("Description", who?.Description));
@@ -373,17 +385,44 @@ public sealed class FindSnmpDeviceCommand : FathomCmdlet
 /// The data plane, live: every sample the plan's watches produce, until you stop it, filtered in the plane's
 /// grammar — and what the config logs meanwhile on the shell's streams: a rule at Warning is a warning record.
 /// </summary>
-[Cmdlet(VerbsCommon.Watch, "SnmpValue")]
+[Cmdlet(VerbsCommon.Watch, "SnmpValue", DefaultParameterSetName = Plane)]
 [OutputType(typeof(SnmpVariableSample))]
 public sealed class WatchSnmpValueCommand : FathomCmdlet
 {
+    private const string Plane = "Plane", Read = "Target";
+
+    /// <summary>
+    /// What to watch without a word of it in the config: a device it holds, a scope's path or a wildcard, or an address, which
+    /// is read with <see cref="Community"/>.
+    /// </summary>
+    [Parameter(Mandatory = true, ParameterSetName = Read)]
+    [ArgumentCompleter(typeof(SnmpTargetCompleter))]
+    public string Target { get; set; } = string.Empty;
+
+    /// <summary>The objects to read from it, over and over: scalars, instances, columns or tables, by name or OID.</summary>
+    [Parameter(Mandatory = true, Position = 0, ParameterSetName = Read)]
+    [ArgumentCompleter(typeof(MibNameCompleter))]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "A PowerShell parameter binds arrays.")]
+    public string[] Object { get; set; } = [];
+
+    /// <summary>How often: <c>5s</c>, <c>500ms</c>, <c>1m</c>; 5 seconds when not given.</summary>
+    [Parameter(ParameterSetName = Read)]
+    [IntervalTransformation]
+    public TimeSpan Interval { get; set; } = TimeSpan.FromSeconds(5);
+
+    /// <summary>The community string, for an address given here; <c>public</c> when not given.</summary>
+    [Parameter(ParameterSetName = Read)]
+    [SecretTextTransformation(Blank = "public")]
+    public string Community { get; set; } = "public";
+
     /// <summary>Which samples: <c>Object.Name == "ifOperStatus.1" &amp;&amp; Value == 2</c>.</summary>
-    [Parameter(Position = 0)]
+    [Parameter(Position = 0, ParameterSetName = Plane)]
+    [Parameter(ParameterSetName = Read)]
     [PredicateTransformation]
     public string? Where { get; set; }
 
     /// <summary>The config's watch to read, by name: what it lets through, rather than every sample pulled.</summary>
-    [Parameter]
+    [Parameter(ParameterSetName = Plane)]
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string? Watch { get; set; }
 
@@ -395,12 +434,54 @@ public sealed class WatchSnmpValueCommand : FathomCmdlet
     protected override void ProcessRecord()
     {
         FathomHost fathom = Session;
+        if (ParameterSetName is Read)
+        {
+            Reading(fathom);
+            return;
+        }
+
         if (fathom.Plane is not { } plane) throw new PSInvalidOperationException("the config pulls nothing: give a level or target a variable (-Variables, or Variables: in the config) before watching its values");
         IAsyncEnumerable<SnmpVariableSample> watched = Watch is null ? plane : Watched(plane, Watch);
         IAsyncEnumerable<SnmpVariableSample> samples = string.IsNullOrWhiteSpace(Where) ? watched : Admitted(watched, Where);
         using FathomJudged judged = plane.Judging();
         SnmpPipelineStream.Write(this, fathom, samples.GetAsyncEnumerator(PipelineStopToken), First,
             "Watching the plane", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken, judged.WaitAsync);
+    }
+
+    // A poll of its own, beside whatever the config's variables say, which nothing here starts.
+    private void Reading(FathomHost fathom)
+    {
+        SnmpObjectReference[] objects = [.. Object.Select(name => Mib.Resolve(name))];
+        var plan = new FathomPollPlan(objects, Interval) { IntervalFixed = true };
+        FathomMonitor? monitor = null;
+        ISnmpChannel? channel = null;
+        try
+        {
+            IAsyncEnumerable<SnmpVariableSample> samples;
+            if (SnmpPaths.Several(fathom, Target) is { } several)
+            {
+                if (several.Count == 0) throw FathomRefusals.Refused($"no target in the config matches '{Target}'", "TargetNotFound", ErrorCategory.ObjectNotFound, Target);
+                samples = monitor = FathomMonitor.Merge(several.OfType<IFathomPollable>().Select(node => node.Watch(plan)));
+            }
+            else if (SnmpPaths.Target(fathom, Target) is IFathomPollable held)
+            {
+                samples = monitor = held.Watch(plan);
+            }
+            else
+            {
+                channel = fathom.Channels.Create(new SnmpTarget { Name = Target, EndPoint = SnmpCmdletBase.ParseAddress(Target), Community = Community });
+                samples = channel.Watch(objects, Interval, PipelineStopToken);
+            }
+
+            if (!string.IsNullOrWhiteSpace(Where)) samples = Admitted(samples, Where);
+            SnmpPipelineStream.Write(this, fathom, samples.GetAsyncEnumerator(PipelineStopToken), First,
+                $"Watching {Target}", "sample(s)", sample => $"{sample.Target}: {sample.Object.Name}", PipelineStopToken);
+        }
+        finally
+        {
+            (monitor as IAsyncDisposable)?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            channel?.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
     }
 
     // A name the config does not declare is the caller's argument, said with the names it does.
@@ -433,6 +514,32 @@ internal static class SnmpPaths
         if (root.Any(node => string.Equals(node.Name, name, StringComparison.OrdinalIgnoreCase))) return root.Targets[name];
         string[] segments = name.Split('/');
         return segments.Length > 1 && root.TryGetValue(segments[0], out FathomEnvironment? environment) ? In(environment, segments.AsSpan(1..^1), segments[^1]) : null;
+    }
+
+    /// <summary>
+    /// The targets a word names together: a scope's by its path (<c>acme</c>, <c>acme/hq</c>), every one for <c>*</c>, and
+    /// with <c>*</c> or <c>?</c> in it the ones whose name matches, beneath the scopes whose names match the steps before it.
+    /// <see langword="null"/> for a word that is one device's name, or no name of the config's at all.
+    /// </summary>
+    /// <param name="fathom">The config.</param>
+    /// <param name="word">The word.</param>
+    public static IReadOnlyList<IFathomTargetNode>? Several(FathomHost fathom, string word)
+    {
+        FathomEnvironments root = fathom.Environments;
+        bool wild = word.AsSpan().ContainsAny('*', '?');                                   // not the shell's own test, which takes [::1] for a set
+        if (word is "*") return [.. root.Targets];
+        if (!wild && root.Any(node => string.Equals(node.Name, word, StringComparison.OrdinalIgnoreCase))) return null;
+        string[] steps = word.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (steps.Length == 0) return null;
+        IEnumerable<IFathomScope> at = [root];
+        foreach (string step in steps[..^1]) at = at.SelectMany(scope => scope.Scopes.Where(each => Like(each.Name, step)));
+        IFathomScope[] parents = [.. at];
+        if (!wild) return parents.SelectMany(scope => scope.Scopes.Where(each => Like(each.Name, steps[^1]))).FirstOrDefault() is { } named ? [.. named.Targets] : null;
+        return [.. parents.SelectMany(scope => scope.Targets.Where(node => Like(node.Name, steps[^1]))).Distinct()];
+
+        static bool Like(string name, string pattern) => pattern.AsSpan().ContainsAny('*', '?')
+            ? System.IO.Enumeration.FileSystemName.MatchesSimpleExpression(pattern, name)
+            : string.Equals(name, pattern, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>The target a row names with where it is: <c>Get-SnmpTarget</c>'s items say their environment and scope.</summary>

@@ -500,7 +500,7 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         Assert.Equal("", error.Trim());
     }
 
-    /// <summary>Identifying a target logs it -- as structured state, which the context redacts -- and its community never reaches stderr.</summary>
+    /// <summary>A host that identifies its targets as it starts logs each -- as structured state, which the context redacts -- and its community never reaches stderr.</summary>
     [Fact]
     public async Task Identify_logs_the_target_with_its_community_erased()
     {
@@ -508,13 +508,15 @@ public sealed class ConfigOptionTests : IAsyncLifetime
         string path = Path.Combine(_folder, "secret.yaml");
         File.WriteAllText(path, $$"""
             Fathom:
+              Identify: { Hops: 1 }
               Environments:
                 acme:
+                  Variables: [ { Objects: [ sysName.0 ], Interval: 00:00:01 } ]
                   Targets:
                     core-1: { Address: "127.0.0.1:{{_device.EndPoint.Port}}", Community: {{Secret}} }
             """);
 
-        (string output, string error) = await RunBinaryUntilAsync(null, null, "identify", "--config", path);
+        (string output, string error) = await RunBinaryUntilAsync("[1020]", "sysName.0 = core-1", "watch", "--config", path);
 
         Assert.Contains("core-1", output, StringComparison.Ordinal);
         Assert.Contains("[1020]", error, StringComparison.Ordinal);                // Identified: the target, logged as structured state

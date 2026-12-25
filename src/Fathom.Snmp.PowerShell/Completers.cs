@@ -111,6 +111,10 @@ public sealed class SnmpTargetCompleter : IArgumentCompleter
             string text = target.Name.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(target.Name)}'" : target.Name;
             yield return new CompletionResult(text, target.Name, CompletionResultType.ParameterValue, $"{SnmpAddress.Describe(target.EndPoint)} — {target.Version}");
         }
+
+        // A scope's path is each of its targets.
+        foreach ((string path, string tooltip) in FathomNameCompleter.Scopes(fathom, null).Where(scope => scope.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+            yield return new CompletionResult(path.Any(char.IsWhiteSpace) ? $"'{CodeGeneration.EscapeSingleQuotedStringContent(path)}'" : path, path, CompletionResultType.ParameterValue, tooltip);
     }
 }
 
@@ -183,7 +187,7 @@ public sealed class FathomNameCompleter : IArgumentCompleter
         => fathom.Options.Sinks.Select(sink => (sink.Key, $"a {sink.Value.Kind} sink"));
 
     // Every scope as a path (`acme`, `acme/hq`, `acme/hq/rack-4`), or beneath an environment already given.
-    private static IEnumerable<(string Name, string Tooltip)> Scopes(FathomHost fathom, string? environment)
+    internal static IEnumerable<(string Name, string Tooltip)> Scopes(FathomHost fathom, string? environment)
     {
         foreach (IFathomScope root in fathom.Environments.Scopes)
         {

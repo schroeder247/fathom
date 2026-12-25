@@ -3,8 +3,8 @@
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
-MIB says of an object, `ports` lists a device's ports, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
-`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links`, `find` and `watch` work over its tree, and
+MIB says of an object, `ports` lists a device's ports, `watch` reads objects over and over, `compare` says what changed, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
+`config init` and `config add` build a config; with one, `identify`, `neighbors`, `links` and `find` work over its tree, and
 `config show` and `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
 
@@ -182,11 +182,64 @@ index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOpe
 2      2        Gi1/0/2  ethernetCsmacd  1500   1000000000  up             down          00:00:00
 ```
 
+`--columns` reads only the columns you name, in your order, which is much faster on a wide table:
+
+```text
+fathom table 127.0.0.1:1161 ifTable --columns ifDescr,ifOperStatus --output table
+```
+
+Output:
+
+```text
+index  ifDescr  ifOperStatus
+1      Gi1/0/1  up
+2      Gi1/0/2  down
+```
+
 A name that is not a table is refused, saying what it is:
 
 ```text
 fathom: 'ifDescr' is not a table: the MIB defines ifDescr as a column
 ```
+
+## watch
+
+`watch` with a device and objects is `Watch-SnmpValue -Target`: it reads them now and at every `--interval` (5 seconds when
+omitted) until Ctrl-C, or until `--first` samples:
+
+```text
+fathom watch 127.0.0.1:1161 ifOperStatus --interval 1s --first 2
+```
+
+Output:
+
+```text
+ifOperStatus.1 = up
+ifOperStatus.2 = down
+```
+
+A device that stops answering is a line saying so, and the watch goes on until it is back. With a config the device is a
+target's name or a scope, and nothing about the objects has to be in the file. `watch` without objects
+[prints what the config polls](#with-a-config).
+
+## compare
+
+`compare` says what differs between two recordings, or between a recording and the device now, so a change can be checked:
+
+```text
+fathom record core-1 --out before.snmprec --config fathom.yaml
+fathom compare before.snmprec core-1 --exclude-counters --config fathom.yaml
+```
+
+Each line is one difference: `~` changed, `+` only in the later side, `-` only in the earlier one:
+
+```text
+~ ifOperStatus.2: up -> down
+```
+
+`--exclude-counters` leaves out the counters, which always differ, and `--subtree ifTable` compares one part. A recording of
+one subtree is compared with that subtree of the device. The exit code is `0` whether or not anything differs. In PowerShell it
+is `Compare-SnmpValue`.
 
 ## set
 
@@ -495,20 +548,21 @@ config does not name is tried as an address. A name two devices share is refused
 the error lists the paths to choose from (`acme/core-1`, `globex/core-1`). A named target is read with the config's words — its community,
 version, user and reach; the options on the command line describe an address.
 
-`identify` asks every target of a scope what it is and which modules it implements:
+`identify` says what every target of a scope is: vendor, model, version, serial number and the modules it implements:
 
 ```text
-fathom identify --config samples/Lab/lab.yaml
+fathom identify --config samples/Lab/lab.yaml --output table
 ```
 
 Output:
 
 ```text
-core-1	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
-core-2	linux (netSnmp)	IF-MIB, IP-MIB, LLDP-MIB
+target  answered  vendor   model  version  serial  modules
+core-1  true      netSnmp  linux                   IF-MIB, IP-MIB, LLDP-MIB
+core-2  true      netSnmp  linux                   IF-MIB, IP-MIB, LLDP-MIB
 ```
 
-A target that did not answer is listed as `did not answer`, and the command exits `6` (`3` when none did).
+The lab has no ENTITY-MIB, so its version and serial number are empty. A target that did not answer is listed as `did not answer`, and the command exits `6` (`3` when none did).
 
 `ports` is a device's ports, each on a line: up, down or disabled and since when, its speed, and the errors and discards
 it has counted. It takes an address, a target or a scope:
@@ -530,7 +584,7 @@ percent of their speed or more. `--over 10s` watches the counters that long and 
 and its errors a second; `--busy` watches for 5 seconds unless `--over` says. As `json`, `jsonl` or `csv` the speeds and rates
 are numbers in bits a second.
 
-`neighbors` is who is on each port, as LLDP hears it — the port, the neighbour, its port and where it is managed:
+`neighbors` is who is on each port, as LLDP hears it, or CDP on a Cisco device that hears no one by LLDP: the port, the neighbour, its port and where it is managed:
 
 ```text
 fathom neighbors core-1 --config samples/Lab/lab.yaml
@@ -573,10 +627,10 @@ port: a phone, or a switch the config does not have, that the machine is behind.
 standard error, because the machine may be there, and a machine that is not found is exit code `1` with how far the search got.
 A Cisco IOS switch is asked in each of its VLANs, with `community@vlan` or the SNMPv3 context `vlan-<n>`.
 
-`watch` runs the config's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
+`watch` without objects runs the config's plane — everything its `Variables:` pull — and prints every sample until Ctrl-C;
 `--watch <name>` prints only what one of its `Watches:` lets through, and a predicate narrows either, in the plane's
 grammar (`fathom watch 'Object.Name == "ifOperStatus"' --config fathom.yaml`). The lab's config pulls nothing,
-so there it says `watch: the configuration pulls nothing; give an environment, scope or target Variables: (the objects to pull)`.
+so there it says so, and how to [read a device's objects instead](#watch).
 
 `template` of a scope writes what the config says of it: a host per target and, per variable pulled there, a Zabbix
 template (`<template-name> - <variable>`) carrying the watches' rules about its items as triggers; each host carries the `{$SNMP_COMMUNITY}` (or v3) macros its
@@ -608,7 +662,7 @@ zabbix_export:
 
 Every command that prints records takes `--output` the same way (all but `template`, which writes a template, and
 `config validate`, which answers with its exit code): `fathom identify --config samples/Lab/lab.yaml --output table`
-aligns the identities under `target  answered  model  vendor  modules`.
+aligns the identities under `target  answered  vendor  model  version  serial  modules`.
 
 ## Record a device, and play it back
 
@@ -705,10 +759,11 @@ fathom: receiving on traps at 127.0.0.1:1162 until Ctrl-C
 ```
 
 The first line is a note on stderr; the notifications are standard output. `--output jsonl` writes each one as an
-object as it arrives — `at`, `source`, `version`, `kind`, `notification`, `uptime` and `payload` — and a community
+object as it arrives — `at`, `source`, `target`, `version`, `kind`, `notification`, `uptime` and `payload` — and a community
 is never written. With a config, `traps` reads the receiver its `Receivers:` declares (name it when there
 are several): its buffer, and the v3 users its `Security:` section declares, as a host's receiver does. A v1 trap
-arrives as RFC 3584 translates it, its agent address and enterprise in the payload.
+arrives as RFC 3584 translates it, its agent address and enterprise in the payload. A notification from the address of one
+of the config's targets starts with that target's name: `core-1 (10.0.0.1:54524) trap linkDown`.
 
 ## Build a config
 
