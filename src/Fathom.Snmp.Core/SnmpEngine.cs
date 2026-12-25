@@ -50,7 +50,7 @@ public sealed class SnmpEngine : IAsyncDisposable
     private readonly FathomRateLimits? _limits;
     private readonly Func<ResiliencePipelineBuilder> _builder;
     private readonly ISaltSource _salt = new CounterSaltSource();
-    private readonly ConcurrentDictionary<SnmpPipelineKey, Lazy<ResilientSnmpExchange>> _pipelines = new();
+    private readonly ConcurrentDictionary<SnmpPipelineDevice, SnmpPipelineInForce> _pipelines = new();
 
     // RFC 5612's example enterprise, as the minted identity's: an engine that needs a real number is given an identity.
     private const uint ExampleEnterprise = 32473;
@@ -122,27 +122,24 @@ public sealed class SnmpEngine : IAsyncDisposable
     }
 
     // The target's pipeline, built once for its words and kept: a second channel to the same target, or the same target
-    // recomposed with the same words, reads the breaker the first one fed. Changed words are a new key, so a reload that
-    // changes them gets a pipeline built from them. Lazy because GetOrAdd may run a value factory twice.
+    // recomposed with the same words, reads the breaker the first one fed. Changed words build a new one in its place, so
+    // a host that reloads for years holds one per device and not one per change; a channel still open on the old one keeps
+    // it until it closes. Kept by device, so putting one in force costs the same however many devices there are: a reload
+    // that reshapes them all does this for each. Lazy because AddOrUpdate may run a value factory twice.
     private ISnmpExchange Resilient(SnmpTarget target, FathomTargetResilience words, ISnmpExchange beneath, IReadOnlyList<FathomResilienceOptions> named, ILogger? logger)
     {
         if (!FathomResilience.Wanted(target, words)) return beneath;
-        var key = new SnmpPipelineKey(beneath, target, words, named);
-        if (_pipelines.TryGetValue(key, out Lazy<ResilientSnmpExchange>? kept)) return kept.Value;
+        var device = new SnmpPipelineDevice(beneath, target);
+        if (_pipelines.TryGetValue(device, out SnmpPipelineInForce? kept) && kept.Says(target.Retries, words, named)) return kept.Exchange.Value;
 
-        ResilientSnmpExchange made = _pipelines.GetOrAdd(key, _ => new Lazy<ResilientSnmpExchange>(() =>
+        var made = new SnmpPipelineInForce(target.Retries, words, named, new Lazy<ResilientSnmpExchange>(() =>
         {
             CircuitBreakerStateProvider? circuit = words.Breaker is null ? null : new CircuitBreakerStateProvider();
             ResiliencePipelineBuilder builder = FathomResilience.Named(_builder(), target);
             if (_time is not null) builder.TimeProvider = _time;
             return new ResilientSnmpExchange(beneath, FathomResilience.For(builder, target, words, logger, _metrics, circuit, _limits, named), circuit);
-        })).Value;
-
-        // A device has one pipeline in force: the ones its earlier words built are let go, so a host that reloads for
-        // years holds one per device and not one per change. A channel still open on an old one keeps it until it closes.
-        foreach (SnmpPipelineKey other in _pipelines.Keys)
-            if (other.SameDevice(key) && !other.Equals(key)) _pipelines.TryRemove(other, out _);
-        return made;
+        }));
+        return _pipelines.AddOrUpdate(device, made, (_, standing) => standing.Says(target.Retries, words, named) ? standing : made).Exchange.Value;
     }
 
     /// <inheritdoc/>
@@ -154,30 +151,30 @@ public sealed class SnmpEngine : IAsyncDisposable
         _pipelines.Clear();
     }
 
-    // What a pipeline is built from: the sockets beneath it, the retransmit count and the resilience words, and nothing else of the
-    // target's, so a target that learns its identity or gains a tag keeps its breaker. The named pipelines compare by
-    // reference: the factory above hands on the same ones for as long as their words are the same.
-    private readonly struct SnmpPipelineKey(ISnmpExchange exchange, SnmpTarget target, FathomTargetResilience words, IReadOnlyList<FathomResilienceOptions> named) : IEquatable<SnmpPipelineKey>
+    // What a pipeline is to: the device, over the sockets beneath it, and nothing else of the target's, so a target that
+    // learns its identity or gains a tag keeps its breaker.
+    private readonly struct SnmpPipelineDevice(ISnmpExchange exchange, SnmpTarget target) : IEquatable<SnmpPipelineDevice>
     {
         private readonly ISnmpExchange _exchange = exchange;
         private readonly string _name = target.Name;
         private readonly IPEndPoint _endPoint = target.ResolvedEndPoint;
-        private readonly (int, FathomTargetResilience) _words = (target.Retries, words);
-        private readonly IReadOnlyList<FathomResilienceOptions> _named = named;
 
-        /// <summary>Whether <paramref name="other"/> is a pipeline to the same device over the same sockets, whatever its words.</summary>
-        public bool SameDevice(SnmpPipelineKey other)
+        public bool Equals(SnmpPipelineDevice other)
             => ReferenceEquals(_exchange, other._exchange) && string.Equals(_name, other._name, StringComparison.Ordinal) && _endPoint.Equals(other._endPoint);
 
-        public bool Equals(SnmpPipelineKey other)
-            => ReferenceEquals(_exchange, other._exchange)
-               && string.Equals(_name, other._name, StringComparison.Ordinal)
-               && _endPoint.Equals(other._endPoint)
-               && _words.Equals(other._words)
-               && _named.SequenceEqual(other._named, ReferenceEqualityComparer.Instance);
+        public override bool Equals(object? obj) => obj is SnmpPipelineDevice other && Equals(other);
 
-        public override bool Equals(object? obj) => obj is SnmpPipelineKey other && Equals(other);
+        public override int GetHashCode()
+            => HashCode.Combine(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_exchange), StringComparer.Ordinal.GetHashCode(_name), _endPoint);
+    }
 
-        public override int GetHashCode() => HashCode.Combine(_exchange, StringComparer.Ordinal.GetHashCode(_name), _endPoint, _words, _named.Count);
+    // The pipeline a device has in force, and the words it was built from: the retransmit count, the resilience words and the
+    // named pipelines. Those compare by reference: the factory above hands on the same ones for as long as their words are the same.
+    private sealed class SnmpPipelineInForce(int retries, FathomTargetResilience words, IReadOnlyList<FathomResilienceOptions> named, Lazy<ResilientSnmpExchange> exchange)
+    {
+        public Lazy<ResilientSnmpExchange> Exchange { get; } = exchange;
+
+        public bool Says(int otherRetries, FathomTargetResilience otherWords, IReadOnlyList<FathomResilienceOptions> otherNamed)
+            => retries == otherRetries && words.Equals(otherWords) && named.SequenceEqual(otherNamed, ReferenceEqualityComparer.Instance);
     }
 }
