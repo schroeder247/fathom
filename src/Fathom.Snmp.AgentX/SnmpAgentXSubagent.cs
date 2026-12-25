@@ -35,19 +35,20 @@ namespace Fathom;
 /// </remarks>
 public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSender
 {
-    private readonly SnmpAgentXSubagentOptions _options;
-    private readonly EndPoint _master;
-    private readonly string _described;
-    private readonly IReadOnlyList<Oid> _subtrees;
-    private readonly Oid _objectId;
+    // What the options say, resolved once and replaced whole when the config changes them (Follow): the session in
+    // progress is ended, and the next one is opened from the words then in force.
+    private sealed record Words(SnmpAgentXSubagentOptions Options, EndPoint Master, string Described, IReadOnlyList<Oid> Subtrees, Oid ObjectId, string Text);
+
+    private Words _words;
+    private CancellationTokenSource? _alive;
     private readonly ILogger _logger;
-    private readonly AgentXAgentResponder _responder;
+    private AgentXAgentResponder _responder;
     private readonly SnmpMessage _template = new() { Version = SnmpVersion.V2c, Community = "agentx", Pdu = new Pdu { Type = PduType.GetRequest } };
     private readonly AgentXTelemetry _telemetry;
     private Session? _session;
 
     // What the master has, while it has it: the connection, the session it assigned, and what it accepted.
-    private sealed record Session(AgentXConnection Connection, uint Id, IReadOnlyList<Oid> Registered);
+    private sealed record Session(AgentXConnection Connection, uint Id, IReadOnlyList<Oid> Registered, Words From);
 
     /// <summary>A subagent serving <paramref name="agent"/> into the master <paramref name="options"/> names.</summary>
     /// <param name="name">What to call it, in its log and its description.</param>
@@ -65,19 +66,52 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         ArgumentNullException.ThrowIfNull(agent);
         ArgumentNullException.ThrowIfNull(options);
         Name = name;
-        _options = options;
         Time = timeProvider ?? TimeProvider.System;
         _logger = (loggerFactory ?? NullLoggerFactory.Instance).CreateLogger(AgentXLog.SubagentCategory(name));
-        _master = AgentXEndpoint.Parse(options.Master ?? AgentXEndpoint.Default);
-        _described = AgentXEndpoint.Describe(_master);
-        mib ??= SnmpMib.Default;
-        _subtrees = options.Subtrees.Count > 0
+        _words = Read(name, options, mib ?? SnmpMib.Default);
+        _responder = new AgentXAgentResponder(agent);
+        _telemetry = AgentXTelemetry.Of(meterFactory);
+    }
+
+    private Words Said => Volatile.Read(ref _words);
+
+    private static Words Read(string name, SnmpAgentXSubagentOptions options, SnmpMib mib)
+    {
+        EndPoint master = AgentXEndpoint.Parse(options.Master ?? AgentXEndpoint.Default);
+        IReadOnlyList<Oid> subtrees = options.Subtrees.Count > 0
             ? [.. options.Subtrees.Select(subtree => Resolve(mib, subtree, $"Fathom:AgentX:Subagents:{name}:Subtrees"))]
             : throw new ArgumentException($"subagent '{name}' registers no subtree, and would serve nothing: name one at Fathom:AgentX:Subagents:{name}:Subtrees", nameof(options));
-        _objectId = options.ObjectId is { Length: > 0 } id ? Resolve(mib, id, $"Fathom:AgentX:Subagents:{name}:ObjectId") : default;
-        _responder = new AgentXAgentResponder(agent);
-        Target = new SnmpTarget { EndPoint = _master, Name = $"agentx:{name}" };
-        _telemetry = AgentXTelemetry.Of(meterFactory);
+        Oid objectId = options.ObjectId is { Length: > 0 } id ? Resolve(mib, id, $"Fathom:AgentX:Subagents:{name}:ObjectId") : default;
+        string text = string.Join('\n', options.Master, string.Join(',', options.Subtrees), options.Priority, options.Context, options.Serves, options.Description,
+            options.ObjectId, options.Timeout, options.PingInterval, options.MaxReconnectDelay);
+        return new Words(options, master, AgentXEndpoint.Describe(master), subtrees, objectId, text);
+    }
+
+    /// <summary>
+    /// Take the words the config now says. The same words change nothing; changed ones end the session in progress,
+    /// and the next is opened from them: at the master they name, registering the subtrees they name.
+    /// </summary>
+    /// <param name="options">The subagent's options as they stand.</param>
+    /// <param name="mib">The MIB its names resolve against; the built-in one when <see langword="null"/>.</param>
+    /// <param name="serves">Makes the agent the changed words say it serves from; the agent in use stays when <see langword="null"/>.</param>
+    /// <returns>Whether the words changed.</returns>
+    /// <exception cref="ArgumentException">The words name no subtree, or a name the MIB does not know; the words in force stay in force.</exception>
+    internal bool Follow(SnmpAgentXSubagentOptions options, SnmpMib? mib = null, Func<ISnmpAgent>? serves = null)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        Words was = Said, next = Read(Name, options, mib ?? SnmpMib.Default);
+        if (next.Text == was.Text) return false;
+        if (serves is not null && next.Options.Serves != was.Options.Serves) _responder = new AgentXAgentResponder(serves());
+        Volatile.Write(ref _words, next);
+        try
+        {
+            Volatile.Read(ref _alive)?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+            // The session ended by itself as the words changed: the next one reads them.
+        }
+        return true;
     }
 
     internal static Oid Resolve(SnmpMib mib, string name, string where)
@@ -89,7 +123,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     public string Name { get; }
 
     /// <summary>The master, as the destination its notifications go to.</summary>
-    public SnmpTarget Target { get; }
+    public SnmpTarget Target => new() { EndPoint = Said.Master, Name = $"agentx:{Name}" };
 
     /// <summary>The session the master assigned it; <see langword="null"/> while it has none.</summary>
     public uint? SessionId => Volatile.Read(ref _session)?.Id;
@@ -107,10 +141,10 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     internal ResiliencePipelineBuilder? Resilience { get; init; }
 
     /// <summary>The subtrees it registers, as its options named them.</summary>
-    internal IReadOnlyList<Oid> Subtrees => _subtrees;
+    internal IReadOnlyList<Oid> Subtrees => Said.Subtrees;
 
     /// <summary>The master's address, as the endpoint grammar spells it.</summary>
-    internal string MasterAddress => _described;
+    internal string MasterAddress => Said.Described;
 
     // How long the master has to answer what this side asks of it: an Open, a Register, a Ping, a Notify.
     private static readonly TimeSpan Answering = TimeSpan.FromSeconds(5);
@@ -135,10 +169,10 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 BackoffType = DelayBackoffType.Exponential,
                 UseJitter = true,
                 Delay = TimeSpan.FromSeconds(1),
-                MaxDelay = _options.MaxReconnectDelay > TimeSpan.Zero ? _options.MaxReconnectDelay : TimeSpan.FromMinutes(1),
+                MaxDelay = Said.Options.MaxReconnectDelay > TimeSpan.Zero ? Said.Options.MaxReconnectDelay : TimeSpan.FromMinutes(1),
                 OnRetry = arguments =>
                 {
-                    _logger.SubagentDisconnected(arguments.Outcome.Exception, Name, _described, arguments.RetryDelay);
+                    _logger.SubagentDisconnected(arguments.Outcome.Exception, Name, Said.Described, arguments.RetryDelay);
                     return default;
                 },
             })
@@ -152,6 +186,8 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             {
                 (Session session, Task serving) = await reconnecting.ExecuteAsync(ConnectAsync, stoppingToken).ConfigureAwait(false);
                 using var alive = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                Volatile.Write(ref _alive, alive);
+                if (!ReferenceEquals(session.From, Said)) await alive.CancelAsync().ConfigureAwait(false);   // the words changed while it opened
                 Task pinging = KeepAliveAsync(session, alive.Token);
                 try
                 {
@@ -160,6 +196,9 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 }
                 finally
                 {
+                    Volatile.Write(ref _alive, null);
+                    // Ended by changed words, not by the master or the host: the master is told, as a stop tells it.
+                    if (alive.IsCancellationRequested && !stoppingToken.IsCancellationRequested) await CloseAsync(session, stoppingToken).ConfigureAwait(false);
                     Volatile.Write(ref _session, null);
                     await alive.CancelAsync().ConfigureAwait(false);
                     await session.Connection.DisposeAsync().ConfigureAwait(false);
@@ -178,18 +217,20 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// <param name="cancellationToken">Abandons the graceful part of the stop.</param>
     public override async Task StopAsync(CancellationToken cancellationToken)
     {
-        if (Volatile.Read(ref _session) is { } session)
-        {
-            try
-            {
-                await session.Connection.SendAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
-            {
-                // A master that cannot be told is gone already.
-            }
-        }
+        if (Volatile.Read(ref _session) is { } session) await CloseAsync(session, cancellationToken).ConfigureAwait(false);
         await base.StopAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask CloseAsync(Session session, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await session.Connection.SendAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        {
+            // A master that cannot be told is gone already.
+        }
     }
 
     private static AgentXHeader Header(Session session, AgentXPduType type)
@@ -199,8 +240,10 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the connection is handed to the session returned, which the session loop disposes; a failure disposes it here")]
     private async ValueTask<(Session, Task)> ConnectAsync(CancellationToken cancellationToken)
     {
-        Socket socket = await AgentXEndpoint.ConnectAsync(_master, cancellationToken).ConfigureAwait(false);
-        var connection = new AgentXConnection(new NetworkStream(socket, ownsSocket: true), _described);
+        // One session is opened from one saying of the words: a change while it opens ends it once it is open.
+        Words said = Said;
+        Socket socket = await AgentXEndpoint.ConnectAsync(said.Master, cancellationToken).ConfigureAwait(false);
+        var connection = new AgentXConnection(new NetworkStream(socket, ownsSocket: true), said.Described);
         Task serving = Task.CompletedTask;
         try
         {
@@ -209,34 +252,34 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
 
             var open = new AgentXOpen(
                 new AgentXHeader(AgentXPduType.Open, AgentXFlags.NetworkByteOrder, 0, 0, connection.NextPacketId()),
-                (byte)Math.Clamp((int)Math.Round((_options.Timeout ?? TimeSpan.Zero).TotalSeconds), 0, byte.MaxValue),
-                _objectId,
-                _options.Description ?? $"Fathom subagent '{Name}'");
+                (byte)Math.Clamp((int)Math.Round((said.Options.Timeout ?? TimeSpan.Zero).TotalSeconds), 0, byte.MaxValue),
+                said.ObjectId,
+                said.Options.Description ?? $"Fathom subagent '{Name}'");
             AgentXResponse answer = await connection.OpenAsync(open, Answering, Time, cancellationToken).ConfigureAwait(false);
             if (!answer.Succeeded)
             {
                 string refusal = Refusal(answer.Error);
-                _logger.SubagentOpenRefused(Name, _described, refusal);
-                throw new IOException($"the master at {_described} refused the session: {refusal}");
+                _logger.SubagentOpenRefused(Name, said.Described, refusal);
+                throw new IOException($"the master at {said.Described} refused the session: {refusal}");
             }
             uint id = answer.Header.SessionId;
             Volatile.Write(ref assigned.Value, id);
 
-            var registered = new List<Oid>(_subtrees.Count);
-            var session = new Session(connection, id, registered);
-            foreach (Oid subtree in _subtrees)
+            var registered = new List<Oid>(said.Subtrees.Count);
+            var session = new Session(connection, id, registered, said);
+            foreach (Oid subtree in said.Subtrees)
             {
-                var register = new AgentXRegister(Header(session, AgentXPduType.Register), 0, (byte)Math.Clamp(_options.Priority, 1, byte.MaxValue), 0, subtree, 0)
+                var register = new AgentXRegister(Header(session, AgentXPduType.Register), 0, (byte)Math.Clamp(said.Options.Priority, 1, byte.MaxValue), 0, subtree, 0)
                 {
-                    Context = _options.Context is { Length: > 0 } context ? context : null,
+                    Context = said.Options.Context is { Length: > 0 } context ? context : null,
                 };
                 AgentXResponse registering = await connection.RequestAsync(register, Answering, Time, cancellationToken).ConfigureAwait(false);
                 if (registering.Succeeded) registered.Add(subtree);
-                else _logger.SubagentRefused(Name, subtree.ToString(), _options.Context ?? string.Empty, _options.Priority, Refusal(registering.Error));
+                else _logger.SubagentRefused(Name, subtree.ToString(), said.Options.Context ?? string.Empty, said.Options.Priority, Refusal(registering.Error));
             }
             Volatile.Write(ref _session, session);
             _telemetry.Opened(Name);
-            _logger.SubagentOpened(Name, id, _described, registered.Count, _subtrees.Count);
+            _logger.SubagentOpened(Name, id, said.Described, registered.Count, said.Subtrees.Count);
             return (session, serving);
         }
         catch
@@ -334,17 +377,17 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// <summary>Ping the master every interval (§7.1.11); a Ping that goes unanswered ends the session, and the loop reconnects.</summary>
     private async Task KeepAliveAsync(Session session, CancellationToken cancellationToken)
     {
-        if (_options.PingInterval <= TimeSpan.Zero)
+        if (Said.Options.PingInterval <= TimeSpan.Zero)
         {
             await Task.Delay(Timeout.InfiniteTimeSpan, Time, cancellationToken).ConfigureAwait(false);
             return;
         }
-        using var ticks = new PeriodicTimer(_options.PingInterval, Time);
+        using var ticks = new PeriodicTimer(Said.Options.PingInterval, Time);
         try
         {
             while (await ticks.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                var ping = new AgentXBare(Header(session, AgentXPduType.Ping)) { Context = _options.Context is { Length: > 0 } context ? context : null };
+                var ping = new AgentXBare(Header(session, AgentXPduType.Ping)) { Context = Said.Options.Context is { Length: > 0 } context ? context : null };
                 AgentXResponse pong = await session.Connection.RequestAsync(ping, Answering, Time, cancellationToken).ConfigureAwait(false);
                 if (pong.Error == (ushort)AgentXError.NotOpen) return;                    // the master no longer knows the session
             }
@@ -352,7 +395,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         catch (Exception unanswered) when (unanswered is TimeoutException && !cancellationToken.IsCancellationRequested)
         {
             // The master is connected and silent: the session is over, and the loop reconnects (and says so).
-            _logger.SubagentDisconnected(unanswered, Name, _described, TimeSpan.Zero);
+            _logger.SubagentDisconnected(unanswered, Name, Said.Described, TimeSpan.Zero);
         }
         catch (Exception ended) when (ended is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
         {
@@ -379,7 +422,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             varbinds.Add(new Varbind(SnmpAgentXMaster.SysUpTime0, SnmpValue.TimeTicks(unchecked((uint)(notification.Uptime.Ticks / TimeSpan.TicksPerMillisecond / 10)))));
         varbinds.Add(new Varbind(SnmpAgentXMaster.SnmpTrapOid0, SnmpValue.ObjectIdentifier(notification.TrapOid)));
         varbinds.AddRange(notification.Varbinds);
-        var notify = new AgentXVarbinds(Header(session, AgentXPduType.Notify), varbinds) { Context = _options.Context is { Length: > 0 } context ? context : null };
+        var notify = new AgentXVarbinds(Header(session, AgentXPduType.Notify), varbinds) { Context = Said.Options.Context is { Length: > 0 } context ? context : null };
         try
         {
             AgentXResponse answer = await session.Connection.RequestAsync(notify, Answering, Time, cancellationToken).ConfigureAwait(false);

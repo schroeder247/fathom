@@ -57,6 +57,7 @@
     <PackageVersion Include="System.IO.Hashing" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Numerics.Tensors" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="$(FathomRuntimeFamily)" />
+    <PackageVersion Include="System.Security.Cryptography.ProtectedData" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Security.Cryptography.Xml" Version="$(FathomRuntimeFamily)" />
     <PackageVersion Include="System.Threading.RateLimiting" Version="$(FathomRuntimeFamily)" />
   </ItemGroup>

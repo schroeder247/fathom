@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Secrets in the operating system's own store.** `Fathom.Snmp.Secrets.System` adds the secret store kinds `dpapi` (Windows),
+  `keychain` (macOS) and `secret-service` (Linux) with `AddFathomSystemSecrets()`; the command line and the module have them.
+  `fathom secret init`, `set`, `list` and `remove`, and `Set-`, `Get-` and `Remove-FathomSecret`, write them: a secret is asked for
+  or piped in, never taken on the command line and never printed. In C#: `FathomSecretVault`, `FathomSecretReference`.
+
 - **A quick look, without writing a config first.** `fathom watch sw-1 ifOperStatus --interval 5s` and
   `Watch-SnmpValue -Target sw-1 ifOperStatus -Interval 5s` read a device, a scope or an address over and over.
   `fathom table --columns` and `Get-SnmpTable -Column` read only the columns named. In C#: `device.Watch(objects, every)` and
@@ -736,6 +741,16 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A reload that changes every device costs the same for each, however many there are.** Every device whose retries, breaker or
   other resilience words changed looked through every other device's pipeline for its own old one, so the reload cost the
   square of the devices: at 4,000 it took 800 MB of memory traffic for that alone. It is now one lookup.
+
+- **AgentX follows the config.** `Fathom:AgentX` was read once, when the host first needed it. It is followed now
+  through the section's own `IOptionsMonitor`, as every other part follows the config: a subagent the config stops naming
+  is stopped, one it starts naming is started, and one whose words changed (master, subtrees, priority, context,
+  description, what it serves) closes its session and opens the next from them, staying the same `SnmpAgentXSubagent`.
+  The master takes its limits and timeouts from the next connection or session, opens an address its `Listen` starts
+  naming and closes one it stops naming with the sessions it has left open, and forwards notifications to the targets
+  now named (event 1820). Words that cannot be taken, such as an address already in use, leave that part as it was
+  (1821). Not followed: a master added to or removed from a running host, and a change of the agent it extends, which
+  are built into the agent when it is composed.
 
 - **The socket settings follow the config.** `Exchange` (how many sockets, what they bind, their buffers), on the host
   and on an environment, was read once when the sockets were opened, so a change waited for a restart while everything

@@ -97,10 +97,11 @@ internal sealed class CliReach : IAsyncDisposable
     }
 
     // config show shows a reference and never what it refers to, and config validate asks no store unless it is told to:
-    // a build that checks a file has no way into the vault it names, nor need this command know the vault's kind.
+    // a build that checks a file has no way into the vault it names, nor need this command know the vault's kind. fathom
+    // secret is for a config whose secrets are not all there yet.
     private static bool Unread(CliSyntax syntax, ParseResult parse)
         => parse.CommandResult.Command.Options is var options
-            && (options.Contains(syntax.ShowTarget) || (options.Contains(syntax.Resolve) && !parse.GetValue(syntax.Resolve)));
+            && (syntax.Secret.Subcommands.Contains(parse.CommandResult.Command) || options.Contains(syntax.ShowTarget) || (options.Contains(syntax.Resolve) && !parse.GetValue(syntax.Resolve)));
 
     /// <inheritdoc/>
     public async ValueTask DisposeAsync()
@@ -139,6 +140,8 @@ internal sealed class CliReach : IAsyncDisposable
     {
         // A config's MIB text compiles into the user's cache at start, as in the shell (Mibs:Compile).
         services.AddSnmpMibCompiler();
+        // The operating system's own store is a place a config's secrets may be: fathom secret writes it.
+        services.AddFathomSystemSecrets();
         // The corpus is the host's own -- the embedded set and the config's Mibs: text -- and after it, as
         // code is folded after files, what fathom mib import compiled and then what --mibs names: the nearest last.
         services.AddSnmpMib(corpus => Named(Imported(corpus), mibs, log));

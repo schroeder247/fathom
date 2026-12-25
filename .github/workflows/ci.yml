@@ -43,6 +43,11 @@ jobs:
           dotnet-version: '10.0.x'
           global-json-file: global.json
 
+      # The secret-service kind is tested against a real one, on a session bus of its own; a runner has none by itself.
+      - name: Install a Secret Service (Linux)
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update && sudo apt-get install -y dbus gnome-keyring libsecret-1-0
+
       - name: Restore
         run: dotnet restore Fathom.slnx
 

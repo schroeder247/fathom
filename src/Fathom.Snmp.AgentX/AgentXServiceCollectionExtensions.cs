@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Concurrent;
 using System.Diagnostics.Metrics;
 using Fathom.Snmp;
 using Microsoft.Extensions.Configuration;
@@ -182,29 +183,130 @@ internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfig> fath
 internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisposable, IAsyncDisposable
 {
     private readonly IServiceProvider _provider;
-    private readonly SnmpAgentXOptions _options;
-    private readonly Dictionary<string, SnmpAgentXSubagent> _subagents = new(StringComparer.OrdinalIgnoreCase);
+    // What Fathom:AgentX says now: followed through the section's own IOptionsMonitor, as every part follows the
+    // config, so a change reaches the master and the subagents already running (Follow).
+    private SnmpAgentXOptions _options;
+    private readonly ConcurrentDictionary<string, SnmpAgentXSubagent> _subagents = new(StringComparer.OrdinalIgnoreCase);
     private readonly ILoggerFactory? _loggers;
+    private readonly ILogger _logger;
+    private readonly TimeProvider? _time;
+    private readonly IMeterFactory? _meters;
+    private readonly IDisposable? _following;
+    private readonly Lock _gate = new();
+    private bool _started;
     private CancellationTokenSource? _forwarding;
     private Task _forwarded = Task.CompletedTask;
 
-    public AgentXRuntime(IServiceProvider provider, IOptions<SnmpAgentXOptions> options, ILoggerFactory? loggers = null, TimeProvider? time = null, IMeterFactory? meters = null)
+    public AgentXRuntime(IServiceProvider provider, IOptionsMonitor<SnmpAgentXOptions> options, ILoggerFactory? loggers = null, TimeProvider? time = null, IMeterFactory? meters = null)
     {
         _provider = provider;
-        _options = options.Value;
+        _options = options.CurrentValue;
         _loggers = loggers;
+        _logger = (loggers ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(AgentXLog.MasterCategory);
+        _time = time;
+        _meters = meters;
         if (_options.Master is { } master) Master = new SnmpAgentXMaster(master, time, loggers, meters);
+        foreach ((string name, SnmpAgentXSubagentOptions subagent) in _options.Subagents) _subagents[name] = Make(name, subagent);
+        _following = options.OnChange(Follow);
+    }
 
-        SnmpMib mib = provider.GetService<SnmpMib>() ?? SnmpMib.Default;
-        foreach ((string name, SnmpAgentXSubagentOptions subagent) in _options.Subagents)
+    private SnmpMib Mib => _provider.GetService<SnmpMib>() ?? SnmpMib.Default;
+
+    private ISnmpAgent Serving(SnmpAgentXSubagentOptions subagent)
+        => subagent.Agent?.Invoke(_provider) ?? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(subagent.Serves!), Mib));
+
+    private SnmpAgentXSubagent Make(string name, SnmpAgentXSubagentOptions subagent)
+        => new(name, Serving(subagent), subagent, Mib, _time, _loggers, _meters) { Resilience = _provider.GetService<Polly.ResiliencePipelineBuilder>() };
+
+    /// <summary>
+    /// What the changed config says, taken by what is running: a subagent it stops naming is stopped, one it starts
+    /// naming is started, one whose words changed opens its next session from them; the master takes its limits,
+    /// timeouts and addresses. Words that cannot be taken leave what they would have changed as it was, and say so.
+    /// </summary>
+    private void Follow(SnmpAgentXOptions next)
+    {
+        var stopped = new List<SnmpAgentXSubagent>();
+        var starting = new List<SnmpAgentXSubagent>();
+        bool forward;
+        lock (_gate)
         {
-            ISnmpAgent agent = subagent.Agent?.Invoke(provider)
-                ?? new SnmpAgent(SnmpVariableSet.FromJson(File.ReadAllText(subagent.Serves!), mib));
-            _subagents[name] = new SnmpAgentXSubagent(name, agent, subagent, mib, time, loggers, meters)
+            SnmpAgentXOptions was = _options;
+            foreach ((string name, SnmpAgentXSubagent subagent) in _subagents)
+                if (!next.Subagents.ContainsKey(name) && _subagents.TryRemove(name, out _))
+                {
+                    stopped.Add(subagent);
+                    _logger.Followed(name, "is a subagent no longer declared, and is stopped");
+                }
+
+            foreach ((string name, SnmpAgentXSubagentOptions declared) in next.Subagents)
             {
-                Resilience = provider.GetService<Polly.ResiliencePipelineBuilder>(),
-            };
+                try
+                {
+                    if (_subagents.TryGetValue(name, out SnmpAgentXSubagent? running))
+                    {
+                        if (running.Follow(declared, Mib, () => Serving(declared))) _logger.Followed(name, "is a subagent whose words changed, and opens its next session from them");
+                    }
+                    else
+                    {
+                        SnmpAgentXSubagent made = _subagents[name] = Make(name, declared);
+                        if (_started) starting.Add(made);
+                        _logger.Followed(name, "is a subagent newly declared, and is started");
+                    }
+                }
+                catch (Exception refused) when (refused is ArgumentException or FormatException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+                {
+                    _logger.NotFollowed(refused, name, refused.Message);
+                }
+            }
+
+            if (Master is { } master && next.Master is { } words)
+            {
+                try
+                {
+                    if (!master.Follow(words))
+                        _logger.NotFollowed(null, "the master's Agent", "the master extends the agent it was composed into; naming another holds from the next start");
+                    else if (Words(words) != Words(was.Master)) _logger.Followed("the master", "took its changed words");
+                }
+                catch (Exception refused) when (refused is FormatException or IOException or System.Net.Sockets.SocketException or UnauthorizedAccessException)
+                {
+                    _logger.NotFollowed(refused, "the master", refused.Message);
+                }
+            }
+            else if ((Master is null) != (next.Master is null))
+            {
+                _logger.NotFollowed(null, "the master", next.Master is null
+                    ? "a master is built into the agent it extends when that agent is composed; it serves until the next start"
+                    : "a master is built into the agent it extends when that agent is composed; it is added at the next start");
+            }
+
+            forward = _started && Master is not null && next.Master is not null && !(was.Master?.NotificationTargets ?? []).SequenceEqual(next.Master.NotificationTargets, StringComparer.OrdinalIgnoreCase);
+            _options = next;
         }
+
+        foreach (SnmpAgentXSubagent subagent in stopped)
+        {
+            subagent.StopAsync(CancellationToken.None).GetAwaiter().GetResult();
+            subagent.Dispose();
+        }
+
+        foreach (SnmpAgentXSubagent subagent in starting) subagent.StartAsync(CancellationToken.None).GetAwaiter().GetResult();
+        if (forward) Forward(next.Master!);
+    }
+
+    private static string Words(SnmpAgentXMasterOptions? master) => master is null ? string.Empty : string.Join('\n',
+        string.Join(',', master.Listen), master.Timeout, master.SocketPermissions, master.MaxConnections, master.OpenTimeout, master.MaxSessionsPerConnection,
+        master.MaxRegistrationsPerSession, string.Join(',', master.NotificationTargets));
+
+    // The managers the master forwards notifications to, as the words now name them: the reader before is ended first.
+    private void Forward(SnmpAgentXMasterOptions master)
+    {
+        CancellationTokenSource? before = _forwarding;
+        _forwarding = null;
+        before?.Cancel();
+        before?.Dispose();
+        if (master.NotificationTargets.Count == 0 || Master is null) return;
+        _forwarding = new CancellationTokenSource();
+        _forwarded = ForwardAsync(Master, [.. master.NotificationTargets], _forwarding.Token);
     }
 
     public SnmpAgentXMaster? Master { get; }
@@ -215,7 +317,7 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
     public SnmpAgentXSubagent Subagent(string name)
         => _subagents.TryGetValue(name, out SnmpAgentXSubagent? subagent)
             ? subagent
-            : throw new InvalidOperationException(_subagents.Count == 0
+            : throw new InvalidOperationException(_subagents.IsEmpty
                 ? $"no AgentX subagent is named '{name}'; none are declared"
                 : $"no AgentX subagent is named '{name}'; the subagents are {string.Join(", ", _subagents.Keys.Order())}");
 
@@ -223,33 +325,40 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
-        if (Master is { } master)
+        SnmpAgentXSubagent[] subagents;
+        lock (_gate)
         {
-            if (_options.Master!.NotificationTargets.Count > 0)
-            {
-                _forwarding = new CancellationTokenSource();
-                _forwarded = ForwardAsync(master, _forwarding.Token);
-            }
-            await master.StartAsync(cancellationToken).ConfigureAwait(false);
+            _started = true;
+            subagents = [.. _subagents.Values];
+            if (Master is not null && _options.Master is { } words) Forward(words);
         }
-        foreach (SnmpAgentXSubagent subagent in _subagents.Values) await subagent.StartAsync(cancellationToken).ConfigureAwait(false);
+
+        if (Master is { } master) await master.StartAsync(cancellationToken).ConfigureAwait(false);
+        foreach (SnmpAgentXSubagent subagent in subagents) await subagent.StartAsync(cancellationToken).ConfigureAwait(false);
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        foreach (SnmpAgentXSubagent subagent in _subagents.Values) await subagent.StopAsync(cancellationToken).ConfigureAwait(false);
+        SnmpAgentXSubagent[] subagents;
+        lock (_gate)
+        {
+            _started = false;
+            subagents = [.. _subagents.Values];
+        }
+
+        foreach (SnmpAgentXSubagent subagent in subagents) await subagent.StopAsync(cancellationToken).ConfigureAwait(false);
         if (Master is { } master) await master.StopAsync(cancellationToken).ConfigureAwait(false);
         if (_forwarding is not null) await _forwarding.CancelAsync().ConfigureAwait(false);
         await _forwarded.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 
     /// <summary>Every notification a subagent sends, on to each manager the master names — net-snmp's trap2sink.</summary>
-    private async Task ForwardAsync(SnmpAgentXMaster master, CancellationToken cancellationToken)
+    private async Task ForwardAsync(SnmpAgentXMaster master, string[] named, CancellationToken cancellationToken)
     {
         ISnmpChannelFactory channels = _provider.GetRequiredService<ISnmpChannelFactory>();
         ISnmpNotificationSenderFactory senders = _provider.GetRequiredService<ISnmpNotificationSenderFactory>();
         ILogger logger = (_loggers ?? Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance).CreateLogger(AgentXLog.MasterCategory);
-        ISnmpNotificationSender[] targets = [.. _options.Master!.NotificationTargets.Select(name => senders.Create(channels.Create(name).Target))];
+        ISnmpNotificationSender[] targets = [.. named.Select(name => senders.Create(channels.Create(name).Target))];
         await foreach (SnmpNotification notification in master.ReadNotificationsAsync(cancellationToken).ConfigureAwait(false))
         {
             foreach (ISnmpNotificationSender target in targets)
@@ -268,6 +377,7 @@ internal sealed class AgentXRuntime : IHostedService, ISnmpAgentExtension, IDisp
 
     public void Dispose()
     {
+        _following?.Dispose();
         foreach (SnmpAgentXSubagent subagent in _subagents.Values) subagent.Dispose();
         Master?.Dispose();
         _forwarding?.Dispose();

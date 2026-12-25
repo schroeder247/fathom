@@ -105,6 +105,8 @@ internal static class CliExit
         UnauthorizedAccessException => $"{failure.Message} This account may not: run elevated (sudo, or an elevated prompt), or choose a path it may write.",
         SocketException { SocketErrorCode: SocketError.AddressAlreadyInUse } => $"{failure.Message}: another program holds that address and port; choose another port.",
         SocketException { SocketErrorCode: SocketError.AccessDenied } => $"{failure.Message}: ports below 1024 need elevation; choose a higher port, or run elevated.",
+        // Which parameter it was is for whoever called the library; here it was a word of the command, or what was typed.
+        ArgumentException { ParamName: { } parameter } => failure.Message.Replace($" (Parameter '{parameter}')", string.Empty, StringComparison.Ordinal),
         _ => failure.Message,
     };
 }
