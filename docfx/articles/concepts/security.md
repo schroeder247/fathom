@@ -1,16 +1,16 @@
 # Security
 
-SNMP has three versions with two security models, an access-control model that sits above both, and an
-identity an agent must keep across restarts. This page explains the concepts; the code lives in
-[Use SNMPv3](../how-to/snmpv3.md), [Control access](../how-to/access-control.md) and
+Fathom supports community-based v1 and v2c and two models for v3, USM and TSM.
+Access control determines what each principal may do. The code lives in [Use SNMPv3](../how-to/snmpv3.md), [Control access](../how-to/access-control.md) and
 [Manage credentials at scale](../how-to/credentials-at-scale.md).
 
 ## Where this sits
 
 ```mermaid
 flowchart LR
-    T["SnmpTarget: Community or UsmUser"] -->|"v1/v2c · v3 USM"| A["ISnmpAgent"]
+    T["Target credentials or transport certificates"] -->|"v1/v2c · v3 USM · v3 TSM"| A["ISnmpAgent"]
     ID["SnmpEngineIdentity · UsmEngine"] -->|"new UdpSnmpListener(agent, usm:)"| A
+    TLS["SnmpTlsCertificateMap · TlsSnmpListener"] -->|"TSM (model 4)"| A
     V["Vacm"] -->|"WithVacm · AddSnmpAgent"| A
     SEC["ProtectedSecret · [Secret]"] -->|"seals"| T
 ```
@@ -20,18 +20,17 @@ Security wraps rungs 2, 3 and 10 of [The components](components.md#10-isnmpliste
 ## Communities (v1 and v2c)
 
 A **community** is a shared string sent in the clear on every message; it is the only credential v1 and
-v2c have. RFC 3584 makes it the *security name* for both versions, which is why one `Vacm.AddCommunity`
+v2c have. Fathom uses the community itself as the security name for both versions, so one `Vacm.AddCommunity`
 mapping admits a v1 and a v2c request alike. In Fathom a community is `SnmpTarget.Community`, a
 `ProtectedSecret` (below) with the default `"public"`.
 
-Two facts shape how failures look: an agent that rejects a community usually answers with **silence**, so a
-wrong community is indistinguishable from an unreachable host (an `SnmpUnreachableException`, not an error status); and a
-GETBULK reply to a spoofed source is an amplification vector, so Fathom's agent caps every unauthenticated reply (a
-community's, and a v3 noAuthNoPriv one whatever `msgMaxSize` it claims) at one MTU and byte-budgets every response.
+Rejecting a community can leave the manager waiting for a reply until timeout. A timeout alone
+cannot identify the cause. Fathom limits community and unauthenticated USM replies to 1,472 bytes
+to limit the size of replies sent before the sender has been authenticated.
 
 ## USM (v3)
 
-The User-based Security Model authenticates and optionally encrypts each message for a named **user**. A
+The User-based Security Model supports unauthenticated, authenticated and encrypted traffic for a named **user**. A
 `UsmUser` is `UserName`, `Auth` + `AuthPassword`, `Priv` + `PrivPassword`, and a `ContextName`. The
 protocols the code supports:
 
@@ -54,16 +53,16 @@ The three **security levels** (`SnmpSecurityLevel`) follow from what a user carr
 `AuthNoPriv`, `AuthPriv`. Privacy requires authentication; `UsmUser.Validate` refuses a user whose
 combination RFC 3414 does not have.
 
-What the SDK does for a v3 target, so that you do not: **engine discovery** (a first empty request learns
-the agent's engine ID and clock), **key localization** (a passphrase becomes a key bound to that engine,
-`Kul = H(Ku ‖ engineID ‖ Ku)`), and the **timeliness window** (an authenticated message whose engine boots
-or time is more than 150 seconds off is refused — replay protection, in both directions). Localized keys
-are cached per `(endpoint, user)`, never per endpoint alone, so one user's keys never serve another. A
-failed authentication surfaces as `SnmpAuthenticationException` naming the USM counter the agent reported.
+For an authenticated USM request, discovery can supply the engine ID. Fathom localizes keys to
+that ID and caches state by endpoint and user. It learns the clock from **authenticated** messages.
+The authoritative engine checks the boots count and a 150-second time window. A manager can learn a
+newer clock from an authenticated reply. See [USM processing](https://www.rfc-editor.org/rfc/rfc3414.html#section-3.2).
+A credential-related Report may produce `SnmpAuthenticationException`. With no usable reply the
+request can time out.
 
 ## Engine identity, and why it must persist
 
-An authoritative engine — any agent Fathom serves, and any inform receiver — has an `SnmpEngineIdentity`:
+The authoritative USM engine is the receiver for commands and informs, and the sender for traps. Its `SnmpEngineIdentity` holds
 its **snmpEngineID** (RFC 3411 §5) and its **snmpEngineBoots** counter (RFC 3414 §2.2). Both must survive a
 restart:
 
@@ -79,16 +78,42 @@ boots, write it back, once per process start; `FromFile(path, engineId)` keeps t
 ID assigned elsewhere, which is what a configured `EngineId` does. `SnmpEngineIdentity.Create(enterprise)`
 mints an ephemeral one (fine in a lab, wrong in production), and `FromEngineId` adopts an ID whose count you
 keep yourself. The identity carries the engine's clock too: `Time` is snmpEngineTime, counted from the start,
-and the engine and every trap sender built on one identity tell it. `enterprise` is your
-IANA Private Enterprise Number. The config has no key for it: an identity is passed where a v3 agent or
-sender is built, and the container's sender factory mints an ephemeral one when none is composed.
+and the engine and every trap sender built on one identity tell it. `enterprise` is your IANA Private Enterprise Number. In config, `Agents:` and `Receivers:` both expose
+`EngineId`, `EngineIdFile`, and `Enterprise`; an identity can also be passed where a v3 agent or sender is built, and
+the container's sender factory mints an ephemeral one when none is composed.
+
+## TSM over TLS and DTLS (v3)
+
+The **Transport Security Model** (RFC 5591, `securityModel = 4`, `TsmCodec`) delegates message authentication and
+encryption to a secure transport instead of USM keys:
+
+- **TLS over TCP** (RFC 6353, ports 10161/10162): `TlsSnmpExchange`, `TlsSnmpListener`, and
+  `TlsSnmpNotificationReceiver` over .NET's `SslStream`.
+- **DTLS 1.2 over UDP** (RFC 6353 §5, RFC 6347, ports 10161/10162): `DtlsSnmpExchange`, `DtlsSnmpListener`, and
+  `DtlsSnmpNotificationReceiver` in the optional `Fathom.Snmp.Dtls` package on BouncyCastle. (DTLS 1.3 / RFC 9147 is
+  not yet supported.)
+
+Peers present X.509 certificates mapped to VACM security names through `SnmpTlsCertificateMap`
+(`snmpTlstmCertToTSNTable`: specified, SAN `rfc822`/`DNS`/`IP`/`any`, or `CommonName`), and outgoing targets are
+pinned or matched via `SnmpTlsTargetMap` (`snmpTlstmParamsTable`, `snmpTlstmAddrTable`). Context engine ID discovery
+uses RFC 5343 `localEngineID` (`0x8000000006`). See [Use SNMPv3](../how-to/snmpv3.md).
+
+## Choosing a security model
+
+| Model | Use when | Protection | Credential lifecycle | Default ports |
+| --- | --- | --- | --- | --- |
+| **v1 / v2c (Community)** | legacy devices or isolated lab networks only | none: community and data travel in clear text | shared string (`Community`) | UDP/TCP 161, UDP 162 |
+| **v3 USM (RFC 3414 / 7860)** | modern managed devices without PKI | choose `AuthPriv` for authentication and privacy, using SHA-2 and AES where supported | passphrases or `Ku` keys + persisted `snmpEngineBoots` | UDP/TCP 161, UDP 162 |
+| **v3 TSM over TLS / DTLS (RFC 5591 / 6353)** | certificate-based PKI deployments | mutual X.509 authentication and transport encryption, with TLS versions governed by host policy | X.509 certs + `SnmpTlsCertificateMap` / `SnmpTlsTargetMap` | TCP/UDP 10161, 10162 |
 
 ## VACM: who may see what
 
-View-based Access Control (RFC 3415) sits above both security models and answers the same question for a
-community and a USM user: which objects may this principal read, and which may it write. The model:
+View-based Access Control (RFC 3415) applies to all of these models and answers the same question for a
+community, a USM user, and a TSM certificate principal: which objects may this principal read, and which may it write.
+The model:
 
-1. A **security name** — a community, or a USM user name — maps to a **group** (`AddCommunity`, `AddUser`).
+1. A **security name** — a community, a USM user name, or a TSM certificate identity — maps to a **group**
+   (`AddCommunity`, `AddUser`, `AddPrincipal`).
 2. A **view** is a named set of OID subtree rules, each included or excluded (`AddView`, `Exclude`). An
    OID is in view per the **longest** subtree that prefixes it; where two rules name the same subtree, the
    exclusion wins, so declaration order never decides access. If no rule matches, it is excluded.
@@ -106,10 +131,11 @@ SmiAccess.ReadWrite)`) — a Fathom extension above RFC 3415 for selections a su
 longest matching subtree rule still wins wherever one matches.
 
 VACM is `Vacm` (the declarative config) applied by the `VacmAgent` decorator — `agent.WithVacm(vacm)`
-by hand, `AddSnmpAgent("core", _ => agent).AddVacm(vacm => …)` through DI, on that one agent's builder. The config freezes when serving starts; changing it afterwards
-throws. The notify view is declared and readable (`AccessFor(group).Notify`) but not yet enforced on the
-sending path; that and what else Fathom does not implement of RFC 3415 (context matching, view-family masks)
-is listed in [RFC conformance](../reference/rfc-conformance.md).
+by hand, `AddSnmpAgent("core", _ => agent).AddVacm(vacm => …)` through DI, on that one agent's builder. The config freezes
+when serving starts; changing it afterwards throws. Context matching (`context`, `contextMatch`, `noSuchContext`),
+security model and security level selection, view-family masks, and outgoing notify-view enforcement
+(`sender.WithVacm(vacm)`) are implemented; what Fathom does not implement of RFC 3415 (serving the `vacm*` MIB tables
+and RFC 3584 community-to-context mapping) is listed in [RFC conformance](../reference/rfc-conformance.md).
 
 ## Gates on the agent
 
@@ -125,6 +151,8 @@ Without a VACM, `SnmpAgent` itself grants reading and writing separately: `commu
 is `null`), `writeCommunity` writes, every USM user the engine serves reads, and only the users named in
 `writeUsers` write — net-snmp's `rocommunity`/`rwcommunity` and `rouser`/`rwuser`. A SET from anyone else
 is answered `authorizationError` and changes nothing. A VACM write view, when there is one, decides instead.
+A configured agent that serves v3 (`EngineId` or `EngineIdFile`) with no `Community`/`Communities` declared closes
+v1/v2c community access automatically (`SnmpCommunitiesClosed`), and `SecurityLevel` sets the minimum accepted level. Requiring authentication also excludes community requests.
 
 ## Secrets: `[Secret]` and `ProtectedSecret`
 
@@ -157,6 +185,7 @@ only; a `SampleRecord` has no community and no passphrase.
 
 ## Next
 
+- [SNMP on the wire](wire-and-protocol.md) — ASN.1 BER, SMIv2, discovery flows, and wire error mapping.
 - [Use SNMPv3](../how-to/snmpv3.md) — a v3 target and a v3 agent.
 - [Control access (VACM)](../how-to/access-control.md) — views, groups and predicates in code.
 - [Manage credentials at scale](../how-to/credentials-at-scale.md) — stores, files and encrypted exports.

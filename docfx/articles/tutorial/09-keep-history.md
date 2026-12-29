@@ -30,7 +30,7 @@ await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["if
 
 ## The store
 
-A factory of database hosts over one connection; the class goes at the end of `Program.cs`, after every statement:
+A factory of database contexts over one connection; the class goes at the end of `Program.cs`, after every statement:
 
 <!-- snippet: tutorial-keep-history-factory -->
 ```csharp
@@ -104,7 +104,7 @@ await using var twin = new SnmpTwin(new SnmpTarget { Name = "core-1", EndPoint =
 await twin.WriteAsync(store.ReadAsync(where: r => r.Target == "core-1", mib));
 ```
 
-## Where you are
+## Next steps
 
 Nine steps, one engine: a device read by name through the host, one tree read with one verb, walks as
 streams and tables as rows, watched on a plan, described in a file, named by the MIB, served back out, exported and

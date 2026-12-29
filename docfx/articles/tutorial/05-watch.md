@@ -60,7 +60,7 @@ core-2: ifInOctets.1 = 18162
 ```
 
 `Current` is the latest sample of every object, true with or without a reader; `Status` is what the polls
-know about themselves, folded up the tree.
+know about themselves, merged up the tree.
 
 <!-- snippet: tutorial-watch-current -->
 ```csharp
@@ -81,8 +81,17 @@ dc-a/core-2 ifInOctets.1 = 18162
 FathomPollStatus { Polls = 5, Answering = 3, Broken = 0, Ticks = 5, Failures = 0, LastTickAt = 11/29/2026 18:14:05 +00:00, LastDuration = 00:00:00.0011827, LastFailureAt = , LastFailure =  }
 ```
 
-Two watchers of the same objects, as often, share one poll, and each gets the whole stream. A branch watched
-alone polls alone.
+`Polls = 5` counts the five active leaf polls. At this instant, three polls succeeded on their last
+tick (`Answering = 3`). Several polls can refer to the same device. Two monitors observing the same objects at the same interval share one poll,
+and each gets the whole stream. A branch watched alone polls alone.
+
+```mermaid
+flowchart LR
+    P["Variables / FathomPollPlan"] --> M["FathomMonitor (polls per leaf)"]
+    M --> DP["FathomDataPlane (one shared stream)"]
+    DP --> W["Watches: (Where · Rules · Sinks)"]
+    DP --> L["await foreach (LINQ · Windows)"]
+```
 
 ## The plane
 
@@ -107,6 +116,9 @@ Output:
 [18:14:07.000, 18:14:08.000) 8 sample(s) from 2 target(s): core-2 ifOperStatus.1 = 1, ifInOctets.1 = 18162; core-1 ifOperStatus.1 = 1, ifInOctets.1 = 18161
 filtered core-2 ifInOctets.1 = 18162
 ```
+
+`IntervalFixed = true` tells the tree to keep this plan's 500 ms interval instead of letting the environment, scope, or
+branch `Interval` settings override it. An enforced policy can still change the cadence. `Where(...)` accepts Dynamic LINQ expressions over `SnmpVariableSample` properties.
 
 In a config, the levels' `Variables` are this plane — what every target beneath pulls — started with the
 host and handed to every consumer that asks (`fathom.Plane`, or `FathomDataPlane` from the container). A watch is

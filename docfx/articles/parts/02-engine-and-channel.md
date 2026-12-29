@@ -14,9 +14,9 @@ The [Setup](index.md#setup) devices, and the `target` from [step 1](01-values-an
 <!-- snippet: parts-engine -->
 ```csharp
 await using var engine = new SnmpEngine();
-await using ISnmpChannel channel = engine.CreateChannel(target);
+await using ISnmpChannel rawChannel = engine.CreateChannel(target);
 
-SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
+SnmpVariableSet read = await rawChannel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
 Console.WriteLine(read.Get<string>("1.3.6.1.2.1.1.5.0"));
 ```
 
@@ -26,20 +26,21 @@ Output:
 core-1
 ```
 
-`CreateChannel` picks the v1, v2c or v3 channel the target asks for. `GetVariablesAsync` sends one GET with every object
-asked for. A device that does not answer within the target's `Timeout` is asked again `Retries` times, and then
+`CreateChannel` picks the v1, v2c or v3 channel the target asks for. `GetVariablesAsync` packs the requested objects into one or more GETs. A device that does not answer within the target's `Timeout` is asked again `Retries` times, and then
 `SnmpUnreachableException` is thrown.
 
 ## Read by name
 
-A channel reads OIDs. `WithMib` wraps it in one that also reads names, here the standard corpus Fathom ships compiled:
+`GetVariablesAsync` can resolve names with the standard MIB on its own. Wrap a channel with
+`WithMib` to resolve names on the channel itself, including the `WalkAsync` call below.
+Both channels share the same engine.
 
 <!-- snippet: parts-engine-names -->
 ```csharp
 await using ISnmpChannel channel = engine.CreateChannel(target).WithMib(SnmpMib.Default);
 
-SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "ifNumber"]);
-Console.WriteLine($"{system.Get<string>("sysName")} has {system.Get<int>("ifNumber")} interfaces");
+SnmpVariableSet named = await channel.GetVariablesAsync(["sysName", "ifNumber"]);
+Console.WriteLine($"{named.Get<string>("sysName")} has {named.Get<int>("ifNumber")} interfaces");
 ```
 
 Output:

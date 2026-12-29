@@ -58,6 +58,10 @@ nothing, and follow the config when it reloads.
 
 ## Inject them
 
+Put `Inventory` at the end of `Program.cs`. To run the injection example, replace the original
+`await using ServiceProvider provider = …` line and the direct lookup above with the registration,
+provider and lookup block below. Register `Inventory` before building the provider.
+
 <!-- snippet: parts-add-snmp-inject -->
 ```csharp
 public sealed class Inventory([FromKeyedServices("core-1")] SnmpV2Mib.Client core, [FromKeyedServices("core-2")] ISnmpChannel edge)

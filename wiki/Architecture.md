@@ -50,8 +50,8 @@ with the host, never with the first consumer; a reader attaching later sees what
 
 `UdpSnmpExchange` is one socket set per container, dual-mode IPv6, demultiplexed by request id and source
 address, bounded by `Exchange:InFlight`. Between it and a channel sits the target's resilience
-(`ResilientSnmpExchange`, from `FathomResilience.For`): retransmit as the framework's retry (the same bytes,
-the same request id, RFC 3413 §3), the breaker, the deadline, and the in-flight and rate limits shared per
+(`ResilientSnmpExchange`, from `FathomResilience.For`): retransmit as the framework's retry (same PDU `request-id` —
+same encoded bytes at v1/v2c, fresh outer `msgID` on built-in v3 retries per RFC 3412 §6.2), the breaker, the deadline, and the in-flight and rate limits shared per
 target through one `FathomRateLimits`. The channel decodes once, on reception, with the MIB it was given, so
 every decorator above it sees names.
 
@@ -84,8 +84,8 @@ alike, which is why they cannot disagree; the tree hands it what to make of each
 
 `FathomHost` is an `IHost` over the config, and an `IConfiguration` of it: `Environments`, `Plane`,
 `Channels`, `Receivers`, `Agents`, `Senders`, `Mib`, `Status`, `Services`. An application with its own host
-calls `AddFathom()` instead and gets the same graph as keyed services. A PowerShell runspace has exactly one
-host (`Set-FathomConfig`), whose dynamic parameters are the config's keys.
+calls `AddFathom()` instead and gets the same graph as keyed services. A PowerShell runspace has exactly one host (`Get-FathomConfig` / `Set-FathomConfig`), edited in place by the noun
+cmdlets (`Add-SnmpTarget`, `Set-FathomScope`, …) or by key path (`$config['key:path']`).
 
 ## Above the environment
 
@@ -112,7 +112,8 @@ flowchart TB
     H["Fathom.Snmp.Hosting: AddSnmp, the one configuration graph, keyed channels and clients"]
     C["Fathom.Snmp.Core: SnmpEngine, channels, decorators, the MIB, module clients, agents, notifications"]
     W["Fathom.Snmp.Wire: OIDs, values, varbinds, PDUs, targets, USM, the codecs"]
-    E --> H --> C --> W
+    A["Fathom.Snmp.Asn: zero-copy BER reader, writer, and length arithmetic"]
+    E --> H --> C --> W --> A
 ```
 
 | Layer | What it owns | Entry point |

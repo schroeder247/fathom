@@ -17,9 +17,12 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
 | `SnmpErrorException` | Fathom.Snmp.Wire | the agent answered with an error-status (RFC 3416 §4.2.5: `noSuchName`, `tooBig`, `wrongType`, ...) | `ErrorStatus` says what, and `Object` which object (the one `ErrorIndex` points at in the request that was sent); the constants are on `SnmpErrorStatus` |
 | `SnmpAuthenticationException` | Fathom.Snmp.Core | a v3 exchange failed USM: wrong passphrase, wrong engine, a report the engine could not recover from | the credential, not the network; `Reason` says which (`UnknownUserName`, `WrongDigest`, `DecryptionError`, `UnsupportedSecurityLevel`, `NotInTimeWindow`, `UnknownEngineId`) and `Counter` the usmStats object a Report named |
 | `SnmpRefusedException` | Fathom.Snmp.Core | a guard on a channel or on any level above it refused the operation: `AsReadOnly()` refused a SET, `WithinSubtree` refused an object outside its subtree | the caller's policy, applied |
-| `FathomSetException` | Fathom.Snmp.Environment | a typed `SetAsync` on a scope or an environment that not every device took, thrown after all were tried | `Failures` says which devices and why; `Written` which ones hold the new value |
+| `FathomSetException` | Fathom.Snmp.Environment | a typed `SetAsync` on a scope or an environment that not every device took, thrown after all were tried | `Failures` says which devices and why; `Written` lists those that acknowledged the SET |
 | `SnmpUnknownObjectException` | Fathom.Snmp.Core | a name the MIB could not resolve; `ObjectName` says which | import the module, or use the OID |
 | `SmiImportException` | Fathom.Snmp.Core | a MIB module could not be imported; `Diagnostics` lists every `SmiDiagnostic` | not an `SnmpException`: a build-time failure of the corpus, not a wire failure |
+| `SnmpNoSuchObjectException` | Fathom.Snmp.Wire | a v2c or v3 read returned an exception value (`noSuchObject`, `noSuchInstance`, or `endOfMibView`) where a value was required | check the OID or whether the device implements the object; handle absent objects before converting with `As<T>()` |
+| `MibCompileException` | Fathom.Snmp.Core | runtime MIB compilation, signing, or validation failed (`MibAssemblyCompiler`) | inspect the compiler diagnostics in the message and fix the `.mib` text or imports |
+| `BerException` | Fathom.Snmp.Asn | malformed BER encoding (bad tag, indefinite length, truncation, invalid OID, integer overflow) | not an `SnmpException`: thrown by `BerReader`/`BerLength` and wrapped as the inner exception of `SnmpProtocolException` on the wire |
 
 ## What is not an exception
 

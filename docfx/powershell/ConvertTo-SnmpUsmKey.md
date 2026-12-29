@@ -137,7 +137,7 @@ The authentication protocol whose hash expands the passphrase, by net-snmp's nam
 Type: AuthProtocol
 Parameter Sets: (All)
 Aliases:
-Accepted values: None, HmacMd5, HmacSha1, HmacSha256, HmacSha384, HmacSha512
+Accepted values: None, HmacMd5, HmacSha1, HmacSha224, HmacSha256, HmacSha384, HmacSha512
 
 Required: False
 Position: 1

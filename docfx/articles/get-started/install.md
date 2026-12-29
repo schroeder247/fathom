@@ -10,9 +10,13 @@ projects. Fathom is not on nuget.org or the PowerShell Gallery yet.
 | To run the SDK | .NET 10 (the LTS) or .NET 11; Windows, macOS or Linux, x64 or arm64. No .NET Framework |
 | To build from source | the .NET 11 SDK, with the .NET 10 runtime beside it |
 | PowerShell module | PowerShell 7.6 or later |
-| The `fathom` command line | nothing: it is self-contained |
+| The `fathom` command line | the self-contained bundle includes its runtime. The .NET tool uses the installed runtime. |
 
 ## Pick your path
+
+> [!NOTE]
+> The examples use the current checkout. For these APIs, start with [Build from source](#build-from-source).
+> The 0.1.0-alpha.6 release predates the platform installers.
 
 | You want to | Do this |
 | --- | --- |
@@ -24,9 +28,9 @@ New to SNMP? Read [SNMP in five minutes](snmp-primer.md) first.
 
 ## Install from a release
 
-From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) carries Fathom in each form a platform installs
-software, with a `SHA256SUMS.txt` over all of them; the current alpha, `0.1.0-alpha.6`, predates the installers, and until the next one
-[building from source](#build-from-source) is the way in. Every form installs the same three parts:
+Check the [release assets](https://github.com/schroeder247/fathom/releases) for the version you plan to use.
+The platform installer instructions below apply to versions that include those packages. To use the
+latest source, skip to [Build from source](#build-from-source). The full installers include these components.
 
 - the `fathom` command line, which is self-contained, so no .NET is needed to run it: a folder holding `fathom` and the
   .NET it runs on, which each installer puts on your PATH;
@@ -161,8 +165,9 @@ docker run --rm ghcr.io/schroeder247/fathom-snmp:<version> get 10.0.0.1 sysName 
 
 ### As a .NET tool
 
-With the .NET 10 runtime or later, the command line is also a tool: `Fathom.Snmp.Cli.<version>.nupkg`, in the release's `tool`
-folder.
+If the release includes `Fathom.Snmp.Cli.<version>.nupkg`, put it in a local `tool` folder.
+Use the .NET SDK to install the command line and the .NET 10 runtime to run it. The tool package
+installs only the CLI.
 
 ```bash
 dotnet tool install --global Fathom.Snmp.Cli --version <version> --add-source ./tool
@@ -254,8 +259,12 @@ A file `Mibs/ACME-FAN-MIB.mib` is then the class `Fathom.Mibs.AcmeFanMib`
 
 | Project | Take it when you want |
 | --- | --- |
+| `Fathom.Snmp.Asn` | zero-copy BER reader, writer, and length arithmetic over spans (ITU-T X.690) |
 | `Fathom.Snmp.Wire` | the wire alone: `Oid`, `SnmpValue`, `Varbind`, `Pdu`, the codec, USM, `SnmpTarget` |
 | `Fathom.Snmp.Core` | the SNMP parts, no container needed: one `SnmpEngine` per process, channels and their decorators, the MIB and typed module clients, resilience, agents, notification senders and receivers |
+| `Fathom.Snmp.Dtls` | optional SNMPv3 over DTLS 1.2 (RFC 6353 §5, RFC 6347) on BouncyCastle |
+| `Fathom.Snmp.Mib.Runtime` | runtime `.mib` compiler and collectible assembly loader (`AddSnmpMibCompiler`) |
+| `Fathom.Snmp.Compute` | aggregates over sample streams |
 | `Fathom.Snmp.Hosting` | devices in an application: `AddSnmp()`, the config, discovery, and every declared device as a keyed channel and module client |
 | `Fathom.Snmp.Environment` | the environment and its tree: `AddFathom()` and `FathomHost`, polls, the data plane, watches, sinks, metrics and health — **most applications want this one** |
 | `Fathom.Snmp.Configuration` | `fathom.yaml` in your own host: `AddYamlFile` and `AddYamlStream`, as `AddJsonFile` and `AddJsonStream` are — any JSON document reads the same as YAML |
@@ -270,8 +279,11 @@ A file `Mibs/ACME-FAN-MIB.mib` is then the class `Fathom.Mibs.AcmeFanMib`
 | `Fathom.Snmp.AgentX` | AgentX (RFC 2741): an agent as the master snmpd's subagents register with, or served into another master as a subagent |
 | `Fathom.Snmp.PowerShell` | the cmdlets |
 | `Fathom.Snmp.Cli` | the `fathom` command line |
+| `Fathom.Snmp.Mib.Generator` | build-time analyzer reference (shown above) that compiles `.mib` files into C# types |
 
-`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when a lower one is enough. The [C# quickstart](quickstart.md#0-a-project) creates the project and adds the reference in two commands. Then follow the [C# quickstart](quickstart.md).
+`Fathom.Snmp.Environment` is the one the quickstart and the tutorial use; [the layers](../concepts/layers.md) says when
+a lower one is enough. The [C# quickstart](quickstart.md#0-a-project) creates the project and adds the reference in two
+commands.
 
 The SDK reads any config the host reads (`appsettings.json`, environment variables, the command
 line, a `KeyPerFile` secrets directory). Microsoft ships no YAML provider, so `Fathom.Snmp.Configuration` is one:
@@ -319,6 +331,11 @@ FATHOM_SERVICE_RUN_FOR=00:00:03 dotnet run --project fathom/samples/Service
 ```
 
 When something is off, [Troubleshoot](../how-to/troubleshoot.md).
+
+## Next steps
+
+- [Quickstart: C#](quickstart.md), [PowerShell](quickstart-powershell.md), or [the CLI](quickstart-cli.md).
+- [Tutorial: build a monitored environment](../tutorial/index.md) (top down) or [build with the parts](../parts/index.md) (bottom up).
 
 ## License and warranty
 

@@ -1,8 +1,9 @@
 # Use SNMPv3
 
-The User-based Security Model: a user with an authentication passphrase and a privacy passphrase, keys
-localized to the agent's engine, and an engine identity that must survive restarts. Fathom speaks it on both
-sides.
+With the User-based Security Model (USM), an authenticated user has keys localized to the authoritative
+engine. With the Transport Security Model (TSM), TLS or DTLS authenticates the peers using certificates.
+Fathom supports both models as a manager and as an agent. For the message sequence, see
+[SNMP on the wire](../concepts/wire-and-protocol.md#3-follow-an-snmpv3-request).
 
 ## Prerequisites
 
@@ -41,13 +42,13 @@ Output:
 vault-1
 ```
 
-The channel discovers the agent's engine id, boots and time on the first request, localizes the keys (RFC
-3414 §2.6), and re-synchronises when the agent reports a time window failure. The security level follows the
+For this user, the channel discovers the agent's engine ID and localizes the keys (RFC 3414 §2.6).
+It learns boots and time from an authenticated Report or response and can resynchronize after a time-window error. The security level follows the
 user: auth and priv set is authPriv, auth alone is authNoPriv, neither is noAuthNoPriv.
 
 | Protocol | Values |
 | --- | --- |
-| `AuthProtocol` | `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512` |
+| `AuthProtocol` | `HmacMd5`, `HmacSha1`, `HmacSha224`, `HmacSha256`, `HmacSha384`, `HmacSha512` |
 | `PrivProtocol` | `Des`, `Aes128`, `Aes192`, `Aes256`, `Aes192Reeder`, `Aes256Reeder` |
 
 ## 2. Name the user in the config
@@ -93,9 +94,9 @@ passphrases are `[Secret]`-classified, so the framework's redaction renders them
 
 ## 3. Persist the engine identity
 
-An agent's `snmpEngineBoots` must increase on every restart: a manager that has seen boots 7 refuses boots 7
-again as a replay (RFC 3414 §2.2). `SnmpEngineIdentity.FromFile` keeps the id and the count on disk and
-increments the count each time it is read.
+For a given `snmpEngineID`, increase `snmpEngineBoots` each time the agent restarts. During a single
+run many valid messages share the same boots value. Managers also check engine time.
+Call `SnmpEngineIdentity.FromFile` once at startup and share the resulting identity.
 
 Many devices do not, and the Fathom client copes with them: when an agent answers with a signed
 `usmStatsNotInTimeWindows` Report whose clock is behind what the client has already seen — the same or lower
@@ -152,8 +153,9 @@ A v3 user is a principal to VACM like a community is: `vacm.AddUser("ops", "admi
 
 ## 6. Send and receive v3 notifications
 
-`V3SnmpNotificationSender` sends a trap or an inform under a user, with the sender's own engine identity as
-the authoritative engine (RFC 3413 §3). It takes the same `SnmpNotifications.Trap` / `Inform` builder as the
+For a USM trap the sender is authoritative. For an inform the receiver is authoritative, so the
+sender uses the receiver's engine ID and clock ([RFC 3414 §1.5.1](https://www.rfc-editor.org/rfc/rfc3414.html#section-1.5.1)).
+`V3SnmpNotificationSender` sends either form. It takes the same `SnmpNotifications.Trap` / `Inform` builder as the
 v2c sender. A `UsmEngine` beside a `UdpSnmpNotificationReceiver` receives both: traps under each sender's
 engine (the keys derived for the engine ID the trap names), informs under the receiver's own, acknowledged
 with a v3 Response — see [Send and receive traps and informs](traps-and-informs.md#6-send-and-receive-under-snmpv3).
@@ -161,7 +163,7 @@ with a v3 Response — see [Send and receive traps and informs](traps-and-inform
 ## 7. Use TLS instead of USM keys
 
 SNMP over TLS (RFC 6353) authenticates both ends with certificates and encrypts with TLS, under the Transport
-Security Model (RFC 5591): no USM user, no keys to localize, no engine discovery. The agent names each client by
+Security Model (RFC 5591): no USM user, key localization or USM discovery. Context discovery is described below. The agent names each client by
 its certificate, through a map whose rules are fingerprints, and access control sees that name under security
 model 4 at `authPriv`:
 
@@ -196,7 +198,7 @@ await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(
     managerCertificate,
     SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
 await using var channel = new SnmpChannel(
-    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort), Version = SnmpVersion.V3 },
     exchange,
     new TsmCodec());
 SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
@@ -296,7 +298,7 @@ await using var exchange = new DtlsSnmpExchange(_ => SnmpTls.Client(
     managerCertificate,
     SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
 await using var channel = new SnmpChannel(
-    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+    new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort), Version = SnmpVersion.V3 },
     exchange,
     new TsmCodec());
 SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
@@ -335,17 +337,23 @@ end, and the clients its map named no one. `Statistics.ToVarbinds()` is the grou
 The certificate map serves itself the same way: `map.ToVarbinds()` is `snmpTlstmCertToTSNTable`, a row per rule in
 the order they are tried, read-only. `map.ServeOn(agent)` serves it writable instead: the rules become the agent's rows,
 and the map reads them from then on, so a manager's SET of the table decides who the next session is. A fingerprint
-may be SHA-1, SHA-256, SHA-384 or SHA-512.
+may use SHA-256, SHA-384 or SHA-512. The implementation also accepts legacy SHA-1 fingerprints.
+[The current transport rules](https://www.rfc-editor.org/rfc/rfc9456.html#section-2) exclude SHA-1
+and require TLS or DTLS 1.2 or later. Configure the host's TLS policy accordingly.
 
 ## 9. Change a user's keys over SNMP
 
 A v3 channel changes its user's keys on the agent with one SET of `usmUserTable`'s key-change columns
-(RFC 3414 §5), so neither new key crosses the wire. The replacement keeps the user's name and protocols. Once the
-keys have changed, open a channel with the new user:
+(RFC 3414 §5), so neither new key crosses the wire. The replacement keeps the user's name and protocols. After a successful change, open a channel with the new user.
+
+Use the `user` from step 1. This standalone example uses the default UDP engine directly because
+`ChangeKeysAsync` belongs to `V3SnmpChannel`. A channel from the DI factory normally has decorators
+around it. Creating a separate engine here does not inherit a host's transport settings or guards.
 
 <!-- snippet: snmpv3-change-keys -->
 ```csharp
-await using ISnmpChannel channel = factory.Create(new SnmpTarget
+await using var engine = new SnmpEngine();
+await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget
 {
     Name = "vault-1",
     EndPoint = IPEndPoint.Parse("10.0.0.5:161"),
@@ -355,7 +363,9 @@ await using ISnmpChannel channel = factory.Create(new SnmpTarget
 UsmUser rotated = UsmUsers.Define("ops", u => u
     .WithAuth(AuthProtocol.HmacSha256, "auth-pass-5678")
     .WithPriv(PrivProtocol.Aes128, "priv-pass-5678"));
-if (channel is V3SnmpChannel v3) await v3.ChangeKeysAsync(rotated);
+if (channel is not V3SnmpChannel v3)
+    throw new InvalidOperationException("Key changes require an SNMPv3 USM channel.");
+await v3.ChangeKeysAsync(rotated);
 ```
 
 To change another user's keys, pass that user, with its keys in force, as the second argument. The agent's access

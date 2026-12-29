@@ -101,6 +101,12 @@ imports one the folder lacks still loads, with a warning in the log naming what 
 
 ## Compile it into C# types
 
+| Mode | How | Best when |
+| --- | --- | --- |
+| **By name (`Mibs:`)** | Load `.mib` text into `fathom.Mib` at startup | Ad-hoc queries, dynamic vendor folders, PowerShell/CLI |
+| **Build-time types (`Fathom.Snmp.Mib.Generator`)** | Roslyn source generator compiles `AdditionalFiles` into `Fathom.Mibs.*` | C# apps wanting compile-time safety and IntelliSense |
+| **Run-time types (`AddSnmpMibCompiler`)** | Compiles and caches signed assemblies at startup | Config-driven services loading vendor MIBs without rebuilding |
+
 Names are strings. Compiled, the same MIB becomes C#: a table is a dictionary of records keyed by its INDEX, a
 column is a typed property, and an enumeration is an `enum`. The standard modules already ship this way in
 `Fathom.Mibs` (`IfMib`, `SnmpV2Mib`, and others); your vendor's MIB gets the same treatment in one of two ways.
@@ -119,7 +125,9 @@ a project that references a checkout adds these lines to its project file
 ```
 
 Then read through the types. The compiled module carries its own names, so this read works with or without the
-`Mibs` section:
+`Mibs` section. Compiled RFC 2580 groups and compliances also become interfaces your target checks with
+`Implements<T>()` and `TryAs<T>(out ...)` — see
+[Use and author typed MIBs](../how-to/typed-mibs.md#3-compile-your-own-module):
 
 <!-- snippet: tutorial-your-mibs-typed -->
 ```csharp
@@ -139,8 +147,8 @@ tray 1, slot 2: 3900 rpm
 `core.GetClient<AcmeFanMib.Client>()`.
 
 **At run time.** With no build step, reference `Fathom.Snmp.Mib.Runtime` and register its compiler. Every MIB
-the config names is then compiled into a signed assembly when the host starts, cached, and loaded on later
-runs in milliseconds:
+the config names is then compiled into an automatically signed assembly (using a per-cache key — no manual certificate
+setup needed) when the host starts, cached, and reused on later runs when current.
 
 ```bash
 dotnet add reference ../fathom/src/Fathom.Snmp.Mib.Runtime/Fathom.Snmp.Mib.Runtime.csproj

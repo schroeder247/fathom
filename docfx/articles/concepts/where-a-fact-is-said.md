@@ -47,9 +47,17 @@ it, and one no level names is said at start (warning 1038).
 An [environment](../reference/config-file.md#environments) is an address space: a customer, a VRF, a site
 behind its own management network. Two environments may both hold `10.0.0.1`; a device's identity is its
 environment, its address and its credential. A [scope](../reference/config-file.md#scopes) is a site
-inside one where the same reach applies — a region, a building, a wiring closet — one level deep: a scope inside a
-scope is refused, and anything finer than a site is a tag or a policy. A target sits in exactly one place, which is what makes "how do I reach this device" have exactly one
-answer:
+inside one where the same reach applies — a region, a building, a wiring closet. Scopes may nest when reach nests (or
+be written flat as `region/site`), with the nearest level winning; grouping by role, vendor or class of device belongs
+to a tag or a policy, not to deeper nesting. A target sits in exactly one place, which is what makes "how do I reach
+this device" have exactly one answer:
+
+| Section | Cardinality & pattern | Purpose |
+| --- | --- | --- |
+| `Resilience:` | define once at root, assign by name (`Resilience: [name]`) on an environment, scope, target, or policy | named Polly pipelines (`Retry`, `Timeout`, `CircuitBreaker`, `RateLimiter`) |
+| `Secrets:` | define once at root, reference anywhere with `secret://store/path` | external vaults and OS secret stores |
+| `Targets:` | top-level shorthand folded into `Environments:default` | devices without declaring an explicit environment |
+| `Security:`, `Mibs:`, `Exchange:`, `Logging:`, `Identify:`, `Telemetry:`, `Api:`, `Agents:`, `Receivers:` | process-wide sections | shared runtime settings, served agents, receivers, and HTTP surface |
 
 # [C#](#tab/csharp)
 

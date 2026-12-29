@@ -27,8 +27,8 @@ Output:
 Gauge32 4200, over 4000: True
 ```
 
-A `Varbind` is the pair a PDU carries (RFC 3416 §3). An `SnmpValue` keeps its SMI type, and `As<T>()` converts it.
-It also compares with numbers, so a threshold reads as one.
+A `Varbind` is the pair a PDU carries (RFC 3416 §3). An `SnmpValue` keeps its SMI type, overloads numeric comparison
+operators (`speed > 4000`), and converts with `As<T>()`.
 
 ## A target
 

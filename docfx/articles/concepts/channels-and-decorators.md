@@ -9,9 +9,9 @@ the decorator shape, the ordering rule the factory applies, and why resilience i
 ```mermaid
 flowchart LR
     X["ISnmpExchange (UdpSnmpExchange · ResilientSnmpExchange)"] --> C["SnmpChannel · V3SnmpChannel"]
-    C -->|WithMib| M["names on reception"]
-    M -->|AddSnmpChannelDecorator| D["AsReadOnly · WithinSubtree · yours"]
-    D -->|a device's own decorators| P["the channel a caller holds"]
+    C -->|WithMib| M["names on reception (innermost)"]
+    M -->|"AddSnmpTarget().AddDecorator()"| D["a device's own decorators"]
+    D -->|AddSnmpChannelDecorator| P["global defaults: AsReadOnly · WithinSubtree (outermost)"]
     P --> N["FathomTargetNode"]
 ```
 
@@ -22,16 +22,18 @@ flowchart LR
 | Member | What it does |
 | --- | --- |
 | `Target` | the `SnmpTarget` this channel speaks to: endpoint, version, credential, wire words |
-| `GetAsync(objects)` | one GET for all objects; a stream of `SnmpVariableSample`, one per object |
+| `GetAsync(objects)` | one sample per object in request order, using as many GET requests as needed |
 | `WalkAsync(root)` | GETBULK after GETBULK from `root` (GETNEXT on v1) until the subtree ends; a stream of samples |
 | `SetAsync(varbinds)` | one SET; the agent's answers as samples (`SetAsync(handle, value)` is the typed, awaited write over it) |
 
-Two implementations exist: `SnmpChannel` for v1 and v2c, `V3SnmpChannel` for USM. Both sit on an
-`ISnmpExchange`, the request-reply substrate, and an `ISnmpCodec`. Which one a target gets is decided by
-`SnmpTarget.Version` in `ISnmpChannelFactory.Create(target)`; by hand you construct the one you mean.
+The engine uses `SnmpChannel` for community messages and `V3SnmpChannel` for USM.
+For v3 over TLS or DTLS it pairs `SnmpChannel` with `TsmCodec` and a secure exchange.
+The [wire guide](wire-and-protocol.md#4-choose-an-exchange) explains the combinations.
 
-A channel is stateless between calls except for the socket beneath it. Disposing a channel the factory made
-does not close the shared exchange; disposing one you built over your own `UdpSnmpExchange` does.
+A channel borrows its exchange. Disposing a built-in channel leaves the exchange open for other
+channels. Dispose an exchange you create yourself, even when you pass it to an engine. An engine
+that creates its own exchange disposes it with the engine. A shared engine also keeps USM peer
+state and per-target resilience pipelines across calls.
 
 ## The decorator shape
 
@@ -70,17 +72,17 @@ is in [Errors](../reference/errors.md).
 
 Decorators wrap in a fixed order, and the factory applies it the same way for every channel:
 
-1. **The MIB is innermost.** `WithMib` runs first so that every decorator above it sees named samples: a
-   logger logs `ifInOctets.3`, not an OID; `WithinSubtree("interfaces")` compares positions the MIB resolved.
-2. **Configuration-level decorators next**, in registration order: each `AddSnmpChannelDecorator(decorate)` wraps
-   what the previous one returned. The last registered is outermost.
-3. **A device's own decorators last.** What `AddSnmpTarget(name, …).AddDecorator(…)` adds wraps the
-   configuration-level ones, so a read-only environment can still have one device that writes, or the reverse.
+1. **The MIB is innermost.** The factory follows the current MIB and names incoming samples before
+   other decorators see them.
+2. **Device decorators wrap the MIB.** Use `AddSnmpTarget(name, …).AddDecorator(…)` for a single device.
+3. **Global decorators wrap the device decorators.** Use `AddSnmpChannelDecorator(decorate)` to
+   apply one to every channel the factory creates.
 
-The rule to remember: **what refuses should be outermost**; a refused SET must never reach a logger that
-would record it as sent. Register `AsReadOnly()` after the audit decorator, and it is.
+Within each group, the first registered decorator receives the request first. Put `AsReadOnly()`
+before an audit decorator if the audit should record only writes that pass the guard.
 
-By hand the order is the order you write: `channel.WithMib(mib).AsReadOnly()` is read-only over names.
+By hand, chaining reads inside-out instead: `channel.WithMib(mib).AsReadOnly()` puts `WithMib` innermost and
+`AsReadOnly` outermost.
 
 ## The wire's words are not decorators
 

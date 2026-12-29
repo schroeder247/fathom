@@ -118,8 +118,10 @@ project has the generator's lines ([Install: compile your MIBs](install.md#compi
 
 ## 4. Watch it
 
-The config's `Variables` say what is polled and how often. `Watch` subscribes to it, at any level: an
-environment's watch is every device beneath it, and watchers of one object share the one poll.
+The config's `Variables` say what is polled and how often (step 2 declared `sysUpTime` ahead for this step, while
+on-demand reads work for any object). `Watch` subscribes to it, at any level: an environment's watch is every device
+beneath it, and multiple readers observing the same object share one poll. `.Take(2)` is built into .NET 10's
+`System.Linq` (no extra async LINQ package needed):
 
 <!-- snippet: quickstart-watch -->
 ```csharp
@@ -136,9 +138,10 @@ lab/core-1 has been up 00:20:34.5600000
 
 ## 5. The same, in a host
 
-Inside any host, Fathom reads the host's own configuration: `AddFathom()` binds the `Fathom` section of
-`appsettings.json` — step 2's config, the keys of its fathom.yaml tab written as JSON — and what the
-config declares starts with the host. This step needs one more package,
+Inside any host, Fathom reads the host's own configuration: `builder.Services.AddFathom()` binds the `Fathom` section
+of `appsettings.json` read-only (while `builder.AddFathom()` on the host builder also adds a writable layer and
+notification sender — see [Inject devices into an app](../how-to/inject-devices.md)) — step 2's config, the keys of its
+fathom.yaml tab written as JSON — and what the config declares starts with the host. This step needs one more package,
 `dotnet add package Microsoft.Extensions.Hosting`, and two more lines at the top of the file:
 
 <!-- snippet: quickstart-host-usings -->

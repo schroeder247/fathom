@@ -35,9 +35,9 @@ Import-Module -Name ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.p
 
 ## 3. Point the session at the lab
 
-The session's **config** is what it reads by. `lab.yaml` names the two switches;
-[Config files](../powershell/09-config-files.md) shows what it says, and the cmdlets that build the same
-config without a file:
+The session's **config** (`FathomHost`) is what it reads by — one active host per PowerShell runspace. `lab.yaml` names
+the two switches; [Config files](../powershell/09-config-files.md) shows what it says, and the cmdlets that build the
+same config without a file:
 
 ```powershell
 Set-FathomConfig -Path ./samples/Lab/lab.yaml
@@ -57,10 +57,10 @@ core-1             sysDescr.0                   Fathom lab switch
 core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
-A scalar's name reads its one instance, `.0`, and the row says which instance it read. Each row is a
-**sample** (`SnmpVariableSample`) with a typed `Value` that casts to what you need —
-`[timespan]` for TimeTicks, `[long]` for a counter, `[string]` for text — so it composes with the rest of
-PowerShell.
+A scalar's name reads its one instance, `.0` (`sysUpTime.0` is named `sysUpTimeInstance` in `SNMPv2-MIB`), and the row
+says which instance it read. Each row is a **sample** (`SnmpVariableSample`) whose `Value` is already typed —
+`[timespan]` for TimeTicks, `[uint64]` for a counter, `[string]` for text (with the wire `SnmpValue` on `Raw`) — so it
+composes with the rest of PowerShell.
 
 ## 5. Read a table
 
@@ -79,7 +79,8 @@ Gi1/0/2         Down 0
 
 ## 6. Ask every device at once
 
-The config's tree pipes into any device cmdlet. `Test-SnmpTarget` pings each device and asks it its name:
+`Get-FathomConfig` returns that live `FathomHost`, whose `.Environments` property pipes every target in the tree into
+any device cmdlet. `Test-SnmpTarget` pings each device and asks it its name:
 
 ```powershell
 (Get-FathomConfig).Environments | Test-SnmpTarget | Sort-Object -Property SysName | Format-Table -Property Target, Answers, SysName, UpTime

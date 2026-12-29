@@ -6,8 +6,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 [`FEATURES.md`](FEATURES.md) answers *"what problem does this solve"*. This file answers a narrower question:
 **for each layer Fathom ships, which test project and which test classes exercise it.** The suite runs on
-Microsoft.Testing.Platform; every project pins its own case count (`--minimum-expected-tests` in its
-`.csproj`), so a test that silently disappears fails the build.
+Microsoft.Testing.Platform. Each project sets a minimum executed case count in its `.csproj`.
+This catches an unexpectedly small run. New cases can mask a removed case, so also review skips and
+the [testing guide](../design/snmp-review/testing.md).
 
 ```
 dotnet build Fathom.slnx -warnaserror
@@ -32,6 +33,14 @@ dotnet test --solution Fathom.slnx
 | **Agents and twins** | `Serve` over a set, GETBULK budgets, v1 answers, the SET judged whole (`notWritable`, `wrongType`, all or nothing), VACM views and grants, the USM server, agents composed from the config, twins that follow a stream | `ServeTests`, `AgentTests`, `AgentCompositionTests`, `VacmTests`, `V3ServerTests`, `TwinTests` |
 | **Notifications** | traps and informs both ways, an inform retransmitted and then reported unacknowledged, receivers from the config, senders per target | `NotificationTests`, `NotificationCompositionTests`, `SocketSetTests` |
 | **Telemetry** | every event id in the catalogue, the logging policy and buffers, every meter's instruments, the spans | `LoggingTests`, `LoggingPolicyTests`, `MetricsTests`, `TracingTests`, `ClientTelemetryTests`, `ServerTelemetryTests`, `TelemetryCatalogueTests` |
+| **AgentX** | RFC 2741 codec, master/subagent dispatch, SET staging, `AGENTX-MIB`, telemetry and Net-SNMP interop | `Fathom.Snmp.AgentX.Tests` and `Fathom.Snmp.Integration.Tests` |
+| **Analysis** | spike and change-point detection sink over ML.NET | `Fathom.Snmp.Analysis.Tests` |
+| **HTTP surface** | `MapFathom()` endpoints, redaction, and error mapping | `Fathom.Snmp.AspNetCore.Tests` |
+| **Compute** | stream aggregates over sample sequences | `Fathom.Snmp.Compute.Tests` |
+| **YAML & config stack** | YAML reader, layering, and strict binding | `Fathom.Snmp.Configuration.Tests` |
+| **DTLS 1.2** | cookie exchange, certificate mapping, commands and notifications over DTLS | `Fathom.Snmp.Dtls.Tests` |
+| **Runtime MIB compiler** | compile, sign, cache, and load MIB assemblies at run time | `Fathom.Snmp.Mib.Runtime.Tests` |
+| **Secret stores** | Azure Key Vault, HashiCorp Vault, AWS Secrets Manager, and OS stores (DPAPI, Keychain, libsecret) | `Fathom.Snmp.Secrets.AzureKeyVault.Tests`, `Fathom.Snmp.Secrets.HashiCorpVault.Tests`, `Fathom.Snmp.Secrets.Aws.Tests`, `Fathom.Snmp.Secrets.System.Tests` |
 | **Store** | samples persisted through EF Core and read back | `Fathom.Snmp.Store.Tests`: `StoreTests` |
 | **Templates** | Zabbix and Prometheus export from a set and from a plan; version-4 uuids and the `{#SNMPVALUE}` discovery macro the Zabbix 7 importer requires; the shared YAML writer | `Fathom.Snmp.Templates.Tests`: `TemplateTests`, `PrometheusLookupTests`, `YamlSharingTests` |
 | **Generators and analyzers** | the options-graph generator's output and the composition-verb analyzer (FA1001) | `Fathom.Snmp.Configuration.Generator.Tests`: `FathomOptionsGraphGeneratorTests`, `CompositionVerbAnalyzerTests` |

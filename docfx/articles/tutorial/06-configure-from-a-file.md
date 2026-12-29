@@ -121,7 +121,8 @@ The binder is strict: a key the graph does not have stops the start, naming the 
 
 ## The cascade, seen
 
-What one plan becomes at every leaf, from `samples/Configured`:
+What one plan becomes at every leaf, from the deeper four-level tree in `samples/Configured`
+(`samples/Configured/environment.yaml`, which adds `east`/`west` scopes and tighter timeouts):
 
 ```text
 asked: every 10s, timeout 5s, retries 3, 4 objects
@@ -172,14 +173,15 @@ Fathom:
 The `campus` scope [scans its network](../reference/network-requirements.md#what-scans-a-network): every read or poll over
 it asks all 254 addresses, the empty ones too. Name only a network you are responsible for.
 
-A target addressed by host name resolves through the same discovery before the tree composes, and again
-when the host's addresses change.
+`snmp://switches` resolves through .NET service discovery (`Microsoft.Extensions.ServiceDiscovery`) from the `Services:`
+configuration section. A target addressed by host name resolves through the same discovery before the tree composes, and
+again when the host's addresses change.
 
 ## Every section
 
-`Security` (USM users a target names), `Mibs`, `Identify`, `Policies`, `Environments` (each holding `Scopes`,
+`Security` (USM users a target names), `Secrets`, `Mibs`, `Identify`, `Policies`, `Resilience`, `Environments` (each holding `Scopes`,
 `Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Targets` (devices without an environment:
-the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
+the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Telemetry`, `Exchange`. Every word is a property of
 `FathomConfig` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
 
 ## Next steps

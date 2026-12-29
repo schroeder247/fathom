@@ -21,7 +21,7 @@ The command line and the PowerShell module start from the same public types, so 
 | --- | --- | --- |
 | `GetAsync(object)` | the value, the row, or the table | the same by device name; a device that did not answer has no entry |
 | `GetOrDefaultAsync(object)` | the value, or `null` when the device does not have the object | the same as `GetAsync`: a device without the object has no entry |
-| `SetAsync(object, value)` | what the device now holds | what each device now holds; `FathomSetException` names the ones that failed and the ones written |
+| `SetAsync(object, value)` | the typed SET response | response values by device. `FathomSetException` records acknowledgements and failures |
 | `Watch(object)` | each poll's value or rows | the same, stamped with the device |
 | `AsReadOnly()`, `WithinSubtree(oid)` | that device, guarded | everything beneath, guarded |
 
@@ -42,7 +42,7 @@ await using var engine = new SnmpEngine();
 await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "private" });
 
 string name = await channel.GetAsync(SnmpV2Mib.SysName);                                        // one device answers a value
-string held = await channel.SetAsync(SnmpV2Mib.SysContact, "noc@example.net");                  // what it holds now
+string held = await channel.SetAsync(SnmpV2Mib.SysContact, "noc@example.net");                  // SET response. Read separately to check current state.
 await foreach (SnmpRowSample<IfMib.IfEntry> port in channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30)))
     Console.WriteLine($"{port.Row.IfDescr} is {port.Row.IfOperStatus}");
 ```

@@ -34,8 +34,9 @@ flowchart LR
 | `Modules` | the `MibModule` per source module, each with its `Identity` node |
 | `WellKnownRoots` | `iso`, `org`, `dod`, `internet`, `mgmt`, `mib-2`, `enterprises`: the anchors every import needs |
 
-A `MibNode` carries `Name`, `Oid`, `Module`, `Kind` (`Node`, `Scalar`, `Table`, `Row`, `Column`, `Notification`), `Syntax`,
-`Access`, `DisplayHint`, `Units` and `Description`. It is what a sample's `Definition` points at.
+A `MibNode` carries `Name`, `Oid`, `Module`, `Kind` (`Node`, `Scalar`, `Table`, `Row`, `Column`, `Notification`,
+`ModuleIdentity`, `ObjectIdentity`, `ObjectGroup`, `NotificationGroup`, `ModuleCompliance`, `AgentCapabilities`),
+`Syntax`, `Access`, `DisplayHint`, `Units` and `Description`. It is what a sample's `Definition` points at.
 
 ## Where a corpus comes from
 

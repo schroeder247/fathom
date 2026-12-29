@@ -36,12 +36,22 @@ core-1
 ```
 
 `WithinSubtree` refuses anything outside the subtrees it names, and `AsReadOnly` refuses `SET`. Both throw
-`SnmpRefusedException` before a packet leaves. The wrappers read in the order they run: the outermost is the last
-written.
+`SnmpRefusedException` before a packet leaves. The wrappers stack from inside out: the first written (`WithMib`) is
+innermost and names incoming samples first, while the last written (`AsReadOnly`) is outermost and runs first on
+outgoing requests — so a refused write never reaches an inner decorator.
+
+```mermaid
+flowchart LR
+    CALL["Caller"] --> RO["AsReadOnly (outermost)"]
+    RO --> SUB["WithinSubtree"]
+    SUB --> MIB["WithMib (innermost)"]
+    MIB --> CH["Base channel"]
+```
 
 ## A wrapper of your own
 
-Derive from `SnmpChannelDecorator` and override what you change. Everything else passes through to the inner channel.
+Derive from `SnmpChannelDecorator` and override what you change. Everything else passes through to
+the inner channel. Put the `Counted` class at the end of `Program.cs` after the example that uses it.
 
 <!-- snippet: parts-decorators-type -->
 ```csharp
@@ -74,7 +84,8 @@ Output:
 2
 ```
 
-Two reads, two requests: each `GetVariablesAsync` is one GET however many objects it carries.
+The counter records two calls to `GetAsync`. A large read may send several GET packets, so this
+counter measures calls at the decorator boundary.
 
 ## Next steps
 
