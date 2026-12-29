@@ -568,6 +568,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
     private async Task<IReadOnlyList<Varbind>> ExecuteOnWireAsync(PduType type, IReadOnlyList<Varbind> bindings, int errorStatus, int errorIndex, ReadOnlyMemory<byte> contextEngineId, CancellationToken cancellationToken)
     {
+        IPEndPoint destination = Target.ResolvedEndPoint;
         EngineEntry engine = await GetEngineAsync(cancellationToken).ConfigureAwait(false);
 
         bool authRequired = _user.Auth != AuthProtocol.None;
@@ -578,7 +579,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
         while (true)
         {
             var pdu = new Pdu { Type = type, RequestId = _ids.NextId(), ErrorStatus = errorStatus, ErrorIndex = errorIndex, Varbinds = bindings };
-            _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, pdu.RequestId);
+            _logger.OperationStarted(type, destination, bindings.Count, pdu.RequestId);
             ReadOnlyMemory<byte> context = contextEngineId.IsEmpty ? engine.EngineId : contextEngineId;
             (V3Message reply, bool authenticated, bool decrypted) = await SendAsync(engine, pdu, context, cancellationToken).ConfigureAwait(false);
 
@@ -603,14 +604,14 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 // A reply that does not authenticate is discarded where the exchange can go on waiting for the
                 // real one (SendAsync judges each datagram); what reaches here is the first datagram of an
                 // exchange that cannot, or a Report this loop has already honored once.
-                _logger.V3AuthFailed(Target.ResolvedEndPoint);
+                _logger.V3AuthFailed(destination);
                 throw unsigned is { } counter
-                    ? new SnmpAuthenticationException(SnmpAuthenticationException.Of(counter), $"unauthenticated {NameOf(counter)} Report from {Target.ResolvedEndPoint}: the engine refused the request, and nothing it says unsigned is acted on twice (RFC 3414 §3.2)", counter)
-                    : new SnmpAuthenticationException(SnmpAuthenticationFailure.WrongDigest, $"reply from {Target.ResolvedEndPoint} failed USM authentication");
+                    ? new SnmpAuthenticationException(SnmpAuthenticationException.Of(counter), $"unauthenticated {NameOf(counter)} Report from {destination}: the engine refused the request, and nothing it says unsigned is acted on twice (RFC 3414 §3.2)", counter)
+                    : new SnmpAuthenticationException(SnmpAuthenticationFailure.WrongDigest, $"reply from {destination} failed USM authentication");
             }
             // Authenticated, encrypted, and still no payload: the privacy key does not match (RFC 3414 §3.2 step 8).
             if (reply.ScopedPdu is not { } payload)
-                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.DecryptionError, $"reply from {Target.ResolvedEndPoint} authenticated but did not decrypt — the privacy passphrase does not match the engine's");
+                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.DecryptionError, $"reply from {destination} authenticated but did not decrypt — the privacy passphrase does not match the engine's");
 
             // RFC 3414 §3.2 (7b), non-authoritative side: an authenticated message — Report or reply — whose
             // engine clock is behind what we already know is a replayed capture; authentication alone does
@@ -637,13 +638,13 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 if (payload.Pdu.Type == PduType.Report && StatOf(payload) == UsmStats.NotInTimeWindows && !restarted)
                 {
                     restarted = true;
-                    _logger.V3ClockWentBackwards(Target.ResolvedEndPoint, reply.Security.EngineBoots, reply.Security.EngineTime, engine.Boots, engine.CurrentTime(_time));
+                    _logger.V3ClockWentBackwards(destination, reply.Security.EngineBoots, reply.Security.EngineTime, engine.Boots, engine.CurrentTime(_time));
                     engine = await RediscoverAsync(cancellationToken).ConfigureAwait(false);
                     continue;
                 }
 
-                _logger.V3AuthFailed(Target.ResolvedEndPoint);
-                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.NotInTimeWindow, $"{(payload.Pdu.Type == PduType.Report ? "time-sync Report" : "reply")} from {Target.ResolvedEndPoint} outside the RFC 3414 time window (possible replay)");
+                _logger.V3AuthFailed(destination);
+                throw new SnmpAuthenticationException(SnmpAuthenticationFailure.NotInTimeWindow, $"{(payload.Pdu.Type == PduType.Report ? "time-sync Report" : "reply")} from {destination} outside the RFC 3414 time window (possible replay)");
             }
             // A noAuth user has nothing to protect with the clock, so it may follow whatever the engine says --
             // the engine that was asked, and no other. RFC 3412 §7.2 step 12b discards a message naming another
@@ -670,7 +671,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
                 if (counter == UsmStats.NotInTimeWindows && !resynced)
                 {
                     resynced = true;
-                    _logger.V3TimeResync(Target.ResolvedEndPoint);
+                    _logger.V3TimeResync(destination);
                     continue;
                 }
                 // A Report this loop cannot act on: one of the two it learns from, a second time, or a counter
@@ -681,7 +682,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
             // RFC 3416 §4.2.1: what answers a request is a Response. A request reflected back by something that
             // holds no key corresponds binding for binding under a noAuth user, and carries the NULLs it was sent with.
-            SnmpChannel.RequireResponse(payload.Pdu, type, Target.ResolvedEndPoint);
+            SnmpChannel.RequireResponse(payload.Pdu, type, destination);
 
             // RFC 3412 §7.2 step 12b: the manager caches what it sent — the authoritative engine, the
             // security level, the context — and "if the values extracted from the incoming message differ
@@ -698,14 +699,14 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
             if (payload.Pdu.ErrorStatus != 0)
             {
-                _logger.OperationError(type, Target.ResolvedEndPoint, payload.Pdu.Status, payload.Pdu.ErrorIndex, pdu.RequestId);
+                _logger.OperationError(type, destination, payload.Pdu.Status, payload.Pdu.ErrorIndex, pdu.RequestId);
                 throw new SnmpErrorException(payload.Pdu.Status, payload.Pdu.ErrorIndex, bindings);
             }
 
             // Same rule as v1/v2c. Authentication proves who sent the answer, never that it answers the
             // question — a compromised or broken agent authenticates a non-corresponding reply perfectly well.
-            payload.Pdu.RequireAnswers(type, bindings, Target.ResolvedEndPoint);
-            _logger.OperationCompleted(type, Target.ResolvedEndPoint, payload.Pdu.Varbinds.Count, pdu.RequestId);
+            payload.Pdu.RequireAnswers(type, bindings, destination);
+            _logger.OperationCompleted(type, destination, payload.Pdu.Varbinds.Count, pdu.RequestId);
             return payload.Pdu.Varbinds;
         }
     }
@@ -820,7 +821,8 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         // The v3 envelope is bounded by the RFCs' own limits — engine ids, user and context names of at most
         // 32 octets (RFC 3411 §5, RFC 3414 §5), a 48-octet MAC, an 8-octet salt — so well under this.
-        SnmpRequestBudget.RequireSendable(pdu.Varbinds, static () => V3EnvelopeCeiling, Target.ResolvedEndPoint);
+        IPEndPoint destination = Target.ResolvedEndPoint;
+        SnmpRequestBudget.RequireSendable(pdu.Varbinds, static () => V3EnvelopeCeiling, destination);
         UsmCredentials credentials = Credentials(engine);
         bool authRequired = _user.Auth != AuthProtocol.None;
 
@@ -840,7 +842,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             read = Decode(datagram, credentials);
             if (read.Failure is not null || !authRequired || read.Authenticated) return true;
             if (read.Message!.ScopedPdu is { Pdu.Type: PduType.Report }) return true;
-            _logger.V3ReplyDiscarded(Target.ResolvedEndPoint, read.Message.MessageId);
+            _logger.V3ReplyDiscarded(destination, read.Message.MessageId);
             return false;
         }
 
@@ -884,7 +886,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
 
             // An exchange that cannot judge handed back its first datagram unjudged.
             read ??= Decode(replyBytes, credentials);
-            if (read.Failure is { } malformed) throw SnmpChannel.Undecodable(Target.ResolvedEndPoint, malformed);
+            if (read.Failure is { } malformed) throw SnmpChannel.Undecodable(destination, malformed);
             return (read.Message!, read.Authenticated, read.Decrypted);
         }
     }

@@ -69,8 +69,25 @@ public sealed partial class PageProgramTests
         Block[] blocks = [.. Blocks(page).Where(of).Select(block => block with { Code = block.Code.Replace("16161", port, StringComparison.Ordinal) })];
         Assembly program = Compiled(page, blocks);
 
-        var main = (Task)program.EntryPoint!.DeclaringType!.GetMethod("<Main>$", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [Array.Empty<string>()])!;
-        await main.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        // The application host must actually resolve a target from the file the page supplies.
+        // Use its own content root so concurrent tests never change the process working directory.
+        DirectoryInfo? root = null;
+        try
+        {
+            string[] args = [];
+            if (page == "articles/get-started/quickstart.md")
+            {
+                Match file = AppSettings().Match(text);
+                Assert.True(file.Success, "The hosted example needs appsettings.json.");
+                root = Directory.CreateTempSubdirectory("fathom-quickstart-");
+                await File.WriteAllTextAsync(Path.Combine(root.FullName, "appsettings.json"),
+                    file.Groups["json"].Value.Replace("16161", port, StringComparison.Ordinal), TestContext.Current.CancellationToken);
+                args = [$"--contentRoot={root.FullName}"];
+            }
+            var main = (Task)program.EntryPoint!.DeclaringType!.GetMethod("<Main>$", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, [args])!;
+            await main.WaitAsync(TimeSpan.FromMinutes(1), TestContext.Current.CancellationToken);
+        }
+        finally { root?.Delete(recursive: true); }
 
         var printed = (StringBuilder)program.GetType("PageConsole")!.GetField("Printed")!.GetValue(null)!;
         Assert.Equal(shown, printed.ToString());
@@ -137,6 +154,9 @@ public sealed partial class PageProgramTests
 
     [GeneratedRegex(@"<!-- snippet: (?<name>[a-z0-9-]+) -->\n```csharp\n(?<code>(?:(?!```).*\n)*?)```", RegexOptions.Multiline)]
     private static partial Regex Marked();
+
+    [GeneratedRegex(@"<!-- file: appsettings\.json -->\n```json\n(?<json>.*?)\n```", RegexOptions.Singleline)]
+    private static partial Regex AppSettings();
 
     [GeneratedRegex(@"Output:\n\n```text\n(?<text>(?:(?!```).*\n)*?)```", RegexOptions.Multiline)]
     private static partial Regex Output();

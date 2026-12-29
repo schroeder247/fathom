@@ -64,13 +64,31 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-**C#**, from the file, in a project that references `Fathom.Snmp.Environment` and `Fathom.Snmp.Configuration`
-(`using Fathom;`, `using Fathom.Mibs;` and `using Microsoft.Extensions.Configuration;`; the
-[C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html) creates one from nothing):
+**C#**. In a second terminal at the repository root, create a sibling project. For the commands
+below the checkout directory is named `fathom`.
+
+```bash
+cd ..
+dotnet new console -n FirstRead
+cd FirstRead
+dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
+dotnet add reference ../fathom/src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj
+```
+
+Replace `Program.cs` with both blocks below and run `dotnet run` from `FirstRead`. The
+[C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html)
+also shows how to serve the device inside your program.
+
+<!-- snippet: readme-usings -->
+```csharp
+using Fathom;
+using Fathom.Mibs;
+using Microsoft.Extensions.Configuration;
+```
 
 <!-- snippet: readme-from-the-file -->
 ```csharp
-IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
+IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("../fathom/samples/Lab/lab.yaml")).Build();
 await using FathomHost fathom = FathomHost.From(file);
 
 IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];
@@ -120,7 +138,7 @@ core-1             sysName.0                    core-1
 core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
-**CLI**. Read by name from the file or by address without a file. From a checkout, replace `fathom` with `dotnet run --project src/Fathom.Snmp.Cli --`.
+**CLI**. From the repository root, read by name from the file or by address without a file. For a source build, replace `fathom` with `dotnet run --project src/Fathom.Snmp.Cli --`.
 
 ```bash
 fathom get core-1 sysName sysUpTime --config samples/Lab/lab.yaml

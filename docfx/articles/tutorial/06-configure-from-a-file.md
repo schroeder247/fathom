@@ -91,32 +91,35 @@ Fathom:
 
 ## Bind it
 
-The program reads the file from the folder it runs in, so the project copies it there at each build:
-
-```xml
-<ItemGroup>
-  <None Update="fathom.yaml" CopyToOutputDirectory="PreserveNewest" />
-</ItemGroup>
-```
+Run `dotnet run` from the project directory. The absolute path below points to the file
+beside `Program.cs`. Keep this terminal open and edit that file in another window. In a
+deployed application, pass the path of the configuration file operators actually edit.
 
 <!-- snippet: tutorial-configure-from-a-file-bind-it -->
 ```csharp
-IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
+using var file = new ConfigurationManager();
+file.AddYamlFile(Path.GetFullPath("fathom.yaml"), optional: false, reloadOnChange: true);
 
 await using FathomHost fathom = FathomHost.From(file);   // a host over its Fathom section
 // or, in a container:
 await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
 FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
+
+Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
+Console.WriteLine("Save the new address in fathom.yaml, wait for reload, then press Enter.");
+await System.Console.In.ReadLineAsync();
+Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
 ```
 
 In a host, `AddFathom()` with no section binds the host's own `Fathom` section: `appsettings.json`,
 environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, an `AddKeyPerFile` secrets
 directory, layered as the host layers them.
 
-The binder is strict: a key the graph does not have stops the start, naming the key.
+The binder checks the configuration when `FathomHost.From(file)` runs. For example,
+misspelling `Interval` as `Intervl` under `lab` → `dc-a` produces an `InvalidOperationException`.
 
 ```text
-'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomScopeOptions: 'Intervl'
+Environments:lab:Scopes:dc-a:Intervl: 'Intervl' is not a word of a scope; did you mean 'Interval'?
 ```
 
 ## The cascade, seen
@@ -134,9 +137,13 @@ lab/west/edge-1/system                 every    2s  timeout    1s  retries 1  ob
 
 ## The tree follows the file
 
-Save the file and the options re-bind; the environment composes itself again, keeping every node whose
-words did not change, with its poll untouched; a reader attached to the plane sees a new target's samples
-on the stream it already holds. Discovery follows the same way.
+Change `core-1` from `127.0.0.1:17161` to `127.0.0.1:17162` in the project file and save.
+The second address belongs to the other lab agent. Allow several seconds for file polling in a
+container, then press Enter. The program reads the target again and prints the new endpoint.
+Restore the original port before repeating the example.
+
+The environment keeps unchanged nodes and their polls. Existing readers of the data plane
+receive new targets' samples on the same stream. Discovery follows configuration changes too.
 
 # [C#](#tab/csharp)
 

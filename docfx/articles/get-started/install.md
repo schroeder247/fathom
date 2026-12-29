@@ -304,7 +304,7 @@ Then follow the [PowerShell quickstart](quickstart-powershell.md).
 
 ### The CLI
 
-`fathom` is the `Fathom.Snmp.Cli` project. From the checkout, run it through `dotnet run`; everything after `--` is the
+`fathom` is the `Fathom.Snmp.Cli` project. From the **parent** of the checkout, run it through `dotnet run`; everything after `--` is the
 tool's own command line:
 
 ```bash
@@ -315,22 +315,41 @@ Then follow the [CLI quickstart](quickstart-cli.md).
 
 ### Check it works
 
+For the full test suite on Linux, install the [CI fixture dependencies](https://github.com/schroeder247/fathom/blob/main/.github/workflows/ci.yml)
+and check that the current user can ping loopback. The system store tests run a private D-Bus session
+and a disposable keyring. The PowerShell probe examples need ICMP. These tools are optional for
+building the SDK and running the first C# read.
+
+On Ubuntu or Debian, run the following in your development environment.
+
 ```bash
-dotnet test --solution fathom/Fathom.slnx
+sudo apt-get update
+sudo apt-get install -y dbus gnome-keyring libsecret-1-0 iputils-ping
+ping -c 1 127.0.0.1
 ```
 
-The suite runs against agents Fathom serves on loopback, so a green run proves the whole stack — codec,
-exchange, MIB, tree, agent — without a device. Every test project pins its own case count, so an empty run
-is a failure rather than a green tick. The samples are runnable too:
+From the parent directory used for the build, **enter the checkout** before running the tests.
+The CLI reads `global.json` from the working directory or an ancestor to select
+[Microsoft.Testing.Platform](https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-test-mtp).
+If `--solution` produces `MSB1001`, check that you are in the folder with `global.json`.
 
 ```bash
-dotnet run --project fathom/samples/Tour
-dotnet run --project fathom/samples/Cookbook
-dotnet run --project fathom/samples/Configured
-FATHOM_SERVICE_RUN_FOR=00:00:03 dotnet run --project fathom/samples/Service
+cd fathom
+dotnet test --solution Fathom.slnx
 ```
 
-When something is off, [Troubleshoot](../how-to/troubleshoot.md).
+Each project enforces a minimum test count. Missing Linux fixture dependencies can leave a module
+below its minimum even when every executed case passed. The separate integration lab, MIB corpus
+and benchmarks are opt-in. The samples run on loopback from the same checkout directory.
+
+```bash
+dotnet run --project samples/Tour
+dotnet run --project samples/Cookbook
+dotnet run --project samples/Configured
+FATHOM_SERVICE_RUN_FOR=00:00:03 dotnet run --project samples/Service
+```
+
+When something is off, see [Troubleshoot](../how-to/troubleshoot.md).
 
 ## Next steps
 

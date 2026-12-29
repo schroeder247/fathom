@@ -26,6 +26,20 @@ is the "Threads and ownership" paragraph of that type's API documentation, and a
 | `ISnmpListener` (a served agent) | it answers requests concurrently, so the agent it hosts is called from several threads | you, if you started it; the container, if injected | yours: closes its socket. Injected: not closed |
 | `ISnmpNotificationReceiver` | **one reader at a time**; a second concurrent enumeration is refused. Its counters are safe to read anywhere | you, if you opened it; the container, if injected | yours: closes its socket and ends its reader. Injected: not ended |
 
+### Concurrent host calls
+
+Callers awaiting the same pending `StartAsync` or `StopAsync` see the same outcome. Cancelling a
+second caller's wait leaves the original operation running. A stop requested during startup waits
+for it, including cleanup if startup fails. Disposing an owned host releases its services even if
+stopping fails. If both steps fail, the `AggregateException` contains the stop error first.
+
+### Copying a target
+
+A `SnmpTarget` copies IP endpoints on assignment and retrieval. Use a record copy to change the
+destination. A different `EndPoint` clears the old `Resolved` address. Resolve a new hostname
+before use. A copy that changes only retry settings keeps its resolution. Tag keys are ordinal,
+so `site` and `Site` remain distinct.
+
 ## What this means in practice
 
 **Register nothing per request.** The engine, the factory and the host are singletons. In a web application,

@@ -1,8 +1,8 @@
 # Errors
 
-Every failure the SDK raises is one of a small set of exception types, all deriving from `SnmpException`
-(`Fathom.Snmp`), so a caller filters on one base and reads the specific type for the cause. Everything
-below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Core`.
+Catch `SnmpException` (`Fathom.Snmp`) for SNMP operation failures. A caller cancelling an
+operation should handle `OperationCanceledException` separately. Configuration binding, host startup
+and direct use of the BER reader or MIB importer have their own failure paths.
 
 ## The hierarchy
 
@@ -36,11 +36,18 @@ below exists in `src/Fathom.Snmp.Wire/SnmpException.cs` and `src/Fathom.Snmp.Cor
   `GetSubtreeAsync` and `GetVariablesAsync` give the failed target a set whose `Failure` says why, and a typed read of every
   target -- `GetAsync`, `GetTableAsync`, a module's `GetAsync<TSnapshot>` -- leaves it out. A module's read asks
   it once, not once a table. A text filter that reads the value never matches a failure.
-- **A config that will not compose** is logged (event 1009) and the tree stays as it was. A config that
-  will not *bind* throws `OptionsValidationException` at start, naming the key.
+- **A reload that cannot compose** is logged (event 1009) and the existing tree stays in service.
 - **A dropped notification** is a count (`ISnmpNotificationReceiver.DroppedCount`) under a bounded receiver
   policy, never an exception on the receiving loop.
 - **An unacknowledged inform** is `false` from `SendAsync` and event 1501, after every retransmit.
+
+## Configuration errors
+
+`FathomHost.From(file)` binds the configuration while constructing the host. Unknown keys and
+invalid conversions can throw `InvalidOperationException` here, before `StartAsync` runs. See
+[the binding example](../tutorial/06-configure-from-a-file.md#bind-it). Options validation can raise
+`OptionsValidationException` when a host resolves or starts its services. Handle construction and
+startup together when reporting configuration errors.
 
 ## Filtering
 

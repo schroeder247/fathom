@@ -8,8 +8,9 @@ schedule.
 
 A new `Program.cs` with the [Setup](index.md#setup) lines, then [step 2](02-the-environment.md#the-config)'s
 config and host blocks, which make `fathom` and `environment`: dc-a every 5 s, its
-ifTable branch every 2 s, dc-b inheriting 10 s. The last section writes to a log, which needs one package,
-`dotnet add package Microsoft.Extensions.Logging.Console`, and these lines at the top:
+ifTable branch every 2 s, dc-b inheriting 10 s. The last section calls `AddConsole()`. The Environment project already brings in
+`Microsoft.Extensions.Logging.Console` through Hosting. If you declare direct dependencies on the APIs
+you use, reference the same version as Hosting. Add these lines at the top:
 
 <!-- snippet: tutorial-watch-usings -->
 ```csharp

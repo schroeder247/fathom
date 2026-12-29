@@ -415,7 +415,8 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         // Over TLS or DTLS the agent's context engine is learned before the first request names it (RFC 5343 §3.1).
         if (_codec is TsmCodec { Discovering: true } tsm && !IsDiscoveryProbe(type, bindings))
             await Discovery(tsm).WaitAsync(cancellationToken).ConfigureAwait(false);
-        SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
+        IPEndPoint destination = Target.ResolvedEndPoint;
+        SnmpRequestBudget.RequireSendable(bindings, Envelope, destination);
         int requestId;
         ReadOnlyMemory<byte> reply;
         SnmpMessage response;
@@ -437,7 +438,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
                 };
                 _codec.Encode(message, buffer);
 
-                _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
+                _logger.OperationStarted(type, destination, bindings.Count, requestId);
                 try
                 {
                     using FathomMetrics.ActiveRequest _ = _telemetry.Request();
@@ -480,31 +481,31 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
             }
             catch (Exception malformed) when (malformed is BerException or FormatException)
             {
-                throw Undecodable(Target.ResolvedEndPoint, malformed);
+                throw Undecodable(destination, malformed);
             }
         }
 
-        RequireResponse(response.Pdu, type, Target.ResolvedEndPoint);
+        RequireResponse(response.Pdu, type, destination);
 
         // An error status is the AGENT's answer — it heard the question and refused it — which is a
         // different fact from a timeout and must not arrive as one.
         if (response.Pdu.ErrorStatus != 0)
         {
-            _logger.OperationError(type, Target.ResolvedEndPoint, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
-            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex, bindings) { Target = Target.Name is { Length: > 0 } name ? name : Target.ResolvedEndPoint.ToString() };
+            _logger.OperationError(type, destination, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
+            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex, bindings) { Target = Target.Name is { Length: > 0 } name ? name : destination.ToString() };
         }
 
         // RFC 3416 §4.2.1: a GET/SET response carries one binding per requested binding, in order. Checked
         // because the failure is otherwise silent -- nothing downstream can tell that result[0] is not the
         // object the caller asked for -- and because v1/v2c authenticate nothing, so "the peer" is anyone on
         // the path. The v3 channel has always done this; this is the same rule for the common versions.
-        response.Pdu.RequireAnswers(type, bindings, Target.ResolvedEndPoint);
+        response.Pdu.RequireAnswers(type, bindings, destination);
 
-        _logger.OperationCompleted(type, Target.ResolvedEndPoint, response.Pdu.Varbinds.Count, requestId);
+        _logger.OperationCompleted(type, destination, response.Pdu.Varbinds.Count, requestId);
         DateTimeOffset at = _clock.GetUtcNow();
         foreach (Varbind varbind in response.Pdu.Varbinds)
         {
-            if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(Target.ResolvedEndPoint, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
+            if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(destination, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
             yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
         }
     }
