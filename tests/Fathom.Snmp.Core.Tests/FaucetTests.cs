@@ -47,13 +47,14 @@ public class FaucetTests
             ["1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.2.1.0", "1.3.6.1.2.1.4.1.0"], TimeSpan.FromSeconds(10)));
 
         Assert.Equal(2, monitor.Leaves);                      // system + interfaces as one, ip on its own cadence
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(Eventually.Patience);
         Task<List<int>> reader = TakeAsync(monitor, 4, deadline.Token);
-        for (int i = 0; i < 200 && monitor.Readers < monitor.Leaves; i++) await Task.Delay(10);   // attached before the clock moves
+        Assert.True(await Eventually.TrueAsync(() => monitor.Readers >= monitor.Leaves));   // attached before the clock moves
         clock.Advance(TimeSpan.FromSeconds(5));
-        for (int i = 0; i < 200 && wire.Reads < 1; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => wire.Reads >= 1));
         clock.Advance(TimeSpan.FromSeconds(5));
-        for (int i = 0; i < 200 && wire.Reads < 3; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => wire.Reads >= 3));
 
         // Ten seconds: one read for the two branches at 10 s, and two reads of the 5 s branch — never one per branch.
         Assert.Equal(3, wire.Reads);
@@ -110,17 +111,13 @@ public class FaucetTests
         await using FathomMonitor first = target.Watch(plan);
         await using FathomMonitor second = target.Watch(plan);
 
-        using var give_up = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        using var give_up = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        give_up.CancelAfter(Eventually.Patience);
         Task<List<int>> a = TakeAsync(first, 2, give_up.Token);
         Task<List<int>> b = TakeAsync(second, 2, give_up.Token);
-        for (int i = 0; i < 200 && (first.Readers < 1 || second.Readers < 1); i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => first.Readers >= 1 && second.Readers >= 1));
 
-        for (int i = 0; i < 6 && (!a.IsCompleted || !b.IsCompleted); i++)
-        {
-            for (int settle = 0; settle < 60; settle++) await Task.Yield();
-            clock.Advance(TimeSpan.FromSeconds(10));
-            await Task.Delay(20);
-        }
+        Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(10), () => a.IsCompleted && b.IsCompleted));
 
         // Each saw every tick it waited for -- the same samples of the one poll, not alternate ticks split between them.
         Assert.Equal(2, (await a).Count);
@@ -142,9 +139,7 @@ public class FaucetTests
         await using FathomMonitor second = branch.Watch(plan);
 
         clock.Advance(TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 200 && wire.Reads == 0; i++) await Task.Delay(10);
-
-        for (int i = 0; i < 200 && (first.Current.Count() + second.Current.Count()) < 2; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => first.Current.Any() && second.Current.Any()), "Both watchers should see the first poll.");
         Assert.Equal(1, wire.Reads);                          // two watchers, one poll, one read
         Assert.Equal(first.Current, second.Current);
     }

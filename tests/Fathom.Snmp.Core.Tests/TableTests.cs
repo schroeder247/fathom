@@ -280,6 +280,23 @@ public class TableTests
 
         Assert.Equal(["eth1"], interfaces.Where(i => !i.Up).Select(i => i.Description));
     }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task Cancellation_stops_a_walk_of_multiple_roots_between_itemsAsync()
+    {
+        Oid name = Oid.Parse("1.3.6.1.2.1.1.5.0");
+        Oid location = Oid.Parse("1.3.6.1.2.1.1.6.0");
+        await using SnmpTwin twin = SnmpTwin.From(SnmpVariableSet.From(
+            [new Varbind(name, SnmpValue.OctetString("old")), new Varbind(location, SnmpValue.OctetString("west"))], SnmpMib.Default));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        MibNode[] roots = [SnmpMib.Default["sysName"], SnmpMib.Default["sysLocation"]];
+        await using IAsyncEnumerator<SnmpVariableSample> reading = twin.WalkAsync(roots, stop.Token).GetAsyncEnumerator(stop.Token);
+        Assert.True(await reading.MoveNextAsync());
+        Assert.Equal(name, reading.Current.Object.Oid);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reading.MoveNextAsync());
+    }
 }
 
 /// <summary>

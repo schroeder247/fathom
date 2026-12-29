@@ -146,6 +146,42 @@ public sealed class AgentGetBulkTests
         Assert.Equal(Oid.Parse("1.3.6.1.4.1.99.1.0"), Assert.Single(reply.Varbinds).Oid);
     }
 
+    [Fact]
+    [Trait("Regression", "Standards")]
+    public async Task A_bulk_answer_keeps_a_partial_last_row_in_request_order()
+    {
+        var agent = new SnmpAgent(System());
+        var uptime = new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(4242));
+        var name = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"));
+        int budget = uptime.EncodedLength + 2 * name.EncodedLength;
+
+        Pdu reply = await AnswerAsync(agent, Bulk(0, 3, "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.3.0"),
+            Anyone with { MaxResponseSize = budget });
+
+        Assert.Equal((SnmpErrorStatus.NoError, 0), (reply.Status, reply.ErrorIndex));
+        Assert.Equal([uptime, name, name], reply.Varbinds);
+    }
+
+    [Theory]
+    [Trait("Regression", "Standards")]
+    [InlineData(0, 3, 1, 1)]
+    [InlineData(1, 3, 2, 2)]
+    [InlineData(1, 0, 2, 1)]
+    [InlineData(3, 0, 2, 2)]
+    public async Task A_binding_cap_keeps_only_the_requested_prefix(int nonRepeaters, int repetitions, int cap, int expectedCount)
+    {
+        var agent = new SnmpAgent(System()) { MaxVarbindsPerRequest = cap };
+        SnmpMessage request = Bulk(nonRepeaters, repetitions, "1.3.6.1.2.1.1.1.0", "1.3.6.1.2.1.1.3.0", "1.3.6.1.2.1.1.5.0");
+        var uptime = new Varbind(Oid.Parse("1.3.6.1.2.1.1.3.0"), SnmpValue.TimeTicks(4242));
+        var name = new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"));
+        Varbind[] row = [uptime, name];
+
+        Pdu reply = await AnswerAsync(agent, request);
+
+        Assert.Equal((SnmpErrorStatus.NoError, 0), (reply.Status, reply.ErrorIndex));
+        Assert.Equal(row[..expectedCount], reply.Varbinds);
+    }
+
     /// <summary>
     /// The agent and the twin it answers from lay a GETBULK out alike: what a manager reads over the wire is
     /// what a reader of the twin in process is given, binding for binding.

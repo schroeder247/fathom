@@ -2,9 +2,11 @@
   <PropertyGroup>
     <TargetFramework>$(FathomLts)</TargetFramework>
     <TargetFrameworks />
-    <!-- The case count this project runs today. A run that discovers fewer fails (exit 9): a deleted or
-         silently undiscovered test is a deliberate edit here, never a quiet shrink (general IX.4a). -->
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 448</TestingPlatformCommandLineArguments>
+    <!-- Only Linux counts inotify handles. Windows also omits the symlink case. -->
+    <MinimumTests>448</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">446</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('OSX'))">447</MinimumTests>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
     <!-- SystemStore calls setenv. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>

@@ -20,6 +20,7 @@ public sealed class AgentRowStatusTests
     private static readonly Varbind Domain = new(Entry.Append(2).Concat(Lab), SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.6.1.1")));
     private static readonly Varbind Parameters = new(Entry.Append(7).Concat(Lab), SnmpValue.OctetString("lab"));
     private static readonly Oid Address = Entry.Append(3).Concat(Lab);
+    private static readonly Oid Retries = Entry.Append(5).Concat(Lab);
     private static readonly Oid Storage = Entry.Append(8).Concat(Lab);
     private static readonly Oid Status = Entry.Append(9).Concat(Lab);
     private static readonly Oid SerialNo = Oid.Parse("1.3.6.1.6.3.1.1.6.1.0");
@@ -30,14 +31,14 @@ public sealed class AgentRowStatusTests
 
     private static SnmpAgent WithLab(long status = 1, long storage = 2) => Agent(
         Domain, Parameters, new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 1, 0, 162])),
-        new Varbind(Storage, SnmpValue.Integer(storage)),
+        Write(Retries, 3), new Varbind(Storage, SnmpValue.Integer(storage)),
         new Varbind(Status, SnmpValue.Integer(status)));
 
     private static async Task<Pdu> SetAsync(SnmpAgent agent, params Varbind[] writes)
     {
         SnmpMessage? reply = await agent.HandleAsync(
             new SnmpMessage { Version = SnmpVersion.V2c, Community = "private", Pdu = new Pdu { Type = PduType.SetRequest, RequestId = 9, Varbinds = writes } },
-            Writer);
+            Writer, TestContext.Current.CancellationToken);
         Assert.NotNull(reply);
         return reply!.Pdu;
     }
@@ -202,6 +203,7 @@ public sealed class AgentRowStatusTests
     /// A <c>TestAndIncr</c> is written with the value last read and then holds one more; a stale value is
     /// <c>inconsistentValue</c> — the advisory lock RFC 2579 describes, used by managers sharing an agent.
     /// </summary>
+    [Trait("Regression", "Standards")]
     [Fact]
     public async Task TestAndIncr_takes_the_current_value_and_moves_on()
     {
@@ -226,5 +228,59 @@ public sealed class AgentRowStatusTests
 
         Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
         Assert.Equal(0, agent.Values[SerialNo].As<long>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Theory]
+    [InlineData(-1, SnmpErrorStatus.WrongValue, 3)]
+    [InlineData(0, SnmpErrorStatus.NoError, 0)]
+    [InlineData(255, SnmpErrorStatus.NoError, 255)]
+    [InlineData(256, SnmpErrorStatus.WrongValue, 3)]
+    public async Task Target_retries_are_in_the_range_zero_to_255Async(int retries, SnmpErrorStatus status, int stored)
+    {
+        SnmpAgent agent = WithLab();
+        Pdu reply = await SetAsync(agent, Write(Retries, retries));
+        Assert.Equal(status, reply.Status);
+        Assert.Equal(stored, agent.Values[Retries].As<int>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task A_volatile_row_cannot_be_changed_to_permanentAsync()
+    {
+        SnmpAgent agent = WithLab();
+        Pdu reply = await SetAsync(agent, Write(Storage, 4));
+        Assert.Equal(SnmpErrorStatus.WrongValue, reply.Status);
+        Assert.Equal(2, agent.Values[Storage].As<int>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task An_incomplete_target_is_not_readyAsync()
+    {
+        SnmpAgent agent = Agent();
+        Pdu reply = await SetAsync(agent, Write(Status, 5));
+        Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
+        Assert.Equal(3, agent.Values[Status].As<int>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task An_incomplete_target_cannot_go_activeAsync()
+    {
+        SnmpAgent agent = Agent();
+        Pdu reply = await SetAsync(agent, Write(Status, 4));
+        Assert.Equal(SnmpErrorStatus.InconsistentValue, reply.Status);
+        Assert.False(agent.Values.ContainsKey(Status));
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task An_active_target_address_cannot_change_in_placeAsync()
+    {
+        SnmpAgent agent = WithLab();
+        Pdu reply = await SetAsync(agent, new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 1, 0, 163])));
+        Assert.Equal(SnmpErrorStatus.InconsistentValue, reply.Status);
+        Assert.Equal(SnmpValue.OctetString([10, 0, 0, 1, 0, 162]), agent.Values[Address]);
     }
 }

@@ -53,6 +53,8 @@ public class V3ChannelTests
         /// <summary>The max-repetitions of every GETBULK it was sent, in order.</summary>
         public List<int> Repetitions { get; } = [];
 
+        public int BulkLimit { get; init; } = int.MaxValue;
+
         /// <summary>Refuse the first authenticated request with a time-sync Report, as a rebooted agent does.</summary>
         public bool DemandResync { get; set; }
 
@@ -88,7 +90,16 @@ public class V3ChannelTests
             }
 
             Pdu asked = message.ScopedPdu!.Pdu;
-            if (asked.Type == PduType.GetBulkRequest) Repetitions.Add(asked.MaxRepetitions);
+            if (asked.Type == PduType.GetBulkRequest)
+            {
+                Repetitions.Add(asked.MaxRepetitions);
+                if (asked.MaxRepetitions > BulkLimit)
+                    return ValueTask.FromResult<ReadOnlyMemory<byte>>(Encode(message, new ScopedPdu
+                    {
+                        ContextEngineId = EngineId,
+                        Pdu = asked with { Type = PduType.Response, Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] },
+                    }, credentials));
+            }
             Varbind[] answers = asked.Type switch
             {
                 // A bulk answer: the successors of the one asked, as many as it asked for (RFC 3416 §4.2.3).
@@ -279,12 +290,11 @@ public class V3ChannelTests
         var agent = new V3Agent(user);
         await using var channel = new V3SnmpChannel(agent, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(), Target(user) with { MaxRepetitions = 4 });
 
-        await foreach (SnmpVariableSample _ in channel.WalkAsync("1.3.6.1.2.1.1").Take(6))
-        {
-        }
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        List<SnmpVariableSample> rows = await channel.WalkAsync("1.3.6.1.2.1.1", stop).Take(6).ToListAsync(stop);
 
-        Assert.NotEmpty(agent.Repetitions);
-        Assert.All(agent.Repetitions, repetitions => Assert.Equal(4, repetitions));
+        Assert.Equal(6, rows.Count);
+        Assert.Equal([4, 4], agent.Repetitions);
     }
 
     /// <summary>A credential that cannot work fails where the target was written, not at the first read.</summary>
@@ -412,6 +422,80 @@ public class V3ChannelTests
                 .GetRequiredService<FathomEnvironments>());
 
         Assert.Contains("nobody", failed.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class Unanswered : ISnmpExchange
+    {
+        public List<(int MessageId, int RequestId)> Attempts { get; } = [];
+
+        public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(ReadOnlyMemory<byte> request, int requestId, IPEndPoint target,
+            TimeSpan timeout, CancellationToken cancellationToken = default)
+        {
+            V3Message message = V3Codec.Decode(request, static _ => null, out _, out _);
+            Assert.Equal(message.MessageId, requestId);
+            Attempts.Add((message.MessageId, message.ScopedPdu!.Pdu.RequestId));
+            throw new SnmpUnreachableException(SnmpUnreachableReason.NoAnswer, target);
+        }
+
+        public ValueTask SendAsync(ReadOnlyMemory<byte> datagram, IPEndPoint target, CancellationToken cancellationToken = default)
+            => throw new NotSupportedException();
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task A_v3_retransmission_should_have_a_fresh_message_idAsync()
+    {
+        await using var wire = new Unanswered();
+        await using var engine = new SnmpEngine(wire);
+        var target = new SnmpTarget
+        {
+            Name = "lab",
+            EndPoint = new IPEndPoint(IPAddress.Loopback, 161),
+            Version = SnmpVersion.V3,
+            User = UsmUsers.Define("lab", static user => user.WithEngineId("80001F88046F7073")),
+            Retries = 1,
+        };
+        await using ISnmpChannel channel = engine.CreateChannel(target);
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        await Assert.ThrowsAsync<SnmpUnreachableException>(async () => await channel.GetAsync(["1.3.6.1.2.1.1.5.0"], stop).FirstAsync(stop));
+        Assert.Equal(2, wire.Attempts.Count);
+        Assert.Equal(wire.Attempts[0].RequestId, wire.Attempts[1].RequestId);
+        Assert.NotEqual(wire.Attempts[0].MessageId, wire.Attempts[1].MessageId); // RFC 3412 section 6.2, SHOULD
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task A_v3_walk_retries_the_same_cursor_and_keeps_the_smaller_page()
+    {
+        UsmUser user = AuthPriv();
+        var agent = new V3Agent(user) { BulkLimit = 2 };
+        await using var channel = new V3SnmpChannel(agent, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
+            Target(user) with { MaxRepetitions = 4 });
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        List<SnmpVariableSample> rows = await channel.WalkAsync("1.3.6.1.2.1.1", stop).Take(3).ToListAsync(stop);
+
+        Assert.Equal([4, 2, 2], agent.Repetitions);
+        Assert.Equal(["1.3.6.1.2.1.1.1", "1.3.6.1.2.1.1.2", "1.3.6.1.2.1.1.2.1"], rows.Select(row => row.Object.Oid.ToString()));
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task A_v3_walk_surfaces_tooBig_at_one_repetition()
+    {
+        UsmUser user = AuthPriv();
+        var agent = new V3Agent(user) { BulkLimit = 0 };
+        await using var channel = new V3SnmpChannel(agent, RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
+            Target(user) with { MaxRepetitions = 2 });
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        SnmpErrorException refusal = await Assert.ThrowsAsync<SnmpErrorException>(
+            async () => await channel.WalkAsync("1.3.6.1.2.1.1", stop).FirstAsync(stop));
+
+        Assert.Equal(SnmpErrorStatus.TooBig, refusal.ErrorStatus);
+        Assert.Equal([2, 1], agent.Repetitions);
     }
 }
 

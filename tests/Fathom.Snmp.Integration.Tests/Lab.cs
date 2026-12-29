@@ -100,9 +100,8 @@ public static class Lab
 }
 
 /// <summary>
-/// The Zabbix facts run one at a time: both import into the template group <c>Templates/Fathom lab</c>, and two
-/// imports creating the same group at once collide in Zabbix's own database (a duplicate <c>hstgrp</c> insert).
-/// A standing lab where the group already existed never showed it; a fresh one does on the first run.
+/// Serialize the imports against one Zabbix server. Each test also owns a different template
+/// group because a timed-out import can finish on the server after the next test starts.
 /// </summary>
 public static class ZabbixLab
 {
@@ -111,8 +110,9 @@ public static class ZabbixLab
 }
 
 /// <summary>The Zabbix JSON-RPC API, the two calls a test needs: log in, and call.</summary>
-public sealed class ZabbixApi(HttpClient http, Uri url) : IDisposable
+public sealed class ZabbixApi(Uri url) : IDisposable
 {
+    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
     private string? _token;
     private int _id;
 
@@ -125,12 +125,16 @@ public sealed class ZabbixApi(HttpClient http, Uri url) : IDisposable
         request.Content = JsonContent.Create(new { jsonrpc = "2.0", method, @params = parameters, id = ++_id });
         request.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json-rpc");
         if (_token is not null) request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token);
-        using HttpResponseMessage response = await http.SendAsync(request);
+        // A projection imports hosts, templates, rules and their items together. A cold server
+        // can take longer than an ordinary lookup. Never retry a timed-out mutation.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(method == "configuration.import" ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(30));
+        using HttpResponseMessage response = await _http.SendAsync(request, deadline.Token);
         response.EnsureSuccessStatusCode();
-        JsonElement body = JsonElement.Parse(await response.Content.ReadAsStringAsync());
+        JsonElement body = JsonElement.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
         if (body.TryGetProperty("error", out JsonElement error)) throw new InvalidOperationException($"{method}: {error}");
         return body.GetProperty("result").Clone();
     }
 
-    public void Dispose() => http.Dispose();
+    public void Dispose() => _http.Dispose();
 }

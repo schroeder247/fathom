@@ -170,10 +170,9 @@ public sealed class IdentityTests
         await told.StartAsync();
         // Wait for the tree to hold the answer, not merely for the answer to be recorded: identification
         // recomposes after every device has replied, so the recorded identity lands before the node does.
-        for (int i = 0; i < 1500 && !told.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"); i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => told.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB")));
 
         Assert.True(told.Environments.Identity("lab", "core-1")!.Implements("LLDP-MIB"));
-        Assert.True(told.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));           // recomposed with the answer on it
     }
 
     /// <summary>
@@ -189,8 +188,6 @@ public sealed class IdentityTests
         Assert.Null(fathom.Environments.Identity("lab", "core-1"));
 
         fathom.Set("Identify:Hops", 1);
-        for (int i = 0; i < 1500 && !fathom.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"); i++) await Task.Delay(10);
-
-        Assert.True(fathom.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB"));
+        Assert.True(await Eventually.TrueAsync(() => fathom.Environments["lab"].Targets["core-1"].Target.Implements("LLDP-MIB")));
     }
 }

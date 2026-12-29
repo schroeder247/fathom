@@ -37,13 +37,18 @@ kill -0 "$agent"
 cli=(dotnet src/Fathom.Snmp.Cli/bin/Release/net10.0/fathom.dll)
 failed=0
 read_from() {
-    local label=$1 start source
+    local label=$1 start source attempt
     shift
     start=$(wc -l < "$tmp/agent.log")
     "$@"
-    source=$(tail -n "+$((start+1))" "$tmp/agent.log" | grep 'Connection from UDP:' | tail -1 || true)
+    # A trap sender can return before snmpd has logged the packet.
+    for attempt in {1..50}; do
+        source=$(tail -n "+$((start+1))" "$tmp/agent.log" | grep 'Connection from UDP:' || true)
+        [[ -n $source ]] && break
+        sleep 0.1
+    done
     printf '%s  %s\n' "$label" "$source"
-    if [[ $source != *"[127.0.0.2]"* ]]; then failed=1; fi
+    if [[ -z $source ]] || grep -qvF '[127.0.0.2]' <<< "$source"; then failed=1; fi
 }
 if [[ -n ${FATHOM_REVIEW_PACKAGES:-} ]]; then
     # Repacking the same version must never pick up an earlier Fathom build from NuGet's cache.
@@ -107,6 +112,8 @@ read_from powershell-override pwsh -NoLogo -NoProfile -NonInteractive -Command '
     Get-SnmpValue -Target fixture -Object sysName -Retries 1
 '
 read_from cli-set "${cli[@]}" set fixture sysLocation west sysContact cli --community fixture-write --yes --config "$REVIEW_CONFIG"
+actual=$(snmpget -v2c -c public -Oqv -t 1 -r 0 "127.0.0.1:$port" 1.3.6.1.2.1.1.6.0 1.3.6.1.2.1.1.4.0 | tr -d '"')
+[[ $actual == $'west\ncli' ]] || { echo "Unexpected CLI batch readback: $actual" >&2; failed=1; }
 read_from powershell-set pwsh -NoLogo -NoProfile -NonInteractive -Command '
     $ErrorActionPreference = "Stop"
     Import-Module ./src/Fathom.Snmp.PowerShell/bin/Release/net10.0/Fathom.Snmp.psd1

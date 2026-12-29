@@ -269,4 +269,14 @@ public class RowIndexTests
         Assert.Equal(new System.Net.IPAddress([10, 0, 0, 255]), MibValues.SplitIndex(Oid.Create([10, 0, 0, 255, 7]), [SmiType.IpAddress, SmiType.Integer])[0]!.Value.As<System.Net.IPAddress>());
         Assert.Equal(Oid.Create([1, 3]), MibValues.SplitIndex(Oid.Create([2, 1, 3, 7]), [SmiType.ObjectIdentifier, SmiType.Integer])[0]!.Value.AsOid());
     }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public void A_fixed_index_and_a_final_implied_index_have_no_length_prefix()
+    {
+        SnmpValue?[] values = [SnmpValue.OctetString("abc"), SnmpValue.OctetString("ef")];
+        Oid key = MibValues.JoinIndex(values, implied: true, fixedLengths: [3, 0]);
+        Assert.Equal(Oid.Parse("97.98.99.101.102"), key);
+        Assert.Equal(values, MibValues.SplitIndex(key, [SmiType.OctetString, SmiType.OctetString], implied: true, fixedLengths: [3, 0]));
+    }
 }

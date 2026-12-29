@@ -1,6 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests 139</TestingPlatformCommandLineArguments>
+    <!-- The Unix-domain socket test runs on Unix. -->
+    <MinimumTests>114</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">113</MinimumTests>
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Fathom.Snmp.AgentX/Fathom.Snmp.AgentX.csproj" />

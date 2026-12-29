@@ -88,6 +88,38 @@ public sealed class MibTypeResolutionTests
 
     // ── a convention reduces to the base type it is ────────────────────────────────────────────────
 
+    [Theory]
+    [InlineData(-3, false)]
+    [InlineData(-2, true)]
+    [InlineData(-1, true)]
+    [InlineData(0, false)]
+    [InlineData(1, true)]
+    public void A_signed_range_and_a_single_value_leave_the_gap_closed(int candidate, bool admitted)
+    {
+        var node = new MibNode { Name = "delta", Oid = Oid.Parse("1.3.6.1.4.1.32473.1"), Syntax = SmiType.Integer, Constraint = "-2..-1 | 1" };
+
+        Assert.Equal(admitted, node.Admits(SnmpValue.Integer(candidate)));
+    }
+
+    [Fact]
+    public void An_unsigned_range_accepts_the_largest_Gauge32()
+    {
+        var node = new MibNode { Name = "speed", Oid = Oid.Parse("1.3.6.1.4.1.32473.2"), Syntax = SmiType.Gauge32, Constraint = "2147483648..4294967295" };
+
+        Assert.False(node.Admits(SnmpValue.Gauge32(int.MaxValue)));
+        Assert.True(node.Admits(SnmpValue.Gauge32(uint.MaxValue)));
+    }
+
+    [Fact]
+    public void A_size_constraint_counts_octets_in_a_multibyte_name()
+    {
+        MibNode name = Node("acmeName");
+        string prefix = new('é', 127);
+
+        Assert.True(name.Admits(SnmpValue.OctetString(prefix + "x")));
+        Assert.False(name.Admits(SnmpValue.OctetString(prefix + "é")));
+    }
+
     /// <summary>A convention over a base type resolves to that base type, and brings its hint with it.</summary>
     [Fact]
     public void A_textual_convention_resolves_to_the_base_type_it_is()

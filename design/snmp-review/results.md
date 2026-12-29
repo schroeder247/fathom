@@ -62,7 +62,7 @@ bash design/snmp-review/check.sh
 FATHOM_REVIEW_PACKAGES=/tmp/packages bash design/snmp-review/shell-bind.sh
 ```
 
-These commands reproduce the checks with the branch's current code. The baseline harness used a temporary build import. [check.sh](check.sh) now selects the regression class directly from the Release test assembly. [See the new results](fix-results.md).
+These commands reproduce the checks with the branch's current code. The baseline harness used a temporary build import. [check.sh](check.sh) now selects the standards regressions by trait across the Release test assemblies. [See the new results](fix-results.md).
 
 After running the review harness I rebuilt the ordinary AgentX test assembly without the opt-in import. All 105 original AgentX tests and both documentation-claim checks passed on each runtime. These repeat checks are excluded from the totals.
 

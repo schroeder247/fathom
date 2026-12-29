@@ -51,8 +51,8 @@ The [original review](README.md) and [baseline runs](results.md) describe `5fe10
 
 ## Verification
 
-The [regression class](../../tests/Fathom.Snmp.AgentX.Tests/StandardsReviewTests.cs) is part of the ordinary
-Release suite. [check.sh](check.sh) runs this subset on both frameworks. [shell-bind.sh](shell-bind.sh)
+The [original regression class](https://github.com/schroeder247/fathom/blob/405dc39e4e7e420a82ea7834026aea2d6df1d521/tests/Fathom.Snmp.AgentX.Tests/StandardsReviewTests.cs) now lives in the ASN.1, wire, Core and AgentX projects.
+[check.sh](check.sh) selects the cases by trait on both frameworks. See the [testing review](testing.md). [shell-bind.sh](shell-bind.sh)
 uses a loopback-only Net-SNMP process and its source-address log. The configured write community is restricted
 to `127.0.0.2` in that disposable fixture. Run the commands in the [test record](results.md) from the repo root.
 
