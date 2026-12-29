@@ -15,8 +15,10 @@ namespace Fathom;
 /// A user is already held to the level it was provisioned at (the USM engine refuses an authPriv user's authNoPriv
 /// request); this is the agent's own floor, which also closes the community models on an agent meant for v3 only.
 /// </remarks>
-public sealed class SnmpSecurityFloor : ISnmpAgent
+public sealed class SnmpSecurityFloor : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => _inner is ISnmpStagingAgent { CanStage: true };
+
     private readonly ISnmpAgent _inner;
     private readonly SnmpSecurityLevel _least;
 

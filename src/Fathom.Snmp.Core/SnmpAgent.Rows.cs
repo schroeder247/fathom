@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Collections.Frozen;
 using Fathom.Snmp;
 
 namespace Fathom;
@@ -11,10 +12,10 @@ public sealed partial class SnmpAgent
     private const string StorageTypeConvention = "StorageType";
     private const string TestAndIncrConvention = "TestAndIncr";
 
-    // RowStatus's named numbers (RFC 2579 §2.6).
+    // RowStatus's named numbers (RFC 2579 §2).
     private const long Active = 1, NotInService = 2, NotReady = 3, CreateAndGo = 4, CreateAndWait = 5, Destroy = 6;
 
-    // StorageType's named numbers that bind a row (RFC 2579 §2.6): permanent rows may be changed but not
+    // StorageType's named numbers that bind a row (RFC 2579 §2): permanent rows may be changed but not
     // deleted; readOnly rows may be neither.
     private const long Permanent = 4, ReadOnly = 5;
 
@@ -44,14 +45,24 @@ public sealed partial class SnmpAgent
     }
 
     /// <summary>
-    /// The next value of a <c>TestAndIncr</c> once a SET of its current value succeeds (RFC 2579 §2.6): one more,
+    /// The next value of a <c>TestAndIncr</c> once a SET of its current value succeeds (RFC 2579 §2): one more,
     /// wrapping from 2147483647 to 0.
     /// </summary>
     private static SnmpValue Incremented(SnmpValue current)
         => SnmpValue.Integer(current.As<long>() is >= int.MaxValue ? 0 : current.As<long>() + 1);
 
+    // RFC 3413 §4, SNMP-TARGET-MIB. Readiness and active-row restrictions are properties of each
+    // table, independent of the shared RFC 2579 state machine. A column with a DEFVAL is not required.
+    private sealed record RowRules(uint[] Required, uint[] Locked);
+
+    private static readonly FrozenDictionary<Oid, RowRules> TargetRows = new Dictionary<Oid, RowRules>
+    {
+        [Oid.Parse("1.3.6.1.6.3.12.1.2.1")] = new([2, 3, 7], [2, 3]),
+        [Oid.Parse("1.3.6.1.6.3.12.1.3.1")] = new([2, 3, 4, 5], [2, 3, 4, 5]),
+    }.ToFrozenDictionary();
+
     /// <summary>
-    /// <b>One conceptual row, as a SET touches it</b> — the RowStatus state machine of RFC 2579 §2.6, judged in
+    /// <b>One conceptual row, as a SET touches it</b> — the RowStatus state machine of RFC 2579 §2, judged in
     /// phase 1 over everything the PDU writes to the row, so the row is created, changed or destroyed whole or
     /// not at all, like the rest of the SET.
     /// </summary>
@@ -62,6 +73,10 @@ public sealed partial class SnmpAgent
     private sealed record SnmpRowWrite(Oid Entry, Oid Index, MibNode Status, MibNode? Storage)
     {
         private readonly List<int> _writes = [];
+        private readonly Dictionary<uint, int> _columns = [];
+        private bool _ready = true;
+
+        public bool BecameReady { get; private set; }
         private int _statusAt = -1;
         private long _status;
         private int _storageAt = -1;
@@ -70,8 +85,8 @@ public sealed partial class SnmpAgent
         /// <summary>Whether the SET destroys the row: nothing of it is written, and whatever of it the twin holds goes.</summary>
         public bool Destroys => _statusAt >= 0 && _status == Destroy;
 
-        /// <summary>The status a written status column is committed as: <c>createAndGo</c> lands <c>active</c>, <c>createAndWait</c> <c>notInService</c>.</summary>
-        public SnmpValue Committed => SnmpValue.Integer(_status switch { CreateAndGo => Active, CreateAndWait => NotInService, _ => _status });
+        /// <summary>The status a written status column is committed as: <c>createAndGo</c> lands <c>active</c>, <c>createAndWait</c> waits for required columns.</summary>
+        public SnmpValue Committed => SnmpValue.Integer(_status switch { CreateAndGo => Active, CreateAndWait => _ready ? NotInService : NotReady, _ => _status });
 
         /// <summary>Whether the binding at <paramref name="at"/> is the row's status column.</summary>
         public bool IsStatus(int at) => at == _statusAt;
@@ -80,6 +95,7 @@ public sealed partial class SnmpAgent
         public void Add(int at, Varbind write, MibNode column)
         {
             _writes.Add(at);
+            _columns.TryAdd(column.Oid[^1], at);
             if (column.Oid == Status.Oid) (_statusAt, _status) = (at, write.Value.As<long>());
             else if (column.Oid == Storage?.Oid) (_storageAt, _storage) = (at, write.Value.As<long>());
         }
@@ -88,9 +104,9 @@ public sealed partial class SnmpAgent
         /// The refusal the row's writes earn, as a status and the zero-based index of the binding it names, or
         /// <see langword="null"/> when they may be committed.
         /// </summary>
-        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin twin)
+        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin.Revision twin)
         {
-            bool exists = twin.TryGet(Status.Oid.Concat(Index), out _);
+            bool exists = twin.TryGet(Status.Oid.Concat(Index), out SnmpVariableSample? previous);
             long? storage = Storage is not null && twin.TryGet(Storage.Oid.Concat(Index), out SnmpVariableSample? kept)
                 ? kept.Value.As<long>()
                 : null;
@@ -116,8 +132,29 @@ public sealed partial class SnmpAgent
                 return (SnmpErrorStatus.InconsistentName, _writes[0]);
             }
 
+            if (_storageAt >= 0 && (storage is Permanent or ReadOnly || _storage is Permanent or ReadOnly))
+                return (SnmpErrorStatus.WrongValue, _storageAt);
             if (storage is ReadOnly) return (SnmpErrorStatus.NotWritable, _writes[0]);
-            if (storage is Permanent && _storageAt >= 0 && _storage != Permanent) return (SnmpErrorStatus.InconsistentValue, _storageAt);
+            if (!Destroys && TargetRows.TryGetValue(Entry, out RowRules? rules))
+            {
+                // Both indexes are IMPLIED SnmpAdminString (SIZE (1..32)).
+                if (Index.Length is < 1 or > 32 || Index.Any(arc => arc > byte.MaxValue))
+                    return (SnmpErrorStatus.NoCreation, _writes[0]);
+                long? before = previous?.Value.AsInt64();
+                if (before == Active && (_statusAt < 0 || _status == Active))
+                {
+                    int first = int.MaxValue;
+                    foreach (uint locked in rules.Locked)
+                        if (_columns.TryGetValue(locked, out int at)) first = Math.Min(first, at);
+                    if (first != int.MaxValue) return (SnmpErrorStatus.InconsistentValue, first);
+                }
+
+                _ready = rules.Required.All(column => _columns.ContainsKey(column) || twin.TryGet(Entry.Append(column).Concat(Index), out _));
+                if (!_ready && _status is CreateAndGo or Active or NotInService)
+                    return (SnmpErrorStatus.InconsistentValue, _statusAt);
+                BecameReady = _ready && before == NotReady && _statusAt < 0;
+            }
+
             return null;
         }
 

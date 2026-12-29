@@ -80,6 +80,8 @@ public class TableTests
         SnmpRow more = Assert.Single(SnmpTable.Shape(mib, "acmeMoreTable", [Cell(mib, "acmeMoreRate", 0, 26, 43, 1, 2, 3, 104, 105)]));
         SnmpRow cut = Assert.Single(SnmpTable.Shape(mib, "acmeClientTable", [Cell(mib, "acmeClientSignal", 0, 26, 43, 1, 2, 3)]));
 
+        Assert.Equal(6, mib["acmeClientMac"].FixedLength);
+        Assert.Equal(2, mib["acmeClientTag"].FixedLength);
         Assert.Equal(["acmeClientMac", "acmeClientTag", "acmeClientSignal"], client.Keys);
         Assert.Equal("00:1A:2B:01:02:03", mib.Format(client["acmeClientMac"], mib.Find("acmeClientMac")));
         Assert.Equal("hi"u8, client["acmeClientTag"].AsBytes());

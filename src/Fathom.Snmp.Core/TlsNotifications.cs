@@ -174,6 +174,8 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
         {
             if (request.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest)) return null;
 
+            SnmpMessage? response = SnmpResponseBudget.InformResponse(request, context.MaxResponseSize);
+            if (response?.Pdu.Status == SnmpErrorStatus.TooBig) return response;
             IPEndPoint source = context.Source ?? new IPEndPoint(IPAddress.None, 0);   // the listener always says who
             SnmpNotification notification;
             try
@@ -187,9 +189,7 @@ internal sealed class SnmpListenedNotifications : ISnmpNotificationReceiver
             }
 
             await arrivals.WriteAsync(notification, cancellationToken).ConfigureAwait(false);
-            return request.Pdu.Type == PduType.InformRequest
-                ? request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }
-                : null;
+            return response;
         }
     }
 }

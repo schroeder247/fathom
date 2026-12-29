@@ -38,6 +38,16 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
         ScopedPdu scoped = request.ScopedPdu!;
         try
         {
+            int limit = Math.Min(request.MaxSize, SnmpStreamFraming.MaxMessage);
+            var envelope = new V3Message
+            {
+                MessageId = request.MessageId,
+                Reportable = false,
+                SecurityLevel = request.SecurityLevel,
+                MaxSize = SnmpStreamFraming.MaxMessage,
+                ScopedPdu = scoped,
+            };
+            int budget = SnmpResponseBudget.TsmBindings(envelope, scoped, limit);
             SnmpMessage? reply = await _agent.HandleAsync(
                 new SnmpMessage { Version = SnmpVersion.V3, Community = string.Empty, Pdu = scoped.Pdu },
                 new SnmpRequestContext
@@ -49,21 +59,19 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
                     // TLS session gives authPriv, so every level a message can ask for is met.
                     SecurityLevel = request.SecurityLevel,
                     ContextName = scoped.ContextName,
-                    MaxResponseSize = Math.Min(request.MaxSize, SnmpStreamFraming.MaxMessage) - 64,
+                    MaxResponseSize = budget,
                     PrincipalVetted = true,
                 },
                 token).ConfigureAwait(false);
             if (reply is null) return null;
 
             // RFC 3412 §7.1 step 3: the response carries the request's context and its level back.
-            return TsmCodec.Encode(new V3Message
-            {
-                MessageId = request.MessageId,
-                Reportable = false,
-                SecurityLevel = request.SecurityLevel,
-                MaxSize = SnmpStreamFraming.MaxMessage,
-                ScopedPdu = scoped with { Pdu = reply.Pdu.Type is PduType.Report ? reply.Pdu : reply.Pdu with { Type = PduType.Response } },
-            });
+            Pdu answer = reply.Pdu.Type is PduType.Report ? reply.Pdu : reply.Pdu with { Type = PduType.Response };
+            byte[] encoded = TsmCodec.Encode(envelope with { ScopedPdu = scoped with { Pdu = answer } });
+            if (encoded.Length <= limit) return encoded;
+            encoded = TsmCodec.Encode(envelope with { ScopedPdu = scoped with { Pdu = SnmpResponseBudget.TooBig(reply).Pdu } });
+            if (encoded.Length > limit) return null;
+            return encoded;
         }
 #pragma warning disable CA1031 // isolation per request, as UdpSnmpListener: an agent may throw anything, and one bad question must not end the session
         catch (Exception failure) when (failure is not OperationCanceledException)

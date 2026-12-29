@@ -41,6 +41,9 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
     private readonly ReadOnlyMemory<byte> _given = contextEngineId;
     private byte[]? _discovered;
 
+    // A factory can share configuration but discovery belongs to one peer.
+    internal TsmCodec ForPeer() => new(contextName, _given);
+
     /// <summary>The context engine the codec names: the one given, else the one discovered, else <see cref="LocalEngineId"/>.</summary>
     public ReadOnlyMemory<byte> ContextEngineId => !_given.IsEmpty ? _given : Volatile.Read(ref _discovered) ?? LocalEngineId;
 
@@ -64,15 +67,18 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(writer);
-        writer.Write(Encode(new V3Message
+        writer.Write(Encode(message, message.Pdu.RequestId));
+    }
+
+    internal byte[] Encode(SnmpMessage message, int messageId)
+        => Encode(new V3Message
         {
-            MessageId = message.Pdu.RequestId,
+            MessageId = messageId,
             Reportable = message.Pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest
                 or PduType.SetRequest or PduType.InformRequest,
             SecurityLevel = SnmpSecurityLevel.AuthPriv,
             ScopedPdu = new ScopedPdu { ContextEngineId = ContextEngineId, ContextName = contextName, Pdu = message.Pdu },
-        }));
-    }
+        });
 
     /// <inheritdoc/>
     public SnmpMessage Parse(ReadOnlyMemory<byte> datagram)

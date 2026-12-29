@@ -838,7 +838,7 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
     private readonly AgentXRegion _agentxMib;
     private readonly AgentXRegion _sysOrLastChange;
     private readonly AgentXRegion _sysOrTable;
-    private readonly ConcurrentDictionary<uint, uint[]> _closing = new();
+    private readonly ConcurrentDictionary<uint, (uint[] Sessions, bool Committed)> _closing = new();
     private Built? _built;
     private int _version;
 
@@ -984,29 +984,30 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
                     return Answer(AgentXAnswer.Failed(SnmpErrorStatus.WrongValue, i + 1));
             }
         }
-        _closing[request.TransactionId] = [.. closing];
+        _closing[request.TransactionId] = ([.. closing], false);
         return Answer(AgentXAnswer.Of([]));
 
         static ValueTask<AgentXAnswer?> Answer(AgentXAnswer answer) => ValueTask.FromResult<AgentXAnswer?>(answer);
     }
 
-    public async ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-    {
-        if (_closing.TryGetValue(request.TransactionId, out uint[]? sessions))
-            foreach (uint session in sessions) await _master.CloseByManagerAsync(session).ConfigureAwait(false);
-        return AgentXAnswer.Of([]);
-    }
+    // Only the subagent can reopen a session. Defer this irreversible action until every
+    // participant has committed and the master releases the transaction.
+    public ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
+        => ValueTask.FromResult(_closing.TryGetValue(request.TransactionId, out var pending)
+            && _closing.TryUpdate(request.TransactionId, (pending.Sessions, true), pending)
+            ? AgentXAnswer.Of([])
+            : AgentXAnswer.Failed(SnmpErrorStatus.CommitFailed, 1));
 
-    // A closed session cannot be opened again by the master: the subagent opens sessions (§7.1.1).
     public ValueTask<AgentXAnswer> UndoSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-        => ValueTask.FromResult(_closing.TryRemove(request.TransactionId, out uint[]? closed) && closed.Length > 0
-            ? AgentXAnswer.Failed(SnmpErrorStatus.UndoFailed, 1)
-            : AgentXAnswer.Of([]));
-
-    public ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
     {
         _closing.TryRemove(request.TransactionId, out _);
-        return ValueTask.CompletedTask;
+        return ValueTask.FromResult(AgentXAnswer.Of([]));
+    }
+
+    public async ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
+    {
+        if (_closing.TryRemove(request.TransactionId, out var pending) && pending.Committed)
+            foreach (uint session in pending.Sessions) await _master.CloseByManagerAsync(session).ConfigureAwait(false);
     }
 
     /// <summary>The AgentX MIB, <c>agentxMIB</c> (RFC 2742): <c>mib-2 74</c>.</summary>

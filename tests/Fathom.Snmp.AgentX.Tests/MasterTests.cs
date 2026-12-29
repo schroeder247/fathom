@@ -132,7 +132,7 @@ public sealed class MasterTests
         var served = new SnmpAgent(Lab.Values(("1.3.6.1.4.1.11111.1.0", SnmpValue.Integer(1))));
         ISnmpAgent agent = lab.Master.Extend(served);
 
-        // The agent's own object is written at TestSet; the subagent's is the wrong type, so the agent's write is taken back.
+        // The subagent rejects its value at TestSet, so the local change must never be published.
         Pdu set = await Lab.AskAsync(agent, PduType.SetRequest,
             [new Varbind(Oid.Parse("1.3.6.1.4.1.11111.1.0"), SnmpValue.Integer(2)), new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.0"), Lab.Text("not a number"))],
             Lab.Writer);

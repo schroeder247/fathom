@@ -14,9 +14,11 @@ public sealed class AgentRowStatusTests
 {
     private static readonly SnmpRequestContext Writer = new() { SecurityModel = 2, SecurityName = "private" };
 
-    // snmpTargetAddrEntry's columns, and the row named "lab" (a length-prefixed SnmpAdminString index).
+    // snmpTargetAddrEntry's columns, and the row named "lab" (an IMPLIED SnmpAdminString index).
     private static readonly Oid Entry = Oid.Parse("1.3.6.1.6.3.12.1.2.1");
-    private static readonly Oid Lab = Oid.Parse("3.108.97.98");
+    private static readonly Oid Lab = Oid.Parse("108.97.98");
+    private static readonly Varbind Domain = new(Entry.Append(2).Concat(Lab), SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.6.1.1")));
+    private static readonly Varbind Parameters = new(Entry.Append(7).Concat(Lab), SnmpValue.OctetString("lab"));
     private static readonly Oid Address = Entry.Append(3).Concat(Lab);
     private static readonly Oid Storage = Entry.Append(8).Concat(Lab);
     private static readonly Oid Status = Entry.Append(9).Concat(Lab);
@@ -27,7 +29,7 @@ public sealed class AgentRowStatusTests
         => new(SnmpVariableSet.From([new Varbind(SysName, SnmpValue.OctetString("core-1"u8.ToArray())), .. held], SnmpMib.Default), writeCommunity: "private");
 
     private static SnmpAgent WithLab(long status = 1, long storage = 2) => Agent(
-        new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 1, 0, 162])),
+        Domain, Parameters, new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 1, 0, 162])),
         new Varbind(Storage, SnmpValue.Integer(storage)),
         new Varbind(Status, SnmpValue.Integer(status)));
 
@@ -48,22 +50,26 @@ public sealed class AgentRowStatusTests
     {
         SnmpAgent agent = Agent();
 
-        Pdu reply = await SetAsync(agent, new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 2, 0, 162])), Write(Status, 4));
+        Pdu reply = await SetAsync(agent, Domain, new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 2, 0, 162])), Write(Status, 4), Parameters);
 
         Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
         Assert.Equal(1, agent.Values[Status].As<long>());
         Assert.True(agent.Values.ContainsKey(Address));
     }
 
-    /// <summary><c>createAndWait</c> makes the row and leaves it <c>notInService</c> for the manager to finish.</summary>
+    /// <summary><c>createAndWait</c> makes the row and leaves it <c>notReady</c> until the last required column arrives.</summary>
     [Fact]
-    public async Task CreateAndWait_leaves_the_row_notInService()
+    public async Task CreateAndWait_becomes_notInService_when_complete()
     {
         SnmpAgent agent = Agent();
 
         Pdu reply = await SetAsync(agent, Write(Status, 5));
 
         Assert.Equal(SnmpErrorStatus.NoError, reply.Status);
+        Assert.Equal(3, agent.Values[Status].As<long>());
+        Assert.Equal(SnmpErrorStatus.InconsistentValue, (await SetAsync(agent, Write(Status, 1))).Status);
+        Assert.Equal(SnmpErrorStatus.NoError, (await SetAsync(agent, Domain, Parameters,
+            new Varbind(Address, SnmpValue.OctetString([10, 0, 0, 2, 0, 162])))).Status);
         Assert.Equal(2, agent.Values[Status].As<long>());
     }
 

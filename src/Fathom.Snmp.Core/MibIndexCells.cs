@@ -15,6 +15,28 @@ namespace Fathom;
 /// </remarks>
 internal static class MibIndexCells
 {
+    // Both the compact index (OCTET STRING (0..255)) and the SMI spelling (SIZE (0..255)).
+    internal static string? Constraint(string? syntax)
+    {
+        if (syntax is null || syntax.Contains('{', StringComparison.Ordinal)) return null;
+        int start = syntax.IndexOf('(', StringComparison.Ordinal), end = syntax.AsSpan().LastIndexOf(')');
+        if (start < 0 || end <= start) return null;
+        string range = syntax.Substring(start + 1, end - start - 1).Trim();
+        if (range.StartsWith("SIZE", StringComparison.Ordinal)) range = range[4..].Trim().Trim('(', ')').Trim();
+        return range.Length == 0 ? null : range;
+    }
+
+    // Do not inherit the refinement of an arbitrary object using the same convention.
+    internal static string? ConventionConstraint(string name) => name switch
+    {
+        "DisplayString" or "SnmpAdminString" => "0..255",
+        "TestAndIncr" or "TimeInterval" => "0..2147483647",
+        "TAddress" => "1..255",
+        "DateAndTime" => "8 | 11",
+        "MacAddress" => "6",
+        _ => null,
+    };
+
     /// <summary>The <c>kind</c> column — the SMI macro that registered the node.</summary>
     /// <param name="kind">The cell.</param>
     public static MibNodeKind Kind(string? kind) => kind switch

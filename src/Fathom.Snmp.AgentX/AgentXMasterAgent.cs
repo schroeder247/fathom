@@ -51,7 +51,7 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
             return await served.HandleAsync(request, context, cancellationToken).ConfigureAwait(false);
 
         // The agent's word on whether this request is answered at all.
-        SnmpMessage probe = request with { Pdu = request.Pdu with { Varbinds = [] } };
+        SnmpMessage probe = request with { Pdu = request.Pdu with { Type = PduType.GetRequest, Varbinds = [] } };
         if (await served.HandleAsync(probe, context, cancellationToken).ConfigureAwait(false) is null) return null;
 
         if (type == PduType.GetBulkRequest && request.Version == SnmpVersion.V1)
@@ -398,22 +398,22 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
             if (echoed.Overflowed) return request.Pdu with { Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] };
 
             await owner.Master.Sets.WaitAsync(cancellationToken).ConfigureAwait(false);
+            bool undo = false;
+            bool finished = false;
             try
             {
                 AgentXAnswer?[] tested = await Task.WhenAll(parts.Select(part => part.Responder.TestSetAsync(Request(part.Timeout), part.Writes, cancellationToken).AsTask())).ConfigureAwait(false);
                 bool declined = tested.Any(result => result is null);
                 Pdu? refused = declined ? null : Failure(parts, tested, (part, failed) => part.Position(failed.Index));
-                if (declined || refused is not null)
-                {
-                    // Nothing is committed: every part that tested is released, and a part that made its write at
-                    // TestSet takes it back (AgentXAgentResponder).
-                    await CleanupAsync(parts).ConfigureAwait(false);
-                    return refused;
-                }
+                if (declined || refused is not null) return refused;
 
-                AgentXAnswer?[] committed = [.. await Task.WhenAll(parts.Select(part => part.Responder.CommitSetAsync(Request(part.Timeout), cancellationToken).AsTask())).ConfigureAwait(false)];
+                // Once commit starts, complete the protocol even if the caller leaves.
+                cancellationToken.ThrowIfCancellationRequested();
+                undo = true;
+                AgentXAnswer?[] committed = [.. await Task.WhenAll(parts.Select(part => part.Responder.CommitSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false)];
                 if (Failure(parts, committed, (part, failed) => part.Position(failed.Index)) is { } commitFailed)
                 {
+                    finished = true;  // UndoSet is terminal, with no subsequent CleanupSet.
                     AgentXAnswer?[] undone = [.. await Task.WhenAll(parts.Select(part => part.Responder.UndoSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false)];
                     if (Array.Exists(undone, result => result is { Status: SnmpErrorStatus.UndoFailed }))
                     {
@@ -428,12 +428,22 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
                     return commitFailed;
                 }
 
-                await CleanupAsync(parts).ConfigureAwait(false);
+                undo = false;
                 return request.Pdu with { ErrorStatus = 0, ErrorIndex = 0 };
             }
             finally
             {
-                owner.Master.Sets.Release();
+                try
+                {
+                    if (!finished)
+                    {
+                        if (undo)
+                            await Task.WhenAll(parts.Select(part => part.Responder.UndoSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false);
+                        else
+                            await CleanupAsync(parts).ConfigureAwait(false);
+                    }
+                }
+                finally { owner.Master.Sets.Release(); }
             }
         }
 

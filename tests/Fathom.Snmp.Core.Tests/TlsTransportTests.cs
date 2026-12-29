@@ -213,7 +213,9 @@ public sealed class TlsTransportTests
         await using SnmpChannel channel = Channel(listener.EndPoint, exchange);
 
         SnmpVariableSet read = await channel.GetVariablesAsync([SysDescr.ToString()]);
-        SnmpVariableSet again = await channel.GetVariablesAsync([SysDescr.ToString()]);   // the same session, kept
+        await using var engine = new SnmpEngine(exchange, new TsmCodec());
+        await using ISnmpChannel minted = engine.CreateChannel(channel.Target with { Version = SnmpVersion.V3 });
+        SnmpVariableSet again = await minted.GetVariablesAsync([SysDescr.ToString()]);   // the same session, kept
 
         Assert.Equal("a switch", read.Get<string>(SysDescr.ToString()));
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));

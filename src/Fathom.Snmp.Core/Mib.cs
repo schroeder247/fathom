@@ -1,5 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+using System.Globalization;
 using System.Numerics;
 using Fathom.Snmp;
 
@@ -51,6 +52,9 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     /// index with no length before it; zero for a variable one and for every other syntax.
     /// </summary>
     public int FixedLength { get; init; }
+
+    /// <summary>The SMI numeric range or OCTET STRING size, including alternatives such as <c>8 | 11</c>.</summary>
+    public string? Constraint { get; init; }
 
     /// <summary>MAX-ACCESS.</summary>
     public SmiAccess Access { get; init; } = SmiAccess.NotAccessible;
@@ -121,17 +125,42 @@ public sealed record MibNode : IComparable<MibNode>, IComparisonOperators<MibNod
     /// so the object is where the question belongs; a responder that asked three separate questions would be
     /// restating the MIB in code, and would drift from it.
     /// </para>
-    /// <para>
-    /// Today only the enumeration is checked, because that is the only constraint the corpus carries
-    /// (<see cref="Enumeration"/>). Range and SIZE need corpus fields that do not exist yet; when they
-    /// arrive they belong here, and no caller changes.
-    /// </para>
     /// </remarks>
     /// <param name="value">The value a SET proposes to assign.</param>
-    public bool Admits(SnmpValue value)
-        => Enumeration.Count == 0
-        || value.Type != SmiType.Integer
-        || Enumeration.Any(named => named.Value == value.As<long>());
+    public bool Admits(SnmpValue value) => Validate(value) == SnmpErrorStatus.NoError;
+
+    internal SnmpErrorStatus Validate(SnmpValue value)
+    {
+        if (value.Type == SmiType.Integer && Enumeration.Count != 0 && !Enumeration.Any(named => named.Value == value.AsInt64()))
+            return SnmpErrorStatus.WrongValue;
+        bool size = value.Type == SmiType.OctetString;
+        if (size && FixedLength > 0 && value.AsBytes().Length != FixedLength) return SnmpErrorStatus.WrongLength;
+        if (Constraint is null) return SnmpErrorStatus.NoError;
+        decimal number;
+        switch (value.Type)
+        {
+            case SmiType.OctetString: number = value.AsBytes().Length; break;
+            case SmiType.Integer: number = value.AsInt64(); break;
+            case SmiType.Gauge32 or SmiType.Counter32 or SmiType.Counter64 or SmiType.TimeTicks: number = value.AsUInt64(); break;
+            default: return SnmpErrorStatus.NoError;
+        }
+
+        ReadOnlySpan<char> range = Constraint;
+        foreach (Range part in range.SplitAny("|,"))
+        {
+            ReadOnlySpan<char> item = range[part];
+            int dots = item.IndexOf("..", StringComparison.Ordinal);
+            if (!Bound(dots < 0 ? item : item[..dots], out decimal low) ||
+                !Bound(dots < 0 ? item : item[(dots + 2)..], out decimal high))
+                return SnmpErrorStatus.NoError; // Unresolved symbolic bounds cannot establish a violation.
+            if (number >= low && number <= high) return SnmpErrorStatus.NoError;
+        }
+
+        return size ? SnmpErrorStatus.WrongLength : SnmpErrorStatus.WrongValue;
+
+        static bool Bound(ReadOnlySpan<char> text, out decimal bound)
+            => decimal.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out bound);
+    }
 
     /// <summary>Order by OID, so a sorted sequence of nodes is the tree.</summary>
     /// <param name="other">The node to compare against.</param>

@@ -139,6 +139,12 @@ Fathom.ISnmpChannelFactory
 Fathom.ISnmpChannelFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path = null, Fathom.FathomTargetResilience? resilience = null) -> Fathom.ISnmpChannel!
 Fathom.ISnmpChannelFactory.Create(string! name) -> Fathom.ISnmpChannel!
 Fathom.ISnmpExchange
+Fathom.ISnmpSecureExchange
+Fathom.ISnmpSetTransaction
+Fathom.ISnmpSetTransaction.CommitAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Fathom.ISnmpSetTransaction.UndoAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Fathom.ISnmpStagingAgent
+Fathom.ISnmpStagingAgent.CanStage.get -> bool
 Fathom.ISnmpExchange.ExchangeAsync(System.ReadOnlyMemory<byte> request, int requestId, System.Net.IPEndPoint! target, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
 Fathom.ISnmpExchange.SendAsync(System.ReadOnlyMemory<byte> datagram, System.Net.IPEndPoint! target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Fathom.ISnmpListener
@@ -153,6 +159,7 @@ Fathom.ISnmpNotificationSender.SendAsync(Fathom.SnmpNotification! notification, 
 Fathom.ISnmpNotificationSender.Target.get -> Fathom.Snmp.SnmpTarget!
 Fathom.ISnmpNotificationSenderFactory
 Fathom.ISnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target) -> Fathom.ISnmpNotificationSender!
+Fathom.ISnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path) -> Fathom.ISnmpNotificationSender!
 Fathom.ISnmpNotificationSenderFactory.CreateSenders(System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>! targets) -> Fathom.SnmpNotificationSenderCollection!
 Fathom.ISnmpQueryable
 Fathom.ISnmpQueryable.GetAsync(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
@@ -338,6 +345,8 @@ Fathom.MibNode.DisplayHint.init -> void
 Fathom.MibNode.Enumeration.get -> System.Collections.Generic.IReadOnlyList<Fathom.SmiNamedNumber!>!
 Fathom.MibNode.Enumeration.init -> void
 Fathom.MibNode.Equals(Fathom.MibNode? other) -> bool
+Fathom.MibNode.Constraint.get -> string?
+Fathom.MibNode.Constraint.init -> void
 Fathom.MibNode.FixedLength.get -> int
 Fathom.MibNode.FixedLength.init -> void
 Fathom.MibNode.Index.get -> System.Collections.Generic.IReadOnlyList<Fathom.SmiIndex!>!
@@ -3929,6 +3938,7 @@ Fathom.SnmpNotificationSenderExtensions.extension(Fathom.ISnmpNotificationSender
 Fathom.SnmpNotificationSenderExtensions.extension(Fathom.ISnmpNotificationSender!).Trap<TNotification>(TNotification notification) -> Fathom.SnmpNotificationBuilder!
 Fathom.SnmpNotificationSenderFactory
 Fathom.SnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target) -> Fathom.ISnmpNotificationSender!
+Fathom.SnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path) -> Fathom.ISnmpNotificationSender!
 Fathom.SnmpNotificationSenderFactory.CreateSenders(System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>! targets) -> Fathom.SnmpNotificationSenderCollection!
 Fathom.SnmpNotificationSenderFactory.SnmpNotificationSenderFactory(Fathom.ISnmpExchange! transport, Fathom.Snmp.ISnmpCodec! codec, Fathom.Snmp.IRequestIdSource! ids, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null) -> void
 Fathom.SnmpNotifications
@@ -4002,6 +4012,8 @@ Fathom.SnmpRequestContext.ContextName.init -> void
 Fathom.SnmpRequestContext.Equals(Fathom.SnmpRequestContext? other) -> bool
 Fathom.SnmpRequestContext.MaxResponseSize.get -> int
 Fathom.SnmpRequestContext.MaxResponseSize.init -> void
+Fathom.SnmpRequestContext.PrepareSet.get -> System.Action<Fathom.ISnmpSetTransaction!>?
+Fathom.SnmpRequestContext.PrepareSet.init -> void
 Fathom.SnmpRequestContext.PrincipalVetted.get -> bool
 Fathom.SnmpRequestContext.PrincipalVetted.init -> void
 Fathom.SnmpRequestContext.ReadView.get -> System.Func<Fathom.Snmp.Oid, bool>?
@@ -6335,6 +6347,7 @@ static Fathom.SnmpObjectReference.implicit operator Fathom.SnmpObjectReference(F
 static Fathom.SnmpObjectReference.implicit operator Fathom.SnmpObjectReference(string! name) -> Fathom.SnmpObjectReference
 static Fathom.SnmpObjectReference.operator !=(Fathom.SnmpObjectReference left, Fathom.SnmpObjectReference right) -> bool
 static Fathom.SnmpObjectReference.operator ==(Fathom.SnmpObjectReference left, Fathom.SnmpObjectReference right) -> bool
+static Fathom.SnmpProbe.ProbeAsync(this Fathom.ISnmpChannel! channel, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpTargetProbe!>!
 static Fathom.SnmpProbe.ProbeAsync(Fathom.Snmp.SnmpTarget! target, Fathom.ISnmpChannelFactory! channels, System.TimeProvider? clock = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpTargetProbe!>!
 static Fathom.SnmpReadProgress.operator !=(Fathom.SnmpReadProgress? left, Fathom.SnmpReadProgress? right) -> bool
 static Fathom.SnmpReadProgress.operator ==(Fathom.SnmpReadProgress? left, Fathom.SnmpReadProgress? right) -> bool

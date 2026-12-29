@@ -31,7 +31,7 @@ internal static class MibModuleEmitter
 
     internal readonly record struct Entry(
         string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments, string Objects = "",
-        bool Text = false)
+        bool Text = false, string? Constraint = null)
     {
         public bool IsScalar => Kind == "scalar";
         public bool IsColumn => Kind == "column";
@@ -72,7 +72,7 @@ internal static class MibModuleEmitter
             if (line.Length == 0 || line[0] == '#') continue;
             string[] f = line.Split('\t');
             if (f.Length < 5 || f[0].Length == 0) continue;
-            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11), At(f, 12)));
+            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11), At(f, 12), Constraint: MibIndexCells.Constraint(f[4])));
         }
 
         return entries.ToImmutable();
@@ -157,18 +157,19 @@ internal static class MibModuleEmitter
             var numbers = SmiParser.NamedNumbers(syntax);
             string enums = string.Empty, hint = string.Empty;
             bool text = false;
+            string? constraint = MibIndexCells.Constraint(syntax);
             // Typed by a convention in scope: the object IS the convention's syntax (an INTEGER with its named numbers,
             // an OCTET STRING), under the convention's name -- so every later step sees what the wire carries. A convention
             // defined over another (FnIndex ::= Integer32 in one file, used in the next) is followed to its base.
             if (numbers.Count == 0 && tc.Length > 0)
             {
-                (syntax, hint, enums, text) = Convention(tc, syntax, conventions, typedBy);
+                (syntax, hint, enums, text, constraint) = Convention(tc, syntax, conventions, typedBy);
                 numbers = SmiParser.NamedNumbers(syntax);
             }
 
             if (enums.Length == 0) enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
             yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, hint, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
-                raw.Members ?? raw.MandatoryGroups ?? string.Empty, text);
+                raw.Members ?? raw.MandatoryGroups ?? string.Empty, text, constraint);
         }
 
         static string Access(SmiAccess access) => access switch
@@ -198,23 +199,25 @@ internal static class MibModuleEmitter
     /// What a convention is: its base syntax, the nearest DISPLAY-HINT on the way there (as <c>SmiImporter.Reduce</c>
     /// takes it), the named numbers the corpus gives it, and whether it is text.
     /// </summary>
-    internal static (string Syntax, string Hint, string Enums, bool Text) Convention(
+    internal static (string Syntax, string Hint, string Enums, bool Text, string? Constraint) Convention(
         string tc, string syntax, IReadOnlyDictionary<string, SmiTextualConvention>? conventions, Dictionary<string, Entry> typedBy)
     {
         string head = tc, hint = string.Empty;
+        string? constraint = MibIndexCells.Constraint(syntax);
         bool text = false;
         for (int step = 0; step < 16 && conventions is not null && conventions.TryGetValue(head, out SmiTextualConvention? convention); step++)
         {
             text |= TextConventions.Contains(head);
             syntax = convention.Syntax;
+            constraint ??= MibIndexCells.Constraint(syntax);
             if (hint.Length == 0) hint = convention.DisplayHint ?? string.Empty;
-            if (SmiParser.NamedNumbers(syntax).Count > 0) return (syntax, hint, string.Empty, text);
+            if (SmiParser.NamedNumbers(syntax).Count > 0) return (syntax, hint, string.Empty, text, constraint);
             head = Head(syntax);
-            if (IsBaseSyntax(head)) return (syntax, hint, string.Empty, text);
+            if (IsBaseSyntax(head)) return (syntax, hint, string.Empty, text, constraint);
         }
 
-        if (IsBaseSyntax(head) || !typedBy.TryGetValue(head, out Entry shipped)) return (syntax, hint, string.Empty, text);
-        return (shipped.Syntax, hint.Length > 0 ? hint : shipped.Hint, shipped.Enums, text || TextConventions.Contains(head));
+        if (IsBaseSyntax(head) || !typedBy.TryGetValue(head, out Entry shipped)) return (syntax, hint, string.Empty, text, constraint);
+        return (shipped.Syntax, hint.Length > 0 ? hint : shipped.Hint, shipped.Enums, text || TextConventions.Contains(head), constraint ?? MibIndexCells.ConventionConstraint(head));
     }
 
     // The conventions that are text though they carry no DISPLAY-HINT, or the corpus records none.
@@ -783,6 +786,8 @@ internal static class MibModuleEmitter
         MibNodeKind kind = MibIndexCells.Kind(e.Kind);
         if (kind != MibNodeKind.Node) text.Append(CultureInfo.InvariantCulture, $", Kind = global::Fathom.MibNodeKind.{kind}");
         if (SyntaxExpr(e) is var syntax && syntax != "null") text.Append(CultureInfo.InvariantCulture, $", Syntax = {syntax}");
+        if (e.Constraint is { } range)
+            text.Append(CultureInfo.InvariantCulture, $", Constraint = {Lit(range)}");
         if (e.Tc.Length > 0) text.Append(CultureInfo.InvariantCulture, $", SyntaxName = {Lit(e.Tc)}");
         SmiAccess access = MibIndexCells.Access(e.Access);
         if (access != SmiAccess.NotAccessible) text.Append(CultureInfo.InvariantCulture, $", Access = global::Fathom.SmiAccess.{access}");
@@ -988,7 +993,8 @@ internal static class MibModuleEmitter
     }
 
     /// <summary>A fixed-size <c>OCTET STRING</c>'s octet count, as the run time reads it (<see cref="MibIndexCells.FixedLength"/>).</summary>
-    private static int FixedLength(Entry e) => Starts(e.Syntax, "OCTET") ? MibIndexCells.FixedLength(e.Syntax) : 0;
+    private static int FixedLength(Entry e)
+        => Starts(e.Syntax, "OCTET") && int.TryParse(e.Constraint, NumberStyles.None, CultureInfo.InvariantCulture, out int octets) ? octets : 0;
 
     private static string EnumMember(string name)
     {

@@ -77,6 +77,13 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
 
         var buffer = new ArrayBufferWriter<byte>();
         codec.Encode(reply, buffer);
+        if (buffer.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize)
+        {
+            buffer.Clear();
+            reply = SnmpResponseBudget.TooBig(reply);
+            codec.Encode(reply, buffer);
+            if (buffer.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize) return null;
+        }
         logger?.RequestAnswered(request.Pdu.Type, from, request.Pdu.Varbinds.Count, request.Pdu.RequestId, reply.Pdu.Status);
         return buffer.WrittenMemory;
     }
@@ -87,7 +94,7 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
     /// SNMPv1, 2 for SNMPv2c). Never 3: that is USM's, and only the engine, having authenticated a message,
     /// says it — whatever version a codec reports for what it parsed.
     /// </summary>
-    private static SnmpRequestContext Context(SnmpMessage request, IPEndPoint from) => new()
+    private SnmpRequestContext Context(SnmpMessage request, IPEndPoint from) => new()
     {
         Source = from,
         SecurityModel = request.Version is SnmpVersion.V1 ? 1 : 2,
@@ -96,6 +103,6 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
         // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather
         // than left to the property's default: a responder that silently inherits a bound it never mentions
         // is how A3 came to be -- the value existed and nothing read or wrote it.
-        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize),
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize, codec),
     };
 }

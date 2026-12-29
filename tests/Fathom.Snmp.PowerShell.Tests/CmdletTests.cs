@@ -1080,6 +1080,16 @@ public sealed class CmdletTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Set_SnmpValue_sends_the_whole_batch_after_one_confirmation()
+    {
+        const string Batch = " -Bindings ([ordered]@{sysName = 'renamed'; 'ifAdminStatus.1' = 'up'})";
+        Run($"Set-SnmpValue {Address}{Batch} -WhatIf");
+        Assert.Equal("core-1", Text(Run($"Get-SnmpValue {Address} sysName.0").Single(), "Value"));
+        Assert.Equal(2, Run($"Set-SnmpValue {Address}{Batch} -Confirm:$false").Count);
+        Assert.Equal("renamed", Text(Run($"Get-SnmpValue {Address} sysName.0").Single(), "Value"));
+    }
+
+    [Fact]
     public void Set_SnmpValue_writes_when_confirmed()
     {
         Run($"Set-SnmpValue {Address} sysName.0 renamed -Confirm:$false");

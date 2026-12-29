@@ -413,7 +413,7 @@ public static partial class SmiParser
         // A row entry's SYNTAX is the (capitalized) row type: a SEQUENCE this module declares, or one named *Entry.
         if (sequences.Contains(syntax) || EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
         // The clause's head token is the declared type name — a TC reference (RowStatus, DisplayString)
-        // or a base type's first word — and semantic behavior (the RFC 2579 §2.6 row lifecycle) keys on it.
+        // or a base type's first word — and semantic behavior (the RFC 2579 §2 row lifecycle) keys on it.
         int head = syntax.AsSpan().IndexOfAny(" ({");
         string? typeName = syntax.Length == 0 ? null : head < 0 ? syntax : syntax[..head];
         return (MibNodeKind.Scalar, syntax, typeName); // Scalar now; promoted to Column in the resolve pass

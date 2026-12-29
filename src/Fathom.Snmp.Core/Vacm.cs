@@ -580,8 +580,10 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
 /// on the request context's (securityModel, securityName) — communities for v1/v2c, the USM user name for v3
 /// (map it with <see cref="Vacm.AddUser"/>).
 /// </summary>
-public sealed class VacmAgent : ISnmpAgent
+public sealed class VacmAgent : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => _inner is ISnmpStagingAgent { CanStage: true };
+
     // snmpUnknownContexts.0 (SNMP-TARGET-MIB, RFC 3413): what a Report for noSuchContext names.
     private static readonly Oid SnmpUnknownContexts = Oid.Parse("1.3.6.1.6.3.12.1.5.0");
 

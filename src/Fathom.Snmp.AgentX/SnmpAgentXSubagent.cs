@@ -203,6 +203,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                     await alive.CancelAsync().ConfigureAwait(false);
                     await session.Connection.DisposeAsync().ConfigureAwait(false);
                     await serving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    await _responder.EndSessionAsync().ConfigureAwait(false);
                     await pinging.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
             }

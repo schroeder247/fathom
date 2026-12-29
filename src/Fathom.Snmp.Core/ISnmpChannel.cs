@@ -60,6 +60,13 @@ public interface ISnmpChannel : ISnmpQueryable, ISnmpWritable, IAsyncDisposable
 }
 
 /// <summary>
+/// An exchange that authenticates the peer and provides integrity and privacy for every message.
+/// Implement this contract on a secure transport or its decorators to use <see cref="TsmCodec"/>
+/// with <see cref="SnmpEngine"/>. The engine relies on the transport for all three guarantees.
+/// </summary>
+public interface ISnmpSecureExchange : ISnmpExchange;
+
+/// <summary>
 /// <b>One request, one reply.</b> The protocol boundary: below here a PDU is a round trip and the shape is
 /// request/response, because that is what UDP and RFC 3416 actually are.
 /// </summary>

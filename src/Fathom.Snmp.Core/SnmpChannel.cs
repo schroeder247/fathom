@@ -413,7 +413,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
         // Over TLS or DTLS the agent's context engine is learned before the first request names it (RFC 5343 §3.1).
-        if (_codec is TsmCodec { Discovering: true } tsm && !Probe(type, bindings))
+        if (_codec is TsmCodec { Discovering: true } tsm && !IsDiscoveryProbe(type, bindings))
             await Discovery(tsm).WaitAsync(cancellationToken).ConfigureAwait(false);
         SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
         int requestId;
@@ -426,25 +426,37 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
             while (true)
             {
                 requestId = _ids.NextId();
-                _codec.Encode(
-                    new SnmpMessage
-                    {
-                        Version = Target.Version,
-                        Community = Target.Community.Reveal(),
-                        // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
-                        Pdu = type == PduType.GetBulkRequest
-                            ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
-                            : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
-                    },
-                    buffer);
+                var message = new SnmpMessage
+                {
+                    Version = Target.Version,
+                    Community = Target.Community.Reveal(),
+                    // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
+                    Pdu = type == PduType.GetBulkRequest
+                        ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
+                        : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
+                };
+                _codec.Encode(message, buffer);
 
                 _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
                 try
                 {
                     using FathomMetrics.ActiveRequest _ = _telemetry.Request();
-                    reply = await _exchange
-                        .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-                        .ConfigureAwait(false);
+                    if (_exchange is ResilientSnmpExchange resilient && _codec is TsmCodec secure)
+                    {
+                        reply = await resilient.ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout,
+                            null, Renew, cancellationToken).ConfigureAwait(false);
+
+                        (ReadOnlyMemory<byte>, int) Renew()
+                        {
+                            int next = _ids.NextId();
+                            return (secure.Encode(message, next), next);
+                        }
+                    }
+                    else
+                    {
+                        reply = await _exchange.ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                     break;
                 }
                 catch (SnmpRequestIdInUseException)
@@ -498,7 +510,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
     }
 
     // RFC 5343 §3.1's probe: the one request an agent takes under localEngineID whatever else it would refuse.
-    private static bool Probe(PduType type, IReadOnlyList<Varbind> bindings)
+    private static bool IsDiscoveryProbe(PduType type, IReadOnlyList<Varbind> bindings)
         => type is PduType.GetRequest && bindings is [{ } only] && only.Oid == SnmpEngineGroup.EngineId;
 
     /// <summary>

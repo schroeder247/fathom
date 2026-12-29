@@ -21,8 +21,10 @@ namespace Fathom;
 /// beneath does answer is left as it answered.
 /// </para>
 /// </remarks>
-internal sealed class SnmpEngineAgent(ISnmpAgent inner, SnmpEngineIdentity identity, int maxMessageSize) : ISnmpAgent
+internal sealed class SnmpEngineAgent(ISnmpAgent inner, SnmpEngineIdentity identity, int maxMessageSize) : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => inner is ISnmpStagingAgent { CanStage: true };
+
     /// <inheritdoc/>
     public async ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
     {

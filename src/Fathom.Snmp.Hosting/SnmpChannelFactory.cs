@@ -74,11 +74,18 @@ internal sealed class SnmpChannelFactory(
     private IDisposable? _following;
     private bool _disposed;
 
-    private ISnmpExchange Substrate(string? path)
+    internal ISnmpExchange Substrate(string? path)
     {
         if (path is null) return engine.Exchange;
         string environment = path.Split('.', 2)[0];
         if (!options.CurrentValue.Environments.TryGetValue(environment, out FathomEnvironmentOptions? declared)) return engine.Exchange;
+        // A configured UDP socket set can never replace a secure transport, even after reload.
+        if (engine.Exchange is ISnmpSecureExchange)
+        {
+            if (declared.Exchange is not null && declared.Exchange != new SnmpExchangeOptions())
+                throw new InvalidOperationException($"Environment '{environment}' specifies UDP exchange settings for a secure transport.");
+            return engine.Exchange;
+        }
         lock (_minting)
         {
             // A socket set minted after the factory closed its own would be one nothing closes.

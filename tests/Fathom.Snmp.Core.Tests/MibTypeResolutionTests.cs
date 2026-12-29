@@ -95,6 +95,9 @@ public sealed class MibTypeResolutionTests
         MibNode name = Node("acmeName");
 
         Assert.Equal(SmiType.OctetString, name.Syntax);
+        Assert.Equal("0..255", name.Constraint);
+        Assert.True(name.Admits(SnmpValue.OctetString(new byte[255])));
+        Assert.False(name.Admits(SnmpValue.OctetString(new byte[256])));
         Assert.Equal("AcmeString", name.SyntaxName);   // the claim about meaning is kept; the base type erases it
         Assert.Equal("255a", name.DisplayHint);
     }

@@ -39,7 +39,7 @@ public static class DateAndTime
         if (bytes.Length is not (8 or 11)) return false;
         int year = System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(bytes);
         (byte month, byte day, byte hour, byte minute, byte second, byte deci) = (bytes[2], bytes[3], bytes[4], bytes[5], bytes[6], bytes[7]);
-        if (year is 0 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60 || deci > 9)
+        if (year is 0 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month) || hour > 23 || minute > 59 || second > 60 || deci > 9)
             return false;
 
         TimeSpan offset = TimeSpan.Zero;
@@ -50,7 +50,10 @@ public static class DateAndTime
             if (bytes[8] == (byte)'-') offset = -offset;
         }
 
-        value = new DateTimeOffset(year, month, day, hour, minute, Math.Min(second, (byte)59), deci * 100, offset);
+        var local = new DateTime(year, month, day, hour, minute, Math.Min(second, (byte)59), deci * 100, DateTimeKind.Unspecified);
+        long utc = local.Ticks - offset.Ticks;
+        if (utc < DateTime.MinValue.Ticks || utc > DateTime.MaxValue.Ticks) return false;
+        value = new DateTimeOffset(local, offset);
         return true;
     }
 

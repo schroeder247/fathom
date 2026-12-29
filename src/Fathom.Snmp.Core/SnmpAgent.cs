@@ -32,8 +32,10 @@ namespace Fathom;
 /// one of the write users — net-snmp's <c>rouser</c> is the default and <c>rwuser</c> the grant.
 /// </para>
 /// </remarks>
-public sealed partial class SnmpAgent : ISnmpAgent
+public sealed partial class SnmpAgent : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => true;
+
     private readonly SnmpTwin _twin;
     private readonly string? _community;
     private readonly string? _writeCommunity;
@@ -75,7 +77,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
     public SnmpTwin Twin => _twin;
 
     /// <summary>
-    /// How many bindings one request may name; 2,000 by default. A request naming more is answered
+    /// How many bindings one request may name (2,000 by default). GETBULK returns a prefix at the limit. Other requests are answered
     /// <c>tooBig</c> without being resolved, which is what tells a manager to ask for less at a time.
     /// </summary>
     /// <remarks>
@@ -104,14 +106,15 @@ public sealed partial class SnmpAgent : ISnmpAgent
 
         // One read view, composed once, honoured by every verb. See InView: the version is a property of
         // what the requester can see, not a parameter three verbs have to remember to take.
-        SnmpRequestContext seen = context with { ReadView = InView(request.Version, context.ReadView) };
+        SnmpTwin.Revision snapshot = _twin.Current;
+        SnmpRequestContext seen = context with { ReadView = InView(request.Version, context.ReadView, snapshot) };
 
         Pdu answer = request.Pdu.Type switch
         {
-            PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
+            PduType.GetRequest or PduType.GetNextRequest or PduType.SetRequest
                 when request.Pdu.Varbinds.Count > MaxVarbindsPerRequest => TooBig(request.Pdu),
-            PduType.GetRequest => Get(request.Pdu, request.Version, seen),
-            PduType.GetNextRequest => Next(request.Pdu, seen),
+            PduType.GetRequest => Get(request.Pdu, request.Version, seen, snapshot),
+            PduType.GetNextRequest => Next(request.Pdu, seen, snapshot),
 
             // RFC 3416 defines GETBULK for v2c and later; RFC 1157 has no such PDU, so a v1 peer sending one
             // is not speaking v1. Refused here because the dispatcher is where the version lives. `genErr`
@@ -119,8 +122,8 @@ public sealed partial class SnmpAgent : ISnmpAgent
             // answer is what tells it so.
             PduType.GetBulkRequest => request.Version == SnmpVersion.V1
                 ? request.Pdu with { Status = SnmpErrorStatus.GenErr, ErrorIndex = 0 }
-                : Bulk(request.Pdu, seen),
-            PduType.SetRequest => Set(request.Pdu, context),
+                : Bulk(request.Pdu, seen, snapshot),
+            PduType.SetRequest => Set(request.Pdu, context, cancellationToken),
 
             // A response or a report arriving at an agent is not a request. Dropping is the RFC's own
             // answer, and answering would make two agents pointed at each other into a packet loop.
@@ -243,16 +246,17 @@ public sealed partial class SnmpAgent : ISnmpAgent
     /// </remarks>
     /// <param name="version">The requester's protocol version.</param>
     /// <param name="vacm">The access-control view the request arrived with, or <see langword="null"/> for all.</param>
-    private Func<Oid, bool> InView(SnmpVersion version, Func<Oid, bool>? vacm) => oid =>
+    /// <param name="snapshot">The values serving this request.</param>
+    private Func<Oid, bool> InView(SnmpVersion version, Func<Oid, bool>? vacm, SnmpTwin.Revision snapshot) => oid =>
         (vacm?.Invoke(oid) ?? true)
         && _twin.Mib.Find(oid) is not { IsObjectType: true, Access: SmiAccess.NotAccessible }
-        && (version != SnmpVersion.V1 || !IsCounter64(oid));
+        && (version != SnmpVersion.V1 || !IsCounter64(oid, snapshot));
 
     /// <summary>Whether the instance held at <paramref name="oid"/> is a Counter64 — invisible to v1 (RFC 3584 §4.2.2.1).</summary>
-    private bool IsCounter64(Oid oid)
-        => _twin.TryGet(oid, out SnmpVariableSample? held) && held.Value.Type == SmiType.Counter64;
+    private static bool IsCounter64(Oid oid, SnmpTwin.Revision snapshot)
+        => snapshot.TryGet(oid, out SnmpVariableSample? held) && held.Value.Type == SmiType.Counter64;
 
-    private Pdu Get(Pdu request, SnmpVersion version, SnmpRequestContext context)
+    private Pdu Get(Pdu request, SnmpVersion version, SnmpRequestContext context, SnmpTwin.Revision snapshot)
     {
         var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
 
@@ -260,7 +264,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
         {
             Oid asked = request.Varbinds[i].Oid;
 
-            if (Visible(asked, context) && _twin.TryGet(asked, out SnmpVariableSample? held))
+            if (Visible(asked, context) && snapshot.TryGet(asked, out SnmpVariableSample? held))
             {
                 // The first binding that does not fit settles the answer (`tooBig`, nothing after it can
                 // change that), so the rest of the request is not resolved for a reply that will not carry it.
@@ -294,7 +298,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
             : request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
     }
 
-    private Pdu Next(Pdu request, SnmpRequestContext context)
+    private static Pdu Next(Pdu request, SnmpRequestContext context, SnmpTwin.Revision snapshot)
     {
         var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
 
@@ -303,7 +307,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
         // The first one that does not fit ends the work: each successor is a search of the twin through the
         // requester's view, and none of them can turn a `tooBig` back into an answer.
         foreach (Varbind asked in request.Varbinds)
-            if (!answers.TryAdd(Successor(asked.Oid, context) ?? EndOfMibView(asked.Oid)))
+            if (!answers.TryAdd(snapshot.Successor(asked.Oid, context.ReadView) is { } next ? new Varbind(next.Object.Oid, next.Value) : EndOfMibView(asked.Oid)))
                 return TooBig(request);
 
         // Like GET, and for the same reason: one varbind per request varbind or none at all.
@@ -325,29 +329,22 @@ public sealed partial class SnmpAgent : ISnmpAgent
     /// misreport the objects the manager named. The first binding that does not fit ends the response,
     /// non-repeater or repeater alike, so bindings are only ever missing from its end.
     /// </remarks>
-    private Pdu Bulk(Pdu request, SnmpRequestContext context)
+    private Pdu Bulk(Pdu request, SnmpRequestContext context, SnmpTwin.Revision snapshot)
     {
-        int nonRepeaters = Math.Clamp(request.ErrorStatus, 0, request.Varbinds.Count);
-        int repetitions = Math.Max(request.ErrorIndex, 0);
-
+        // With a capped request, stop at the first omitted binding. A second repetition of just
+        // the accepted columns would change their positions in the response.
+        int count = Math.Min(request.Varbinds.Count, MaxVarbindsPerRequest);
+        int nonRepeaters = Math.Clamp(request.ErrorStatus, 0, count);
+        int repetitions = Math.Clamp(request.ErrorIndex, 0, count < request.Varbinds.Count ? 1 : int.MaxValue);
+        Oid[] asked = [.. request.Varbinds.Take(count).Select(binding => binding.Oid)];
         var answers = new SnmpAnswerBuilder(context.MaxResponseSize);
-        foreach (SnmpVariableSample next in _twin.Successors([.. request.Varbinds.Select(asked => asked.Oid)], nonRepeaters, repetitions, context.ReadView))
+        foreach (SnmpVariableSample next in _twin.Successors(snapshot, asked, nonRepeaters, repetitions, context.ReadView))
             if (!answers.TryAdd(new Varbind(next.Object.Oid, next.Value)))
                 break;
 
         return request with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. answers.ToVarbinds()] };
     }
 
-    /// <summary>
-    /// The next visible object after <paramref name="after"/>.
-    /// </summary>
-    /// <remarks>
-    /// RFC 3415 puts access control <i>inside</i> the operation: an object outside the view is <b>skipped</b>
-    /// and the search continues, because masking it afterwards would end every walk at the first excluded
-    /// subtree rather than stepping over it.
-    /// </remarks>
-    private Varbind? Successor(Oid after, SnmpRequestContext context)
-        => _twin.Successor(after, context.ReadView);
 
     /// <summary>The marker GETNEXT mints when the walk has no successor to report (RFC 3416 §4.2.2).</summary>
     private static Varbind EndOfMibView(Oid after) => new(after, SnmpValue.Exception(SmiType.EndOfMibView));
@@ -370,10 +367,11 @@ public sealed partial class SnmpAgent : ISnmpAgent
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>Rows are made and unmade by their <c>RowStatus</c></b> (RFC 2579 §2.6), never as a side effect of a
+    /// <b>Rows are made and unmade by their <c>RowStatus</c></b> (RFC 2579 §2), never as a side effect of a
     /// SET: an instance the agent does not hold may be written only when it is a read-create column of a table
     /// with a status column, and the same PDU's status binding then decides — <c>createAndGo</c> makes the row
-    /// <c>active</c>, <c>createAndWait</c> <c>notInService</c>, <c>destroy</c> removes every instance of it.
+    /// <c>active</c> when ready. An incomplete target row stays <c>notReady</c> on <c>createAndWait</c>.
+    /// A <c>destroy</c> removes every instance of the row.
     /// Creating what exists, or activating what does not, is <c>inconsistentValue</c>; a column of a row that
     /// does not exist, with nothing to create it, is <c>inconsistentName</c>; <c>notReady</c> is never a
     /// manager's to write (<c>wrongValue</c>). A <c>StorageType</c> of <c>permanent</c> keeps a row from being
@@ -388,12 +386,21 @@ public sealed partial class SnmpAgent : ISnmpAgent
     /// objects, and they stay writable, held only to the type they carry.
     /// </para>
     /// </remarks>
-    private Pdu Set(Pdu request, SnmpRequestContext context)
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The in-memory Change owns no resources. Only a staged SET transfers lifetime to the coordinator.")]
+    private Pdu Set(Pdu request, SnmpRequestContext context, CancellationToken cancellationToken)
     {
         // Access first, before anything about the objects is disclosed: a principal with no write view learns
         // nothing about which objects exist or are writable (RFC 3413 §3.2(5) precedes §4.2.5's phase 1).
         if (WritableFor(context) is not { } writable)
             return request with { Status = SnmpErrorStatus.AuthorizationError, ErrorIndex = 0 };
+
+        // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
+        // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends
+        // here, as tooBig -- found after the commit, the write would stand and the manager never hear of it.
+        var echoed = new SnmpAnswerBuilder(context.MaxResponseSize);
+        foreach (Varbind write in request.Varbinds) echoed.TryAdd(write);
+        if (echoed.Overflowed) return TooBig(request);
 
         // A SET of the requester's own usmUserTable keys (RFC 3414 §5) is the engine's to apply, and this
         // responder's to allow: "access to this column can be public" is the operator's choice of write view,
@@ -403,16 +410,31 @@ public sealed partial class SnmpAgent : ISnmpAgent
             for (int i = 0; i < request.Varbinds.Count; i++)
                 if (!writable(request.Varbinds[i].Oid))
                     return request with { Status = SnmpErrorStatus.NoAccess, ErrorIndex = i + 1 };
-            return changeKeys(request);
+            // An engine-side key change cannot participate in an AgentX twin transaction.
+            return context.PrepareSet is null ? changeKeys(request) : request with { Status = SnmpErrorStatus.ResourceUnavailable, ErrorIndex = 1 };
         }
 
-        // Then whether it can be answered at all, which needs nothing judged: the response to a SET is its
-        // own bindings back (RFC 3416 §4.2.5), so its size is the request's. One that would not fit ends
-        // here, as tooBig -- found after the commit, the write would stand and the manager never hear of it.
-        var echoed = new SnmpAnswerBuilder(context.MaxResponseSize);
-        foreach (Varbind write in request.Varbinds) echoed.TryAdd(write);
-        if (echoed.Overflowed) return TooBig(request);
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            SnmpTwin.Revision snapshot = _twin.Current;
+            var change = new SnmpTwin.Change(_twin, snapshot);
+            Pdu answer = Prepare(request, writable, snapshot, change);
+            if (answer.Status != SnmpErrorStatus.NoError) return answer;
+            cancellationToken.ThrowIfCancellationRequested();
+            if (context.PrepareSet is { } stage)
+            {
+                stage(change);
+                return answer;
+            }
 
+            // A concurrent poll or SET won. Recheck the serial, constraints and row against its result.
+            if (change.Commit()) return answer;
+        }
+    }
+
+    private Pdu Prepare(Pdu request, Func<Oid, bool> writable, SnmpTwin.Revision snapshot, SnmpTwin.Change change)
+    {
         Dictionary<Oid, SnmpRowWrite> rows = [];
         var rowOf = new SnmpRowWrite?[request.Varbinds.Count];
         var held = new SnmpVariableSample?[request.Varbinds.Count];
@@ -427,7 +449,7 @@ public sealed partial class SnmpAgent : ISnmpAgent
                 ? RowOf(rows, definition, write.Oid)
                 : null;
 
-            if (_twin.TryGet(write.Oid, out SnmpVariableSample? current))
+            if (snapshot.TryGet(write.Oid, out SnmpVariableSample? current))
             {
                 if (definition is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
                     return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // the MIB says so
@@ -448,8 +470,8 @@ public sealed partial class SnmpAgent : ISnmpAgent
             // RFC 3416 §4.2.5(6): a value the object could under no circumstances hold is wrongValue, and it
             // is refused in phase 1 so that nothing is written. The MIB carries the named numbers; asking it
             // is what stops an ifAdminStatus of 99 being committed and then served back forever.
-            if (definition is not null && !definition.Admits(write.Value))
-                return request with { Status = SnmpErrorStatus.WrongValue, ErrorIndex = i + 1 };
+            if (definition?.Validate(write.Value) is { } violation && violation != SnmpErrorStatus.NoError)
+                return request with { Status = violation, ErrorIndex = i + 1 };
 
             // A TestAndIncr is a lock: the SET names the value the manager last read, and any other is stale.
             if (definition?.SyntaxName == TestAndIncrConvention && current is not null && write.Value != current.Value)
@@ -460,12 +482,17 @@ public sealed partial class SnmpAgent : ISnmpAgent
         }
 
         foreach (SnmpRowWrite row in rows.Values)
-            if (row.Judge(_twin) is var (status, refused))
+            if (row.Judge(snapshot) is var (status, refused))
                 return request with { Status = status, ErrorIndex = refused + 1 };
 
         DateTimeOffset at = TimeProvider.System.GetUtcNow();
+        foreach (SnmpRowWrite row in rows.Values.Where(row => row.BecameReady))
+        {
+            Oid status = row.Status.Oid.Concat(row.Index);
+            change.Put(status, new SnmpVariableSample(status, SnmpValue.Integer(NotInService), at) { Target = _twin.Target.Name });
+        }
         foreach (SnmpRowWrite row in rows.Values.Where(row => row.Destroys))
-            foreach (Oid instance in row.Instances(_twin.Mib)) _twin.Remove(instance);
+            foreach (Oid instance in row.Instances(_twin.Mib)) change.Put(instance, null);
 
         for (int i = 0; i < request.Varbinds.Count; i++)
         {
@@ -474,10 +501,9 @@ public sealed partial class SnmpAgent : ISnmpAgent
             SnmpValue value = rowOf[i] is { } row && row.IsStatus(i) ? row.Committed
                 : held[i] is { } current && _twin.Mib.Find(write.Oid) is { IsObjectType: true, SyntaxName: TestAndIncrConvention } ? Incremented(current.Value)
                 : write.Value;
-            _twin.Write(new SnmpVariableSample(write.Oid, value, at) { Target = _twin.Target.Name });
+            change.Put(write.Oid, new SnmpVariableSample(write.Oid, value, at) { Target = _twin.Target.Name });
         }
 
-        _twin.Applied();
         return request with { ErrorStatus = 0, ErrorIndex = 0 };
     }
 }

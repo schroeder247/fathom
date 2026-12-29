@@ -415,14 +415,22 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     {
         Oid subtree = root.Oid;
         Oid cursor = subtree;
-        int read = 0;                                           // against Target.MaxWalkRows, as the v2c walk counts
+        int read = 0;
+        int repetitions = Target.MaxRepetitions;
 
         while (true)
         {
-            // GETBULK: a batch of successors per round trip (RFC 3416 §4.2.3), the same as the v2c channel.
-            IReadOnlyList<Varbind> reply = await ExecuteAsync(
-                PduType.GetBulkRequest, [new Varbind(cursor, SnmpValue.Null)], 0, Target.MaxRepetitions, cancellationToken)
-                .ConfigureAwait(false);
+            IReadOnlyList<Varbind> reply;
+            try
+            {
+                reply = await ExecuteAsync(PduType.GetBulkRequest, [new Varbind(cursor, SnmpValue.Null)], 0, repetitions, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+            catch (SnmpErrorException refused) when (refused.ErrorStatus == SnmpErrorStatus.TooBig && repetitions > 1)
+            {
+                repetitions /= 2;
+                continue;
+            }
 
             if (reply.Count == 0) throw SnmpChannel.NoBindings(Target.ResolvedEndPoint, cursor);
 
@@ -857,12 +865,17 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             ReadOnlyMemory<byte> replyBytes;
             try
             {
-                // Retransmit, breaker and deadline are the exchange's beneath this channel (ResilientSnmpExchange):
-                // RFC 3413 §3's loop -- the same bytes, the same message id, again -- is the framework's retry there.
                 using FathomMetrics.ActiveRequest _ = _telemetry.Request();
-                replyBytes = await _exchange
-                    .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, Vet, cancellationToken)
-                    .ConfigureAwait(false);
+                replyBytes = _exchange is ResilientSnmpExchange resilient
+                    ? await resilient.ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, Vet, Renew, cancellationToken).ConfigureAwait(false)
+                    : await _exchange.ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, Vet, cancellationToken).ConfigureAwait(false);
+
+                (ReadOnlyMemory<byte>, int) Renew()
+                {
+                    read = null;
+                    int next = _ids.NextId();
+                    return (Encode(message with { MessageId = next }, credentials), next);
+                }
             }
             catch (SnmpRequestIdInUseException)
             {
@@ -951,10 +964,16 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
             try
             {
                 using FathomMetrics.ActiveRequest _ = _telemetry.Request();
-                replyBytes = await _exchange
-                    .ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-                    .ConfigureAwait(false);
+                replyBytes = _exchange is ResilientSnmpExchange resilient
+                    ? await resilient.ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, null, Renew, cancellationToken).ConfigureAwait(false)
+                    : await _exchange.ExchangeAsync(request, msgId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken).ConfigureAwait(false);
                 break;
+
+                (ReadOnlyMemory<byte>, int) Renew()
+                {
+                    int next = _ids.NextId();
+                    return (V3Codec.Encode(probe with { MessageId = next }, new UsmCredentials { UserName = string.Empty }, default), next);
+                }
             }
             catch (SnmpRequestIdInUseException)
             {

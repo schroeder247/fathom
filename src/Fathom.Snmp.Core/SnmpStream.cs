@@ -54,18 +54,22 @@ internal static class SnmpStreamFraming
 
     private static async ValueTask<byte[]?> ReadAsync(Stream stream, int maxMessage, Action? began, CancellationToken cancellationToken)
     {
-        byte[] head = new byte[6];
+        byte[] head = new byte[128];
         if (await stream.ReadAtLeastAsync(head.AsMemory(0, 2), 2, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false) < 2)
             return null;
         began?.Invoke();
         if (head[0] != Fathom.Asn.AsnIdentifiers.Sequence) throw new InvalidDataException($"a stream message begins with a SEQUENCE, not 0x{head[0]:x2}");
 
         int lengthOctets = head[1] < 0x80 ? 0 : head[1] & 0x7F;
-        if (lengthOctets is > 4) throw new InvalidDataException("a stream message's length does not fit four octets");
+        if (head[1] is 0x80 or 0xFF) throw new InvalidDataException("a stream message requires a definite BER length");
         await stream.ReadExactlyAsync(head.AsMemory(2, lengthOctets), cancellationToken).ConfigureAwait(false);
         long length = lengthOctets == 0 ? head[1] : 0;
-        for (int i = 0; i < lengthOctets; i++) length = (length << 8) | head[2 + i];
-        if (length > maxMessage) throw new InvalidDataException($"a stream message of {length} octets is past the {maxMessage}-octet bound");
+        for (int i = 0; i < lengthOctets; i++)
+        {
+            length = (length << 8) | head[2 + i];
+            if (length > maxMessage) throw new InvalidDataException($"a stream message is past the {maxMessage}-octet bound");
+        }
+        if (length + 2 + lengthOctets > maxMessage) throw new InvalidDataException($"a stream message of {length} octets is past the {maxMessage}-octet bound");
 
         // The length is the peer's claim, and five octets can claim the whole bound. The buffer grows with the octets
         // that arrive, so a claim alone holds one small chunk (design review DOS-02).

@@ -23,7 +23,7 @@ public enum SmiAccess
     /// <summary>read-write.</summary>
     ReadWrite,
 
-    /// <summary>read-create — writable, and writable into existence (RFC 2579 §2.6).</summary>
+    /// <summary>read-create — writable, and writable into existence (RFC 2579 §2).</summary>
     ReadCreate,
 }
 
