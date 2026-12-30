@@ -232,7 +232,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     {
         using Mutex gate = KeyLock(scope, cache, source);
         try { gate.WaitOne(); }
-        catch (AbandonedMutexException) { /* held now; the compile that died holding it left no half-made key, as both are moved into place whole */ }
+        catch (AbandonedMutexException) { /* held now; an exclusively created key left incomplete is refused rather than imported */ }
 
         try { return ReadOrMakeKey(scope, cache, source); }
         finally { gate.ReleaseMutex(); }
@@ -244,25 +244,25 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     {
         string privatePath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
         string publicPath = Path.Combine(cache, MibAssemblyStore.PublicKeyFile);
+        EnsureCache(scope, cache, source);
+        if (File.Exists(privatePath) && MibAssemblyStore.DistrustedPrivateKey(scope) is { } planted) throw UntrustedKey(scope, source, planted);
         IDataProtector? protector = scope is MibAssemblyScope.CurrentUser ? Protector(cache, source) : null;
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         try
         {
             if (!File.Exists(privatePath))
             {
-                // Written aside and moved into place, so a compile killed mid-write never leaves a truncated key that
-                // every compile after would fail to read.
+                // CreateNew is the filesystem's exclusive operation: a key planted after the absence check wins no
+                // race and is never overwritten or imported. The scope lock keeps another legitimate compile from
+                // observing the write before the stream closes.
                 Writable(scope, cache, source, () =>
                 {
-                    Directory.CreateDirectory(cache);
-                    string aside = privatePath + "." + Guid.NewGuid().ToString("N");
                     byte[] secret = key.ExportPkcs8PrivateKey();
-                    File.WriteAllBytes(aside, protector is null ? secret : protector.Protect(secret));
-                    if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-                    else if (scope is MibAssemblyScope.AllUsers) AdministratorsOnly(aside);
-                    File.Move(aside, privatePath);
+                    WritePrivateKey(scope, privatePath, protector is null ? secret : protector.Protect(secret));
                 });
             }
+
+            if (MibAssemblyStore.DistrustedPrivateKey(scope) is { } unsafeKey) throw UntrustedKey(scope, source, unsafeKey);
 
             byte[] stored;
             try { stored = File.ReadAllBytes(privatePath); }
@@ -281,7 +281,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
                 // Readable by every loader, writable by its owner alone: the key is what every entry verifies under
                 // (MibAssemblyStore.Distrusted refuses one anyone else could write).
                 if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(aside, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
-                else if (scope is MibAssemblyScope.AllUsers) AdministratorsWriteUsersRead(aside);
+                else if (MibAssemblyStore.IsMachineWide(scope)) AdministratorsWriteUsersRead(aside);
                 File.Move(aside, publicPath, overwrite: true);
             });
 
@@ -293,6 +293,122 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
             throw;
         }
     }
+
+    // Make the cache hierarchy with restrictive permissions from its first instant, then inspect it through the same
+    // trust decision the loader uses. Create is harmless for an existing path: a planted directory keeps its owner
+    // and ACL/mode, and the inspection below refuses it rather than blessing it by changing those permissions.
+    private static void EnsureCache(MibAssemblyScope scope, string cache, string source)
+    {
+        Writable(scope, cache, source, () =>
+        {
+            if (OperatingSystem.IsWindows()) CreateCacheOnWindows(scope, cache);
+            else System.IO.Directory.CreateDirectory(cache, scope is MibAssemblyScope.CurrentUser
+                ? UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                : UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead
+                    | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        });
+        if (MibAssemblyStore.DistrustedCache(scope) is { } unsafeCache) throw UntrustedKey(scope, source, unsafeCache);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void CreateCacheOnWindows(MibAssemblyScope scope, string cache)
+    {
+        string root = MibAssemblyStore.CacheRoot(scope);
+        string fullCache = Path.GetFullPath(cache);
+        string relative = Path.GetRelativePath(root, fullCache);
+        if (relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            throw new IOException($"the MIB cache {fullCache} is outside its configured root {root}");
+
+        var directory = new DirectoryInfo(root);
+        if (!directory.Exists) directory.Create(CachePermissions(scope));
+        foreach (string part in relative.Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        {
+            directory = new DirectoryInfo(Path.Combine(directory.FullName, part));
+            if (!directory.Exists) directory.Create(CachePermissions(scope));
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.Security.AccessControl.DirectorySecurity CachePermissions(MibAssemblyScope scope)
+    {
+        var security = new System.Security.AccessControl.DirectorySecurity();
+        System.Security.Principal.SecurityIdentifier owner = MibAssemblyStore.IsMachineWide(scope)
+            ? new(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null)
+            : CurrentUser();
+        foreach (System.Security.Principal.SecurityIdentifier writer in TrustedWriters(scope))
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                writer, System.Security.AccessControl.FileSystemRights.FullControl,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        if (MibAssemblyStore.IsMachineWide(scope))
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null),
+                System.Security.AccessControl.FileSystemRights.ReadAndExecute,
+                System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit,
+                System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.SetOwner(owner);
+        return security;
+    }
+
+    private static void WritePrivateKey(MibAssemblyScope scope, string path, byte[] secret)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            using FileStream file = new FileInfo(path).Create(
+                FileMode.CreateNew, System.Security.AccessControl.FileSystemRights.Write | System.Security.AccessControl.FileSystemRights.Synchronize,
+                FileShare.None, 4096, FileOptions.WriteThrough, PrivateKeyPermissions(scope));
+            file.Write(secret);
+        }
+        else
+        {
+            var options = new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                Share = FileShare.None,
+                Options = FileOptions.WriteThrough,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            };
+            using var file = new FileStream(path, options);
+            file.Write(secret);
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.Security.AccessControl.FileSecurity PrivateKeyPermissions(MibAssemblyScope scope)
+    {
+        var security = new System.Security.AccessControl.FileSecurity();
+        foreach (System.Security.Principal.SecurityIdentifier writer in TrustedWriters(scope))
+            security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                writer, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
+        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        security.SetOwner(MibAssemblyStore.IsMachineWide(scope)
+            ? new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null)
+            : CurrentUser());
+        return security;
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.Security.Principal.SecurityIdentifier[] TrustedWriters(MibAssemblyScope scope)
+    {
+        System.Security.Principal.SecurityIdentifier[] machine =
+        [
+            new(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
+            new(System.Security.Principal.WellKnownSidType.LocalSystemSid, null),
+        ];
+        return MibAssemblyStore.IsMachineWide(scope) ? machine : [.. machine, CurrentUser()];
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static System.Security.Principal.SecurityIdentifier CurrentUser()
+    {
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return identity.User ?? throw new InvalidOperationException("this process runs as no Windows user, so there is nobody to own its MIB cache");
+    }
+
+    private static MibCompileException UntrustedKey(MibAssemblyScope scope, string source, string reason)
+        => new(source, $"the {scope} MIB cache's signing key is not trusted: {reason}");
 
     // A scope's key lock: one named Mutex per cache, for the current user, across every session -- on Unix each shell is
     // a session of its own, and two shells importing must still take turns. CurrentUserOnly keeps another user from
@@ -325,17 +441,6 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static void AdministratorsOnly(string path)
-    {
-        var security = new System.Security.AccessControl.FileSecurity();
-        security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
-            new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null),
-            System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.AccessControlType.Allow));
-        new FileInfo(path).SetAccessControl(security);
-    }
-
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void AdministratorsWriteUsersRead(string path)
     {
         var security = new System.Security.AccessControl.FileSecurity();
@@ -347,6 +452,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         security.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
             new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null),
             System.Security.AccessControl.FileSystemRights.ReadAndExecute, System.Security.AccessControl.AccessControlType.Allow));
+        security.SetOwner(new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid, null));
         new FileInfo(path).SetAccessControl(security);
     }
 

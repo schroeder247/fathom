@@ -34,7 +34,8 @@ public static class MibAssemblyRules
 
     private static readonly string[] ForbiddenTypes =
         ["System.Diagnostics.Process", "System.Diagnostics.ProcessStartInfo", "System.Reflection.Assembly", "System.Activator", "System.AppDomain", "System.Environment",
-         "System.Runtime.InteropServices.Marshal", "System.Runtime.InteropServices.NativeLibrary", "System.Runtime.InteropServices.DllImportAttribute", "System.Runtime.InteropServices.LibraryImportAttribute"];
+         "System.Runtime.InteropServices.Marshal", "System.Runtime.InteropServices.NativeLibrary", "System.Runtime.InteropServices.DllImportAttribute", "System.Runtime.InteropServices.LibraryImportAttribute",
+         "Fathom.MibAssemblyStore"];
 
     // Reflection by name walks around a list of type references: a type named in a string is not one. The emitter
     // writes typeof and attributes, never a lookup, so the members that turn a string into code are refused by name.

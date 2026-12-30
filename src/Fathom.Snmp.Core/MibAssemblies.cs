@@ -31,7 +31,7 @@ public enum MibAssemblyScope
 /// recompile, never a load.
 /// </summary>
 /// <param name="Modules">The modules the assembly provides, by the names they declare.</param>
-/// <param name="Sources">Each MIB source file, by full path, with its SHA-256.</param>
+/// <param name="Sources">The MIB source whose path names the cache entry, then each import, by full path and SHA-256.</param>
 /// <param name="Assembly">The assembly's file name, beside the manifest.</param>
 /// <param name="AssemblySha256">The assembly's SHA-256, hex.</param>
 /// <param name="FathomVersion">The Fathom.Snmp.Core version it was compiled against.</param>
@@ -115,6 +115,29 @@ public static class MibAssemblyStore
     /// <summary>A scope's private key's file name: protected at rest as the scope says.</summary>
     public const string PrivateKeyFile = "signing.key";
 
+    // The directory above the cache's own hierarchy: an OS-owned application-data directory, or the root the
+    // process explicitly configured. The latter is already part of the process's authority (the environment chooses
+    // it), but everything beneath either root still has to be unreplaceable before a key there is trusted.
+    internal static string CacheRoot(MibAssemblyScope scope)
+    {
+        if (Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME") is { Length: > 0 } home) return Path.GetFullPath(home);
+        return Path.GetFullPath(scope switch
+        {
+            MibAssemblyScope.CurrentUser => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            _ when OperatingSystem.IsWindows() => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.DoNotVerify),
+            _ when OperatingSystem.IsMacOS() => "/Library/Application Support",
+            _ => "/var/lib",
+        });
+    }
+
+    // A configured root belongs to the process identity rather than every account on the machine. The compiler uses
+    // this distinction when it creates a Windows ACL; a default AllUsers cache belongs to Administrators and SYSTEM.
+    internal static bool IsMachineWide(MibAssemblyScope scope)
+        => scope is MibAssemblyScope.AllUsers && !UsesConfiguredRoot();
+
+    internal static bool UsesConfiguredRoot()
+        => Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME") is { Length: > 0 };
+
     /// <summary>Where a scope's cache is.</summary>
     /// <param name="scope">The scope.</param>
     public static string Directory(MibAssemblyScope scope)
@@ -136,7 +159,10 @@ public static class MibAssemblyStore
     /// <param name="scope">The scope.</param>
     /// <param name="source">The MIB source file.</param>
     public static string Entry(MibAssemblyScope scope, string source)
-        => Path.Combine(Directory(scope), Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(source))))[..16]);
+        => Path.Combine(Directory(scope), EntryName(source));
+
+    private static string EntryName(string source)
+        => Convert.ToHexStringLower(SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Path.GetFullPath(source))))[..16];
 
     /// <summary>
     /// The entries in a scope's cache, for listing, verifying and removing them (<c>fathom mib list</c>) -- never for
@@ -226,6 +252,24 @@ public static class MibAssemblyStore
         }
 
         manifest = System.Text.Json.JsonSerializer.Deserialize(signed, MibAssemblyJson.Default.MibAssemblyManifest)!;
+        if (manifest.Sources.Count == 0 || manifest.Sources[0].Path is not { Length: > 0 } source)
+        {
+            reason = "its signed manifest does not name the source whose cache entry this is";
+            return MibAssemblyState.Refused;
+        }
+        string expectedEntry;
+        try { expectedEntry = EntryName(source); }
+        catch (Exception invalid) when (invalid is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            reason = $"its signed manifest names an invalid source path ({invalid.Message})";
+            return MibAssemblyState.Refused;
+        }
+        if (!string.Equals(Path.GetFileName(Path.TrimEndingDirectorySeparator(entry)), expectedEntry, StringComparison.Ordinal))
+        {
+            reason = $"its signed manifest belongs to another source's cache entry ({expectedEntry})";
+            return MibAssemblyState.Refused;
+        }
+
         string dll = Path.Combine(entry, Path.GetFileName(manifest.Assembly));
         byte[] bytes = File.Exists(dll) ? File.ReadAllBytes(dll) : [];
         if (!string.Equals(Convert.ToHexStringLower(SHA256.HashData(bytes)), manifest.AssemblySha256, StringComparison.Ordinal))
@@ -281,42 +325,115 @@ public static class MibAssemblyStore
     /// <b>Why a scope's key cannot be trusted</b>, or <see langword="null"/> when it can (or there is none). Every
     /// entry a scope holds is verified under the <see cref="PublicKeyFile"/> beside it, so whoever can write that
     /// file decides what loads: a key is trusted only when nobody but this user or the machine's administrators could
-    /// have put it there. On Windows its owner must be this user, the Administrators group, SYSTEM or TrustedInstaller,
-    /// and no ACE may let Everyone, Users or Authenticated Users write it -- the ProgramData folder the machine's cache
-    /// sits in lets any user create files. Elsewhere neither the key nor its folder may be writable by every user.
+    /// have put it there. On Windows a machine-wide path must be owned and writable only by Administrators, SYSTEM or
+    /// TrustedInstaller; a per-user path may additionally belong to that user. No component may be a reparse point.
+    /// Elsewhere no such path may be a symbolic link or writable by its group or every user.
     /// </summary>
     /// <param name="scope">The scope.</param>
     public static string? Distrusted(MibAssemblyScope scope)
     {
         string path = Path.Combine(Directory(scope), PublicKeyFile);
         if (!File.Exists(path)) return null;
-        if (OperatingSystem.IsWindows()) return DistrustedOnWindows(path);
-        foreach (string where in (string[])[path, Path.GetDirectoryName(path)!])
-            if ((File.GetUnixFileMode(where) & UnixFileMode.OtherWrite) != 0)
-                return $"{where} is writable by every user of this machine, so the key there says nothing about who signed the cache";
+        return DistrustedPath(scope, path);
+    }
+
+    // The compiler asks before importing a private key, and before creating one asks whether an already-present cache
+    // is safe to put it in. These are internal because only Fathom's compiler ever reads the private half.
+    internal static string? DistrustedPrivateKey(MibAssemblyScope scope)
+    {
+        string path = Path.Combine(Directory(scope), PrivateKeyFile);
+        return File.Exists(path) ? DistrustedPath(scope, path) : DistrustedCache(scope);
+    }
+
+    internal static string? DistrustedCache(MibAssemblyScope scope)
+        => System.IO.Directory.Exists(Directory(scope)) ? DistrustedPath(scope, path: null) : null;
+
+    private static string? DistrustedPath(MibAssemblyScope scope, string? path)
+    {
+        string cache = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory(scope)));
+        string root = Path.TrimEndingDirectorySeparator(CacheRoot(scope));
+        string boundary = UsesConfiguredRoot() ? root : Path.TrimEndingDirectorySeparator(Path.GetPathRoot(root)!);
+        StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string rootPrefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        if (!string.Equals(cache, root, comparison) && !cache.StartsWith(rootPrefix, comparison))
+            return $"{cache} is outside its configured cache root {root}, so its signing key is not trusted";
+
+        var checkedPaths = new List<(FileSystemInfo Info, bool ProtectContents)>();
+        if (path is not null) checkedPaths.Add((new FileInfo(path), true));
+        for (var directory = new DirectoryInfo(cache); ; directory = directory.Parent!)
+        {
+            string fullName = Path.TrimEndingDirectorySeparator(directory.FullName);
+            bool protectsContents = !string.Equals(fullName, root, comparison)
+                && (fullName.StartsWith(rootPrefix, comparison) || string.Equals(fullName, cache, comparison));
+            checkedPaths.Add((directory, protectsContents));
+            if (string.Equals(fullName, boundary, comparison)) break;
+            if (directory.Parent is null)
+                return $"{cache} does not descend from its filesystem root {boundary}, so its signing key is not trusted";
+        }
+
+        foreach ((FileSystemInfo info, bool protectContents) in checkedPaths)
+        {
+            FileAttributes attributes = info.Attributes;
+            bool directory = info is DirectoryInfo;
+            if (((attributes & FileAttributes.Directory) != 0) != directory)
+                return $"{info.FullName} is not the expected {(directory ? "directory" : "regular file")}, so the signing key there is not trusted";
+            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 || info.LinkTarget is not null)
+                return $"{info.FullName} is a symbolic link, reparse point or device, so another path decides what signing key is read";
+
+            string? refused = OperatingSystem.IsWindows()
+                ? DistrustedOnWindows(info, protectContents, IsMachineWide(scope))
+                : DistrustedOnUnix(info.FullName);
+            if (refused is not null) return refused;
+        }
+
+        return null;
+    }
+
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static string? DistrustedOnUnix(string path)
+    {
+        UnixFileMode mode = File.GetUnixFileMode(path);
+        if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
+            return $"{path} is writable by its group or every user of this machine, so the key there says nothing about who signed the cache";
         return null;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static string? DistrustedOnWindows(string path)
+    private static string? DistrustedOnWindows(FileSystemInfo info, bool protectContents, bool machineWide)
     {
-        System.Security.AccessControl.FileSecurity security = new FileInfo(path).GetAccessControl();
+        System.Security.AccessControl.FileSystemSecurity security = info is FileInfo file
+            ? file.GetAccessControl()
+            : ((DirectoryInfo)info).GetAccessControl();
         using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
-        if (security.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not System.Security.Principal.SecurityIdentifier owner
-            || !(owner == me.User || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
-                 || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid) || owner.Value == TrustedInstaller))
-            return $"{path} is owned by neither this user nor the machine's administrators, so the key there says nothing about who signed the cache";
+        if (security.GetOwner(typeof(System.Security.Principal.SecurityIdentifier)) is not System.Security.Principal.SecurityIdentifier owner)
+            return $"{info.FullName} is not owned by an identity trusted for this scope, so the key there says nothing about who signed the cache";
+        bool trustedOwner = (!machineWide && owner == me.User)
+            || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
+            || owner.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid)
+            || owner.Value == TrustedInstaller;
+        if (!trustedOwner)
+            return $"{info.FullName} is not owned by an identity trusted for this scope, so the key there says nothing about who signed the cache";
 
-        const System.Security.AccessControl.FileSystemRights Writes = System.Security.AccessControl.FileSystemRights.WriteData
+        const System.Security.AccessControl.FileSystemRights ChangesContents = System.Security.AccessControl.FileSystemRights.WriteData
             | System.Security.AccessControl.FileSystemRights.AppendData | System.Security.AccessControl.FileSystemRights.ChangePermissions
-            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete;
+            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete
+            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles | System.Security.AccessControl.FileSystemRights.WriteAttributes
+            | System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes;
+        const System.Security.AccessControl.FileSystemRights ReplacesDescendants = System.Security.AccessControl.FileSystemRights.ChangePermissions
+            | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete
+            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles | System.Security.AccessControl.FileSystemRights.WriteAttributes
+            | System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes;
+        System.Security.AccessControl.FileSystemRights writes = protectContents ? ChangesContents : ReplacesDescendants;
         foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
         {
-            if (rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow && (rule.FileSystemRights & Writes) != 0
-                && rule.IdentityReference is System.Security.Principal.SecurityIdentifier anyone
-                && (anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.WorldSid) || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinUsersSid)
-                    || anyone.IsWellKnown(System.Security.Principal.WellKnownSidType.AuthenticatedUserSid)))
-                return $"{path} may be written by {anyone.Value}, so the key there says nothing about who signed the cache";
+            if (rule.IdentityReference is not System.Security.Principal.SecurityIdentifier writer) continue;
+            bool trustedWriter = (!machineWide && writer == me.User)
+                || writer.IsWellKnown(System.Security.Principal.WellKnownSidType.BuiltinAdministratorsSid)
+                || writer.IsWellKnown(System.Security.Principal.WellKnownSidType.LocalSystemSid)
+                || writer.Value == TrustedInstaller;
+            if (rule.AccessControlType == System.Security.AccessControl.AccessControlType.Allow && (rule.FileSystemRights & writes) != 0
+                && (rule.PropagationFlags & System.Security.AccessControl.PropagationFlags.InheritOnly) == 0 && !trustedWriter)
+                return $"{info.FullName} may be changed by {writer.Value}, so the key there says nothing about who signed the cache";
         }
 
         return null;

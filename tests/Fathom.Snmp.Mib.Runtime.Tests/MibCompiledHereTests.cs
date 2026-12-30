@@ -235,7 +235,8 @@ public sealed class MibCompiledHereTests
     {
         using var instance = new Elsewhere();
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
-        string cache = MibAssemblyStore.Directory(MibAssemblyScope.CurrentUser), entry = Path.Combine(cache, "planted");
+        string source = Source("PLANTED-SOURCE-MIB");
+        string cache = MibAssemblyStore.Directory(MibAssemblyScope.CurrentUser), entry = MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source);
         Directory.CreateDirectory(entry);
         File.WriteAllBytes(Path.Combine(cache, MibAssemblyStore.PublicKeyFile), key.ExportSubjectPublicKeyInfo());
 
@@ -247,7 +248,7 @@ public sealed class MibCompiledHereTests
             new Microsoft.CodeAnalysis.CSharp.CSharpCompilationOptions(Microsoft.CodeAnalysis.OutputKind.DynamicallyLinkedLibrary));
         using (FileStream image = File.Create(Path.Combine(entry, "Planted.dll"))) Assert.True(compilation.Emit(image).Success);
         var manifest = new MibAssemblyManifest(
-            ["PLANTED-MIB"], [], "Planted.dll", Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(entry, "Planted.dll")))),
+            ["PLANTED-MIB"], [new MibSourceHash(source, MibAssemblyStore.Hash(source))], "Planted.dll", Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(Path.Combine(entry, "Planted.dll")))),
             MibAssemblyManifest.CurrentFathomVersion, MibAssemblyManifest.CurrentGeneratorVersion);
         byte[] signed = MibAssemblyStore.Serialize(manifest);
         File.WriteAllBytes(Path.Combine(entry, MibAssemblyStore.ManifestFile), signed);
