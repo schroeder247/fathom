@@ -217,12 +217,11 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     // Under the listeners' lock.
     private Socket Open(string address, UnixFileMode mode, SnmpAgentXMasterOptions options)
     {
-        EndPoint endpoint = AgentXEndpoint.Parse(address);
+        EndPoint endpoint = AgentXEndpoint.ParseListener(address);
         Socket socket = AgentXEndpoint.Listen(endpoint, mode);
         _listeners.Add((socket, endpoint, address));
         string described = AgentXEndpoint.Describe(socket.LocalEndPoint ?? endpoint);
         _logger.Listening(options.Agent ?? "*", described);
-        if (!AgentXEndpoint.Local(endpoint)) _logger.ListeningBeyondHost(described);
         return socket;
     }
 
@@ -234,7 +233,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     /// </summary>
     /// <param name="next">The master's options as they stand.</param>
     /// <returns>Whether everything the words changed was taken; <see langword="false"/> when they name another agent.</returns>
-    /// <exception cref="FormatException">An address or the permissions do not parse; the words in force stay in force.</exception>
+    /// <exception cref="FormatException">An address is unsafe or unreadable, or the permissions do not parse; the words in force stay in force.</exception>
     /// <exception cref="IOException">An address it starts naming cannot be listened on; the words in force stay in force.</exception>
     /// <exception cref="SocketException">An address it starts naming cannot be listened on; the words in force stay in force.</exception>
     internal bool Follow(SnmpAgentXMasterOptions next)
@@ -243,7 +242,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         SnmpAgentXMasterOptions was = _options;
         UnixFileMode mode = Permissions(next.SocketPermissions);
         string[] wanted = [.. Listening(next)];
-        foreach (string address in wanted) _ = AgentXEndpoint.Parse(address);
+        foreach (string address in wanted) _ = AgentXEndpoint.ParseListener(address);
         lock (_listening)
         {
             if (_running)

@@ -139,7 +139,7 @@ internal sealed class AgentXOptionsValidation(IOptionsMonitor<FathomConfig> fath
             else if (!agents.Contains(master.Agent, StringComparer.OrdinalIgnoreCase))
                 failures.Add($"Fathom:AgentX:Master:Agent: no agent is named '{master.Agent}'; the agents are {(agents.Count == 0 ? "none" : string.Join(", ", agents.Order()))}");
             foreach (string address in master.Listen)
-                if (!AgentXEndpoint.TryParse(address, out string? error)) failures.Add($"Fathom:AgentX:Master:Listen: {error}");
+                if (!AgentXEndpoint.TryParseListener(address, out string? error)) failures.Add($"Fathom:AgentX:Master:Listen: {error}");
             if (master.Timeout < TimeSpan.FromSeconds(1) || master.Timeout > TimeSpan.FromSeconds(byte.MaxValue))
                 failures.Add($"Fathom:AgentX:Master:Timeout: {master.Timeout} is not 1 to 255 seconds, which is what AgentX carries");
             try
