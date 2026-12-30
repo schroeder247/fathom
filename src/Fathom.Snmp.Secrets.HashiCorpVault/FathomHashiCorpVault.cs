@@ -37,26 +37,45 @@ public static class FathomHashiCorpVaultServiceCollectionExtensions
     /// <remarks>
     /// Settings: <c>Address</c>, <c>VAULT_ADDR</c> when it is not said; <c>Mount</c>, the engine's, <c>secret</c> when it is
     /// not said; <c>Namespace</c>, <c>VAULT_NAMESPACE</c> when it is not said; <c>Role</c> or <c>RoleId</c>; <c>AuthMount</c>,
-    /// where that sign-in is mounted when it is not at its own name. It signs in anew each time the store is read, so a token
-    /// that expired between two is never used.
+    /// where that sign-in is mounted when it is not at its own name; <c>AllowInsecureHttp</c>, development-only access to
+    /// a literal loopback address. It signs in anew each time the store is read, so a token that expired between two is
+    /// never used.
     /// </remarks>
     /// <param name="services">The services.</param>
     /// <param name="client">Makes the client for a store: another sign-in, a private certificate authority. The one described above when <see langword="null"/>.</param>
     public static IServiceCollection AddFathomHashiCorpVault(this IServiceCollection services, Func<FathomSecretStore, IVaultClient>? client = null)
         => services.AddFathomSecretStore(Kind, (builder, store) => builder.Add(new KeyValueSource((client ?? Client)(store), store)));
 
-    // One pool for every read of every store: a client is made for each, and a handler for each would keep its own sockets.
-    private static readonly SocketsHttpHandler s_connections = new() { PooledConnectionLifetime = TimeSpan.FromMinutes(5) };
+    // One pool for every secure read and one proxy-free pool for loopback development: a client is made for each read,
+    // and a handler for each would keep its own sockets.
+    private static readonly SocketsHttpHandler s_connections = Connections(useProxy: true);
+    private static readonly SocketsHttpHandler s_loopbackConnections = Connections(useProxy: false);
+
+    private static SocketsHttpHandler Connections(bool useProxy) => new()
+    {
+        AllowAutoRedirect = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(5),
+        UseProxy = useProxy,
+    };
 
     private static VaultClient Client(FathomSecretStore store)
     {
         string said = Said(store, "Address", "VAULT_ADDR") ?? store.Required("Address");
-        if (!Uri.TryCreate(said, UriKind.Absolute, out Uri? address) || address.Scheme is not ("https" or "http"))
+        if (!Uri.TryCreate(said, UriKind.Absolute, out Uri? address) || address.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp))
             throw new InvalidOperationException($"Settings:Address '{said}' is not a vault's address (https://vault.example.net:8200)");
+        bool insecureLoopback = address.Scheme == Uri.UriSchemeHttp
+            && address.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6
+            && IPAddress.TryParse(address.DnsSafeHost, out IPAddress? host)
+            && IPAddress.IsLoopback(host)
+            && bool.TryParse(store.Settings.GetValueOrDefault("AllowInsecureHttp"), out bool allowed)
+            && allowed;
+        if (address.Scheme == Uri.UriSchemeHttp && !insecureLoopback)
+            throw new InvalidOperationException($"Settings:Address '{said}' must use HTTPS; HTTP is allowed only for a literal loopback address when Settings:AllowInsecureHttp is true");
+        SocketsHttpHandler connections = insecureLoopback ? s_loopbackConnections : s_connections;
         return new VaultClient(new VaultClientSettings(address.AbsoluteUri, SignIn(store))
         {
             Namespace = Said(store, "Namespace", "VAULT_NAMESPACE"),
-            MyHttpClientProviderFunc = _ => new HttpClient(s_connections, disposeHandler: false),
+            MyHttpClientProviderFunc = _ => new HttpClient(connections, disposeHandler: false),
         });
     }
 

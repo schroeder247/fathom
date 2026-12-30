@@ -335,7 +335,7 @@ FathomConfig config = new FathomConfig()
 | `files` | a directory of one file per secret, as Docker, Kubernetes and systemd mount them | `Path`, required | the file `core-routers__auth` |
 | `environment` | the process's environment variables | `Prefix`, taken off the name | `core-routers__auth` after the prefix |
 | `azure-key-vault` | Azure Key Vault, with `AddFathomAzureKeyVault()` | `Uri`, required; `ClientId`, a user-assigned managed identity; `TenantId` | the secret `core-routers--auth` |
-| `hashicorp-vault` | HashiCorp Vault's KV version 2 engine, with `AddFathomHashiCorpVault()` | `Address`, else `VAULT_ADDR`; `Mount`, `secret` when it is not said; `Namespace`; `Role` or `RoleId`; `AuthMount` | the field `auth` of the secret `core-routers` |
+| `hashicorp-vault` | HashiCorp Vault's KV version 2 engine, with `AddFathomHashiCorpVault()` | `Address`, else `VAULT_ADDR`; `Mount`, `secret` when it is not said; `Namespace`; `Role` or `RoleId`; `AuthMount`; `AllowInsecureHttp`, only for development on numeric loopback | the field `auth` of the secret `core-routers` |
 | `aws-secrets-manager` | AWS Secrets Manager, with `AddFathomAwsSecretsManager()` | `Region`, else the SDK's own; `Prefix`, what every secret's name starts with | the key `auth` of the secret `core-routers` |
 | `dpapi` | on Windows, a file of values the Data Protection API encrypted, with `AddFathomSystemSecrets()` | `Scope`, `CurrentUser` when it is not said, or `LocalMachine`; `Path`, the file | the secret `core-routers/auth` |
 | `keychain` | on macOS, a keychain, with `AddFathomSystemSecrets()` | `Keychain`, a keychain's file, else the default one; `Service`, `fathom-snmp` when it is not said | the password whose account is `core-routers/auth` |
@@ -354,7 +354,9 @@ refers to and no others.
 `hashicorp-vault` reads the last part of a reference as the field, so a user's two passphrases are one secret; a reference
 of one part, `secret://ops/lab`, is the field `value` of the secret `lab`. `Role` signs in to Kubernetes auth with the pod's
 service account, `RoleId` to AppRole with the secret id in `VAULT_SECRET_ID`, and neither uses the token in `VAULT_TOKEN`
-or the one `vault login` left. `AuthMount` says where that sign-in is mounted when it is not at its own name.
+or the one `vault login` left. `AuthMount` says where that sign-in is mounted when it is not at its own name. A Vault
+address uses HTTPS and redirects are not followed. For a development Vault on this machine only, `AllowInsecureHttp: true`
+permits HTTP when `Address` is a numeric loopback address such as `http://127.0.0.1:8200`.
 
 `aws-secrets-manager` signs in as the AWS SDK does everywhere, from the environment, a profile or the role it runs with,
 and needs `secretsmanager:GetSecretValue` on the secrets. The last part of a reference is a key of the secret's key/value
