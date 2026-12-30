@@ -8,11 +8,11 @@ using Xunit;
 namespace Fathom.Integration.Tests;
 
 /// <summary>
-/// <b>AgentX against net-snmp, both ways.</b> Fathom's subagent registers a subtree with snmpd's master, and a manager
-/// reads it through snmpd; snmpd, run as a subagent (<c>snmpd -X</c>), registers its whole MIB with Fathom's master,
-/// and a manager reads net-snmp's objects through Fathom. What the in-process tests cannot say: that the PDUs each side
-/// writes are the ones the reference implementation reads, in its byte order, with its registrations — net-snmp
-/// registers hundreds of regions, instances and ranges among them — and its AgentCaps.
+/// <b>AgentX against net-snmp.</b> The lab's remote plain-TCP master is refused because AgentX cannot authenticate it;
+/// snmpd, run as a subagent (<c>snmpd -X</c>), registers its whole MIB with Fathom's master, and a manager reads net-snmp's
+/// objects through Fathom. What the in-process tests cannot say: that the PDUs the reference implementation writes are
+/// read in its byte order, with its registrations — net-snmp registers hundreds of regions, instances and ranges among
+/// them — and its AgentCaps.
 /// </summary>
 public sealed class AgentXLabTests(ITestOutputHelper output)
 {
@@ -30,7 +30,7 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
         => new(new SnmpTarget { Name = "lab", EndPoint = agent, Community = Lab.Community, Timeout = TimeSpan.FromSeconds(10) }, exchange, new BerSnmpCodec());
 
     [LabFact]
-    public async Task Fathom_serves_a_subtree_into_snmpd_as_its_subagent()
+    public void Fathom_refuses_snmpds_remote_plain_tcp_master()
     {
         SnmpVariableSet served = SnmpVariableSet.From([
             new Varbind(Oid.Parse("1.3.6.1.4.1.99999.1.0"), Text("served by Fathom")),
@@ -38,36 +38,16 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
             new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.2"), SnmpValue.Counter64(1UL << 40)),
             new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.3"), SnmpValue.IpAddress([192, 0, 2, 7])),
         ]);
-        using var subagent = new SnmpAgentXSubagent("lab", new SnmpAgent(served), new SnmpAgentXSubagentOptions
+
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => new SnmpAgentXSubagent("lab", new SnmpAgent(served), new SnmpAgentXSubagentOptions
         {
             Master = $"tcp:{SnmpdMaster}:705",
             Subtrees = { "1.3.6.1.4.1.99999" },
             Description = "Fathom in the lab",
-        });
-        await subagent.StartAsync(CancellationToken.None);
-        try
-        {
-            Assert.True(await Eventually.TrueAsync(() => subagent.Registered.Count == 1), "snmpd accepted the registration");
-            output.WriteLine($"session {subagent.SessionId} with snmpd at {SnmpdMaster}");
+        }));
 
-            await using var exchange = new UdpSnmpExchange();
-            await using SnmpChannel snmpd = Channel(new IPEndPoint(IPAddress.Parse(SnmpdMaster), 161), exchange);
-            SnmpVariableSet read = await snmpd.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
-            Assert.Equal("lab-agentx-master", read.Get<string>("sysName.0"));                // snmpd's own
-            Assert.Equal("served by Fathom", read.Get<string>("1.3.6.1.4.1.99999.1.0"));     // Fathom's, through snmpd
-
-            // A walk (GETBULK at v2c) through snmpd into the subtree and out of it at its end.
-            List<SnmpVariableSample> walked = [.. await snmpd.WalkAsync(SnmpMib.Default.Reference("1.3.6.1.4.1.99999")).ToListAsync()];
-            Assert.Equal(served.Keys.Order().Select(oid => oid.ToString()), walked.Select(sample => sample.Object.Oid.ToString()));
-            Assert.Equal(SnmpValue.IpAddress([192, 0, 2, 7]), walked[^1].Value);
-
-            // A notification goes to snmpd, which accepts it for its own trap sinks.
-            Assert.True(await subagent.Trap(Oid.Parse("1.3.6.1.4.1.99999.0.1")).Add(Oid.Parse("1.3.6.1.4.1.99999.2.1"), SnmpValue.Integer(1)).SendAsync());
-        }
-        finally
-        {
-            await subagent.StopAsync(CancellationToken.None);
-        }
+        Assert.Contains(SnmpdMaster, refused.Message, StringComparison.Ordinal);
+        Assert.Contains("no authenticated remote transport", refused.Message, StringComparison.Ordinal);
     }
 
     [LabFact]

@@ -317,7 +317,7 @@ internal sealed class CliSyntax
 
     public Option<string?> SubagentOf { get; } = new("--subagent-of")
     {
-        Description = "Serve into an AgentX master's tree instead of a port: the recording becomes subtrees of snmpd's (or another master's) agent. unix:/var/agentx/master, tcp:host:705.",
+        Description = "Serve into a local AgentX master's tree instead of a port: the recording becomes subtrees of snmpd's (or another master's) agent. unix:/var/agentx/master, tcp:localhost:705.",
         HelpName = "address",
     };
 

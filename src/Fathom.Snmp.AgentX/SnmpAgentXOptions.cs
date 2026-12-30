@@ -92,7 +92,11 @@ public sealed class SnmpAgentXMasterOptions
 /// </summary>
 public sealed class SnmpAgentXSubagentOptions
 {
-    /// <summary>The master, in net-snmp's <c>agentXSocket</c> words; net-snmp's default (<c>unix:/var/agentx/master</c>) when unset.</summary>
+    /// <summary>
+    /// The local master, in net-snmp's <c>agentXSocket</c> words; net-snmp's default
+    /// (<c>unix:/var/agentx/master</c>) when unset. A Unix socket or loopback TCP is required because AgentX defines no
+    /// authenticated remote transport.
+    /// </summary>
     public string? Master { get; set; }
 
     /// <summary>The subtrees it registers, by name or OID (<c>upsMIB</c>, <c>1.3.6.1.4.1.99999</c>), each one region of the master's tree.</summary>

@@ -673,7 +673,8 @@ and LibreNMS's recordings play here. A value that is not text is written as hex,
 daemon, another `fathom serve` — register their subtrees with it, and a manager reads theirs and the recording's as one
 device. Its address is snmpd.conf's `agentXSocket` word, `unix:/var/agentx/master` when it is left out.
 `--subagent-of` is the other way round: the recording becomes subtrees of a running master's tree — snmpd's — under the
-`--subtree`s it names, registered again whenever the master restarts:
+`--subtree`s it names, registered again whenever the master restarts. That master must be local (a Unix socket or
+loopback TCP), because AgentX has no authenticated remote transport:
 
 ```text
 fathom serve edge-1.snmprec --agentx-master tcp:127.0.0.1:7705

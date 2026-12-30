@@ -98,6 +98,58 @@ public sealed class SubagentTests
     }
 
     [Fact]
+    public async Task The_subagent_answers_only_the_context_and_subtrees_the_master_accepted()
+    {
+        await using RawMaster master = RawMaster.Start();
+        var observed = new ObservedAgent(new SnmpAgent(Values()));
+        (SnmpAgentXSubagent subagent, _, ILoggerFactory loggers) = Subagent(master.Address, observed);
+        using (loggers)
+        using (subagent)
+        {
+            await subagent.StartAsync(CancellationToken.None);
+            await master.OpenAsync(session: 7);
+            AgentXPdu registration = await master.NextAsync();
+            Oid inside = Oid.Parse("1.3.6.1.4.1.99999.2.0");
+            Oid outside = Oid.Parse("1.3.6.1.4.1.88888.1.0");
+
+            AgentXResponse premature = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]));
+            Assert.Equal((ushort)AgentXError.NotOpen, premature.Error);                 // no authority until Register succeeds
+            await master.AnswerAsync(registration);
+            Assert.True(await Eventually.TrueAsync(() => subagent.Registered.Count == 1));
+
+            AgentXResponse wrongContext = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]) { Context = "other" });
+            AgentXResponse wrongObject = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(outside, false, default)]));
+            AgentXResponse crossing = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.GetNext, 7), [new AgentXSearchRange(inside, false, Oid.Parse("1.3.6.1.5"))]));
+            AgentXResponse wrongWrite = await master.AskAsync(new AgentXVarbinds(master.Header(AgentXPduType.TestSet, 7, transaction: 101), [new Varbind(outside, SnmpValue.Integer(2))]));
+            AgentXResponse untestedCommit = await master.AskAsync(new AgentXBare(master.Header(AgentXPduType.CommitSet, 7, transaction: 102)));
+
+            Assert.Equal((ushort)AgentXError.UnsupportedContext, wrongContext.Error);
+            Assert.All(new[] { wrongObject, crossing, wrongWrite, untestedCommit }, refused => Assert.Equal((ushort)AgentXError.RequestDenied, refused.Error));
+            Assert.Equal(0, observed.Calls);                                             // none reached the served agent
+
+            AgentXResponse read = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]));
+            Assert.Equal(SnmpValue.Integer(1), Assert.Single(read.Varbinds).Value);
+            SnmpRequestContext context = Assert.IsType<SnmpRequestContext>(observed.LastContext);
+            Func<Oid, bool> readView = Assert.IsType<Func<Oid, bool>>(context.ReadView);
+            Func<Oid, bool> writeView = Assert.IsType<Func<Oid, bool>>(context.WriteView);
+            Assert.True(context.PrincipalVetted);
+            Assert.True(readView(inside));
+            Assert.False(readView(outside));
+            Assert.True(writeView(inside));
+            Assert.False(writeView(outside));
+
+            AgentXResponse tested = await master.AskAsync(new AgentXVarbinds(master.Header(AgentXPduType.TestSet, 7, transaction: 103), [new Varbind(inside, SnmpValue.Integer(2))]));
+            AgentXResponse committed = await master.AskAsync(new AgentXBare(master.Header(AgentXPduType.CommitSet, 7, transaction: 103)));
+            AgentXResponse changed = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]));
+
+            Assert.True(tested.Succeeded);
+            Assert.True(committed.Succeeded);
+            Assert.Equal(SnmpValue.Integer(2), Assert.Single(changed.Varbinds).Value);     // an accepted in-scope SET still works
+            await subagent.StopAsync(CancellationToken.None);
+        }
+    }
+
+    [Fact]
     public async Task An_agent_that_throws_is_answered_genErr()
     {
         await using RawMaster master = RawMaster.Start();
@@ -187,6 +239,30 @@ public sealed class SubagentTests
         Assert.Contains("noSuchThingAnywhere", unknown.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void A_subagent_refuses_a_non_local_plain_tcp_master()
+    {
+        var options = new SnmpAgentXSubagentOptions { Master = "tcp:192.0.2.1:705", Subtrees = { "1.3.6.1.4.1.99999" } };
+
+        ArgumentException refused = Assert.Throws<ArgumentException>(() => new SnmpAgentXSubagent("remote", new SnmpAgent(Values()), options));
+
+        Assert.Contains("non-local AgentX master", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("no authenticated remote transport", refused.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class ObservedAgent(ISnmpAgent inner) : ISnmpAgent
+    {
+        public int Calls { get; private set; }
+        public SnmpRequestContext? LastContext { get; private set; }
+
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            LastContext = context;
+            return inner.HandleAsync(request, context, cancellationToken);
+        }
+    }
+
     private sealed class ThrowingAgent : ISnmpAgent
     {
         public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
@@ -267,7 +343,7 @@ internal sealed class RawMaster : IAsyncDisposable
     public ValueTask AnswerAsync(AgentXPdu asked, ushort error = 0, ushort index = 0)
         => _current!.SendAsync(new AgentXResponse(asked.Header.Answer(), 0, error, index, []), CancellationToken.None);
 
-    public AgentXHeader Header(AgentXPduType type, uint session) => new(type, AgentXFlags.NetworkByteOrder, session, 99, _current!.NextPacketId());
+    public AgentXHeader Header(AgentXPduType type, uint session, uint transaction = 99) => new(type, AgentXFlags.NetworkByteOrder, session, transaction, _current!.NextPacketId());
 
     public Task<AgentXResponse> AskAsync(AgentXPdu pdu) => _current!.RequestAsync(pdu, TimeSpan.FromSeconds(5), TimeProvider.System, CancellationToken.None);
 
