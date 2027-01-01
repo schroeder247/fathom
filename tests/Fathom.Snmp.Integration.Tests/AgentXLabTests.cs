@@ -141,7 +141,7 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
             var carried = new List<Task>();
             try
             {
-                while (true) carried.Add(CarryAsync(await _listener.AcceptTcpClientAsync(_stop.Token), to));
+                while (true) carried.Add(CarryAsync(await _listener.AcceptSocketAsync(_stop.Token), to));
             }
             catch (OperationCanceledException)
             {
@@ -149,15 +149,17 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
             }
         }
 
-        private async Task CarryAsync(TcpClient near, IPEndPoint to)
+        private async Task CarryAsync(Socket near, IPEndPoint to)
         {
             using (near)
-            using (var far = new TcpClient())
+            using (var far = new Socket(to.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
             {
                 try
                 {
                     await far.ConnectAsync(to, _stop.Token);
-                    await Task.WhenAny(near.GetStream().CopyToAsync(far.GetStream(), _stop.Token), far.GetStream().CopyToAsync(near.GetStream(), _stop.Token));
+                    await using var here = new NetworkStream(near);
+                    await using var there = new NetworkStream(far);
+                    await Task.WhenAny(here.CopyToAsync(there, _stop.Token), there.CopyToAsync(here, _stop.Token));
                 }
                 catch (Exception ended) when (ended is IOException or SocketException or OperationCanceledException)
                 {
