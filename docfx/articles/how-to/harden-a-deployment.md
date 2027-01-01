@@ -15,7 +15,8 @@ both, and on a write community can change the device. Use v1 and v2c only on a m
 read-only communities, and never across a network you do not control.
 
 [A network scan](../reference/network-requirements.md#what-scans-a-network) sends the community to every address it asks,
-whoever holds it. List the devices rather than discovering from a network, or scan with SNMPv3.
+whoever holds it, and `Discover: arp://…` sends it to every machine in a device's ARP table. List the devices rather than
+discovering them, or discover with SNMPv3.
 
 ## 2. Choose current algorithms
 

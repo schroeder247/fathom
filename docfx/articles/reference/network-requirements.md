@@ -34,6 +34,7 @@ Most commands ask only the devices you name. These send to addresses nobody has 
 | `SnmpSweep.SweepAsync` in C# | every target you hand it, now |
 | A scope whose `Discover: Service:` is a network: in the file, `.Discover("10.0.0.0/24")` in C#, `-Discover` on `Add-FathomScope` and `Set-FathomScope` | nothing when the config is read. Every host address becomes a target, so **each** read, poll, probe or identify that covers the scope asks them all, and a poll does it again at every interval |
 | A scope whose `Discover: Service:` is `lldp://…`, when it explores: an `Identify` section, `Set-SnmpIdentitySchedule`, `Find-SnmpDevice`, `ExploreAsync`, `POST /explore` | not a range: the addresses that neighbours advertise, as far out as `Hops` and only inside the scope's `Networks` |
+| A scope whose `Discover: Service:` is `arp://…`, when it explores, by the same commands | nothing new on the first pass: it reads the seed's ARP table. Every machine in it that is inside the scope's `Networks` becomes a target, agent or not, so **each** later read, poll, probe or identify that covers the scope asks them all. `Hops` above 1 asks them at once |
 
 Before you run one:
 

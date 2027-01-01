@@ -483,6 +483,46 @@ public sealed class TopologyTests
         Assert.Contains("0.0.0.0/0", refused.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// <b>A device two sources hear is found by one of them, and stays.</b> The source that comes second leaves it to
+    /// the first, pass after pass, and neither loses it to the other.
+    /// </summary>
+    [Fact]
+    public async Task A_neighbour_two_sources_hear_is_found_once_and_stays()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("127.0.0.9")).Serve();
+        await using ISnmpListener b = Switch("core-2", ChassisB, 2, "Gi1/0/2", chassisC, "Gi1/0/2", "core-3", IPAddress.Parse("127.0.0.9")).Serve();
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
+            { "Fathom": { "Environments": { "lab": { "Timeout": "00:00:00.3", "Retries": 0,
+                "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "core-2": { "Address": "{{b.EndPoint}}" } },
+                "Scopes": {
+                    "one": { "Discover": { "Service": "lldp://core-1", "Networks": [ "127.0.0.0/8" ] } },
+                    "two": { "Discover": { "Service": "lldp://core-2", "Networks": [ "127.0.0.0/8" ] } } } } } } }
+            """));
+
+        for (int pass = 0; pass < 3; pass++) Assert.Equal(3, await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken));
+    }
+
+    /// <summary>Two environments may each have a seed of one name: each gets the neighbours of its own, not the other's, and one that shares a name with another environment's device is still its own.</summary>
+    [Fact]
+    public async Task Two_environments_with_a_seed_of_one_name_each_follow_their_own()
+    {
+        byte[] chassisC = [0xCC, 0x00, 0x00, 0x00, 0x00, 0x03], chassisD = [0xDD, 0x00, 0x00, 0x00, 0x00, 0x04];
+        await using ISnmpListener a = Switch("core-1", ChassisA, 1, "Gi1/0/1", chassisC, "Gi1/0/1", "core-3", IPAddress.Parse("10.40.0.3")).Serve();
+        await using ISnmpListener b = Switch("core-1", ChassisB, 1, "Gi1/0/1", chassisD, "Gi1/0/1", "core-4", IPAddress.Parse("10.50.0.4")).Serve();
+        await using FathomEnvironments root = FathomEnvironments.Build(Section($$"""
+            { "Fathom": { "Environments": {
+                "acme": { "Targets": { "core-1": { "Address": "{{a.EndPoint}}" }, "core-4": { "Address": "{{a.EndPoint}}" } }, "Discover": { "Service": "lldp://core-1", "Networks": [ "10.40.0.0/16" ] } },
+                "globex": { "Targets": { "core-1": { "Address": "{{b.EndPoint}}" } }, "Discover": { "Service": "lldp://core-1", "Networks": [ "10.50.0.0/16" ] } } } } }
+            """));
+
+        await root.ExploreAsync(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(["10.40.0.3", "core-1", "core-4"], root["acme"].Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["10.50.0.4", "core-1"], root["globex"].Targets.Select(node => node.Target.Name).Order(StringComparer.Ordinal));
+    }
+
     /// <summary>A seed that names no target explores nothing, and says so naming the seed, rather than nothing at all.</summary>
     [Fact]
     public async Task A_seed_that_names_no_target_is_a_warning_naming_it()
