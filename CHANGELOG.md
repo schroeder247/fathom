@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Targets from a device's ARP table.** `Discover: { Service: arp://core-1, Networks: [10.40.2.0/24] }` makes every machine core-1 has
+  talked to in those networks a target, where `lldp://core-1` takes the devices cabled to it. `arp://*` asks every device. It reads the IPv6
+  neighbour cache too, and an older device's `ipNetToMediaTable`. Each machine is asked with the scope's community, whether or not it
+  speaks SNMP, so `Networks` is required. In C#: `FathomDiscoverOptions.ArpScheme` and `IsNeighborSource`.
+
 - **One PowerShell SET for several objects.** `Set-SnmpValue core-1 -Bindings ([ordered]@{sysName='core-1'; sysLocation='rack 4'})`
   prompts once per device. Each entry uses the loaded MIB. Each response binding echoes the submitted value.
   Use `Get-SnmpValue` to observe a row transition or an incremented serial.
@@ -764,6 +769,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **`fathom config add --community` keeps the config to its owner.** A community written as text makes the file readable by its
   owner alone (`0600`), as `fathom config init` does, and says so when others could read it. A `secret://` reference leaves the
   file's permissions as they are.
+
+- **`lldp://` discovery where several scopes or environments use it.** Two that named the same seed shared one answer, so a scope could get
+  devices outside its own `Networks`, and an environment those of another, with its own community sent to them. A device of the same name or
+  address in another environment hid a neighbour. And a named seed that did not answer emptied its scope: what it gave before now stands.
 
 - The CLI and PowerShell retain environment-specific source addresses across target overrides, one-step reads,
   writes and notifications. PowerShell keeps each read channel open for enumeration and disposes it afterwards.

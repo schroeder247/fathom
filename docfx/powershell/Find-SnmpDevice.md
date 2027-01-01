@@ -31,9 +31,9 @@ With -Network, Find-SnmpDevice asks every address of a network (`10.0.0.0/24`) f
 
 -Network is a network scan: every address is sent a request with the community in it, the empty ones too. Scan only networks you are responsible for. about_Fathom lists everything that scans.
 
-Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
+Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. With `Discover: arp://core-1` it is the seed's ARP table instead: every machine core-1 has talked to becomes a target, whether or not it speaks SNMP, and -Hops above 1 then asks each of them too. -Hops passes reach that many hops out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
-A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
+A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, by the address and port it would be read at, or by the chassis or the addresses the target says are its own. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config that names no `lldp://` or `arp://` seed is only identified.
 
 The config can follow the cables on its own when the host starts (`Set-SnmpIdentitySchedule -Hops`, `Identify:` in the config); this cmdlet is the same exploration, on demand.
 
@@ -119,7 +119,7 @@ What a sweep finds goes into the config as it is; `Save-FathomConfig` writes it 
 ## PARAMETERS
 
 ### -Hops
-How many cables out to follow from each lldp:// seed: one pass per hop, each identifying every device and then reading the seeds' neighbours. 1 to 16; 1 when not given.
+How many hops out to follow from each lldp:// or arp:// seed: one pass per hop, each identifying every device and then reading the seeds' neighbours. 1 to 16; 1 when not given.
 
 ```yaml
 Type: Int32

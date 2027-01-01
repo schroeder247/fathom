@@ -163,7 +163,7 @@ public sealed class FathomDiscovery : IDisposable
     {
         // A neighbour source is learned by exploring the tree (FathomEnvironments.ExploreAsync), not resolved
         // here: the resolver has no device to ask. Until then it names nothing, which composes as nothing.
-        if (service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return false;
+        if (FathomDiscoverOptions.IsNeighborSource(service)) return false;
         using Activity? activity = FathomHostingTelemetry.Source.StartActivity(FathomTelemetryNames.SpanDiscovery);
         activity?.SetTag(FathomTelemetryNames.TagService, service);
         long started = TimeProvider.System.GetTimestamp();

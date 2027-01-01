@@ -29,7 +29,7 @@ internal static class FathomSettlement
         IReadOnlyDictionary<string, UsmUser> Users,
         IReadOnlyDictionary<string, FathomPolicy> Policies,
         string Version,
-        Func<string, IReadOnlyList<System.Net.EndPoint>> Discovered,
+        Func<string, FathomDiscoverOptions, IReadOnlyList<System.Net.EndPoint>> Discovered,
         Func<SnmpTarget, SnmpTarget> Resolve,
         ILogger? Audit,
         FathomSecretReader Secrets)
@@ -49,7 +49,7 @@ internal static class FathomSettlement
             FathomConfig options,
             SnmpMib mib,
             IConfiguration configuration,
-            Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered,
+            Func<string, FathomDiscoverOptions, IReadOnlyList<System.Net.EndPoint>>? discovered,
             Func<SnmpTarget, SnmpTarget>? resolve,
             ILoggerFactory? loggers,
             FathomSecretReader secrets,
@@ -63,7 +63,7 @@ internal static class FathomSettlement
                 users,
                 FathomPolicies.Compile(options, users, secrets),
                 FathomSettlement.Version(options),
-                discovered ?? (static _ => []),
+                discovered ?? (static (_, _) => []),
                 resolve ?? (static target => target),
                 loggers?.CreateLogger(FathomLogKind.Category(FathomLogKind.Rules, null)),
                 secrets);
@@ -202,7 +202,7 @@ internal static class FathomSettlement
         if (level.Discover is { Service.Length: > 0 } discover)
         {
             IConfiguration discoverSection = section.GetSection("Discover");
-            foreach (System.Net.EndPoint endpoint in context.Discovered(discover.Service))
+            foreach (System.Net.EndPoint endpoint in context.Discovered($"{here}:Discover", discover))
                 if (Discovered(discover, endpoint) is var found && Settle(found.Address, found, environment, environmentKey, path, $"{here}:Discover", discoverSection, reach, variables, levels, context) is { } settled
                     && leaf(settled with { Discovery = discover.Service, DiscoveryNetworks = discover.Networks }, context) is { } node)
                     children.Add(node);
@@ -403,7 +403,7 @@ internal static class FathomSettlement
     /// <exception cref="InvalidOperationException">The tree could not follow it; the message names what and where.</exception>
     internal static void Check(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<IReadOnlyDictionary<string, UsmUser>>? identities)
     {
-        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), static _ => StandIn, null, null, secrets, identities);
+        Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), static (_, _) => StandIn, null, null, secrets, identities);
         Walk<object, object>(options, context, (settled, composing) =>
         {
             foreach (Pulled pulled in Pulls(composing, settled, settled.Shaped.Target))
@@ -431,10 +431,10 @@ internal static class FathomSettlement
     /// <param name="mib">How names resolve.</param>
     /// <param name="secrets">What reads the graph's secrets.</param>
     /// <param name="discovered">
-    /// What each Discover answers now -- the running tree's own lookup (<c>FathomEnvironments.Discovered</c>) --
+    /// What each Discover answers now, by where it is written -- the running tree's own lookup (<c>FathomEnvironments.Discovered</c>) --
     /// so the targets a sweep, a service or an exploration found are settled beside the declared ones.
     /// </param>
-    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<string, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
+    internal static IReadOnlyList<(string Path, SnmpSettled Settled)> Settled(FathomConfig options, SnmpMib mib, FathomSecretReader secrets, Func<string, FathomDiscoverOptions, IReadOnlyList<System.Net.EndPoint>>? discovered = null)
     {
         List<(string, SnmpSettled)> settled = [];
         Composing context = Composing.Of(options, mib, new ConfigurationBuilder().Build(), discovered, null, null, secrets);
