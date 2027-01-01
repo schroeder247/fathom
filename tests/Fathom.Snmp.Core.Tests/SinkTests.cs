@@ -39,9 +39,9 @@ public sealed class SinkTests
         log = fathom.Services.GetRequiredService<FakeLogCollector>();
         await fathom.StartAsync();
 
-        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1), "The sink never subscribed.");
         clock.Advance(TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 300 && !log.GetSnapshot().Any(r => r.Id.Id == 1023); i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(r => r.Id.Id == 1023)), "No sample was logged.");
 
         FakeLogRecord fed = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1023);          // sysName, not sysUpTime: the Where held
         Assert.Equal(LogLevel.Warning, fed.Level);
@@ -99,9 +99,9 @@ public sealed class SinkTests
         await fathom.StartAsync();
         Counter counter = fathom.Services.GetRequiredService<Counter>();
 
-        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1), "The sink never subscribed.");
         clock.Advance(TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 300 && counter.Seen == 0; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => counter.Seen > 0), "The custom sink received no samples.");
 
         Assert.Equal(1, counter.Seen);
         Assert.Equal("mine:x", counter.Name);
@@ -259,7 +259,7 @@ public sealed class SinkTests
         using var failures = new MetricCollector<long>(meters, FathomEnvironmentMetrics.MeterName, FathomTelemetryNames.SinkFailures);
         await fathom.StartAsync();
 
-        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1), "The sink never subscribed.");
         clock.Advance(TimeSpan.FromSeconds(10));
         await failures.WaitForMeasurementsAsync(1, TimeSpan.FromSeconds(10));
 

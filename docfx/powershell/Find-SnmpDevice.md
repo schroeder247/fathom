@@ -14,9 +14,13 @@ Find devices: scan a network, asking every address its name, or follow the cable
 
 ## SYNTAX
 
+### Hops (Default)
 ```
 Find-SnmpDevice [[-Hops] <int>] [-Config <FathomHost>] [<CommonParameters>]
+```
 
+### Network
+```
 Find-SnmpDevice -Network <String[]> [-Community <String>] [-User <String>] [-Timeout <TimeSpan>] [-Retries <Int32>]
  [-Config <FathomHost>] [<CommonParameters>]
 ```

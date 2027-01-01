@@ -25,14 +25,14 @@ ISnmpChannelFactory factory = fathom.Channels;
 await using var plane = new FathomDataPlane(environment, new FathomPollPlan(["ifInOctets.1", "ifOperStatus.1"], TimeSpan.FromMilliseconds(500)) { IntervalFixed = true });
 ```
 
-## Serve a snapshot
+## Serve a variable set
 
 <!-- snippet: tutorial-serve-and-proxy-snapshot -->
 ```csharp
 SnmpVariableSet snapshot = await core.GetSubtreeAsync("system");
 await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
-ISnmpChannel viaProxy = factory.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
+await using ISnmpChannel viaProxy = factory.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
 Console.WriteLine((await viaProxy.GetVariablesAsync(["sysName"])).Get<string>("sysName"));
 ```
 
@@ -43,8 +43,8 @@ core-1
 ```
 
 Bound to the unspecified address (`0.0.0.0` or `[::]`), a listener serves from one socket per address the
-host has, replies from the address it was asked on, and follows the host's addresses as they change. A
-`SnmpAgent` answers from a `SnmpTwin`; the config's `Agents` section binds one when the host starts,
+host has, replies from the address it was asked on, and follows the host's addresses as they change. An
+`SnmpAgent` answers from an `SnmpVariableSet` or an `SnmpTwin`; the config's `Agents` section binds one when the host starts,
 with `Communities` a community per source network:
 
 # [C#](#tab/csharp)
@@ -79,11 +79,13 @@ What it answers from is a saved set the config names (`Serves`, see
 
 ## Serve the plane
 
+Serving a twin lets several upstream tools read the same cached samples without adding a device poll per reader.
+
 <!-- snippet: tutorial-serve-and-proxy-plane -->
 ```csharp
 await using SnmpServedTwins twins = plane.Serve();                                 // one twin per target, on its own socket
 await Task.WhenAll(twins.WhenServedAsync("core-1"), twins.WhenServedAsync("core-2")); // a twin is bound when its target first reports
-ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
+await using ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
 SnmpVariableSet read = await viaTwin.GetVariablesAsync(["ifInOctets.1", "sysUpTime"]);
 Console.WriteLine($"{twins.Count} twins; core-1's twin answers ifInOctets.1 = {read["ifInOctets.1"]}");
 ```
@@ -96,8 +98,8 @@ Output:
 
 ## Replay history through a twin
 
-A twin is a channel: a target node over it stands in an environment like any other, so yesterday's samples
-read like today's.
+`SnmpTwin` implements `ISnmpChannel`, so a target node over it stands in an environment like any other and replays
+yesterday's samples with zero sockets.
 
 <!-- snippet: tutorial-serve-and-proxy-replay -->
 ```csharp
@@ -124,8 +126,9 @@ yesterday/archive/core-9 ifInOctets.1 = 31337 (from 2026-09-07)
 
 ## Traps and informs
 
-A receiver is a stream of notifications; a sender is minted for a manager. An inform is retransmitted until
-acknowledged, and Fathom's receiver acknowledges by the socket the inform arrived on.
+A receiver is a stream of notifications; a sender is minted for a manager. `.Add(...)` attaches payload varbinds to
+the trap (here `ifIndex.7 = 7`). An inform waits for acknowledgement within its retry budget (`SendAsync()` returns `Task<bool>`),
+and Fathom's receiver acknowledges by the socket the inform arrived on.
 
 <!-- snippet: tutorial-serve-and-proxy-traps -->
 ```csharp

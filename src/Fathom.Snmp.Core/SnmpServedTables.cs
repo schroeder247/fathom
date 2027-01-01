@@ -35,6 +35,14 @@ public enum SnmpStorageType
 /// </summary>
 internal static class SnmpServedTables
 {
+    // RFC 6353 §7. A table has its own time stamp, including when its last row is removed.
+    internal static readonly Oid CertificatesChanged = Oid.Parse("1.3.6.1.2.1.198.2.2.1.2.0");
+    internal static readonly Oid ParametersChanged = Oid.Parse("1.3.6.1.2.1.198.2.2.1.5.0");
+    internal static readonly Oid AddressesChanged = Oid.Parse("1.3.6.1.2.1.198.2.2.1.8.0");
+
+    internal static SnmpValue LastChange(SnmpTwin? twin, Oid oid)
+        => twin is not null && twin.TryGet(oid, out SnmpVariableSample? sample) ? sample.Value : SnmpValue.TimeTicks(0);
+
     private const long Active = 1;
 
     /// <summary>The active rows under <paramref name="entry"/>, in index order, each as its columns by number.</summary>

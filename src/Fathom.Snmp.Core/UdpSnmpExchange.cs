@@ -98,9 +98,9 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
     /// the waiter that takes the first (<paramref name="reply"/>), or onto the queue of a waiter that judges
     /// each (<paramref name="arrived"/>).
     /// </summary>
-    private sealed class Waiting(IPAddress from, TaskCompletionSource<ReadOnlyMemory<byte>>? reply, Channel<ReadOnlyMemory<byte>>? arrived)
+    private sealed class Waiting(IPEndPoint from, TaskCompletionSource<ReadOnlyMemory<byte>>? reply, Channel<ReadOnlyMemory<byte>>? arrived)
     {
-        public IPAddress From { get; } = from;
+        public IPEndPoint From { get; } = from;
         public Task<ReadOnlyMemory<byte>>? Reply => reply?.Task;
         public Channel<ReadOnlyMemory<byte>>? Arrived => arrived;
 
@@ -251,8 +251,8 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
         // The address as the agent names itself, so a reply on a dual-mode socket from an IPv4 agent, which
         // arrives IPv4-mapped, is compared like with like.
         var waiting = vet is null
-            ? new Waiting(SnmpSockets.Unmapped(target.Address), new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously), null)
-            : new Waiting(SnmpSockets.Unmapped(target.Address), null, Channel.CreateBounded<ReadOnlyMemory<byte>>(Unjudged));
+            ? new Waiting(new IPEndPoint(SnmpSockets.Unmapped(target.Address), target.Port), new TaskCompletionSource<ReadOnlyMemory<byte>>(TaskCreationOptions.RunContinuationsAsynchronously), null)
+            : new Waiting(new IPEndPoint(SnmpSockets.Unmapped(target.Address), target.Port), null, Channel.CreateBounded<ReadOnlyMemory<byte>>(Unjudged));
 
         if (!TryRegister(requestId, waiting)) throw new SnmpRequestIdInUseException(requestId, target);
 
@@ -441,7 +441,7 @@ public sealed class UdpSnmpExchange : ISnmpExchange, ISnmpVettedExchange, ISnmpT
 
                 // A reply on a dual-mode socket from an IPv4 agent arrives IPv4-mapped; compared as the agent names itself.
                 IPEndPoint source = Peer();
-                IPAddress from = SnmpSockets.Unmapped(source.Address);
+                var from = new IPEndPoint(SnmpSockets.Unmapped(source.Address), source.Port);
                 Waiting? waiting = null;
                 foreach (Waiting candidate in asked)
                 {
@@ -551,7 +551,7 @@ internal static partial class ExchangeLog
     public static partial void ReplyUnmatched(this ILogger logger, int requestId, string source);
 
     [LoggerMessage(EventId = 1302, Level = LogLevel.Warning, Message = "A reply with request-id {RequestId} came from {Source}, not from {Expected}, and was dropped")]
-    public static partial void ReplyFromWrongSource(this ILogger logger, int requestId, string source, IPAddress expected);
+    public static partial void ReplyFromWrongSource(this ILogger logger, int requestId, string source, IPEndPoint expected);
 
     [LoggerMessage(EventId = 1303, Level = LogLevel.Debug, Message = "A datagram of {Bytes} byte(s) from {Source} could not be read as an SNMP message and was dropped")]
     public static partial void DatagramUndecodable(this ILogger logger, string source, int bytes);

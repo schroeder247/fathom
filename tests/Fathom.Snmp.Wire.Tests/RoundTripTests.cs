@@ -185,4 +185,18 @@ public class RoundTripTests
             ArrayPool<byte>.Shared.Return(next);
         }
     }
+
+    /// <summary>Agents that write every integer at a fixed width, which X.690 §8.3.2 does not allow, are answered all the same.</summary>
+    [Fact]
+    [Trait("Regression", "Standards")]
+    public void A_response_with_padded_integers_is_read()
+    {
+        // version 1, "public", a Response: request-id, error-status and error-index padded, and sysUpTime.0 = 100 in four octets.
+        SnmpMessage back = Codec.Parse(Convert.FromHexString(
+            "302F020101" + "04067075626C6963" + "A222" + "020400000005" + "02020000" + "02020000"
+            + "30123010" + "06082B06010201010300" + "430400000064"));
+
+        Assert.Equal((5, 0, 0), (back.Pdu.RequestId, back.Pdu.ErrorStatus, back.Pdu.ErrorIndex));
+        Assert.Equal(SnmpValue.TimeTicks(100), Assert.Single(back.Pdu.Varbinds).Value);
+    }
 }

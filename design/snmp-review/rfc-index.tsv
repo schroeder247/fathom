@@ -1,0 +1,570 @@
+RFC	Selection	Status	Obsoleted by	Updated by	Source files citing	Test files citing	All tracked files citing	Title	RFC Editor
+793	Other repository references	INTERNET STANDARD	RFC9293	RFC1122, RFC3168, RFC6093, RFC6528	0	0	2	Transmission Control Protocol	https://www.rfc-editor.org/info/rfc793
+815	Other repository references	UNKNOWN			0	0	2	IP datagram reassembly algorithms	https://www.rfc-editor.org/info/rfc815
+822	Other repository references	INTERNET STANDARD	RFC2822	RFC1123, RFC1138, RFC1148, RFC1327, RFC2156	1	0	3	STANDARD FOR THE FORMAT OF ARPA INTERNET TEXT MESSAGES	https://www.rfc-editor.org/info/rfc822
+854	Other repository references	INTERNET STANDARD		RFC5198	0	0	1	Telnet Protocol Specification	https://www.rfc-editor.org/info/rfc854
+1042	Other repository references	INTERNET STANDARD			0	0	1	Standard for the transmission of IP datagrams over IEEE 802 networks	https://www.rfc-editor.org/info/rfc1042
+1052	Related specifications	UNKNOWN			0	0	0	IAB recommendations for the development of Internet network management standards	https://www.rfc-editor.org/info/rfc1052
+1065	Related specifications	INTERNET STANDARD	RFC1155		1	0	1	Structure and identification of management information for TCP/IP-based internets	https://www.rfc-editor.org/info/rfc1065
+1066	Managed objects, SMI or MIBs	UNKNOWN	RFC1156		0	0	0	Management Information Base for network management of TCP/IP-based internets	https://www.rfc-editor.org/info/rfc1066
+1067	SNMP family or related activity	UNKNOWN	RFC1098		0	0	0	Simple Network Management Protocol	https://www.rfc-editor.org/info/rfc1067
+1089	SNMP family or related activity	UNKNOWN	RFC4789		0	0	0	SNMP over Ethernet	https://www.rfc-editor.org/info/rfc1089
+1098	SNMP family or related activity	UNKNOWN	RFC1157		0	0	0	Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc1098
+1109	Related specifications	UNKNOWN			0	0	0	Report of the second Ad Hoc Network Management Review Group	https://www.rfc-editor.org/info/rfc1109
+1123	Other repository references	INTERNET STANDARD		RFC1349, RFC2181, RFC5321, RFC5966, RFC7766, RFC9210	1	0	2	Requirements for Internet Hosts - Application and Support	https://www.rfc-editor.org/info/rfc1123
+1147	Related specifications	INFORMATIONAL	RFC1470		0	0	0	FYI on a Network Management Tool Catalog: Tools for Monitoring and Debugging TCP/IP Internets and Interconnected Devices	https://www.rfc-editor.org/info/rfc1147
+1155	Framework and supporting texts	INTERNET STANDARD			4	3	12	Structure and identification of management information for TCP/IP-based internets	https://www.rfc-editor.org/info/rfc1155
+1156	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Management Information Base for network management of TCP/IP-based internets	https://www.rfc-editor.org/info/rfc1156
+1157	Framework and supporting texts	HISTORIC			16	11	32	Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc1157
+1158	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1213		0	0	0	Management Information Base for network management of TCP/IP-based internets: MIB-II	https://www.rfc-editor.org/info/rfc1158
+1161	SNMP family or related activity	EXPERIMENTAL	RFC1418		0	0	0	SNMP over OSI	https://www.rfc-editor.org/info/rfc1161
+1162	Managed objects, SMI or MIBs	EXPERIMENTAL	RFC1238		0	0	0	Connectionless Network Protocol (ISO 8473) and End System to Intermediate System (ISO 9542) Management Information Base	https://www.rfc-editor.org/info/rfc1162
+1187	SNMP family or related activity	EXPERIMENTAL			0	0	0	Bulk Table Retrieval with the SNMP	https://www.rfc-editor.org/info/rfc1187
+1212	Framework and supporting texts	INTERNET STANDARD			2	4	9	Concise MIB definitions	https://www.rfc-editor.org/info/rfc1212
+1213	Managed objects, SMI or MIBs	INTERNET STANDARD		RFC2011, RFC2012, RFC2013	5	4	23	Management Information Base for Network Management of TCP/IP-based internets: MIB-II	https://www.rfc-editor.org/info/rfc1213
+1214	Managed objects, SMI or MIBs	HISTORIC			0	0	0	OSI internet management: Management Information Base	https://www.rfc-editor.org/info/rfc1214
+1215	Framework and supporting texts	INFORMATIONAL			2	1	4	Convention for defining traps for use with the SNMP	https://www.rfc-editor.org/info/rfc1215
+1227	SNMP family or related activity	HISTORIC			0	0	0	SNMP MUX protocol and MIB	https://www.rfc-editor.org/info/rfc1227
+1228	SNMP family or related activity	EXPERIMENTAL	RFC1592		0	0	0	SNMP-DPI: Simple Network Management Protocol Distributed Program Interface	https://www.rfc-editor.org/info/rfc1228
+1229	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1573	RFC1239	0	0	1	Extensions to the generic-interface MIB	https://www.rfc-editor.org/info/rfc1229
+1230	Managed objects, SMI or MIBs	HISTORIC		RFC1239	0	0	0	IEEE 802.4 Token Bus MIB	https://www.rfc-editor.org/info/rfc1230
+1231	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1743, RFC1748	RFC1239	0	0	0	IEEE 802.5 Token Ring MIB	https://www.rfc-editor.org/info/rfc1231
+1232	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1406	RFC1239	0	0	0	Definitions of managed objects for the DS1 Interface type	https://www.rfc-editor.org/info/rfc1232
+1233	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1407	RFC1239	0	0	0	Definitions of managed objects for the DS3 Interface type	https://www.rfc-editor.org/info/rfc1233
+1234	Other repository references	HISTORIC			0	0	1	Tunneling IPX traffic through IP networks	https://www.rfc-editor.org/info/rfc1234
+1238	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	CLNS MIB for use with Connectionless Network Protocol (ISO 8473) and End System to Intermediate System (ISO 9542)	https://www.rfc-editor.org/info/rfc1238
+1239	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Reassignment of experimental MIBs to standard MIBs	https://www.rfc-editor.org/info/rfc1239
+1243	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1742		0	0	0	AppleTalk Management Information Base	https://www.rfc-editor.org/info/rfc1243
+1248	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1252	RFC1349	0	0	0	OSPF Version 2 Management Information Base	https://www.rfc-editor.org/info/rfc1248
+1252	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1253		0	0	0	OSPF Version 2 Management Information Base	https://www.rfc-editor.org/info/rfc1252
+1253	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1850		0	0	0	OSPF Version 2 Management Information Base	https://www.rfc-editor.org/info/rfc1253
+1269	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4273		0	0	0	Definitions of Managed Objects for the Border Gateway Protocol: Version 3	https://www.rfc-editor.org/info/rfc1269
+1270	SNMP family or related activity	INFORMATIONAL			0	0	0	SNMP Communications Services	https://www.rfc-editor.org/info/rfc1270
+1271	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1757	RFC1513	0	0	1	Remote Network Monitoring Management Information Base	https://www.rfc-editor.org/info/rfc1271
+1283	SNMP family or related activity	EXPERIMENTAL	RFC1418		0	0	0	SNMP over OSI	https://www.rfc-editor.org/info/rfc1283
+1284	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1398		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc1284
+1285	Managed objects, SMI or MIBs	HISTORIC		RFC1512	0	0	0	FDDI Management Information Base	https://www.rfc-editor.org/info/rfc1285
+1286	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1493, RFC1525		0	0	0	Definitions of Managed Objects for Bridges	https://www.rfc-editor.org/info/rfc1286
+1289	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1559		0	0	0	DECnet Phase IV MIB Extensions	https://www.rfc-editor.org/info/rfc1289
+1298	SNMP family or related activity	INFORMATIONAL	RFC1420		0	0	0	SNMP over IPX	https://www.rfc-editor.org/info/rfc1298
+1303	SNMP family or related activity	INFORMATIONAL			0	0	0	A Convention for Describing SNMP-based Agents	https://www.rfc-editor.org/info/rfc1303
+1304	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1694		0	0	0	Definitions of Managed Objects for the SIP Interface Type	https://www.rfc-editor.org/info/rfc1304
+1315	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2115		0	0	0	Management Information Base for Frame Relay DTEs	https://www.rfc-editor.org/info/rfc1315
+1316	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1658		0	0	0	Definitions of Managed Objects for Character Stream Devices	https://www.rfc-editor.org/info/rfc1316
+1317	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1659		0	0	0	Definitions of Managed Objects for RS-232-like Hardware Devices	https://www.rfc-editor.org/info/rfc1317
+1318	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1660		0	0	0	Definitions of Managed Objects for Parallel-printer-like Hardware Devices	https://www.rfc-editor.org/info/rfc1318
+1351	SNMP family or related activity	HISTORIC			0	0	0	SNMP Administrative Model	https://www.rfc-editor.org/info/rfc1351
+1352	SNMP family or related activity	HISTORIC			0	0	0	SNMP Security Protocols	https://www.rfc-editor.org/info/rfc1352
+1353	SNMP family or related activity	HISTORIC			0	0	0	Definitions of Managed Objects for Administration of SNMP Parties	https://www.rfc-editor.org/info/rfc1353
+1354	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2096		0	0	0	IP Forwarding Table MIB	https://www.rfc-editor.org/info/rfc1354
+1368	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1516		0	0	0	Definition of Managed Objects for IEEE 802.3 Repeater Devices	https://www.rfc-editor.org/info/rfc1368
+1369	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Implementation Notes and Experience for the Internet Ethernet MIB	https://www.rfc-editor.org/info/rfc1369
+1381	SNMP family or related activity	PROPOSED STANDARD			0	0	0	SNMP MIB Extension for X.25 LAPB	https://www.rfc-editor.org/info/rfc1381
+1382	SNMP family or related activity	PROPOSED STANDARD			0	0	0	SNMP MIB Extension for the X.25 Packet Layer	https://www.rfc-editor.org/info/rfc1382
+1389	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1724		0	0	0	RIP Version 2 MIB Extensions	https://www.rfc-editor.org/info/rfc1389
+1398	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC1623		0	0	0	Definitions of Managed Objects for the Ethernet-Like Interface Types	https://www.rfc-editor.org/info/rfc1398
+1406	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2495		0	0	0	Definitions of Managed Objects for the DS1 and E1 Interface Types	https://www.rfc-editor.org/info/rfc1406
+1407	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2496		0	0	0	Definitions of Managed Objects for the DS3/E3 Interface Type	https://www.rfc-editor.org/info/rfc1407
+1414	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Identification MIB	https://www.rfc-editor.org/info/rfc1414
+1418	SNMP family or related activity	HISTORIC			0	0	0	SNMP over OSI	https://www.rfc-editor.org/info/rfc1418
+1419	SNMP family or related activity	HISTORIC			0	0	0	SNMP over AppleTalk	https://www.rfc-editor.org/info/rfc1419
+1420	SNMP family or related activity	PROPOSED STANDARD			0	0	0	SNMP over IPX	https://www.rfc-editor.org/info/rfc1420
+1441	Related specifications	HISTORIC			0	0	0	Introduction to version 2 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc1441
+1442	SNMP family or related activity	PROPOSED STANDARD	RFC1902		0	0	0	Structure of Management Information for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1442
+1443	SNMP family or related activity	PROPOSED STANDARD	RFC1903		0	0	0	Textual Conventions for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1443
+1444	SNMP family or related activity	PROPOSED STANDARD	RFC1904		0	0	0	Conformance Statements for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1444
+1445	SNMP family or related activity	HISTORIC			0	0	0	Administrative Model for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1445
+1446	SNMP family or related activity	HISTORIC			0	0	0	Security Protocols for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1446
+1447	SNMP family or related activity	HISTORIC			0	0	0	Party MIB for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1447
+1448	SNMP family or related activity	PROPOSED STANDARD	RFC1905		0	0	0	Protocol Operations for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1448
+1449	SNMP family or related activity	PROPOSED STANDARD	RFC1906		0	0	0	Transport Mappings for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1449
+1450	SNMP family or related activity	PROPOSED STANDARD	RFC1907		0	0	1	Management Information Base for version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1450
+1451	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Manager-to-Manager Management Information Base	https://www.rfc-editor.org/info/rfc1451
+1452	Related specifications	PROPOSED STANDARD	RFC1908		0	0	0	Coexistence between version 1 and version 2 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc1452
+1461	SNMP family or related activity	HISTORIC			0	0	0	SNMP MIB extension for Multiprotocol Interconnect over X.25	https://www.rfc-editor.org/info/rfc1461
+1470	Related specifications	INFORMATIONAL			0	0	0	FYI on a Network Management Tool Catalog: Tools for Monitoring and Debugging TCP/IP Internets and Interconnected Devices	https://www.rfc-editor.org/info/rfc1470
+1471	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Definitions of Managed Objects for the Link Control Protocol of the Point-to-Point Protocol	https://www.rfc-editor.org/info/rfc1471
+1472	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Definitions of Managed Objects for the Security Protocols of the Point-to-Point Protocol	https://www.rfc-editor.org/info/rfc1472
+1473	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Definitions of Managed Objects for the IP Network Control Protocol of the Point-to-Point Protocol	https://www.rfc-editor.org/info/rfc1473
+1474	Managed objects, SMI or MIBs	HISTORIC			0	0	0	The Definitions of Managed Objects for the Bridge Network Control Protocol of the Point-to-Point Protocol	https://www.rfc-editor.org/info/rfc1474
+1483	Other repository references	PROPOSED STANDARD	RFC2684		0	0	4	Multiprotocol Encapsulation over ATM Adaptation Layer 5	https://www.rfc-editor.org/info/rfc1483
+1493	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC4188		0	0	0	Definitions of Managed Objects for Bridges	https://www.rfc-editor.org/info/rfc1493
+1503	SNMP family or related activity	INFORMATIONAL			0	0	0	Algorithms for Automating Administration in SNMPv2 Managers	https://www.rfc-editor.org/info/rfc1503
+1512	Managed objects, SMI or MIBs	HISTORIC			0	0	0	FDDI Management Information Base	https://www.rfc-editor.org/info/rfc1512
+1513	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Token Ring Extensions to the Remote Network Monitoring MIB	https://www.rfc-editor.org/info/rfc1513
+1514	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2790		0	0	0	Host Resources MIB	https://www.rfc-editor.org/info/rfc1514
+1515	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3636		0	0	0	Definitions of Managed Objects for IEEE 802.3 Medium Attachment Units (MAUs)	https://www.rfc-editor.org/info/rfc1515
+1516	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC2108		0	0	0	Definitions of Managed Objects for IEEE 802.3 Repeater Devices	https://www.rfc-editor.org/info/rfc1516
+1525	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Definitions of Managed Objects for Source Routing Bridges	https://www.rfc-editor.org/info/rfc1525
+1559	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	DECnet Phase IV MIB Extensions	https://www.rfc-editor.org/info/rfc1559
+1565	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2248		0	0	0	Network Services Monitoring MIB	https://www.rfc-editor.org/info/rfc1565
+1566	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2249, RFC2789		0	0	0	Mail Monitoring MIB	https://www.rfc-editor.org/info/rfc1566
+1567	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2605		0	0	0	X.500 Directory Monitoring MIB	https://www.rfc-editor.org/info/rfc1567
+1573	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2233		0	0	4	Evolution of the Interfaces Group of MIB-II	https://www.rfc-editor.org/info/rfc1573
+1592	SNMP family or related activity	EXPERIMENTAL			0	0	0	Simple Network Management Protocol Distributed Protocol Interface Version 2.0	https://www.rfc-editor.org/info/rfc1592
+1593	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	SNA APPN Node MIB	https://www.rfc-editor.org/info/rfc1593
+1595	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2558		0	0	0	Definitions of Managed Objects for the SONET/SDH Interface Type	https://www.rfc-editor.org/info/rfc1595
+1596	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1604		0	0	0	Definitions of Managed Objects for Frame Relay Service	https://www.rfc-editor.org/info/rfc1596
+1604	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2954		0	0	0	Definitions of Managed Objects for Frame Relay Service	https://www.rfc-editor.org/info/rfc1604
+1611	Managed objects, SMI or MIBs	HISTORIC			0	0	0	DNS Server MIB Extensions	https://www.rfc-editor.org/info/rfc1611
+1612	Managed objects, SMI or MIBs	HISTORIC			0	0	0	DNS Resolver MIB Extensions	https://www.rfc-editor.org/info/rfc1612
+1623	Managed objects, SMI or MIBs	HISTORIC	RFC1643		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc1623
+1628	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	UPS Management Information Base	https://www.rfc-editor.org/info/rfc1628
+1643	Managed objects, SMI or MIBs	HISTORIC	RFC3638		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc1643
+1650	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2358		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types using SMIv2	https://www.rfc-editor.org/info/rfc1650
+1657	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC4273		0	0	0	Definitions of Managed Objects for the Fourth Version of the Border Gateway Protocol (BGP-4) using SMIv2	https://www.rfc-editor.org/info/rfc1657
+1658	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Definitions of Managed Objects for Character Stream Devices using SMIv2	https://www.rfc-editor.org/info/rfc1658
+1659	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Definitions of Managed Objects for RS-232-like Hardware Devices using SMIv2	https://www.rfc-editor.org/info/rfc1659
+1660	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Definitions of Managed Objects for Parallel-printer-like Hardware Devices using SMIv2	https://www.rfc-editor.org/info/rfc1660
+1665	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC1666		0	0	0	Definitions of Managed Objects for SNA NAUs using SMIv2	https://www.rfc-editor.org/info/rfc1665
+1666	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Definitions of Managed Objects for SNA NAUs using SMIv2	https://www.rfc-editor.org/info/rfc1666
+1694	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Definitions of Managed Objects for SMDS Interfaces using SMIv2	https://www.rfc-editor.org/info/rfc1694
+1695	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2515		0	0	0	Definitions of Managed Objects for ATM Management Version 8.0 using SMIv2	https://www.rfc-editor.org/info/rfc1695
+1696	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Modem Management Information Base (MIB) using SMIv2	https://www.rfc-editor.org/info/rfc1696
+1697	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Relational Database Management System (RDBMS) Management Information Base (MIB) using SMIv2	https://www.rfc-editor.org/info/rfc1697
+1724	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	RIP Version 2 MIB Extension	https://www.rfc-editor.org/info/rfc1724
+1742	Managed objects, SMI or MIBs	HISTORIC			0	0	0	AppleTalk Management Information Base II	https://www.rfc-editor.org/info/rfc1742
+1743	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC1748		0	0	0	IEEE 802.5 MIB using SMIv2	https://www.rfc-editor.org/info/rfc1743
+1747	Managed objects, SMI or MIBs	HISTORIC			0	0	0	Definitions of Managed Objects for SNA Data Link Control (SDLC) using SMIv2	https://www.rfc-editor.org/info/rfc1747
+1748	Managed objects, SMI or MIBs	DRAFT STANDARD		RFC1749	0	0	0	IEEE 802.5 MIB using SMIv2	https://www.rfc-editor.org/info/rfc1748
+1749	Managed objects, SMI or MIBs	HISTORIC			0	0	0	IEEE 802.5 Station Source Routing MIB using SMIv2	https://www.rfc-editor.org/info/rfc1749
+1757	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC2819		0	0	0	Remote Network Monitoring Management Information Base	https://www.rfc-editor.org/info/rfc1757
+1759	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3805		0	0	0	Printer MIB	https://www.rfc-editor.org/info/rfc1759
+1792	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	TCP/IPX Connection Mib Specification	https://www.rfc-editor.org/info/rfc1792
+1850	Managed objects, SMI or MIBs	DRAFT STANDARD	RFC4750		0	0	0	OSPF Version 2 Management Information Base	https://www.rfc-editor.org/info/rfc1850
+1901	Framework and supporting texts	HISTORIC			0	0	0	Introduction to Community-based SNMPv2	https://www.rfc-editor.org/info/rfc1901
+1902	SNMP family or related activity	DRAFT STANDARD	RFC2578		0	0	0	Structure of Management Information for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1902
+1903	SNMP family or related activity	DRAFT STANDARD	RFC2579		0	0	0	Textual Conventions for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1903
+1904	SNMP family or related activity	DRAFT STANDARD	RFC2580		0	0	0	Conformance Statements for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1904
+1905	SNMP family or related activity	DRAFT STANDARD	RFC3416		0	0	0	Protocol Operations for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1905
+1906	SNMP family or related activity	DRAFT STANDARD	RFC3417		0	0	1	Transport Mappings for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1906
+1907	SNMP family or related activity	DRAFT STANDARD	RFC3418		0	0	1	Management Information Base for Version 2 of the Simple Network Management Protocol (SNMPv2)	https://www.rfc-editor.org/info/rfc1907
+1908	Related specifications	DRAFT STANDARD	RFC2576		0	0	0	Coexistence between Version 1 and Version 2 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc1908
+1909	SNMP family or related activity	HISTORIC			0	0	0	An Administrative Infrastructure for SNMPv2	https://www.rfc-editor.org/info/rfc1909
+1910	SNMP family or related activity	HISTORIC			0	0	0	User-based Security Model for SNMPv2	https://www.rfc-editor.org/info/rfc1910
+1988	Related specifications	INFORMATIONAL			0	0	0	Conditional Grant of Rights to Specific Hewlett-Packard Patents In Conjunction With the Internet Engineering Task Force's Internet-Standard Network Management Framework	https://www.rfc-editor.org/info/rfc1988
+2003	Other repository references	PROPOSED STANDARD		RFC3168, RFC6864	0	0	1	IP Encapsulation within IP	https://www.rfc-editor.org/info/rfc2003
+2004	Other repository references	PROPOSED STANDARD			0	0	1	Minimal Encapsulation within IP	https://www.rfc-editor.org/info/rfc2004
+2006	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Definitions of Managed Objects for IP Mobility Support using SMIv2	https://www.rfc-editor.org/info/rfc2006
+2011	SNMP family or related activity	PROPOSED STANDARD	RFC4293		0	0	0	SNMPv2 Management Information Base for the Internet Protocol using SMIv2	https://www.rfc-editor.org/info/rfc2011
+2012	SNMP family or related activity	PROPOSED STANDARD	RFC4022		0	0	0	SNMPv2 Management Information Base for the Transmission Control Protocol using SMIv2	https://www.rfc-editor.org/info/rfc2012
+2013	SNMP family or related activity	PROPOSED STANDARD	RFC4113		0	0	0	SNMPv2 Management Information Base for the User Datagram Protocol using SMIv2	https://www.rfc-editor.org/info/rfc2013
+2020	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	IEEE 802.12 Interface MIB	https://www.rfc-editor.org/info/rfc2020
+2021	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4502		0	0	0	Remote Network Monitoring Management Information Base Version 2 using SMIv2	https://www.rfc-editor.org/info/rfc2021
+2024	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Data Link Switching using SMIv2	https://www.rfc-editor.org/info/rfc2024
+2037	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2737		0	0	1	Entity MIB using SMIv2	https://www.rfc-editor.org/info/rfc2037
+2039	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Applicability of Standards Track MIBs to Management of World Wide Web Servers	https://www.rfc-editor.org/info/rfc2039
+2051	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for APPC using SMIv2	https://www.rfc-editor.org/info/rfc2051
+2064	Managed objects, SMI or MIBs	EXPERIMENTAL	RFC2720		0	0	0	Traffic Flow Measurement: Meter MIB	https://www.rfc-editor.org/info/rfc2064
+2074	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2895		0	0	0	Remote Network Monitoring MIB Protocol Identifiers	https://www.rfc-editor.org/info/rfc2074
+2089	SNMP family or related activity	INFORMATIONAL	RFC2576		0	0	2	V2ToV1 Mapping SNMPv2 onto SNMPv1 within a bi-lingual SNMP agent	https://www.rfc-editor.org/info/rfc2089
+2096	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4292		0	0	0	IP Forwarding Table MIB	https://www.rfc-editor.org/info/rfc2096
+2104	Other repository references	INFORMATIONAL		RFC6151	1	0	2	HMAC: Keyed-Hashing for Message Authentication	https://www.rfc-editor.org/info/rfc2104
+2108	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IEEE 802.3 Repeater Devices using SMIv2	https://www.rfc-editor.org/info/rfc2108
+2115	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Management Information Base for Frame Relay DTEs Using SMIv2	https://www.rfc-editor.org/info/rfc2115
+2127	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	ISDN Management Information Base using SMIv2	https://www.rfc-editor.org/info/rfc2127
+2128	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Dial Control Management Information Base using SMIv2	https://www.rfc-editor.org/info/rfc2128
+2155	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2455		0	0	0	Definitions of Managed Objects for APPN using SMIv2	https://www.rfc-editor.org/info/rfc2155
+2206	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	RSVP Management Information Base using SMIv2	https://www.rfc-editor.org/info/rfc2206
+2213	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Integrated Services Management Information Base using SMIv2	https://www.rfc-editor.org/info/rfc2213
+2214	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Integrated Services Management Information Base Guaranteed Service Extensions using SMIv2	https://www.rfc-editor.org/info/rfc2214
+2232	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for DLUR using SMIv2	https://www.rfc-editor.org/info/rfc2232
+2233	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2863		0	0	1	The Interfaces Group MIB using SMIv2	https://www.rfc-editor.org/info/rfc2233
+2238	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for HPR using SMIv2	https://www.rfc-editor.org/info/rfc2238
+2239	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2668		0	0	0	Definitions of Managed Objects for IEEE 802.3 Medium Attachment Units (MAUs) using SMIv2	https://www.rfc-editor.org/info/rfc2239
+2248	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2788		0	0	0	Network Services Monitoring MIB	https://www.rfc-editor.org/info/rfc2248
+2249	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2789		0	0	0	Mail Monitoring MIB	https://www.rfc-editor.org/info/rfc2249
+2257	SNMP family or related activity	PROPOSED STANDARD	RFC2741		0	0	0	Agent Extensibility (AgentX) Protocol Version 1	https://www.rfc-editor.org/info/rfc2257
+2261	SNMP family or related activity	PROPOSED STANDARD	RFC2271		0	0	0	An Architecture for Describing SNMP Management Frameworks	https://www.rfc-editor.org/info/rfc2261
+2262	SNMP family or related activity	PROPOSED STANDARD	RFC2272		0	0	0	Message Processing and Dispatching for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2262
+2263	SNMP family or related activity	PROPOSED STANDARD	RFC2273		0	0	0	SNMPv3 Applications	https://www.rfc-editor.org/info/rfc2263
+2264	SNMP family or related activity	PROPOSED STANDARD	RFC2274		0	0	0	User-based Security Model (USM) for version 3 of the Simple Network Management Protocol (SNMPv3)	https://www.rfc-editor.org/info/rfc2264
+2265	SNMP family or related activity	PROPOSED STANDARD	RFC2275		0	0	0	View-based Access Control Model (VACM) for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2265
+2266	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IEEE 802.12 Repeater Devices	https://www.rfc-editor.org/info/rfc2266
+2271	SNMP family or related activity	PROPOSED STANDARD	RFC2571		0	0	0	An Architecture for Describing SNMP Management Frameworks	https://www.rfc-editor.org/info/rfc2271
+2272	SNMP family or related activity	PROPOSED STANDARD	RFC2572		0	0	0	Message Processing and Dispatching for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2272
+2273	SNMP family or related activity	PROPOSED STANDARD	RFC2573		0	0	0	SNMPv3 Applications	https://www.rfc-editor.org/info/rfc2273
+2274	SNMP family or related activity	PROPOSED STANDARD	RFC2574		0	0	0	User-based Security Model (USM) for version 3 of the Simple Network Management Protocol (SNMPv3)	https://www.rfc-editor.org/info/rfc2274
+2275	SNMP family or related activity	PROPOSED STANDARD	RFC2575		0	0	0	View-based Access Control Model (VACM) for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2275
+2287	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of System-Level Managed Objects for Applications	https://www.rfc-editor.org/info/rfc2287
+2320	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Classical IP and ARP Over ATM Using SMIv2 (IPOA-MIB)	https://www.rfc-editor.org/info/rfc2320
+2325	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Definitions of Managed Objects for Drip-Type Heated Beverage Hardware Devices using SMIv2	https://www.rfc-editor.org/info/rfc2325
+2358	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2665		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc2358
+2366	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC2417		0	0	0	Definitions of Managed Objects for Multicast over UNI 3.0/3.1 based ATM Networks	https://www.rfc-editor.org/info/rfc2366
+2417	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Multicast over UNI 3.0/3.1 based ATM Networks	https://www.rfc-editor.org/info/rfc2417
+2438	Managed objects, SMI or MIBs	BEST CURRENT PRACTICE			0	0	0	Advancement of MIB specifications on the IETF Standards Track	https://www.rfc-editor.org/info/rfc2438
+2452	Managed objects, SMI or MIBs	HISTORIC	RFC4022, RFC8096		0	0	1	IP Version 6 Management Information Base for the Transmission Control Protocol	https://www.rfc-editor.org/info/rfc2452
+2454	Managed objects, SMI or MIBs	HISTORIC	RFC4113, RFC8096		0	0	1	IP Version 6 Management Information Base for the User Datagram Protocol	https://www.rfc-editor.org/info/rfc2454
+2455	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for APPN	https://www.rfc-editor.org/info/rfc2455
+2456	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for APPN TRAPS	https://www.rfc-editor.org/info/rfc2456
+2457	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Extended Border Node	https://www.rfc-editor.org/info/rfc2457
+2461	Other repository references	DRAFT STANDARD	RFC4861	RFC4311	0	0	2	Neighbor Discovery for IP Version 6 (IPv6)	https://www.rfc-editor.org/info/rfc2461
+2465	Managed objects, SMI or MIBs	HISTORIC	RFC4293, RFC8096		0	0	1	Management Information Base for IP Version 6: Textual Conventions and General Group	https://www.rfc-editor.org/info/rfc2465
+2466	Managed objects, SMI or MIBs	HISTORIC	RFC4293, RFC8096		0	0	1	Management Information Base for IP Version 6: ICMPv6 Group	https://www.rfc-editor.org/info/rfc2466
+2493	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3593		0	0	0	Textual Conventions for MIB Modules Using Performance History Based on 15 Minute Intervals	https://www.rfc-editor.org/info/rfc2493
+2494	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the DS0 and DS0 Bundle Interface Type	https://www.rfc-editor.org/info/rfc2494
+2495	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3895		0	0	0	Definitions of Managed Objects for the DS1, E1, DS2 and E2 Interface Types	https://www.rfc-editor.org/info/rfc2495
+2496	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3896		0	0	0	Definitions of Managed Object for the DS3/E3 Interface Type	https://www.rfc-editor.org/info/rfc2496
+2513	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Managed Objects for Controlling the Collection and Storage of Accounting Information for Connection-Oriented Networks	https://www.rfc-editor.org/info/rfc2513
+2514	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Textual Conventions and OBJECT-IDENTITIES for ATM Management	https://www.rfc-editor.org/info/rfc2514
+2515	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for ATM Management	https://www.rfc-editor.org/info/rfc2515
+2558	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3592		0	0	0	Definitions of Managed Objects for the SONET/SDH Interface Type	https://www.rfc-editor.org/info/rfc2558
+2561	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Base Definitions of Managed Objects for TN3270E Using SMIv2	https://www.rfc-editor.org/info/rfc2561
+2562	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Protocol and Managed Objects for TN3270E Response Time Collection Using SMIv2 (TN3270E-RT-MIB)	https://www.rfc-editor.org/info/rfc2562
+2564	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Application Management MIB	https://www.rfc-editor.org/info/rfc2564
+2570	Related specifications	INFORMATIONAL	RFC3410		0	0	0	Introduction to Version 3 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc2570
+2571	SNMP family or related activity	DRAFT STANDARD	RFC3411		0	0	0	An Architecture for Describing SNMP Management Frameworks	https://www.rfc-editor.org/info/rfc2571
+2572	SNMP family or related activity	DRAFT STANDARD	RFC3412		0	0	0	Message Processing and Dispatching for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2572
+2573	SNMP family or related activity	DRAFT STANDARD	RFC3413		0	0	0	SNMP Applications	https://www.rfc-editor.org/info/rfc2573
+2574	SNMP family or related activity	DRAFT STANDARD	RFC3414		0	0	0	User-based Security Model (USM) for version 3 of the Simple Network Management Protocol (SNMPv3)	https://www.rfc-editor.org/info/rfc2574
+2575	SNMP family or related activity	DRAFT STANDARD	RFC3415		0	0	0	View-based Access Control Model (VACM) for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc2575
+2576	Related specifications	PROPOSED STANDARD	RFC3584		0	0	0	Coexistence between Version 1, Version 2, and Version 3 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc2576
+2578	Framework and supporting texts	INTERNET STANDARD			37	19	74	Structure of Management Information Version 2 (SMIv2)	https://www.rfc-editor.org/info/rfc2578
+2579	Framework and supporting texts	INTERNET STANDARD			15	4	34	Textual Conventions for SMIv2	https://www.rfc-editor.org/info/rfc2579
+2580	Framework and supporting texts	INTERNET STANDARD			9	2	18	Conformance Statements for SMIv2	https://www.rfc-editor.org/info/rfc2580
+2584	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for APPN/HPR in IP Networks	https://www.rfc-editor.org/info/rfc2584
+2591	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3231		0	0	0	Definitions of Managed Objects for Scheduling Management Operations	https://www.rfc-editor.org/info/rfc2591
+2592	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3165		0	0	0	Definitions of Managed Objects for the Delegation of Management Script	https://www.rfc-editor.org/info/rfc2592
+2593	Managed objects, SMI or MIBs	EXPERIMENTAL	RFC3179		0	0	0	Script MIB Extensibility Protocol Version 1.0	https://www.rfc-editor.org/info/rfc2593
+2594	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for WWW Services	https://www.rfc-editor.org/info/rfc2594
+2605	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Directory Server Monitoring MIB	https://www.rfc-editor.org/info/rfc2605
+2613	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Remote Network Monitoring MIB Extensions for Switched Networks Version 1.0	https://www.rfc-editor.org/info/rfc2613
+2618	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4668		0	0	0	RADIUS Authentication Client MIB	https://www.rfc-editor.org/info/rfc2618
+2619	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4669		0	0	0	RADIUS Authentication Server MIB	https://www.rfc-editor.org/info/rfc2619
+2620	Managed objects, SMI or MIBs	INFORMATIONAL	RFC4670		0	0	0	RADIUS Accounting Client MIB	https://www.rfc-editor.org/info/rfc2620
+2621	Managed objects, SMI or MIBs	INFORMATIONAL	RFC4671		0	0	0	RADIUS Accounting Server MIB	https://www.rfc-editor.org/info/rfc2621
+2662	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the ADSL Lines	https://www.rfc-editor.org/info/rfc2662
+2665	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3635		0	0	0	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc2665
+2666	Related specifications	INFORMATIONAL			0	0	0	Definitions of Object Identifiers for Identifying Ethernet Chip Sets	https://www.rfc-editor.org/info/rfc2666
+2667	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4087		0	0	0	IP Tunnel MIB	https://www.rfc-editor.org/info/rfc2667
+2668	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3636		0	0	0	Definitions of Managed Objects for IEEE 802.3 Medium Attachment Units (MAUs)	https://www.rfc-editor.org/info/rfc2668
+2669	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4639		0	0	0	DOCSIS Cable Device MIB Cable Device Management Information Base for DOCSIS compliant Cable Modems and Cable Modem Termination Systems	https://www.rfc-editor.org/info/rfc2669
+2670	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4546		0	0	0	Radio Frequency (RF) Interface Management Information Base for MCNS/DOCSIS compliant RF interfaces	https://www.rfc-editor.org/info/rfc2670
+2674	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4363		0	0	0	Definitions of Managed Objects for Bridges with Traffic Classes, Multicast Filtering and Virtual LAN Extensions	https://www.rfc-editor.org/info/rfc2674
+2677	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the NBMA Next Hop Resolution Protocol (NHRP)	https://www.rfc-editor.org/info/rfc2677
+2707	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Job Monitoring MIB - V1.0	https://www.rfc-editor.org/info/rfc2707
+2708	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Job Submission Protocol Mapping Recommendations for the Job Monitoring MIB	https://www.rfc-editor.org/info/rfc2708
+2720	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Traffic Flow Measurement: Meter MIB	https://www.rfc-editor.org/info/rfc2720
+2737	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4133		0	0	1	Entity MIB (Version 2)	https://www.rfc-editor.org/info/rfc2737
+2741	Framework and supporting texts	DRAFT STANDARD			13	3	32	Agent Extensibility (AgentX) Protocol Version 1	https://www.rfc-editor.org/info/rfc2741
+2742	Framework and supporting texts	DRAFT STANDARD			4	0	10	Definitions of Managed Objects for Extensible SNMP Agents	https://www.rfc-editor.org/info/rfc2742
+2758	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Definitions of Managed Objects for Service Level Agreements Performance Monitoring	https://www.rfc-editor.org/info/rfc2758
+2786	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Diffie-Helman USM Key Management Information Base and Textual Convention	https://www.rfc-editor.org/info/rfc2786
+2787	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC6527		0	0	0	Definitions of Managed Objects for the Virtual Router Redundancy Protocol	https://www.rfc-editor.org/info/rfc2787
+2788	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Network Services Monitoring MIB	https://www.rfc-editor.org/info/rfc2788
+2789	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Mail Monitoring MIB	https://www.rfc-editor.org/info/rfc2789
+2790	Managed objects, SMI or MIBs	DRAFT STANDARD			2	1	4	Host Resources MIB	https://www.rfc-editor.org/info/rfc2790
+2819	Managed objects, SMI or MIBs	INTERNET STANDARD			0	0	0	Remote Network Monitoring Management Information Base	https://www.rfc-editor.org/info/rfc2819
+2837	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4044		0	0	0	Definitions of Managed Objects for the Fabric Element in Fibre Channel Standard	https://www.rfc-editor.org/info/rfc2837
+2851	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC3291		0	0	0	Textual Conventions for Internet Network Addresses	https://www.rfc-editor.org/info/rfc2851
+2856	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Textual Conventions for Additional High Capacity Data Types	https://www.rfc-editor.org/info/rfc2856
+2863	Managed objects, SMI or MIBs	DRAFT STANDARD		RFC8892	3	2	9	The Interfaces Group MIB	https://www.rfc-editor.org/info/rfc2863
+2864	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Inverted Stack Table Extension to the Interfaces Group MIB	https://www.rfc-editor.org/info/rfc2864
+2895	Managed objects, SMI or MIBs	DRAFT STANDARD		RFC3395	0	0	0	Remote Network Monitoring MIB Protocol Identifier Reference	https://www.rfc-editor.org/info/rfc2895
+2896	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Remote Network Monitoring MIB Protocol Identifier Macros	https://www.rfc-editor.org/info/rfc2896
+2922	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Physical Topology MIB	https://www.rfc-editor.org/info/rfc2922
+2925	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4560		0	0	0	Definitions of Managed Objects for Remote Ping, Traceroute, and Lookup Operations	https://www.rfc-editor.org/info/rfc2925
+2932	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC5132		0	0	0	IPv4 Multicast Routing MIB	https://www.rfc-editor.org/info/rfc2932
+2933	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC5519		0	0	0	Internet Group Management Protocol MIB	https://www.rfc-editor.org/info/rfc2933
+2934	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Protocol Independent Multicast MIB for IPv4	https://www.rfc-editor.org/info/rfc2934
+2940	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Common Open Policy Service (COPS) Protocol Clients	https://www.rfc-editor.org/info/rfc2940
+2954	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for Frame Relay Service	https://www.rfc-editor.org/info/rfc2954
+2955	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for Monitoring and Controlling the Frame Relay/ATM PVC Service Interworking Function	https://www.rfc-editor.org/info/rfc2955
+2959	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Real-Time Transport Protocol Management Information Base	https://www.rfc-editor.org/info/rfc2959
+2962	SNMP family or related activity	INFORMATIONAL			0	0	0	An SNMP Application Level Gateway for Payload Address Translation	https://www.rfc-editor.org/info/rfc2962
+2981	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Event MIB	https://www.rfc-editor.org/info/rfc2981
+2982	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Distributed Management Expression MIB	https://www.rfc-editor.org/info/rfc2982
+3001	Related specifications	INFORMATIONAL	RFC3061		0	0	0	A URN Namespace of Object Identifiers	https://www.rfc-editor.org/info/rfc3001
+3014	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Notification Log MIB	https://www.rfc-editor.org/info/rfc3014
+3019	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC5519		0	0	0	IP Version 6 Management Information Base for The Multicast Listener Discovery Protocol	https://www.rfc-editor.org/info/rfc3019
+3020	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for Monitoring and Controlling the UNI/NNI Multilink Frame Relay Function	https://www.rfc-editor.org/info/rfc3020
+3021	Other repository references	PROPOSED STANDARD			1	0	2	Using 31-Bit Prefixes on IPv4 Point-to-Point Links	https://www.rfc-editor.org/info/rfc3021
+3055	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for the PINT Services Architecture	https://www.rfc-editor.org/info/rfc3055
+3061	Related specifications	INFORMATIONAL			0	0	0	A URN Namespace of Object Identifiers	https://www.rfc-editor.org/info/rfc3061
+3083	Managed objects, SMI or MIBs	INFORMATIONAL		RFC9141	0	0	0	Baseline Privacy Interface Management Information Base for DOCSIS Compliant Cable Modems and Cable Modem Termination Systems	https://www.rfc-editor.org/info/rfc3083
+3144	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Remote Monitoring MIB Extensions for Interface Parameters Monitoring	https://www.rfc-editor.org/info/rfc3144
+3164	Other repository references	INFORMATIONAL	RFC5424		0	0	1	The BSD Syslog Protocol	https://www.rfc-editor.org/info/rfc3164
+3165	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Delegation of Management Scripts	https://www.rfc-editor.org/info/rfc3165
+3179	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Script MIB Extensibility Protocol Version 1.1	https://www.rfc-editor.org/info/rfc3179
+3197	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Applicability Statement for DNS MIB Extensions	https://www.rfc-editor.org/info/rfc3197
+3201	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for Circuit to Interface Translation	https://www.rfc-editor.org/info/rfc3201
+3202	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for Frame Relay Service Level Definitions	https://www.rfc-editor.org/info/rfc3202
+3216	SNMP family or related activity	INFORMATIONAL			0	0	0	SMIng Objectives	https://www.rfc-editor.org/info/rfc3216
+3231	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Scheduling Management Operations	https://www.rfc-editor.org/info/rfc3231
+3273	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC4502	0	0	0	Remote Network Monitoring Management Information Base for High Capacity Networks	https://www.rfc-editor.org/info/rfc3273
+3276	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4319		0	0	0	Definitions of Managed Objects for High Bit-Rate DSL - 2nd generation (HDSL2) and Single-Pair High-Speed Digital Subscriber Line (SHDSL) Lines Processing	https://www.rfc-editor.org/info/rfc3276
+3287	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Remote Monitoring MIB Extensions for Differentiated Services	https://www.rfc-editor.org/info/rfc3287
+3289	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for the Differentiated Services Architecture	https://www.rfc-editor.org/info/rfc3289
+3291	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4001		0	0	0	Textual Conventions for Internet Network Addresses	https://www.rfc-editor.org/info/rfc3291
+3295	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Definitions of Managed Objects for the General Switch Management Protocol (GSMP)	https://www.rfc-editor.org/info/rfc3295
+3371	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	"Layer Two Tunneling Protocol ""L2TP"" Management Information Base"	https://www.rfc-editor.org/info/rfc3371
+3395	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Remote Network Monitoring MIB Protocol Identifier Reference Extensions	https://www.rfc-editor.org/info/rfc3395
+3410	Framework and supporting texts	INFORMATIONAL			0	0	0	Introduction and Applicability Statements for Internet-Standard Management Framework	https://www.rfc-editor.org/info/rfc3410
+3411	Framework and supporting texts	INTERNET STANDARD		RFC5343, RFC5590	16	7	37	An Architecture for Describing Simple Network Management Protocol (SNMP) Management Frameworks	https://www.rfc-editor.org/info/rfc3411
+3412	Framework and supporting texts	INTERNET STANDARD		RFC5590	15	12	32	Message Processing and Dispatching for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3412
+3413	Framework and supporting texts	INTERNET STANDARD			21	13	56	Simple Network Management Protocol (SNMP) Applications	https://www.rfc-editor.org/info/rfc3413
+3414	Framework and supporting texts	INTERNET STANDARD		RFC5590	28	19	76	User-based Security Model (USM) for version 3 of the Simple Network Management Protocol (SNMPv3)	https://www.rfc-editor.org/info/rfc3414
+3415	Framework and supporting texts	INTERNET STANDARD			10	6	29	View-based Access Control Model (VACM) for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3415
+3416	Framework and supporting texts	INTERNET STANDARD			33	27	77	Version 2 of the Protocol Operations for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3416
+3417	Framework and supporting texts	INTERNET STANDARD		RFC4789, RFC5590	15	6	30	Transport Mappings for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3417
+3418	Framework and supporting texts	INTERNET STANDARD			8	2	15	Management Information Base (MIB) for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3418
+3419	Framework and supporting texts	PROPOSED STANDARD			2	0	4	Textual Conventions for Transport Addresses	https://www.rfc-editor.org/info/rfc3419
+3430	Framework and supporting texts	EXPERIMENTAL			3	1	7	Simple Network Management Protocol Over Transmission Control Protocol Transport Mapping	https://www.rfc-editor.org/info/rfc3430
+3433	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Entity Sensor Management Information Base	https://www.rfc-editor.org/info/rfc3433
+3434	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Remote Monitoring MIB Extensions for High Capacity Alarms	https://www.rfc-editor.org/info/rfc3434
+3440	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Extension Managed Objects for Asymmetric Digital Subscriber Lines	https://www.rfc-editor.org/info/rfc3440
+3492	Other repository references	PROPOSED STANDARD		RFC5891	0	0	2	Punycode: A Bootstring encoding of Unicode for Internationalized Domain Names in Applications (IDNA)	https://www.rfc-editor.org/info/rfc3492
+3498	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Synchronous Optical Network (SONET) Linear Automatic Protection Switching (APS) Architectures	https://www.rfc-editor.org/info/rfc3498
+3512	SNMP family or related activity	INFORMATIONAL			0	0	0	Configuring Networks and Devices with Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3512
+3535	Related specifications	INFORMATIONAL			0	0	0	Overview of the 2002 IAB Network Management Workshop	https://www.rfc-editor.org/info/rfc3535
+3559	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multicast Address Allocation MIB	https://www.rfc-editor.org/info/rfc3559
+3577	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Introduction to the Remote Monitoring (RMON) Family of MIB Modules	https://www.rfc-editor.org/info/rfc3577
+3584	Framework and supporting texts	BEST CURRENT PRACTICE			14	13	41	Coexistence between Version 1, Version 2, and Version 3 of the Internet-standard Network Management Framework	https://www.rfc-editor.org/info/rfc3584
+3591	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Optical Interface Type	https://www.rfc-editor.org/info/rfc3591
+3592	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Definitions of Managed Objects for the Synchronous Optical Network/Synchronous Digital Hierarchy (SONET/SDH) Interface Type	https://www.rfc-editor.org/info/rfc3592
+3593	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Textual Conventions for MIB Modules Using Performance History Based on 15 Minute Intervals	https://www.rfc-editor.org/info/rfc3593
+3595	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Textual Conventions for IPv6 Flow Label	https://www.rfc-editor.org/info/rfc3595
+3606	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Supplemental Managed Objects for ATM Interface	https://www.rfc-editor.org/info/rfc3606
+3621	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Power Ethernet MIB	https://www.rfc-editor.org/info/rfc3621
+3635	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	Definitions of Managed Objects for the Ethernet-like Interface Types	https://www.rfc-editor.org/info/rfc3635
+3636	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4836		0	0	0	Definitions of Managed Objects for IEEE 802.3 Medium Attachment Units (MAUs)	https://www.rfc-editor.org/info/rfc3636
+3637	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Ethernet WAN Interface Sublayer	https://www.rfc-editor.org/info/rfc3637
+3641	Other ASN.1 uses	PROPOSED STANDARD		RFC4792	0	0	0	Generic String Encoding Rules (GSER) for ASN.1 Types	https://www.rfc-editor.org/info/rfc3641
+3705	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	High Capacity Textual Conventions for MIB Modules Using Performance History Based on 15 Minute Intervals	https://www.rfc-editor.org/info/rfc3705
+3727	Other ASN.1 uses	PROPOSED STANDARD			0	0	0	ASN.1 Module Definition for the LDAP and X.500 Component Matching Rules	https://www.rfc-editor.org/info/rfc3727
+3728	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Very High Speed Digital Subscriber Lines (VDSL)	https://www.rfc-editor.org/info/rfc3728
+3729	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Application Performance Measurement MIB	https://www.rfc-editor.org/info/rfc3729
+3737	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	IANA Guidelines for the Registry of Remote Monitoring (RMON) MIB modules	https://www.rfc-editor.org/info/rfc3737
+3747	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Differentiated Services Configuration MIB	https://www.rfc-editor.org/info/rfc3747
+3780	SNMP family or related activity	EXPERIMENTAL			0	0	0	SMIng - Next Generation Structure of Management Information	https://www.rfc-editor.org/info/rfc3780
+3781	SNMP family or related activity	EXPERIMENTAL			0	0	0	Next Generation Structure of Management Information (SMIng) Mappings to the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc3781
+3805	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Printer MIB v2	https://www.rfc-editor.org/info/rfc3805
+3806	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Printer Finishing MIB	https://www.rfc-editor.org/info/rfc3806
+3808	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	IANA Charset MIB	https://www.rfc-editor.org/info/rfc3808
+3811	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC7274	0	0	0	Definitions of Textual Conventions (TCs) for Multiprotocol Label Switching (MPLS) Management	https://www.rfc-editor.org/info/rfc3811
+3812	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multiprotocol Label Switching (MPLS) Traffic Engineering (TE) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3812
+3813	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multiprotocol Label Switching (MPLS) Label Switching Router (LSR) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3813
+3814	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multiprotocol Label Switching (MPLS) Forwarding Equivalence Class To Next Hop Label Forwarding Entry (FEC-To-NHLFE) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3814
+3815	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Multiprotocol Label Switching (MPLS), Label Distribution Protocol (LDP)	https://www.rfc-editor.org/info/rfc3815
+3816	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for RObust Header Compression (ROHC)	https://www.rfc-editor.org/info/rfc3816
+3826	Framework and supporting texts	PROPOSED STANDARD			6	2	12	The Advanced Encryption Standard (AES) Cipher Algorithm in the SNMP User-based Security Model	https://www.rfc-editor.org/info/rfc3826
+3872	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for Telephony Routing over IP (TRIP)	https://www.rfc-editor.org/info/rfc3872
+3873	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Stream Control Transmission Protocol (SCTP) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3873
+3877	Managed objects, SMI or MIBs	PROPOSED STANDARD			1	0	1	Alarm Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3877
+3878	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Alarm Reporting Control Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc3878
+3895	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4805		0	0	0	Definitions of Managed Objects for the DS1, E1, DS2, and E2 Interface Types	https://www.rfc-editor.org/info/rfc3895
+3896	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the DS3/E3 Interface Type	https://www.rfc-editor.org/info/rfc3896
+3919	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Remote Network Monitoring (RMON) Protocol Identifiers for IPv6 and Multi Protocol Label Switching (MPLS)	https://www.rfc-editor.org/info/rfc3919
+3970	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	A Traffic Engineering (TE) MIB	https://www.rfc-editor.org/info/rfc3970
+3979	Other repository references	BEST CURRENT PRACTICE	RFC8179	RFC4879	0	0	2	Intellectual Property Rights in IETF Technology	https://www.rfc-editor.org/info/rfc3979
+3986	Other repository references	INTERNET STANDARD		RFC7320, RFC8820	0	0	2	Uniform Resource Identifier (URI): Generic Syntax	https://www.rfc-editor.org/info/rfc3986
+4001	Framework and supporting texts	PROPOSED STANDARD			2	3	10	Textual Conventions for Internet Network Addresses	https://www.rfc-editor.org/info/rfc4001
+4007	Other repository references	PROPOSED STANDARD		RFC7346, RFC9844	1	0	1	IPv6 Scoped Address Architecture	https://www.rfc-editor.org/info/rfc4007
+4008	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC7658		0	0	0	Definitions of Managed Objects for Network Address Translators (NAT)	https://www.rfc-editor.org/info/rfc4008
+4011	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Policy Based Management MIB	https://www.rfc-editor.org/info/rfc4011
+4022	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	Management Information Base for the Transmission Control Protocol (TCP)	https://www.rfc-editor.org/info/rfc4022
+4036	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Management Information Base for Data Over Cable Service Interface Specification (DOCSIS) Cable Modem Termination Systems for Subscriber Management	https://www.rfc-editor.org/info/rfc4036
+4044	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Management MIB	https://www.rfc-editor.org/info/rfc4044
+4049	Other ASN.1 uses	EXPERIMENTAL	RFC6019		0	0	0	BinaryTime: An Alternate Format for Representing Date and Time in ASN.1	https://www.rfc-editor.org/info/rfc4049
+4069	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Object Extensions for Very High Speed Digital Subscriber Lines (VDSL) Using Single Carrier Modulation (SCM) Line Coding	https://www.rfc-editor.org/info/rfc4069
+4070	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Object Extensions for Very High Speed Digital Subscriber Lines (VDSL) Using Multiple Carrier Modulation (MCM) Line Coding	https://www.rfc-editor.org/info/rfc4070
+4087	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	IP Tunnel MIB	https://www.rfc-editor.org/info/rfc4087
+4088	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Uniform Resource Identifier (URI) Scheme for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc4088
+4113	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	Management Information Base for the User Datagram Protocol (UDP)	https://www.rfc-editor.org/info/rfc4113
+4122	Other repository references	PROPOSED STANDARD	RFC9562		0	0	5	A Universally Unique IDentifier (UUID) URN Namespace	https://www.rfc-editor.org/info/rfc4122
+4131	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Management Information Base for Data Over Cable Service Interface Specification (DOCSIS) Cable Modems and Cable Modem Termination Systems for Baseline Privacy Plus	https://www.rfc-editor.org/info/rfc4131
+4133	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC6933		0	0	1	Entity MIB (Version 3)	https://www.rfc-editor.org/info/rfc4133
+4149	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for Synthetic Sources for Performance Monitoring Algorithms	https://www.rfc-editor.org/info/rfc4149
+4150	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Transport Performance Metrics MIB	https://www.rfc-editor.org/info/rfc4150
+4180	Other repository references	INFORMATIONAL		RFC7111	1	1	3	Common Format and MIME Type for Comma-Separated Values (CSV) Files	https://www.rfc-editor.org/info/rfc4180
+4181	Framework and supporting texts	BEST CURRENT PRACTICE		RFC4841	0	0	0	Guidelines for Authors and Reviewers of MIB Documents	https://www.rfc-editor.org/info/rfc4181
+4188	Managed objects, SMI or MIBs	PROPOSED STANDARD			1	0	1	Definitions of Managed Objects for Bridges	https://www.rfc-editor.org/info/rfc4188
+4220	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Traffic Engineering Link Management Information Base	https://www.rfc-editor.org/info/rfc4220
+4231	Other repository references	PROPOSED STANDARD			1	1	7	Identifiers and Test Vectors for HMAC-SHA-224, HMAC-SHA-256, HMAC-SHA-384, and HMAC-SHA-512	https://www.rfc-editor.org/info/rfc4231
+4265	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Textual Conventions for Virtual Private Network (VPN) Management	https://www.rfc-editor.org/info/rfc4265
+4268	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Entity State MIB	https://www.rfc-editor.org/info/rfc4268
+4273	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for BGP-4	https://www.rfc-editor.org/info/rfc4273
+4275	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	BGP-4 MIB Implementation Survey	https://www.rfc-editor.org/info/rfc4275
+4292	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	IP Forwarding Table MIB	https://www.rfc-editor.org/info/rfc4292
+4293	Managed objects, SMI or MIBs	PROPOSED STANDARD			1	0	3	Management Information Base for the Internet Protocol (IP)	https://www.rfc-editor.org/info/rfc4293
+4295	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Mobile IPv6 Management Information Base	https://www.rfc-editor.org/info/rfc4295
+4318	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Bridges with Rapid Spanning Tree Protocol	https://www.rfc-editor.org/info/rfc4318
+4319	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for High Bit-Rate DSL - 2nd generation (HDSL2) and Single-Pair High-Speed Digital Subscriber Line (SHDSL) Lines	https://www.rfc-editor.org/info/rfc4319
+4323	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Data Over Cable System Interface Specification Quality of Service Management Information Base (DOCSIS-QoS MIB)	https://www.rfc-editor.org/info/rfc4323
+4327	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC4631		0	0	0	Link Management Protocol (LMP) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc4327
+4363	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Bridges with Traffic Classes, Multicast Filtering, and Virtual LAN Extensions	https://www.rfc-editor.org/info/rfc4363
+4369	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC6173		0	0	0	Definitions of Managed Objects for Internet Fibre Channel Protocol (iFCP)	https://www.rfc-editor.org/info/rfc4369
+4382	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MPLS/BGP Layer 3 Virtual Private Network (VPN) Management Information Base	https://www.rfc-editor.org/info/rfc4382
+4404	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Fibre Channel Over TCP/IP (FCIP)	https://www.rfc-editor.org/info/rfc4404
+4438	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre-Channel Name Server MIB	https://www.rfc-editor.org/info/rfc4438
+4439	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Fabric Address Manager MIB	https://www.rfc-editor.org/info/rfc4439
+4444	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for Intermediate System to Intermediate System (IS-IS)	https://www.rfc-editor.org/info/rfc4444
+4455	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for Small Computer System Interface (SCSI) Entities	https://www.rfc-editor.org/info/rfc4455
+4498	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	The Managed Object Aggregation MIB	https://www.rfc-editor.org/info/rfc4498
+4502	Managed objects, SMI or MIBs	DRAFT STANDARD			0	0	0	Remote Network Monitoring Management Information Base Version 2	https://www.rfc-editor.org/info/rfc4502
+4544	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC7147		0	0	0	Definitions of Managed Objects for Internet Small Computer System Interface (iSCSI)	https://www.rfc-editor.org/info/rfc4544
+4545	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IP Storage User Identity Authorization	https://www.rfc-editor.org/info/rfc4545
+4546	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Radio Frequency (RF) Interface Management Information Base for Data over Cable Service Interface Specifications (DOCSIS) 2.0 Compliant RF Interfaces	https://www.rfc-editor.org/info/rfc4546
+4547	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Event Notification Management Information Base for Data over Cable Service Interface Specifications (DOCSIS)-Compliant Cable Modems and Cable Modem Termination Systems	https://www.rfc-editor.org/info/rfc4547
+4560	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Remote Ping, Traceroute, and Lookup Operations	https://www.rfc-editor.org/info/rfc4560
+4624	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Multicast Source Discovery Protocol (MSDP) MIB	https://www.rfc-editor.org/info/rfc4624
+4625	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Routing Information MIB	https://www.rfc-editor.org/info/rfc4625
+4626	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MIB for Fibre Channel's Fabric Shortest Path First (FSPF) Protocol	https://www.rfc-editor.org/info/rfc4626
+4631	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	Link Management Protocol (LMP) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc4631
+4639	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Cable Device Management Information Base for Data-Over-Cable Service Interface Specification (DOCSIS) Compliant Cable Modems and Cable Modem Termination Systems	https://www.rfc-editor.org/info/rfc4639
+4663	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Transferring MIB Work from IETF Bridge MIB WG to IEEE 802.1 WG	https://www.rfc-editor.org/info/rfc4663
+4668	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	RADIUS Authentication Client MIB for IPv6	https://www.rfc-editor.org/info/rfc4668
+4669	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	RADIUS Authentication Server MIB for IPv6	https://www.rfc-editor.org/info/rfc4669
+4670	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	RADIUS Accounting Client MIB for IPv6	https://www.rfc-editor.org/info/rfc4670
+4671	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	RADIUS Accounting Server MIB for IPv6	https://www.rfc-editor.org/info/rfc4671
+4672	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	RADIUS Dynamic Authorization Client MIB	https://www.rfc-editor.org/info/rfc4672
+4673	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	RADIUS Dynamic Authorization Server MIB	https://www.rfc-editor.org/info/rfc4673
+4682	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Multimedia Terminal Adapter (MTA) Management Information Base for PacketCable- and IPCablecom-Compliant Devices	https://www.rfc-editor.org/info/rfc4682
+4706	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Asymmetric Digital Subscriber Line 2 (ADSL2)	https://www.rfc-editor.org/info/rfc4706
+4711	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Real-time Application Quality-of-Service Monitoring (RAQMON) MIB	https://www.rfc-editor.org/info/rfc4711
+4747	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	The Virtual Fabrics MIB	https://www.rfc-editor.org/info/rfc4747
+4750	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	OSPF Version 2 Management Information Base	https://www.rfc-editor.org/info/rfc4750
+4780	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for the Session Initiation Protocol (SIP)	https://www.rfc-editor.org/info/rfc4780
+4789	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Simple Network Management Protocol (SNMP) over IEEE 802 Networks	https://www.rfc-editor.org/info/rfc4789
+4801	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Textual Conventions for Generalized Multiprotocol Label Switching (GMPLS) Management	https://www.rfc-editor.org/info/rfc4801
+4802	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Generalized Multiprotocol Label Switching (GMPLS) Traffic Engineering Management Information Base	https://www.rfc-editor.org/info/rfc4802
+4803	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Generalized Multiprotocol Label Switching (GMPLS) Label Switching Router (LSR) Management Information Base	https://www.rfc-editor.org/info/rfc4803
+4805	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the DS1, J1, E1, DS2, and E2 Interface Types	https://www.rfc-editor.org/info/rfc4805
+4807	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	IPsec Security Policy Database Configuration MIB	https://www.rfc-editor.org/info/rfc4807
+4836	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IEEE 802.3 Medium Attachment Units (MAUs)	https://www.rfc-editor.org/info/rfc4836
+4837	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Managed Objects of Ethernet Passive Optical Networks (EPON)	https://www.rfc-editor.org/info/rfc4837
+4841	Related specifications	BEST CURRENT PRACTICE			0	0	0	RFC 4181 Update to Recognize the IETF Trust	https://www.rfc-editor.org/info/rfc4841
+4878	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions and Managed Objects for Operations, Administration, and Maintenance (OAM) Functions on Ethernet-Like Interfaces	https://www.rfc-editor.org/info/rfc4878
+4898	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	TCP Extended Statistics MIB	https://www.rfc-editor.org/info/rfc4898
+4910	Other ASN.1 uses	EXPERIMENTAL			0	0	0	Robust XML Encoding Rules (RXER) for Abstract Syntax Notation One (ASN.1)	https://www.rfc-editor.org/info/rfc4910
+4912	Other ASN.1 uses	EXPERIMENTAL			0	0	0	Abstract Syntax Notation X (ASN.X)	https://www.rfc-editor.org/info/rfc4912
+4913	Other ASN.1 uses	EXPERIMENTAL			0	0	0	Abstract Syntax Notation X (ASN.X) Representation of Encoding Instructions for the Generic String Encoding Rules (GSER)	https://www.rfc-editor.org/info/rfc4913
+4914	Other ASN.1 uses	EXPERIMENTAL			0	0	0	Abstract Syntax Notation X (ASN.X) Representation of Encoding Instructions for the XML Encoding Rules (XER)	https://www.rfc-editor.org/info/rfc4914
+4935	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Fabric Configuration Server MIB	https://www.rfc-editor.org/info/rfc4935
+4936	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Zone Server MIB	https://www.rfc-editor.org/info/rfc4936
+4939	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for iSNS (Internet Storage Name Service)	https://www.rfc-editor.org/info/rfc4939
+4983	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Fibre Channel Registered State Change Notification (RSCN) MIB	https://www.rfc-editor.org/info/rfc4983
+5017	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MIB Textual Conventions for Uniform Resource Identifiers (URIs)	https://www.rfc-editor.org/info/rfc5017
+5060	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Protocol Independent Multicast MIB	https://www.rfc-editor.org/info/rfc5060
+5066	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC7124	0	0	0	Ethernet in the First Mile Copper (EFMCu) Interfaces MIB	https://www.rfc-editor.org/info/rfc5066
+5097	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MIB for the UDP-Lite protocol	https://www.rfc-editor.org/info/rfc5097
+5098	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Signaling MIB for PacketCable and IPCablecom Multimedia Terminal Adapters (MTAs)	https://www.rfc-editor.org/info/rfc5098
+5131	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	A MIB Textual Convention for Language Tags	https://www.rfc-editor.org/info/rfc5131
+5132	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	IP Multicast MIB	https://www.rfc-editor.org/info/rfc5132
+5190	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Middlebox Communication	https://www.rfc-editor.org/info/rfc5190
+5240	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Protocol Independent Multicast (PIM) Bootstrap Router MIB	https://www.rfc-editor.org/info/rfc5240
+5246	Related specifications	PROPOSED STANDARD	RFC8446, RFC9846	RFC5746, RFC5878, RFC6176, RFC7465, RFC7507, RFC7568, RFC7627, RFC7685, RFC7905, RFC7919, RFC8447, RFC9155, RFC10015	1	0	2	The Transport Layer Security (TLS) Protocol Version 1.2	https://www.rfc-editor.org/info/rfc5246
+5249	Managed objects, SMI or MIBs	BEST CURRENT PRACTICE			0	0	0	Templates for Internet-Drafts Containing MIB Modules	https://www.rfc-editor.org/info/rfc5249
+5280	Related specifications	PROPOSED STANDARD		RFC6818, RFC8398, RFC8399, RFC9549, RFC9598, RFC9608, RFC9618, RFC9925, RFC10007	1	0	3	Internet X.509 Public Key Infrastructure Certificate and Certificate Revocation List (CRL) Profile	https://www.rfc-editor.org/info/rfc5280
+5324	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MIB for Fibre-Channel Security Protocols (FC-SP)	https://www.rfc-editor.org/info/rfc5324
+5343	Framework and supporting texts	INTERNET STANDARD			7	1	13	Simple Network Management Protocol (SNMP) Context EngineID Discovery	https://www.rfc-editor.org/info/rfc5343
+5345	SNMP family or related activity	INFORMATIONAL			0	0	0	Simple Network Management Protocol (SNMP) Traffic Measurements and Trace Exchange Formats	https://www.rfc-editor.org/info/rfc5345
+5378	Other repository references	BEST CURRENT PRACTICE			0	0	2	Rights Contributors Provide to the IETF Trust	https://www.rfc-editor.org/info/rfc5378
+5424	Other repository references	PROPOSED STANDARD			0	0	1	The Syslog Protocol	https://www.rfc-editor.org/info/rfc5424
+5427	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Textual Conventions for Syslog Management	https://www.rfc-editor.org/info/rfc5427
+5428	Managed objects, SMI or MIBs	PROPOSED STANDARD		RFC9141	0	0	0	Management Event Management Information Base (MIB) for PacketCable- and IPCablecom-Compliant Devices	https://www.rfc-editor.org/info/rfc5428
+5488	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Network Mobility (NEMO) Management Information Base	https://www.rfc-editor.org/info/rfc5488
+5519	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multicast Group Membership Discovery MIB	https://www.rfc-editor.org/info/rfc5519
+5525	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Reliable Server Pooling MIB Module Definition	https://www.rfc-editor.org/info/rfc5525
+5542	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Textual Conventions for Pseudowire (PW) Management	https://www.rfc-editor.org/info/rfc5542
+5590	Framework and supporting texts	INTERNET STANDARD			0	0	0	Transport Subsystem for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc5590
+5591	Framework and supporting texts	INTERNET STANDARD			4	1	9	Transport Security Model for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc5591
+5592	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Secure Shell Transport Model for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc5592
+5601	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Pseudowire (PW) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc5601
+5602	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Pseudowire (PW) over MPLS PSN Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc5602
+5603	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Ethernet Pseudowire (PW) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc5603
+5604	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Managed Objects for Time Division Multiplexing (TDM) over Packet Switched Networks (PSNs)	https://www.rfc-editor.org/info/rfc5604
+5605	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Managed Objects for ATM over Packet Switched Networks (PSNs)	https://www.rfc-editor.org/info/rfc5605
+5608	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Remote Authentication Dial-In User Service (RADIUS) Usage for Simple Network Management Protocol (SNMP) Transport Models	https://www.rfc-editor.org/info/rfc5608
+5612	Other repository references	INFORMATIONAL			2	0	2	Enterprise Number for Documentation Use	https://www.rfc-editor.org/info/rfc5612
+5643	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	2	Management Information Base for OSPFv3	https://www.rfc-editor.org/info/rfc5643
+5650	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Very High Speed Digital Subscriber Line 2 (VDSL2)	https://www.rfc-editor.org/info/rfc5650
+5675	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Mapping Simple Network Management Protocol (SNMP) Notifications to SYSLOG Messages	https://www.rfc-editor.org/info/rfc5675
+5676	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Mapping SYSLOG Messages to Simple Network Management Protocol (SNMP) Notifications	https://www.rfc-editor.org/info/rfc5676
+5728	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	The SatLabs Group DVB-RCS MIB	https://www.rfc-editor.org/info/rfc5728
+5737	Other repository references	INFORMATIONAL			3	0	3	IPv4 Address Blocks Reserved for Documentation	https://www.rfc-editor.org/info/rfc5737
+5798	Other repository references	PROPOSED STANDARD	RFC9568		0	0	1	Virtual Router Redundancy Protocol (VRRP) Version 3 for IPv4 and IPv6	https://www.rfc-editor.org/info/rfc5798
+5813	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Forwarding and Control Element Separation (ForCES) MIB	https://www.rfc-editor.org/info/rfc5813
+5815	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC6615		0	0	0	Definitions of Managed Objects for IP Flow Information Export	https://www.rfc-editor.org/info/rfc5815
+5833	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Control and Provisioning of Wireless Access Points (CAPWAP) Protocol Base MIB	https://www.rfc-editor.org/info/rfc5833
+5834	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Control and Provisioning of Wireless Access Points (CAPWAP) Protocol Binding MIB for IEEE 802.11	https://www.rfc-editor.org/info/rfc5834
+5890	Other repository references	PROPOSED STANDARD			0	0	1	Internationalized Domain Names for Applications (IDNA): Definitions and Document Framework	https://www.rfc-editor.org/info/rfc5890
+5907	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Network Time Protocol Version 4 (NTPv4)	https://www.rfc-editor.org/info/rfc5907
+5911	Other ASN.1 uses	INFORMATIONAL		RFC6268	0	0	0	New ASN.1 Modules for Cryptographic Message Syntax (CMS) and S/MIME	https://www.rfc-editor.org/info/rfc5911
+5912	Other ASN.1 uses	INFORMATIONAL		RFC6960, RFC9480, RFC9810	0	0	0	New ASN.1 Modules for the Public Key Infrastructure Using X.509 (PKIX)	https://www.rfc-editor.org/info/rfc5912
+5935	SNMP family or related activity	PROPOSED STANDARD			0	0	0	Expressing SNMP SMI Datatypes in XML Schema Definition Language	https://www.rfc-editor.org/info/rfc5935
+5952	Other repository references	PROPOSED STANDARD			1	0	2	A Recommendation for IPv6 Address Text Representation	https://www.rfc-editor.org/info/rfc5952
+5953	SNMP family or related activity	PROPOSED STANDARD	RFC6353	RFC8996	0	0	1	Transport Layer Security (TLS) Transport Model for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc5953
+6019	Other ASN.1 uses	PROPOSED STANDARD			0	0	0	BinaryTime: An Alternate Format for Representing Date and Time in ASN.1	https://www.rfc-editor.org/info/rfc6019
+6025	Other ASN.1 uses	INFORMATIONAL			0	0	0	ASN.1 Translation	https://www.rfc-editor.org/info/rfc6025
+6125	Other repository references	PROPOSED STANDARD	RFC9525		1	0	1	Representation and Verification of Domain-Based Application Service Identity within Internet Public Key Infrastructure Using X.509 (PKIX) Certificates in the Context of Transport Layer Security (TLS)	https://www.rfc-editor.org/info/rfc6125
+6173	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Internet Fibre Channel Protocol (iFCP)	https://www.rfc-editor.org/info/rfc6173
+6240	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Synchronous Optical Network/Synchronous Digital Hierarchy (SONET/SDH) Circuit Emulation over Packet (CEP) MIB Using SMIv2	https://www.rfc-editor.org/info/rfc6240
+6268	Other ASN.1 uses	INFORMATIONAL			0	0	0	Additional New ASN.1 Modules for the Cryptographic Message Syntax (CMS) and the Public Key Infrastructure Using X.509 (PKIX)	https://www.rfc-editor.org/info/rfc6268
+6340	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Textual Conventions for the Representation of Floating-Point Numbers	https://www.rfc-editor.org/info/rfc6340
+6347	Related specifications	PROPOSED STANDARD	RFC9147	RFC7507, RFC7905, RFC8996, RFC9146, RFC10015	2	0	3	Datagram Transport Layer Security Version 1.2	https://www.rfc-editor.org/info/rfc6347
+6353	Framework and supporting texts	INTERNET STANDARD		RFC8996, RFC9456	10	7	24	Transport Layer Security (TLS) Transport Model for the Simple Network Management Protocol (SNMP)	https://www.rfc-editor.org/info/rfc6353
+6445	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Multiprotocol Label Switching (MPLS) Traffic Engineering Management Information Base for Fast Reroute	https://www.rfc-editor.org/info/rfc6445
+6475	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Proxy Mobile IPv6 Management Information Base	https://www.rfc-editor.org/info/rfc6475
+6527	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	2	Definitions of Managed Objects for Virtual Router Redundancy Protocol Version 3 (VRRPv3)	https://www.rfc-editor.org/info/rfc6527
+6615	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IP Flow Information Export	https://www.rfc-editor.org/info/rfc6615
+6632	Related specifications	INFORMATIONAL			0	0	0	An Overview of the IETF Network Management Standards	https://www.rfc-editor.org/info/rfc6632
+6639	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	Multiprotocol Label Switching Transport Profile (MPLS-TP) MIB-Based Management Overview	https://www.rfc-editor.org/info/rfc6639
+6643	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Translation of Structure of Management Information Version 2 (SMIv2) MIB Modules to YANG Modules	https://www.rfc-editor.org/info/rfc6643
+6727	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Packet Sampling	https://www.rfc-editor.org/info/rfc6727
+6761	Other repository references	PROPOSED STANDARD			0	1	1	Special-Use Domain Names	https://www.rfc-editor.org/info/rfc6761
+6765	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	xDSL Multi-Pair Bonding (G.Bond) MIB	https://www.rfc-editor.org/info/rfc6765
+6766	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	xDSL Multi-Pair Bonding Using Time-Division Inverse Multiplexing (G.Bond/TDIM) MIB	https://www.rfc-editor.org/info/rfc6766
+6767	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Ethernet-Based xDSL Multi-Pair Bonding (G.Bond/Ethernet) MIB	https://www.rfc-editor.org/info/rfc6767
+6768	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	ATM-Based xDSL Bonded Interfaces MIB	https://www.rfc-editor.org/info/rfc6768
+6779	Managed objects, SMI or MIBs	PROPOSED STANDARD	RFC7939		0	0	0	Definition of Managed Objects for the Neighborhood Discovery Protocol	https://www.rfc-editor.org/info/rfc6779
+6825	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Traffic Engineering Database Management Information Base in Support of MPLS-TE/GMPLS	https://www.rfc-editor.org/info/rfc6825
+6850	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Routing Bridges (RBridges)	https://www.rfc-editor.org/info/rfc6850
+6933	Managed objects, SMI or MIBs	PROPOSED STANDARD			2	1	7	Entity MIB (Version 4)	https://www.rfc-editor.org/info/rfc6933
+6945	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Resource Public Key Infrastructure (RPKI) to Router Protocol	https://www.rfc-editor.org/info/rfc6945
+7052	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Locator/ID Separation Protocol (LISP) MIB	https://www.rfc-editor.org/info/rfc7052
+7124	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Ethernet in the First Mile Copper (EFMCu) Interfaces MIB	https://www.rfc-editor.org/info/rfc7124
+7147	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for the Internet Small Computer System Interface (iSCSI)	https://www.rfc-editor.org/info/rfc7147
+7184	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for the Optimized Link State Routing Protocol Version 2	https://www.rfc-editor.org/info/rfc7184
+7257	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Virtual Private LAN Service (VPLS) Management Information Base	https://www.rfc-editor.org/info/rfc7257
+7330	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Textual Conventions (TCs) for Bidirectional Forwarding Detection (BFD) Management	https://www.rfc-editor.org/info/rfc7330
+7331	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Bidirectional Forwarding Detection (BFD) Management Information Base	https://www.rfc-editor.org/info/rfc7331
+7367	Managed objects, SMI or MIBs	EXPERIMENTAL			0	0	0	Definition of Managed Objects for the Mobile Ad Hoc Network (MANET) Simplified Multicast Framework Relay Set Process	https://www.rfc-editor.org/info/rfc7367
+7388	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for IPv6 over Low-Power Wireless Personal Area Networks (6LoWPANs)	https://www.rfc-editor.org/info/rfc7388
+7407	SNMP family or related activity	PROPOSED STANDARD			0	0	0	A YANG Data Model for SNMP Configuration	https://www.rfc-editor.org/info/rfc7407
+7420	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Path Computation Element Communication Protocol (PCEP) Management Information Base (MIB) Module	https://www.rfc-editor.org/info/rfc7420
+7448	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	MIB Transfer from the IETF to the IEEE 802.3 WG	https://www.rfc-editor.org/info/rfc7448
+7453	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MPLS Transport Profile (MPLS-TP) Traffic Engineering (TE) Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc7453
+7460	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Monitoring and Control MIB for Power and Energy	https://www.rfc-editor.org/info/rfc7460
+7461	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Energy Object Context MIB	https://www.rfc-editor.org/info/rfc7461
+7577	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for Battery Monitoring	https://www.rfc-editor.org/info/rfc7577
+7630	SNMP family or related activity	PROPOSED STANDARD	RFC7860		0	0	1	HMAC-SHA-2 Authentication Protocols in the User-based Security Model (USM) for SNMPv3	https://www.rfc-editor.org/info/rfc7630
+7658	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Deprecation of MIB Module NAT-MIB: Managed Objects for Network Address Translators (NATs)	https://www.rfc-editor.org/info/rfc7658
+7659	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Network Address Translators (NATs)	https://www.rfc-editor.org/info/rfc7659
+7666	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Management Information Base for Virtual Machines Controlled by a Hypervisor	https://www.rfc-editor.org/info/rfc7666
+7697	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MPLS Transport Profile (MPLS-TP) Operations, Administration, and Maintenance (OAM) Identifiers Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc7697
+7784	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Transparent Interconnection of Lots of Links (TRILL) Operations, Administration, and Maintenance (OAM) MIB	https://www.rfc-editor.org/info/rfc7784
+7856	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Softwire Mesh Management Information Base (MIB)	https://www.rfc-editor.org/info/rfc7856
+7860	Framework and supporting texts	PROPOSED STANDARD			4	3	14	HMAC-SHA-2 Authentication Protocols in User-Based Security Model (USM) for SNMPv3	https://www.rfc-editor.org/info/rfc7860
+7870	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	1	Dual-Stack Lite (DS-Lite) Management Information Base (MIB) for Address Family Transition Routers (AFTRs)	https://www.rfc-editor.org/info/rfc7870
+7939	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definition of Managed Objects for the Neighborhood Discovery Protocol	https://www.rfc-editor.org/info/rfc7939
+8038	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Exporting MIB Variables Using the IP Flow Information Export (IPFIX) Protocol	https://www.rfc-editor.org/info/rfc8038
+8096	Managed objects, SMI or MIBs	INFORMATIONAL			0	0	0	The IPv6-Specific MIB Modules Are Obsolete	https://www.rfc-editor.org/info/rfc8096
+8150	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	MPLS Transport Profile Linear Protection MIB	https://www.rfc-editor.org/info/rfc8150
+8173	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Precision Time Protocol Version 2 (PTPv2) Management Information Base	https://www.rfc-editor.org/info/rfc8173
+8389	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for Mapping of Address and Port with Encapsulation (MAP-E)	https://www.rfc-editor.org/info/rfc8389
+8446	Related specifications	PROPOSED STANDARD	RFC9846		0	0	0	The Transport Layer Security (TLS) Protocol Version 1.3	https://www.rfc-editor.org/info/rfc8446
+8502	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	L2L3 VPN Multicast MIB	https://www.rfc-editor.org/info/rfc8502
+8503	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	BGP/MPLS Layer 3 VPN Multicast Management Information Base	https://www.rfc-editor.org/info/rfc8503
+8951	Other ASN.1 uses	PROPOSED STANDARD			0	0	0	Clarification of Enrollment over Secure Transport (EST): Transfer Encodings and ASN.1	https://www.rfc-editor.org/info/rfc8951
+8996	Related specifications	BEST CURRENT PRACTICE			0	0	0	Deprecating TLS 1.0 and TLS 1.1	https://www.rfc-editor.org/info/rfc8996
+9147	Related specifications	PROPOSED STANDARD		RFC9853	0	0	0	The Datagram Transport Layer Security (DTLS) Protocol Version 1.3	https://www.rfc-editor.org/info/rfc9147
+9169	Other ASN.1 uses	INFORMATIONAL			0	0	0	New ASN.1 Modules for the Evidence Record Syntax (ERS)	https://www.rfc-editor.org/info/rfc9169
+9349	Managed objects, SMI or MIBs	PROPOSED STANDARD			0	0	0	Definitions of Managed Objects for IP Traffic Flow Security	https://www.rfc-editor.org/info/rfc9349
+9456	Framework and supporting texts	PROPOSED STANDARD			0	0	0	Updates to the TLS Transport Model for SNMP	https://www.rfc-editor.org/info/rfc9456
+9457	Other repository references	PROPOSED STANDARD			0	0	1	Problem Details for HTTP APIs	https://www.rfc-editor.org/info/rfc9457
+9562	Other repository references	PROPOSED STANDARD			1	0	1	Universally Unique IDentifiers (UUIDs)	https://www.rfc-editor.org/info/rfc9562
+9846	Related specifications	PROPOSED STANDARD			0	0	0	The Transport Layer Security (TLS) Protocol Version 1.3	https://www.rfc-editor.org/info/rfc9846
+9853	Related specifications	PROPOSED STANDARD			0	0	0	Return Routability Check for DTLS 1.2 and 1.3	https://www.rfc-editor.org/info/rfc9853
+9968	Related specifications	INFORMATIONAL			0	0	0	Report from the IAB Workshop on the Next Era of Network Management Operations (NEMOPS)	https://www.rfc-editor.org/info/rfc9968
+10015	Related specifications	PROPOSED STANDARD			0	0	0	Deprecating Obsolete Key Exchange Methods in TLS 1.2 and DTLS 1.2	https://www.rfc-editor.org/info/rfc10015

@@ -74,7 +74,7 @@ internal static class TrapsAndInforms
             .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
             .SendAsync();
 
-        Console.WriteLine(acknowledged ? "the manager has it" : "the manager never answered");
+        Console.WriteLine(acknowledged ? "acknowledged" : "no successful acknowledgement");
         #endregion
         return acknowledged;
     }

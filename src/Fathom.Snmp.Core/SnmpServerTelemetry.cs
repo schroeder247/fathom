@@ -89,8 +89,10 @@ internal sealed class SnmpServerTelemetry(FathomMetrics? metrics, string transpo
         return FathomTracing.Source.StartActivity(name, kind, parentContext: default, tags);
     }
 
-    private sealed class Observed(SnmpServerTelemetry telemetry, ISnmpAgent inner) : ISnmpAgent
+    private sealed class Observed(SnmpServerTelemetry telemetry, ISnmpAgent inner) : ISnmpStagingAgent
     {
+        bool ISnmpStagingAgent.CanStage => inner is ISnmpStagingAgent { CanStage: true };
+
         public async ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
         {
             // A notification is the receiver application's to measure (Receive), as it is that application's to accept.

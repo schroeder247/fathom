@@ -11,7 +11,7 @@ is still open, and what was weighed and declined, with the reason. It changes as
 - **MIBs as interfaces.** RFC 2580 groups and compliances become C# interfaces; a target answers
   `Implements<T>` and `TryAs<T>` from its `sysORTable` and from the reads it already makes, and refinements tell a
   poll what a device does not implement.
-- **The agent's write path.** RowStatus, StorageType and TestAndIncr; VACM by host, security model and level, with
+- **The agent's write path.** RowStatus, StorageType and TestAndIncr; VACM by context, security model and level, with
   view masks and the notify view.
 - **Transports.** TCP (RFC 3430), TLS (RFC 6353, commands and notifications, with the TLSTM counters and certificate
   tables), DTLS in the optional `Fathom.Snmp.Dtls` package, and context engine ID discovery (RFC 5343).
@@ -23,6 +23,8 @@ is still open, and what was weighed and declined, with the reason. It changes as
 - **`usmUserTable`**: key change works; cloning, row creation and reading the table do not yet.
 - **The VACM MIB**: access control is enforced, but the `vacm*` tables are not served.
 - **Community-to-context mapping (RFC 3584)**: v1 and v2c requests are always in the default context.
+- **DTLS 1.3 (RFC 9147)**: `Fathom.Snmp.Dtls` currently supports DTLS 1.2 (RFC 6347).
+- **SSH Transport Model (RFC 5592)**: `SNMP-SSH-TM-MIB` and SNMP over SSH subsystem `snmp` (ports 5161/5162) are not implemented yet.
 - **Distribution**: not on nuget.org or the PowerShell Gallery yet, and the installers are unsigned.
 - **A loopback alias that is not an interface address** (an alias in 127/8) is not served by a listener bound to the
   unspecified address, because the listener's sockets are per address.

@@ -16,42 +16,36 @@ namespace Fathom;
 /// <c>localEngineID</c> instead (<see cref="TsmCodec"/> does by default).
 /// </para>
 /// <para>
-/// The group is answered past any access control above the agent: an engine's ID, boots and time travel in the header
-/// of every USM message it sends, discovery Reports included, so reading them says nothing new. An object the agent
-/// beneath does answer is left as it answered.
+/// Supply engine objects to the responder before it applies access control, version and message limits.
+/// Explicit instances in the backing store retain precedence.
 /// </para>
 /// </remarks>
-internal sealed class SnmpEngineAgent(ISnmpAgent inner, SnmpEngineIdentity identity, int maxMessageSize) : ISnmpAgent
+internal sealed class SnmpEngineAgent(ISnmpAgent inner, SnmpEngineIdentity identity, int maxMessageSize) : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => inner is ISnmpStagingAgent { CanStage: true };
+
     /// <inheritdoc/>
-    public async ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
-    {
-        SnmpMessage? response = await inner.HandleAsync(request, context, cancellationToken).ConfigureAwait(false);
-        return response is null ? null : response with { Pdu = Answered(request.Pdu, response.Pdu, identity, maxMessageSize) };
-    }
+    public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+        => inner.HandleAsync(request, context with { LocalEngine = identity, EngineMaxSize = maxMessageSize }, cancellationToken);
 
-    /// <summary>
-    /// <paramref name="response"/> with each snmpEngine instance a GET in <paramref name="request"/> found no object
-    /// for answered from <paramref name="identity"/>; the response itself when there is none.
-    /// </summary>
-    internal static Pdu Answered(Pdu request, Pdu response, SnmpEngineIdentity identity, int maxMessageSize)
-    {
-        if (request.Type is not PduType.GetRequest || response.Status is not SnmpErrorStatus.NoError
-            || response.Varbinds.Count != request.Varbinds.Count)
-            return response;
+    private static readonly Oid[] Instances =
+        [SnmpEngineGroup.EngineId, SnmpEngineGroup.EngineBoots, SnmpEngineGroup.EngineTime, SnmpEngineGroup.EngineMaxMessageSize];
 
-        Varbind[]? filled = null;
-        for (int i = 0; i < response.Varbinds.Count; i++)
+    // Supplement a read snapshot only. Publishing this revision would expose clock values to SET and other engines.
+    internal static SnmpTwin.Revision Include(SnmpTwin.Revision snapshot, Pdu request, SnmpRequestContext context)
+    {
+        if (context.LocalEngine is not { } engine || request.Type is not (PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest))
+            return snapshot;
+
+        var clock = engine.ReadClock();
+        foreach (Oid oid in Instances)
         {
-            Varbind binding = response.Varbinds[i];
-            if (binding.Value.Type is not (SmiType.NoSuchObject or SmiType.NoSuchInstance)
-                || !SnmpEngineGroup.TryGetValue(binding.Oid, identity, maxMessageSize, out SnmpValue value))
-                continue;
-            filled ??= [.. response.Varbinds];
-            filled[i] = new Varbind(binding.Oid, value);
+            if (snapshot.Latest.ContainsKey(oid)) continue;
+            if (request.Type == PduType.GetRequest && !request.Varbinds.Any(binding => binding.Oid == oid)) continue;
+            if (SnmpEngineGroup.TryGetValue(oid, engine, clock, context.EngineMaxSize, out SnmpValue value))
+                snapshot = snapshot.Put(oid, new SnmpVariableSample(oid, value, default));
         }
-
-        return filled is null ? response : response with { Varbinds = filled };
+        return snapshot;
     }
 }
 

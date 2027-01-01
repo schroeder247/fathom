@@ -15,6 +15,35 @@ namespace Fathom;
 /// </remarks>
 internal static class MibIndexCells
 {
+    // Both the compact index (OCTET STRING (0..255)) and the SMI spelling (SIZE (0..255)).
+    internal static string? Constraint(string? syntax)
+    {
+        if (syntax is null || syntax.Contains('{', StringComparison.Ordinal)) return null;
+        int start = syntax.IndexOf('(', StringComparison.Ordinal), end = syntax.AsSpan().LastIndexOf(')');
+        if (start < 0 || end <= start) return null;
+        string range = syntax.Substring(start + 1, end - start - 1).Trim();
+        if (range.StartsWith("SIZE", StringComparison.Ordinal)) range = range[4..].Trim().Trim('(', ')').Trim();
+        return range.Length == 0 ? null : range;
+    }
+
+    // Do not inherit the refinement of an arbitrary object using the same convention.
+    internal static string? ConventionConstraint(string name) => name switch
+    {
+        "DisplayString" or "SnmpAdminString" => "0..255",
+        "TestAndIncr" or "TimeInterval" => "0..2147483647",
+        "TAddress" => "1..255",
+        "DateAndTime" => "8 | 11",
+        "MacAddress" or "TransportAddressIPv4" => "6",
+        "InetAddressIPv4" => "4",
+        "InetAddressIPv4z" => "8",
+        "InetAddressIPv6" => "16",
+        "InetAddressIPv6z" => "20",
+        "TransportAddressIPv6" => "18",
+        "TransportAddressIPv4z" => "10",
+        "TransportAddressIPv6z" => "22",
+        _ => null,
+    };
+
     /// <summary>The <c>kind</c> column — the SMI macro that registered the node.</summary>
     /// <param name="kind">The cell.</param>
     public static MibNodeKind Kind(string? kind) => kind switch
@@ -72,11 +101,16 @@ internal static class MibIndexCells
     /// <param name="syntax">The clause, whose type is an octet string or a convention that reduces to one.</param>
     public static int FixedLength(string syntax)
     {
-        int open = syntax.IndexOf('(', StringComparison.Ordinal);
-        int close = open < 0 ? -1 : syntax.AsSpan(open).IndexOf(')') is int after and >= 0 ? open + after : -1;
-        if (close < 0) return 0;
-        string size = syntax[(open + 1)..close].Replace("SIZE", string.Empty, StringComparison.Ordinal).Replace("(", string.Empty, StringComparison.Ordinal).Trim();
-        return int.TryParse(size, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int octets) ? octets : 0;
+        string? range = Constraint(syntax) ?? ConventionConstraint(syntax);
+        if (range is null) return 0;
+        int dots = range.IndexOf("..", StringComparison.Ordinal);
+        if (dots >= 0)
+        {
+            string bound = range[..dots].Trim();
+            if (bound != range[(dots + 2)..].Trim()) return 0;
+            range = bound;
+        }
+        return int.TryParse(range, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int octets) ? octets : 0;
     }
 
     /// <summary>

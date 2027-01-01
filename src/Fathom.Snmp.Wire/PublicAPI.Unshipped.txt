@@ -926,6 +926,7 @@ static Fathom.Snmp.SnmpInetAddress.explicit operator Fathom.Snmp.SnmpInetAddress
 static Fathom.Snmp.SnmpInetAddress.explicit operator System.Net.IPAddress!(Fathom.Snmp.SnmpInetAddress address) -> System.Net.IPAddress!
 static Fathom.Snmp.SnmpInetAddress.FromIPAddress(System.Net.IPAddress! address) -> Fathom.Snmp.SnmpInetAddress
 static Fathom.Snmp.SnmpInetAddress.FromSnmpValue(Fathom.Snmp.SnmpValue value) -> Fathom.Snmp.SnmpInetAddress
+static Fathom.Snmp.SnmpInetAddress.FromSnmpValue(Fathom.Snmp.SnmpValue value, int addressType) -> Fathom.Snmp.SnmpInetAddress
 static Fathom.Snmp.SnmpInetAddress.implicit operator Fathom.Snmp.SnmpInetAddress(System.Net.IPAddress! address) -> Fathom.Snmp.SnmpInetAddress
 static Fathom.Snmp.SnmpInetAddress.implicit operator Fathom.Snmp.SnmpValue(Fathom.Snmp.SnmpInetAddress address) -> Fathom.Snmp.SnmpValue
 static Fathom.Snmp.SnmpInetAddress.operator !=(Fathom.Snmp.SnmpInetAddress left, Fathom.Snmp.SnmpInetAddress right) -> bool

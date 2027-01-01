@@ -145,7 +145,7 @@ public sealed class SharedNameTests
         await using FathomHost fathom = Two("environments", acme, globex);
         await using FathomMonitor monitor = fathom.Environments.Watch(new FathomPollPlan([SnmpV2Mib.SysName.Instance.ToOid()], TimeSpan.FromMilliseconds(100)));
 
-        for (int i = 0; i < 1500 && monitor.Current.Count(sample => sample.Failure is null) < 2; i++) await Task.Delay(10, Stop);
+        Assert.True(await Eventually.TrueAsync(() => monitor.Current.Count(sample => sample.Failure is null) >= 2), monitor.Status.ToString());
 
         Assert.Equal(["acme acme's", "globex globex's"], monitor.Current.Select(sample => $"{sample.Environment} {sample.Text}").Order(StringComparer.Ordinal));
     }

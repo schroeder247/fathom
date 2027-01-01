@@ -507,6 +507,7 @@ internal static class MibPlan
     /// <summary>How a value reads as <paramref name="type"/>: <see cref="SnmpValue.As{T}"/>, chosen once per property rather than per value.</summary>
     public static Func<SnmpValue, object?> Reader(Type type) => Nullable.GetUnderlyingType(type) is { } value ? Reader(value) : type switch
     {
+        _ when type == typeof(SnmpValue) => v => v,
         _ when type == typeof(string) => v => v.As<string>(),
         _ when type == typeof(int) => v => v.As<int>(),
         _ when type == typeof(uint) => v => v.As<uint>(),

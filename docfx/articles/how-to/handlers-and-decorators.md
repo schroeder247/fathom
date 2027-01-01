@@ -54,9 +54,10 @@ Console.WriteLine(counting.Reads);              // prints: 1
 
 ## 3. Apply a decorator to every channel the container mints
 
-`AddSnmpChannelDecorator` registers a `Func<ISnmpChannel, ISnmpChannel>`; the factory applies every
-registered one, in registration order, to every channel it creates — the tree's channels and a channel
-asked for by name alike.
+`AddSnmpChannelDecorator` registers a `Func<ISnmpChannel, ISnmpChannel>`; the factory wraps every channel it creates
+(the tree's channels and a channel asked for by name alike) with the **first registered outermost** — matching
+`HttpMessageHandlerBuilder.CreateHandlerPipeline`, the reverse of chaining `.WithinSubtree().AsReadOnly()` by hand in §1.
+Register guards like `AsReadOnly()` before loggers or counters so a refused write never reaches them:
 
 <!-- snippet: handlers-and-decorators-every-channel -->
 ```csharp
@@ -110,7 +111,7 @@ ISnmpAgent guarded = new SnmpNetworkCommunities(agent, new Dictionary<string, st
 ```
 
 Your own is the interface: implement `HandleAsync(SnmpMessage, SnmpRequestContext, CancellationToken)` and
-return `null` to answer nothing, which is what an agent does for a bad community. `host with
+return `null` to answer nothing, which is what an agent does for a bad community. `context with
 { PrincipalVetted = true }` tells the agent beneath that the principal has been accepted already.
 
 ## 6. Know the order

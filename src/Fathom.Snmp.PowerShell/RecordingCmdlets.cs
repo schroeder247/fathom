@@ -31,7 +31,8 @@ public sealed class ExportSnmpRecordingCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         string path = GetUnresolvedProviderPathFromPSPath(Path);
-        SnmpTarget device = Device;
+        Selection selected = Destination;
+        SnmpTarget device = selected.Target;
 
         // One file holds one device's recording. A second device would replace the first's file without a word,
         // so it is refused naming both: several devices are several calls, each with its own -Path.
@@ -53,12 +54,17 @@ public sealed class ExportSnmpRecordingCommand : SnmpCmdletBase
         if (!ShouldProcess(path, $"Record what {device.Name} answers beneath {Subtree}")) return;
         _recorded = device.Name;
 
-        ISnmpChannel channel = Session.Channels.Create(device);
+        ISnmpChannelFactory channels = Session.Channels;
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         SnmpObjectReference subtree = mib.Resolve(Subtree);
         CancellationToken stopping = StoppingToken;
         IProgress<SnmpReadProgress> progress = Bridge(Reporter, 1, -1, device.Name);
-        bool read = TryRun(async () => await channel.GetSubtreeAsync(subtree, mib, progress, stopping).ConfigureAwait(false), out SnmpVariableSet? walked);
+        bool read = TryRun(async () =>
+        {
+            ISnmpChannel channel = selected.Open(channels);
+            await using (channel.ConfigureAwait(false))
+                return await channel.GetSubtreeAsync(subtree, mib, progress, stopping).ConfigureAwait(false);
+        }, out SnmpVariableSet? walked);
         WriteProgress(new ProgressRecord(1, $"Walking {subtree.Name} on {device.Name}", "done") { RecordType = ProgressRecordType.Completed });
         if (!read || walked is null) return;
 

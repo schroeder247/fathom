@@ -43,7 +43,7 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
     /// <inheritdoc/>
     public ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
         ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, CancellationToken cancellationToken = default)
-        => ExchangeAsync(request, requestId, target, timeout, vet: null, cancellationToken);
+        => ExchangeAsync(request, requestId, target, timeout, vet: null, renew: null, cancellationToken);
 
     /// <inheritdoc/>
     /// <remarks>
@@ -52,10 +52,13 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
     /// </remarks>
     ValueTask<ReadOnlyMemory<byte>> ISnmpVettedExchange.ExchangeAsync(
         ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool> vet, CancellationToken cancellationToken)
-        => ExchangeAsync(request, requestId, target, timeout, vet ?? throw new ArgumentNullException(nameof(vet)), cancellationToken);
+        => ExchangeAsync(request, requestId, target, timeout, vet ?? throw new ArgumentNullException(nameof(vet)), renew: null, cancellationToken);
 
-    private async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
-        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool>? vet, CancellationToken cancellationToken)
+    // Keep retry, breaker and timeout policy here. The v3 originator alone can stamp and encode
+    // a new envelope while retaining the same scoped request (RFC 3412 §6.2).
+    internal async ValueTask<ReadOnlyMemory<byte>> ExchangeAsync(
+        ReadOnlyMemory<byte> request, int requestId, IPEndPoint target, TimeSpan timeout, Func<ReadOnlyMemory<byte>, bool>? vet,
+        Func<(ReadOnlyMemory<byte> Request, int Id)>? renew, CancellationToken cancellationToken)
     {
         var attempts = new System.Runtime.CompilerServices.StrongBox<int>();
         try
@@ -63,12 +66,14 @@ public sealed class ResilientSnmpExchange(ISnmpExchange inner, ResiliencePipelin
             return await pipeline.ExecuteAsync(
                 static (state, ct) =>
                 {
-                    state.Attempts.Value++;
+                    var (bytes, id) = state.Attempts.Value++ > 0 && state.Renew is not null
+                        ? state.Renew()
+                        : (state.Request, state.RequestId);
                     return state.Vet is null
-                        ? state.Inner.ExchangeAsync(state.Request, state.RequestId, state.Target, state.Timeout, ct)
-                        : state.Inner.ExchangeAsync(state.Request, state.RequestId, state.Target, state.Timeout, state.Vet, ct);
+                        ? state.Inner.ExchangeAsync(bytes, id, state.Target, state.Timeout, ct)
+                        : state.Inner.ExchangeAsync(bytes, id, state.Target, state.Timeout, state.Vet, ct);
                 },
-                (Inner: inner, Request: request, RequestId: requestId, Target: target, Timeout: timeout, Vet: vet, Attempts: attempts),
+                (Inner: inner, Request: request, RequestId: requestId, Target: target, Timeout: timeout, Vet: vet, Renew: renew, Attempts: attempts),
                 cancellationToken).ConfigureAwait(false);
         }
         catch (SnmpUnreachableException silent) when (attempts.Value > 1 && silent.Reason == SnmpUnreachableReason.NoAnswer)

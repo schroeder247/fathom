@@ -9,7 +9,7 @@ the same ones the PowerShell module has. Five minutes, no hardware: the lab serv
   `fathom …` means `dotnet run --project src/Fathom.Snmp.Cli -- …`. The lines below show the tool's own command line.
 - The lab, in a second terminal:
 
-  ```text
+  ```bash
   dotnet run --project samples/Lab
   ```
 
@@ -22,9 +22,9 @@ the same ones the PowerShell module has. Five minutes, no hardware: the lab serv
 ## 1. Get
 
 `get` takes a target (`host`, `host:port` or `[::1]:port`; a host name resolves) and any number of names or OIDs,
-read in one request:
+batched into GET requests as needed.
 
-```text
+```bash
 fathom get 127.0.0.1:1161 sysName sysUpTime sysLocation
 ```
 
@@ -37,11 +37,12 @@ sysLocation.0 = dc-a, rack 4
 ```
 
 Every line is the MIB name and the value as the MIB renders it; `sysUpTime.0` is named `sysUpTimeInstance` because
-the MIB has a name for that exact instance. `--next` reads each object's successor instead.
+the MIB has a name for that exact instance. `--community` defaults to `public` and `--snmp-version` defaults to `2c`.
+`--next` reads each object's successor instead.
 
 ## 2. Walk
 
-```text
+```bash
 fathom walk 127.0.0.1:1161 ifOperStatus
 ```
 
@@ -57,7 +58,7 @@ GETBULK; `--page-size` says how many objects each request asks for.
 
 ## 3. Table
 
-```text
+```bash
 fathom table 127.0.0.1:1161 ifTable
 ```
 
@@ -65,8 +66,8 @@ Output (the first nine columns):
 
 ```text
 index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOperStatus  ifLastChange
-1      1        Gi1/0/1  ethernetCsmacd  1500   1000000000  up             up            00:00:00
-2      2        Gi1/0/2  ethernetCsmacd  1500   1000000000  up             down          00:00:00
+1      1        Gi1/0/1  ethernetCsmacd  1500   1000000000  up             up            00:00:00.00
+2      2        Gi1/0/2  ethernetCsmacd  1500   1000000000  up             down          00:00:00.00
 ```
 
 `get` and `walk` of a table print the same table; `--list` prints its objects one by one. One line a row, keyed by its index; the columns are the ones the device implements, named and rendered by the MIB.
@@ -74,12 +75,12 @@ index  ifIndex  ifDescr  ifType          ifMtu  ifSpeed     ifAdminStatus  ifOpe
 
 ## 4. Ask what something is
 
-```text
+```bash
 fathom probe 127.0.0.1:1161
 fathom describe ifOperStatus
 ```
 
-Output:
+Example output (timings vary):
 
 ```text
 target          endpoint        reachable  ping_ms  answers  round_trip_ms  sys_name  up_time     error
@@ -93,14 +94,15 @@ access:      ReadOnly
 enumeration: up(1), down(2), testing(3), unknown(4), dormant(5), notPresent(6), lowerLayerDown(7)
 ```
 
-`probe` is whether the device is up and an agent; `describe` is what the MIB says of an object, with no device asked.
+`probe` reports ICMP ping (`reachable`) and the SNMP response (`answers`) separately. A host can block
+ping and still answer SNMP. `describe` looks up an object in the local MIB without contacting the device.
 
 ## 5. Write
 
 `set` takes object–value pairs, each value typed by the MIB — `down` for an enumeration. On a terminal it asks
 first; `--what-if` says what it would write and sends nothing:
 
-```text
+```bash
 fathom set 127.0.0.1:1161 ifAdminStatus.2 down --what-if
 ```
 
@@ -112,7 +114,7 @@ what if: set ifAdminStatus.2 = down on 127.0.0.1:1161
 
 `--yes` writes without asking, which a script needs.
 
-## 6. A config makes it a powerhouse
+## 6. Work over an environment with a config
 
 Hand the CLI the same config the SDK and PowerShell read, and a target is a name in it, a scope a path in it, and
 the commands that work over a tree exist:
@@ -123,8 +125,8 @@ fathom walk lab/dc-a ifDescr --config samples/Lab/lab.yaml    # a scope path: ev
 fathom identify --config samples/Lab/lab.yaml                 # what every target is: vendor, model, version, serial
 fathom table lab ifTable --columns ifDescr,ifOperStatus --config samples/Lab/lab.yaml   # every port of every device, in one table
 fathom table core-1 lldpRemTable --config samples/Lab/lab.yaml   # what is plugged into each port
-fathom watch --config samples/Lab/watch.yaml                  # what the configuration's variables pull; every sample to stdout
-fathom template lab --config samples/Lab/lab.yaml               # hosts, groups, templates and triggers
+fathom template lab --config samples/Lab/lab.yaml             # Zabbix by default. Add --format prometheus for snmp_exporter.
+fathom watch --config samples/Lab/watch.yaml                  # continuous samples. Stop with Ctrl+C.
 ```
 
 Your own starts with two commands, and the devices that answer are in it by name:
@@ -145,7 +147,7 @@ samples/Lab/lab.yaml` still reads the device at that address.
 A device that does not answer is one clean line, and exit code `3`; a command that is wrong is exit code `2`
 (every code is in `fathom --help`):
 
-```text
+```bash
 fathom get 127.0.0.1:9 sysName --timeout 1s
 ```
 
@@ -160,5 +162,6 @@ fathom: '127.0.0.1:9' did not answer within 3s (3 attempts of 1s)
 ## Next steps
 
 - [Use the CLI](../how-to/cli.md) — every command and option: `get`, `walk`, `table`, `set`, `probe`, `describe`,
-  `resolve`, `watch`, `compare`, `template`, `config init` and `config add`, SNMPv3, output formats, and with `--config` also `identify`.
+  `resolve`, `watch`, `compare`, `template`, `trap`, `record`, `serve`, `mib`, `secret`, `config init`, `config add`,
+  `config show`, `config validate`, SNMPv3, output formats, and with `--config` also `identify`.
 - [Tutorial](../tutorial/index.md) — the same environment, in C#.

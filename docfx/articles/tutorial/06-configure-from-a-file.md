@@ -91,37 +91,41 @@ Fathom:
 
 ## Bind it
 
-The program reads the file from the folder it runs in, so the project copies it there at each build:
-
-```xml
-<ItemGroup>
-  <None Update="fathom.yaml" CopyToOutputDirectory="PreserveNewest" />
-</ItemGroup>
-```
+Run `dotnet run` from the project directory. The absolute path below points to the file
+beside `Program.cs`. Keep this terminal open and edit that file in another window. In a
+deployed application, pass the path of the configuration file operators actually edit.
 
 <!-- snippet: tutorial-configure-from-a-file-bind-it -->
 ```csharp
-IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
+using var file = new ConfigurationManager();
+file.AddYamlFile(Path.GetFullPath("fathom.yaml"), optional: false, reloadOnChange: true);
 
 await using FathomHost fathom = FathomHost.From(file);   // a host over its Fathom section
 // or, in a container:
 await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
 FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
+
+Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
+Console.WriteLine("Save the new address in fathom.yaml, wait for reload, then press Enter.");
+await System.Console.In.ReadLineAsync();
+Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
 ```
 
 In a host, `AddFathom()` with no section binds the host's own `Fathom` section: `appsettings.json`,
 environment variables (`Fathom__Environments__lab__Scopes__dc-a__Interval`), the command line, an `AddKeyPerFile` secrets
 directory, layered as the host layers them.
 
-The binder is strict: a key the graph does not have stops the start, naming the key.
+The binder checks the configuration when `FathomHost.From(file)` runs. For example,
+misspelling `Interval` as `Intervl` under `lab` → `dc-a` produces an `InvalidOperationException`.
 
 ```text
-'ErrorOnUnknownConfiguration' was set on the provided BinderOptions, but the following properties were not found on the instance of Fathom.FathomScopeOptions: 'Intervl'
+Environments:lab:Scopes:dc-a:Intervl: 'Intervl' is not a word of a scope; did you mean 'Interval'?
 ```
 
 ## The cascade, seen
 
-What one plan becomes at every leaf, from `samples/Configured`:
+What one plan becomes at every leaf, from the deeper four-level tree in `samples/Configured`
+(`samples/Configured/environment.yaml`, which adds `east`/`west` scopes and tighter timeouts):
 
 ```text
 asked: every 10s, timeout 5s, retries 3, 4 objects
@@ -133,9 +137,13 @@ lab/west/edge-1/system                 every    2s  timeout    1s  retries 1  ob
 
 ## The tree follows the file
 
-Save the file and the options re-bind; the environment composes itself again, keeping every node whose
-words did not change, with its poll untouched; a reader attached to the plane sees a new target's samples
-on the stream it already holds. Discovery follows the same way.
+Change `core-1` from `127.0.0.1:17161` to `127.0.0.1:17162` in the project file and save.
+The second address belongs to the other lab agent. Allow several seconds for file polling in a
+container, then press Enter. The program reads the target again and prints the new endpoint.
+Restore the original port before repeating the example.
+
+The environment keeps unchanged nodes and their polls. Existing readers of the data plane
+receive new targets' samples on the same stream. Discovery follows configuration changes too.
 
 # [C#](#tab/csharp)
 
@@ -172,14 +180,15 @@ Fathom:
 The `campus` scope [scans its network](../reference/network-requirements.md#what-scans-a-network): every read or poll over
 it asks all 254 addresses, the empty ones too. Name only a network you are responsible for.
 
-A target addressed by host name resolves through the same discovery before the tree composes, and again
-when the host's addresses change.
+`snmp://switches` resolves through .NET service discovery (`Microsoft.Extensions.ServiceDiscovery`) from the `Services:`
+configuration section. A target addressed by host name resolves through the same discovery before the tree composes, and
+again when the host's addresses change.
 
 ## Every section
 
-`Security` (USM users a target names), `Mibs`, `Identify`, `Policies`, `Environments` (each holding `Scopes`,
+`Security` (USM users a target names), `Secrets`, `Mibs`, `Identify`, `Policies`, `Resilience`, `Environments` (each holding `Scopes`,
 `Targets`, `Variables`, `Discover`, `Policies`, `Exempt`), `Targets` (devices without an environment:
-the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Exchange`. Every word is a property of
+the `default` one's), `Receivers`, `Agents`, `Watches`, `Sinks`, `Api`, `Logging`, `Telemetry`, `Exchange`. Every word is a property of
 `FathomConfig` and its sections, so IntelliSense on the fluent verbs is the reference for the file.
 
 ## Next steps

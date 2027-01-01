@@ -17,7 +17,9 @@ using Microsoft.Extensions.DependencyInjection;
 ## The smallest read
 
 A channel speaks to one target over the exchange, the one socket set every channel shares. Nothing is
-registered and nothing is resolved by name yet: the object is its OID.
+registered and nothing is resolved by name yet: the object is its OID. Outside tests or custom exchanges, `SnmpEngine`
+([step 2 of Build with the parts](../parts/02-engine-and-channel.md)) bundles the exchange, codec, v3 peer state, and
+resilience pipelines for you.
 
 <!-- snippet: tutorial-channels-by-hand-smallest-read -->
 ```csharp

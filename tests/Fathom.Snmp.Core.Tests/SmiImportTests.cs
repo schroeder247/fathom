@@ -555,4 +555,14 @@ public class SmiImportTests
         Assert.Equal(["ACME-GROUP"], parsed.Macros);
         Assert.Empty(said);
     }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public void A_comment_can_end_before_the_assignment_on_the_same_line()
+    {
+        const string Source = "TEST-MIB DEFINITIONS ::= BEGIN\nroot OBJECT IDENTIFIER -- note -- ::= { enterprises 32473 }\nEND";
+        SmiRawDefinition item = Assert.Single(SmiParser.ParseModule("TEST-MIB", Source));
+        Assert.Equal("enterprises", item.Anchor);
+        Assert.Equal(32473u, Assert.Single(item.SubIds));
+    }
 }

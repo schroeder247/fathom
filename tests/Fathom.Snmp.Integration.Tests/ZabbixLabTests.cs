@@ -19,7 +19,7 @@ namespace Fathom.Integration.Tests;
 public sealed class ZabbixLabTests(ITestOutputHelper output)
 {
     private const string TemplateName = "Fathom lab round-trip";
-    private const string TemplateGroup = "Templates/Fathom lab";
+    private const string TemplateGroup = "Templates/" + TemplateName;
 
     [LabFact]
     public async Task A_plan_exported_to_zabbix_polls_the_same_values_fathom_reads()
@@ -29,7 +29,7 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
         var plan = new FathomPollPlan([mib.Reference("sysUpTime.0"), mib.Reference("sysName.0"), mib.Reference("ifTable")], TimeSpan.FromSeconds(30));
         string yaml = new ZabbixTemplateExporter(TemplateName, TemplateGroup).Export(plan, mib);
 
-        using var api = new ZabbixApi(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, Lab.ZabbixUrl);
+        using var api = new ZabbixApi(Lab.ZabbixUrl);
         await api.LoginAsync(Lab.ZabbixUser, Lab.ZabbixPassword);
 
         // The Zabbix host and its SNMP interface: the agent both engines read. A missing fixture is said as
@@ -105,7 +105,11 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
             SnmpTable table = SnmpTable.Shape(mib, "ifTable", rows);
 
             var mismatches = new List<string>();
-            int compared = 0;
+            // A count alone could pass with three interface cells and neither scalar.
+            string[] keys = [.. items.Select(i => i.GetProperty("key_").GetString()!)];
+            Assert.Contains("sysName", keys);
+            Assert.Contains("sysUpTime", keys);
+            Assert.Contains(keys, key => key.StartsWith("ifDescr[", StringComparison.Ordinal));
             foreach (JsonElement item in items)
             {
                 string key = item.GetProperty("key_").GetString()!;
@@ -116,10 +120,8 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
                 bool ok = Agrees(ours, theirs);
                 output.WriteLine($"{(ok ? "ok" : "MISMATCH"),-9} {key,-28} zabbix={theirs,-32} fathom={ours}");
                 if (!ok) mismatches.Add($"{key}: zabbix={theirs} fathom={ours}");
-                compared++;
             }
 
-            Assert.True(compared >= 3, $"only {compared} items compared; expected the two scalars and at least one discovered row");
             Assert.True(mismatches.Count == 0, "Zabbix and Fathom disagree:\n  " + string.Join("\n  ", mismatches));
         }
         finally
@@ -202,7 +204,7 @@ public sealed class ZabbixLabTests(ITestOutputHelper output)
         List<JsonElement> found = await read();
         while (!ready(found) && Stopwatch.GetElapsedTime(started) < within)
         {
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             found = await read();
         }
 

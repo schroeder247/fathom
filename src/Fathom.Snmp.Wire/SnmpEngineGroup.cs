@@ -32,9 +32,14 @@ public static class SnmpEngineGroup
     public static bool TryGetValue(Oid oid, SnmpEngineIdentity identity, int maxMessageSize, out SnmpValue value)
     {
         ArgumentNullException.ThrowIfNull(identity);
+        return TryGetValue(oid, identity, identity.ReadClock(), maxMessageSize, out value);
+    }
+
+    internal static bool TryGetValue(Oid oid, SnmpEngineIdentity identity, (int Boots, int Time) clock, int maxMessageSize, out SnmpValue value)
+    {
         if (oid == EngineId) value = SnmpValue.OctetString(identity.EngineId.ToArray());
-        else if (oid == EngineBoots) value = SnmpValue.Integer(identity.Boots);
-        else if (oid == EngineTime) value = SnmpValue.Integer(identity.Time);
+        else if (oid == EngineBoots) value = SnmpValue.Integer(clock.Boots);
+        else if (oid == EngineTime) value = SnmpValue.Integer(clock.Time);
         else if (oid == EngineMaxMessageSize) value = SnmpValue.Integer(maxMessageSize);
         else
         {

@@ -72,7 +72,7 @@ public sealed class TlsTargetMapTests
         Assert.False((await ReadAsync(impostor, client, _ => new SnmpTlsTargetMap([client])
             .Add("agent", new SnmpTlsTarget(ServerFingerprint: SnmpTlsCertificateMap.FingerprintOf(server))))).Read);
         // An identity is held to a chain that validates, which a self-signed agent's does not.
-        Assert.False((await ReadAsync(server, client, _ => new SnmpTlsTargetMap([client]).Add("agent", new SnmpTlsTarget(ServerIdentity: "*")))).Read);
+        Assert.False((await ReadAsync(server, client, _ => new SnmpTlsTargetMap([client]).Add("agent", new SnmpTlsTarget(ServerIdentity: "agent")))).Read);
     }
 
     /// <summary>A target pinned by the fingerprint of a certificate that has expired is not spoken to (beta SEC-004).</summary>
@@ -104,7 +104,7 @@ public sealed class TlsTargetMapTests
     [Fact]
     public void The_map_is_served_as_the_params_and_addr_tables()
     {
-        string client = new('a', 64), server = new('b', 40);
+        string client = new('a', 64), server = new('b', 96);
         Varbind[] served = [.. new SnmpTlsTargetMap([])
             .Add("nms", new SnmpTlsTarget(client, server))
             .Add("lab", new SnmpTlsTarget(ServerIdentity: "lab.example.net"))
@@ -115,7 +115,7 @@ public sealed class TlsTargetMapTests
         Assert.Equal(1u, (uint)At(Oid.Parse("1.3.6.1.2.1.198.2.2.1.4.0")));
         Assert.Equal(2u, (uint)At(Oid.Parse("1.3.6.1.2.1.198.2.2.1.7.0")));
         Assert.Equal([0x04, .. Convert.FromHexString(client)], At(ParamsEntry.Append(1).Concat(Named("nms"))).AsBytes().ToArray());
-        Assert.Equal([0x02, .. Convert.FromHexString(server)], At(AddrEntry.Append(1).Concat(Named("nms"))).AsBytes().ToArray());   // SHA-1
+        Assert.Equal([0x05, .. Convert.FromHexString(server)], At(AddrEntry.Append(1).Concat(Named("nms"))).AsBytes().ToArray());   // SHA-384
         Assert.Equal("lab.example.net", (string)At(AddrEntry.Append(2).Concat(Named("lab"))));
         Assert.Equal(5, (int)At(AddrEntry.Append(3).Concat(Named("lab"))));
         Assert.DoesNotContain(served, binding => binding.Oid.StartsWith(ParamsEntry.Append(1).Concat(Named("lab"))));

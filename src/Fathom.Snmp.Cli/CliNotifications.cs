@@ -55,9 +55,9 @@ internal sealed partial class CliApp
             }
         }
 
-        SnmpTarget manager = await reach.ManagerAsync(parse.GetRequiredValue(_syntax.Manager), cancellationToken).ConfigureAwait(false);
+        (SnmpTarget manager, string? path) = await reach.ManagerAsync(parse.GetRequiredValue(_syntax.Manager), cancellationToken).ConfigureAwait(false);
         bool inform = parse.GetValue(_syntax.Inform);
-        ISnmpNotificationSender sender = reach.Fathom.Senders.Create(manager);
+        ISnmpNotificationSender sender = reach.Fathom.Senders.Create(manager, path);
         SnmpNotification notification = (inform ? sender.Inform(identity) : sender.Trap(identity)).Add(payload).Build();
         if (!await sender.SendAsync(notification, cancellationToken).ConfigureAwait(false))
         {

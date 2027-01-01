@@ -229,6 +229,13 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
                 Units = Pick(known.Units, incoming.Units),
                 Description = Pick(known.Description, incoming.Description),
                 Enumeration = known.Enumeration.Count > 0 ? known.Enumeration : incoming.Enumeration,
+                Constraint = Pick(known.Constraint, incoming.Constraint),
+                Augments = Pick(known.Augments, incoming.Augments),
+                Index = known.Index.Count > 0 ? known.Index : incoming.Index,
+                Members = known.Members.Count > 0 ? known.Members : incoming.Members,
+                Refinements = known.Refinements.Count > 0 ? known.Refinements : incoming.Refinements,
+                DefaultValue = known.DefaultValue ?? incoming.DefaultValue,
+                ConditionalGroups = known.ConditionalGroups.Count > 0 ? known.ConditionalGroups : incoming.ConditionalGroups,
             };
 
         return incoming with
@@ -241,6 +248,13 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
             Units = Pick(incoming.Units, known.Units),
             Description = Pick(incoming.Description, known.Description),
             Enumeration = incoming.Enumeration.Count > 0 ? incoming.Enumeration : known.Enumeration,
+            Constraint = Pick(incoming.Constraint, known.Constraint),
+            Augments = Pick(incoming.Augments, known.Augments),
+            Index = incoming.Index.Count > 0 ? incoming.Index : known.Index,
+            Members = incoming.Members.Count > 0 ? incoming.Members : known.Members,
+            Refinements = incoming.Refinements.Count > 0 ? incoming.Refinements : known.Refinements,
+            DefaultValue = incoming.DefaultValue ?? known.DefaultValue,
+            ConditionalGroups = incoming.ConditionalGroups.Count > 0 ? incoming.ConditionalGroups : known.ConditionalGroups,
         };
     }
 
@@ -558,6 +572,8 @@ public sealed class SnmpMib : IReadOnlyList<MibNode>
         // names; it goes out as many octets as its named bits need, high-order bit first (RFC 3417 §8(3)).
         if (definition is { Syntax: SmiType.OctetString, Enumeration.Count: > 0 } bitsOf)
         {
+            if (bitsOf.Enumeration.Any(bit => bit.Value is < 0 or >= ushort.MaxValue * 8))
+                throw new FormatException($"invalid BITS position in {bitsOf.Name}");
             var bits = new System.Collections.BitArray((int)(bitsOf.Enumeration.Max(bit => bit.Value) / 8 + 1) * 8);
             foreach (string word in text.Split([',', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             {

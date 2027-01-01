@@ -29,10 +29,10 @@ internal sealed class UsmDigest : IDisposable
 
     private UsmDigest(IncrementalHash platform) => _platform = platform;
 
-    private UsmDigest(byte[]? key)
+    private UsmDigest(ReadOnlySpan<byte> key, bool keyed)
     {
         _inner = new Sha224();
-        if (key is null) return;
+        if (!keyed) return;
 
         // RFC 2104 §2: a key longer than the block is hashed first; the key is then zero-padded to the block, and
         // XORed with 0x36 for the inner hash and 0x5C for the outer.
@@ -50,11 +50,11 @@ internal sealed class UsmDigest : IDisposable
 
     /// <summary>A hash of <paramref name="name"/>, as <see cref="IncrementalHash.CreateHash"/> makes one.</summary>
     public static UsmDigest CreateHash(HashAlgorithmName name)
-        => name == Sha224Name ? new UsmDigest(key: null) : new UsmDigest(IncrementalHash.CreateHash(name));
+        => name == Sha224Name ? new UsmDigest(default, keyed: false) : new UsmDigest(IncrementalHash.CreateHash(name));
 
     /// <summary>An HMAC over <paramref name="name"/>, as <see cref="IncrementalHash.CreateHMAC(HashAlgorithmName, ReadOnlySpan{byte})"/> makes one.</summary>
     public static UsmDigest CreateHMAC(HashAlgorithmName name, ReadOnlySpan<byte> key)
-        => name == Sha224Name ? new UsmDigest(key.ToArray()) : new UsmDigest(IncrementalHash.CreateHMAC(name, key));
+        => name == Sha224Name ? new UsmDigest(key, keyed: true) : new UsmDigest(IncrementalHash.CreateHMAC(name, key));
 
     /// <summary>The HMAC of <paramref name="data"/>, written to <paramref name="destination"/>, as <see cref="CryptographicOperations.HmacData(HashAlgorithmName, ReadOnlySpan{byte}, ReadOnlySpan{byte}, Span{byte})"/> writes it.</summary>
     public static int HmacData(HashAlgorithmName name, ReadOnlySpan<byte> key, ReadOnlySpan<byte> data, Span<byte> destination)

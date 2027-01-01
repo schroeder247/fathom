@@ -136,6 +136,9 @@ public sealed class MibImportTests
         Assert.Equal(Oid.Parse("1.3.6.1.4.1.9999.1.2.1.1.2"), status.Oid);                           // placed under ACME-SMI's acmeProducts
         Assert.Equal(Fathom.Snmp.SmiType.Integer, status.Syntax);                                  // AcmeStatus reduced, from ACME-TC
         Assert.Equal("AcmeStatus", status.SyntaxName);
+        MibNode index = Assert.Single(module, node => node.Name == "acmeFanIndex");
+        Assert.True(index.Admits(Fathom.Snmp.SnmpValue.Integer(64)));
+        Assert.False(index.Admits(Fathom.Snmp.SnmpValue.Integer(65)));
         Assert.Equal(["ok", "degraded", "failed"], status.Enumeration.Select(named => named.Name));
         Assert.Equal("acmeFanStatus.3", SnmpMib.Default.With(module).Describe(status.Oid.Append(3)));
     }

@@ -118,8 +118,10 @@ project has the generator's lines ([Install: compile your MIBs](install.md#compi
 
 ## 4. Watch it
 
-The config's `Variables` say what is polled and how often. `Watch` subscribes to it, at any level: an
-environment's watch is every device beneath it, and watchers of one object share the one poll.
+The config's `Variables` say what is polled and how often (step 2 declared `sysUpTime` ahead for this step, while
+on-demand reads work for any object). `Watch` subscribes to it, at any level: an environment's watch is every device
+beneath it, and multiple readers observing the same object share one poll. `.Take(2)` is built into .NET 10's
+`System.Linq` (no extra async LINQ package needed):
 
 <!-- snippet: quickstart-watch -->
 ```csharp
@@ -136,10 +138,29 @@ lab/core-1 has been up 00:20:34.5600000
 
 ## 5. The same, in a host
 
-Inside any host, Fathom reads the host's own configuration: `AddFathom()` binds the `Fathom` section of
-`appsettings.json` — step 2's config, the keys of its fathom.yaml tab written as JSON — and what the
-config declares starts with the host. This step needs one more package,
-`dotnet add package Microsoft.Extensions.Hosting`, and two more lines at the top of the file:
+Keep the lab agent from step 1 running in this program. Save the following as `appsettings.json`
+beside `Program.cs` and run from that directory. This is the same target and poll as step 2.
+The log level keeps the console focused on the result.
+
+<!-- file: appsettings.json -->
+```json
+{
+  "Logging": { "LogLevel": { "Default": "Warning" } },
+  "Fathom": {
+    "Environments": {
+      "lab": {
+        "Variables": [ { "Objects": [ "sysUpTime" ], "Interval": "2s" } ],
+        "Targets": {
+          "core-1": { "Address": "127.0.0.1:16161", "Community": "public" }
+        }
+      }
+    }
+  }
+}
+```
+
+The Environment reference brings in `Microsoft.Extensions.Hosting`. If you reference it directly,
+match the version for your target framework. Add these two imports at the top of `Program.cs`.
 
 <!-- snippet: quickstart-host-usings -->
 ```csharp
@@ -147,13 +168,31 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 ```
 
+Append the following block. `builder.Services.AddFathom()` reads the host's `Fathom` section.
+For a writable layer and notification sender, see [Inject devices into an app](../how-to/inject-devices.md).
+This read uses the target from the host's services so a missing configuration is visible.
+
 <!-- snippet: quickstart-host -->
 ```csharp
 HostApplicationBuilder builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddFathom();
 using IHost host = builder.Build();
 await host.StartAsync();
-FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
+try
+{
+    FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
+    Console.WriteLine(await environments.Targets["core-1"].GetAsync(SnmpV2Mib.SysName));
+}
+finally
+{
+    await host.StopAsync();
+}
+```
+
+Output:
+
+```text
+core-1
 ```
 
 ## Next steps

@@ -12,9 +12,9 @@ internal static class EngineAndChannel
     {
         #region parts-engine
         await using var engine = new SnmpEngine();
-        await using ISnmpChannel channel = engine.CreateChannel(target);
+        await using ISnmpChannel rawChannel = engine.CreateChannel(target);
 
-        SnmpVariableSet read = await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
+        SnmpVariableSet read = await rawChannel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"]);
         Console.WriteLine(read.Get<string>("1.3.6.1.2.1.1.5.0"));
         #endregion
     }
@@ -24,8 +24,8 @@ internal static class EngineAndChannel
         #region parts-engine-names
         await using ISnmpChannel channel = engine.CreateChannel(target).WithMib(SnmpMib.Default);
 
-        SnmpVariableSet system = await channel.GetVariablesAsync(["sysName", "ifNumber"]);
-        Console.WriteLine($"{system.Get<string>("sysName")} has {system.Get<int>("ifNumber")} interfaces");
+        SnmpVariableSet named = await channel.GetVariablesAsync(["sysName", "ifNumber"]);
+        Console.WriteLine($"{named.Get<string>("sysName")} has {named.Get<int>("ifNumber")} interfaces");
         #endregion
     }
 

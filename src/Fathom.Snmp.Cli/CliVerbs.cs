@@ -49,12 +49,15 @@ internal sealed partial class CliApp
         if (at.Source is IFathomScope scope)
             foreach (FathomTargetNode node in scope.Targets.OfType<FathomTargetNode>())
                 above[node.Target] = node.Path.LastIndexOf($".{node.Name}", StringComparison.Ordinal) is var end and > 0 ? node.Path[..end].Replace('.', '/') : null;
-        foreach (SnmpTarget target in at.Targets)
+        IEnumerable<IFathomTargetNode?> nodes = at.Source is IFathomScope selected ? selected.Targets : [null];
+        foreach (IFathomTargetNode? node in nodes)
         {
+            SnmpTarget target = node?.Target ?? at.Targets[0];
             List<SnmpVariableSample> answered;
             try
             {
-                await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(target);
+                await using ISnmpChannel? opened = node is null ? null : reach.Fathom.Channels.Create(node);
+                ISnmpChannel channel = opened ?? (ISnmpChannel)at.Source;
                 answered = await channel.GetNextAsync(objects, cancellationToken).ToListAsync(cancellationToken).ConfigureAwait(false);
             }
 #pragma warning disable CA1031 // over a scope whatever a target throws is its answer, said as samples; only the reader leaving ends the read
@@ -252,7 +255,7 @@ internal sealed partial class CliApp
         await using CliRecordWriter output = Samples(parse);
         if (many) return await SetEachAsync(reach, at, output, targets, values, cancellationToken).ConfigureAwait(false);
 
-        await using ISnmpChannel channel = at.Source as ISnmpChannel ?? reach.Fathom.Channels.Create(targets[0]);
+        ISnmpWritable channel = (ISnmpWritable)at.Source;
         await foreach (SnmpVariableSample sample in channel.SetAsync(values, cancellationToken).ConfigureAwait(false))
             await output.WriteAsync(Record(reach, sample with { Target = sample.Target ?? targets[0].Name }, at.Named)).ConfigureAwait(false);
         return CliExit.Done;
@@ -342,11 +345,13 @@ internal sealed partial class CliApp
     /// </summary>
     internal Task<int> ProbeAsync(ParseResult parse, CancellationToken cancellationToken) => WithReachAsync(parse, async reach =>
     {
-        List<SnmpTarget> targets = [];
+        List<(SnmpTarget Target, IFathomTargetNode? Node)> targets = [];
         foreach (string word in parse.GetRequiredValue(_syntax.Targets))
         {
             await using CliSource at = await reach.AtAsync(word, cancellationToken).ConfigureAwait(false);
-            targets.AddRange(at.Targets);
+            if (at.Source is IFathomScope scope)
+                foreach (IFathomTargetNode node in scope.Targets) targets.Add((node.Target, node));
+            else targets.Add((at.Targets[0], null));
         }
 
         CliOutputFormat format = Format(parse);
@@ -354,9 +359,10 @@ internal sealed partial class CliApp
         await using (CliRecordWriter output = CliRecordWriter.Create(format is CliOutputFormat.Text ? CliOutputFormat.Table : format, _out,
             ["target", "endpoint", "reachable", "ping_ms", "answers", "round_trip_ms", "sys_name", "up_time", "error"]))
         {
-            foreach (SnmpTarget target in targets)
+            foreach ((SnmpTarget target, IFathomTargetNode? node) in targets)
             {
-                SnmpTargetProbe probe = await SnmpProbe.ProbeAsync(target, reach.Fathom.Channels, cancellationToken: cancellationToken).ConfigureAwait(false);
+                await using ISnmpChannel channel = node is null ? reach.Fathom.Channels.Create(target) : reach.Fathom.Channels.Create(node);
+                SnmpTargetProbe probe = await channel.ProbeAsync(cancellationToken).ConfigureAwait(false);
                 if (probe.Answers) answered++;
                 await output.WriteAsync(Record(probe)).ConfigureAwait(false);
             }
@@ -434,12 +440,13 @@ internal sealed partial class CliApp
     {
         string named = parse.GetValue(_syntax.Scope) ?? "*";
         await reach.DiscoverAsync(cancellationToken).ConfigureAwait(false);
-        SnmpTarget[] targets = [.. reach.Named(named).Targets.Select(node => node.Target)];     // a typo is refused before anything is asked
+        IFathomTargetNode[] targets = [.. reach.Named(named).Targets];     // a typo is refused before anything is asked
 
         // Every target at once, each answering for itself, in the scope asked for and nowhere else.
-        (SnmpTarget Target, SnmpDeviceIdentity? Who, SnmpHardware? Hardware, SnmpException? Failure)[] said = await Task.WhenAll(targets.Select(async target =>
+        (SnmpTarget Target, SnmpDeviceIdentity? Who, SnmpHardware? Hardware, SnmpException? Failure)[] said = await Task.WhenAll(targets.Select(async node =>
         {
-            ISnmpChannel channel = reach.Fathom.Channels.Create(target);
+            SnmpTarget target = node.Target;
+            ISnmpChannel channel = reach.Fathom.Channels.Create(node);
             await using (channel.ConfigureAwait(false))
             {
                 try
