@@ -369,7 +369,7 @@ public static class MibAssemblyStore
             string path = Path.TrimEndingDirectorySeparator(directory.FullName);
             holdsCache |= path.StartsWith(beneath, comparison);
             if (DistrustedEntry(scope, directory, holdsCache) is { } refused) return refused;
-            if (directory.ResolveLinkTarget(returnFinalTarget: true) is { } target && DistrustedFolders(scope, target.FullName, ceiling: null, holdsCache) is { } led) return led;
+            if (directory.LinkTarget is not null && directory.ResolveLinkTarget(returnFinalTarget: true) is { } target && DistrustedFolders(scope, target.FullName, ceiling: null, holdsCache) is { } led) return led;
             if (string.Equals(path, last, comparison)) break;
             holdsCache = false;
         }
