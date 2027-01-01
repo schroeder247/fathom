@@ -3,6 +3,8 @@
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
+using VaultSharp;
+using VaultSharp.V1.AuthMethods.AppRole;
 using Xunit;
 
 namespace Fathom.Integration.Tests;
@@ -41,25 +43,18 @@ public sealed class HashiCorpVaultLabTests
             new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["Secrets:ops:Kind"] = "hashicorp-vault",
-                ["Secrets:ops:Settings:Address"] = Lab.Vault.AbsoluteUri,
-                ["Secrets:ops:Settings:RoleId"] = roleId,
-                ["Secrets:ops:Settings:AuthMount"] = mount,
                 ["Environments:lab:Community"] = community,
                 ["Environments:lab:Targets:agent-01:Address"] = Lab.Agents[0],
             }).Build(),
-            services => services.AddFathomHashiCorpVault());
+            services => services.AddFathomHashiCorpVault(_ => new VaultClient(new VaultClientSettings(
+                Lab.Vault.AbsoluteUri, new AppRoleAuthMethodInfo(mount, roleId, secretId)))));
 
-        Environment.SetEnvironmentVariable("VAULT_SECRET_ID", secretId);
-        try
-        {
-            await using FathomHost fathom = Context($"secret://ops/{secret}/community");
-            await using ISnmpChannel channel = fathom.Channels.Create(fathom.Environments.Targets["agent-01"].Target);
-            Assert.Single(await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"], cancellationToken: TestContext.Current.CancellationToken));
+        await using FathomHost fathom = Context($"secret://ops/{secret}/community");
+        await using ISnmpChannel channel = fathom.Channels.Create(fathom.Environments.Targets["agent-01"].Target);
+        Assert.Single(await channel.GetVariablesAsync(["1.3.6.1.2.1.1.5.0"], cancellationToken: TestContext.Current.CancellationToken));
 
-            string refused = Assert.Throws<InvalidOperationException>(() => Context($"secret://ops/{secret}-other/community")).Message;
-            Assert.Contains($"the store 'ops' (hashicorp-vault) cannot be read: reading '{secret}-other': ", refused, StringComparison.Ordinal);
-            Assert.Contains("permission denied", refused, StringComparison.Ordinal);
-        }
-        finally { Environment.SetEnvironmentVariable("VAULT_SECRET_ID", null); }
+        string refused = Assert.Throws<InvalidOperationException>(() => Context($"secret://ops/{secret}-other/community")).Message;
+        Assert.Contains($"the store 'ops' (hashicorp-vault) cannot be read: reading '{secret}-other': ", refused, StringComparison.Ordinal);
+        Assert.Contains("permission denied", refused, StringComparison.Ordinal);
     }
 }

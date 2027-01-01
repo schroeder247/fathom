@@ -1682,6 +1682,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **HashiCorp Vault is read over HTTPS only.** An `http://` address is refused before a credential is read, and a redirect is
+  not followed. For a development vault on the same machine, set `AllowInsecureHttp: true` in the store's `Settings` and give
+  the address as a number, `http://127.0.0.1:8200`.
+
 - **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
 
 - **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
