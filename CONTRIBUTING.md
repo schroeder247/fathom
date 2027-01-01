@@ -8,6 +8,8 @@ Thank you for helping. Fathom is an alpha: the public surface still changes betw
 larger than a bug fix, **open an issue first** and describe what you want to change and why — it saves a rewrite.
 Security problems never go in an issue; see [SECURITY.md](SECURITY.md).
 
+If you work with an AI coding agent, it follows [AGENTS.md](AGENTS.md) as well as this page.
+
 ## Read the conventions first
 
 [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) is the design contract every change follows, and
