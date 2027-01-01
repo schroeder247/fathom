@@ -766,6 +766,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`fathom config add --community` keeps the config to its owner.** A community written as text makes the file readable by its
+  owner alone (`0600`), as `fathom config init` does, and says so when others could read it. A `secret://` reference leaves the
+  file's permissions as they are.
+
 - **`lldp://` discovery where several scopes or environments use it.** Two that named the same seed shared one answer, so a scope could get
   devices outside its own `Networks`, and an environment those of another, with its own community sent to them. A device of the same name or
   address in another environment hid a neighbour. And a named seed that did not answer emptied its scope: what it gave before now stands.
