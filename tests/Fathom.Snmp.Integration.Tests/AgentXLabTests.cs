@@ -41,9 +41,10 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
             new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.2"), SnmpValue.Counter64(1UL << 40)),
             new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.3"), SnmpValue.IpAddress([192, 0, 2, 7])),
         ]);
+        await using var tunnel = Tunnel.Open(new IPEndPoint(IPAddress.Loopback, 0), new IPEndPoint(IPAddress.Parse(SnmpdMaster), 705));
         using var subagent = new SnmpAgentXSubagent("lab", new SnmpAgent(served), new SnmpAgentXSubagentOptions
         {
-            Master = $"tcp:{SnmpdMaster}:705",
+            Master = $"tcp:{tunnel.EndPoint}",
             Subtrees = { "1.3.6.1.4.1.99999" },
             Description = "Fathom in the lab",
         });
@@ -63,6 +64,10 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
             List<SnmpVariableSample> walked = [.. await snmpd.WalkAsync(SnmpMib.Default.Reference("1.3.6.1.4.1.99999")).ToListAsync()];
             Assert.Equal(served.Keys.Order().Select(oid => oid.ToString()), walked.Select(sample => sample.Object.Oid.ToString()));
             Assert.Equal(SnmpValue.IpAddress([192, 0, 2, 7]), walked[^1].Value);
+
+            // From before the subtree: snmpd starts its search at the subtree itself, which is within what was registered.
+            List<SnmpVariableSample> into = [.. await snmpd.WalkAsync(SnmpMib.Default.Reference("1.3.6.1.4.1")).ToListAsync()];
+            Assert.Equal(served.Count, into.Count(sample => sample.Object.Oid.StartsWith(Oid.Parse("1.3.6.1.4.1.99999"))));
 
             // A notification goes to snmpd, which accepts it for its own trap sinks.
             Assert.True(await subagent.Trap(Oid.Parse("1.3.6.1.4.1.99999.0.1")).Add(Oid.Parse("1.3.6.1.4.1.99999.2.1"), SnmpValue.Integer(1)).SendAsync());

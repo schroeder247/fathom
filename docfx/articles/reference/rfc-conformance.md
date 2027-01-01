@@ -19,7 +19,7 @@ For a worked example covering BER, table indexes, row creation and SNMPv3 discov
 | 2579 | Textual Conventions | TC → BCL mapping (`DateAndTime`→`DateTimeOffset`, `MacAddress`→`PhysicalAddress`, …) |
 | 2579 §2 | RowStatus, StorageType, TestAndIncr | SET validates the proposed row before committing. In SNMP-TARGET-MIB, both target tables enforce RFC 3413 required columns and active-row restrictions. An incomplete creation yields `notReady` for `createAndWait` and `inconsistentValue` for `createAndGo`. Completing a waiting row moves it to `notInService`. Other tables use generic RowStatus transitions without inferring required columns from prose. A manager cannot assign permanent or readOnly storage or change a protected StorageType. TestAndIncr checks the old value and advances it, wrapping to zero, in the same revision as the other bindings. |
 | 2580 | Conformance Statements | OBJECT-GROUP, NOTIFICATION-GROUP, MODULE-COMPLIANCE (MANDATORY-GROUPS, GROUP) and AGENT-CAPABILITIES (INCLUDES) are read; groups and compliances are generated as interfaces the module client implements, and a device's `sysORTable` claims are `SnmpDeviceIdentity.Conformance`. A compliance's OBJECT refinements and a capabilities statement's VARIATIONs (SYNTAX, WRITE-SYNTAX, MIN-ACCESS/ACCESS) are `MibNode.Refinements` for the built-in index (its `refinements` column) and runtime-imported modules, and the objects a listed statement marks `not-implemented` are `SnmpDeviceIdentity.NotImplemented`. A target's polls leave those objects out by themselves (event 1037). |
-| 2741 / 2742 | AgentX Protocol / AGENTX-MIB | master and subagent over TCP (705) and Unix domain sockets (`Fathom.Snmp.AgentX`); serves `agentxGeneral`, `agentxConnectionTable`, `agentxSessionTable`, and `agentxRegistrationTable` (see AgentX section below) |
+| 2741 / 2742 | AgentX Protocol / AGENTX-MIB | master and subagent over loopback TCP (705) and Unix domain sockets (`Fathom.Snmp.AgentX`); serves `agentxGeneral`, `agentxConnectionTable`, `agentxSessionTable`, and `agentxRegistrationTable` (see AgentX section below) |
 | 3411 | Architecture | `SnmpRequestContext` = the RFC 3411/3412 processing-model tuple |
 | 3412 | Message Processing | v3 message envelopes (`V3Codec`, `TsmCodec`), msgID correlation, fresh msgID per built-in retry (§6.2) |
 | 3413 | Applications | GET/GETNEXT/GETBULK/SET/notify semantics, walk termination; notification configuration MIBs (see Deliberate scope for Proxy Forwarder) |
@@ -336,7 +336,7 @@ A command request below that level can receive `authorizationError(16)` with ind
 
 ## AgentX (RFC 2741 / 2742)
 
-Master and subagent (`Fathom.Snmp.AgentX`), over TCP and Unix-domain stream sockets (§8), in either byte order (§6.1):
+Master and subagent (`Fathom.Snmp.AgentX`), over loopback TCP and Unix-domain stream sockets (§8), in either byte order (§6.1):
 the master answers in the order of the PDU it answers and starts PDUs in the order a session opened in.
 
 - *Master* (§7.1, §7.2). Open, Close, Register and Unregister (range registrations expanded, up to 4096 subtrees;

@@ -152,11 +152,14 @@ Fathom:
   AgentX:
     Subagents:
       ups:
-        Master: unix:/var/agentx/master     # snmpd's default; tcp:host:705 for a master elsewhere
+        Master: unix:/var/agentx/master     # snmpd's default; loopback TCP is also accepted
         Serves: captures/ups.json
         Subtrees: [ upsMIB ]
         Priority: 127                       # the lower value wins between registrations of one subtree
 ```
+
+The master must be local: use a Unix socket or loopback TCP. AgentX does not define transport authentication or server
+identity verification, so the subagent refuses off-host plain TCP instead of treating a remote peer as a trusted master.
 
 A subagent is an `ISnmpNotificationSender` whose destination is its master, so its traps reach the master's managers:
 

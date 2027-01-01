@@ -37,7 +37,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
 {
     // What the options say, resolved once and replaced whole when the config changes them (Follow): the session in
     // progress is ended, and the next one is opened from the words then in force.
-    private sealed record Words(SnmpAgentXSubagentOptions Options, EndPoint Master, string Described, IReadOnlyList<Oid> Subtrees, Oid ObjectId, string Text);
+    private sealed record Words(SnmpAgentXSubagentOptions Options, EndPoint Master, string Described, IReadOnlyList<Oid> Subtrees, string Context, Oid ObjectId, string Text);
 
     private Words _words;
     private CancellationTokenSource? _alive;
@@ -47,8 +47,21 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private readonly AgentXTelemetry _telemetry;
     private Session? _session;
 
-    // What the master has, while it has it: the connection, the session it assigned, and what it accepted.
-    private sealed record Session(AgentXConnection Connection, uint Id, IReadOnlyList<Oid> Registered, Words From);
+    // What the master has, while it has it: the connection, the session it assigned, and the subtrees it may ask for. A
+    // subtree is one of them from the moment its Register is sent, and no longer once the master refuses it: a master
+    // dispatches as soon as it accepts, before the answer to the Register has been read here.
+    private sealed record Session(AgentXConnection Connection, uint Id, Words From)
+    {
+        private IReadOnlyList<Oid> _registered = [];
+
+        public string Context => From.Context;
+
+        public IReadOnlyList<Oid> Registered
+        {
+            get => Volatile.Read(ref _registered);
+            set => Volatile.Write(ref _registered, value);
+        }
+    }
 
     /// <summary>A subagent serving <paramref name="agent"/> into the master <paramref name="options"/> names.</summary>
     /// <param name="name">What to call it, in its log and its description.</param>
@@ -58,7 +71,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// <param name="timeProvider">The clock its waits run on; the system clock when <see langword="null"/>.</param>
     /// <param name="loggerFactory">Where it logs; nowhere when <see langword="null"/>.</param>
     /// <param name="meterFactory">Where it counts the sessions it opens (<see cref="SnmpAgentXTelemetryNames.Opened"/>); the package's own meter when <see langword="null"/>.</param>
-    /// <exception cref="ArgumentException">The options name a subtree or object id the MIB cannot resolve, or no subtree at all.</exception>
+    /// <exception cref="ArgumentException">The options name a subtree or object id the MIB cannot resolve, no subtree at all, or a non-local unauthenticated master.</exception>
     /// <exception cref="FormatException">The master's address is not one AgentX reaches.</exception>
     public SnmpAgentXSubagent(string name, ISnmpAgent agent, SnmpAgentXSubagentOptions options, SnmpMib? mib = null, TimeProvider? timeProvider = null, ILoggerFactory? loggerFactory = null, IMeterFactory? meterFactory = null)
     {
@@ -78,13 +91,15 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private static Words Read(string name, SnmpAgentXSubagentOptions options, SnmpMib mib)
     {
         EndPoint master = AgentXEndpoint.Parse(options.Master ?? AgentXEndpoint.Default);
+        if (!AgentXEndpoint.Local(master))
+            throw new ArgumentException($"subagent '{name}' cannot connect to non-local AgentX master '{AgentXEndpoint.Describe(master)}': AgentX has no authenticated remote transport", nameof(options));
         IReadOnlyList<Oid> subtrees = options.Subtrees.Count > 0
             ? [.. options.Subtrees.Select(subtree => Resolve(mib, subtree, $"Fathom:AgentX:Subagents:{name}:Subtrees"))]
             : throw new ArgumentException($"subagent '{name}' registers no subtree, and would serve nothing: name one at Fathom:AgentX:Subagents:{name}:Subtrees", nameof(options));
         Oid objectId = options.ObjectId is { Length: > 0 } id ? Resolve(mib, id, $"Fathom:AgentX:Subagents:{name}:ObjectId") : default;
         string text = string.Join('\n', options.Master, string.Join(',', options.Subtrees), options.Priority, options.Context, options.Serves, options.Description,
             options.ObjectId, options.Timeout, options.PingInterval, options.MaxReconnectDelay);
-        return new Words(options, master, AgentXEndpoint.Describe(master), subtrees, objectId, text);
+        return new Words(options, master, AgentXEndpoint.Describe(master), subtrees, options.Context ?? string.Empty, objectId, text);
     }
 
     /// <summary>
@@ -248,7 +263,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         Task serving = Task.CompletedTask;
         try
         {
-            var assigned = new System.Runtime.CompilerServices.StrongBox<uint>();
+            var assigned = new System.Runtime.CompilerServices.StrongBox<Session?>();
             serving = ServeAsync(connection, assigned, cancellationToken);
 
             var open = new AgentXOpen(
@@ -263,24 +278,25 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 _logger.SubagentOpenRefused(Name, said.Described, refusal);
                 throw new IOException($"the master at {said.Described} refused the session: {refusal}");
             }
-            uint id = answer.Header.SessionId;
-            Volatile.Write(ref assigned.Value, id);
+            var session = new Session(connection, answer.Header.SessionId, said);
+            Volatile.Write(ref assigned.Value, session);
 
-            var registered = new List<Oid>(said.Subtrees.Count);
-            var session = new Session(connection, id, registered, said);
             foreach (Oid subtree in said.Subtrees)
             {
                 var register = new AgentXRegister(Header(session, AgentXPduType.Register), 0, (byte)Math.Clamp(said.Options.Priority, 1, byte.MaxValue), 0, subtree, 0)
                 {
-                    Context = said.Options.Context is { Length: > 0 } context ? context : null,
+                    Context = said.Context is { Length: > 0 } context ? context : null,
                 };
+                IReadOnlyList<Oid> accepted = session.Registered;
+                session.Registered = [.. accepted, subtree];
                 AgentXResponse registering = await connection.RequestAsync(register, Answering, Time, cancellationToken).ConfigureAwait(false);
-                if (registering.Succeeded) registered.Add(subtree);
-                else _logger.SubagentRefused(Name, subtree.ToString(), said.Options.Context ?? string.Empty, said.Options.Priority, Refusal(registering.Error));
+                if (registering.Succeeded) continue;
+                session.Registered = accepted;
+                _logger.SubagentRefused(Name, subtree.ToString(), said.Context, said.Options.Priority, Refusal(registering.Error));
             }
             Volatile.Write(ref _session, session);
             _telemetry.Opened(Name);
-            _logger.SubagentOpened(Name, id, said.Described, registered.Count, said.Subtrees.Count);
+            _logger.SubagentOpened(Name, session.Id, said.Described, session.Registered.Count, said.Subtrees.Count);
             return (session, serving);
         }
         catch
@@ -299,15 +315,15 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     /// What the master sends, answered in order (§7.2.2): a request it dispatches is answered from the agent; its Close
     /// ends the session; anything for another session is <c>notOpen</c>.
     /// </summary>
-    private async Task ServeAsync(AgentXConnection connection, System.Runtime.CompilerServices.StrongBox<uint> assigned, CancellationToken cancellationToken)
+    private async Task ServeAsync(AgentXConnection connection, System.Runtime.CompilerServices.StrongBox<Session?> assigned, CancellationToken cancellationToken)
     {
         try
         {
             await foreach (AgentXPdu pdu in connection.ReadAsync(cancellationToken).ConfigureAwait(false))
             {
-                uint session = Volatile.Read(ref assigned.Value);
+                Session? session = Volatile.Read(ref assigned.Value);
                 AgentXHeader header = pdu.Header;
-                if (pdu is AgentXClose close && header.SessionId == session && session != 0)
+                if (pdu is AgentXClose close && session is not null && header.SessionId == session.Id)
                 {
                     await connection.SendAsync(AgentXResponse.Done(header, 0), cancellationToken).ConfigureAwait(false);
                     if (_logger.IsEnabled(LogLevel.Information)) _logger.SubagentClosedByMaster(Name, header.SessionId, SnmpAgentXMaster.Describe(close.Reason));
@@ -316,8 +332,8 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 AgentXResponse? answer = pdu switch
                 {
                     AgentXUnparsable => AgentXResponse.Failed(header, 0, AgentXError.ParseError),
-                    _ when header.SessionId != session => AgentXResponse.Failed(header, 0, AgentXError.NotOpen),
-                    _ => await AnswerAsync(pdu, cancellationToken).ConfigureAwait(false),
+                    _ when session is null || header.SessionId != session.Id => AgentXResponse.Failed(header, 0, AgentXError.NotOpen),
+                    _ => await AnswerAsync(session, pdu, cancellationToken).ConfigureAwait(false),
                 };
                 if (answer is not null) await connection.SendAsync(answer, cancellationToken).ConfigureAwait(false);
             }
@@ -329,11 +345,15 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         }
     }
 
-    private async ValueTask<AgentXResponse?> AnswerAsync(AgentXPdu pdu, CancellationToken cancellationToken)
+    private async ValueTask<AgentXResponse?> AnswerAsync(Session session, AgentXPdu pdu, CancellationToken cancellationToken)
     {
         AgentXHeader header = pdu.Header;
         using Activity? activity = AgentXTelemetry.Answering(Name, header.Type);
-        var request = new AgentXRequest(header.TransactionId, pdu.ContextName, _template, Vetted(pdu.ContextName), Answering);
+        if (Refused(session, pdu) is { } refused)
+            return header.Type == AgentXPduType.CleanupSet ? null : AgentXResponse.Failed(header, 0, refused.Error, refused.Index);
+
+        pdu = Constrained(session, pdu);
+        var request = new AgentXRequest(header.TransactionId, pdu.ContextName, _template, Vetted(session, pdu.ContextName), Answering);
         try
         {
             AgentXAnswer? answer = pdu switch
@@ -366,14 +386,91 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         return null;
     }
 
-    // The principal a master has vetted: AgentX names none, and the master's access control has already been applied.
-    private static SnmpRequestContext Vetted(string context) => new()
+    private static (AgentXError Error, int Index)? Refused(Session session, AgentXPdu pdu)
+    {
+        if (!string.Equals(pdu.ContextName, session.Context, StringComparison.Ordinal)) return (AgentXError.UnsupportedContext, 0);
+
+        int outside = pdu switch
+        {
+            AgentXGet { Header.Type: AgentXPduType.Get } get => FirstOutside(session, get.Ranges.Select(range => range.Start)),
+            AgentXGet next => FirstOutside(session, next.Ranges),
+            AgentXGetBulk bulk => FirstOutside(session, bulk.Ranges),
+            AgentXVarbinds { Header.Type: AgentXPduType.TestSet } test => FirstOutside(session, test.Varbinds.Select(varbind => varbind.Oid)),
+            _ => -1,                    // the later phases name no object: the responder holds what this session's TestSet prepared
+        };
+        return outside >= 0 ? (AgentXError.RequestDenied, outside + 1) : null;
+    }
+
+    private static int FirstOutside(Session session, IEnumerable<Oid> oids)
+    {
+        int index = 0;
+        foreach (Oid oid in oids)
+        {
+            if (!Within(session, oid)) return index;
+            index++;
+        }
+        return -1;
+    }
+
+    private static int FirstOutside(Session session, IEnumerable<AgentXSearchRange> ranges)
+    {
+        int index = 0;
+        foreach (AgentXSearchRange range in ranges)
+        {
+            if (!Within(session, range)) return index;
+            index++;
+        }
+        return -1;
+    }
+
+    private static bool Within(Session session, Oid oid)
+        => session.Registered.Any(oid.StartsWith);
+
+    private static bool Within(Session session, AgentXSearchRange range)
+    {
+        if (range.Bounded && range.End <= range.Start) return false;
+        foreach (Oid subtree in session.Registered)
+        {
+            if (!range.Start.StartsWith(subtree)) continue;
+            Oid end = AgentXPartition.After(subtree);
+            if (!range.Bounded || end.Length == 0 || range.End <= end) return true;
+        }
+        return false;
+    }
+
+    // An unbounded search is valid AgentX input, but the served agent must still receive the accepted registration's
+    // edge as its bound. This also confines a custom ISnmpAgent that does not itself apply SnmpRequestContext.ReadView.
+    private static AgentXPdu Constrained(Session session, AgentXPdu pdu) => pdu switch
+    {
+        AgentXGet { Header.Type: AgentXPduType.GetNext } next => next with { Ranges = [.. next.Ranges.Select(range => Constrained(session, range))] },
+        AgentXGetBulk bulk => bulk with { Ranges = [.. bulk.Ranges.Select(range => Constrained(session, range))] },
+        _ => pdu,
+    };
+
+    private static AgentXSearchRange Constrained(Session session, AgentXSearchRange range)
+    {
+        if (range.Bounded) return range;
+        Oid end = default;
+        foreach (Oid subtree in session.Registered)
+        {
+            if (!range.Start.StartsWith(subtree)) continue;
+            Oid candidate = AgentXPartition.After(subtree);
+            if (candidate.Length == 0) return range;
+            if (end.Length == 0 || candidate > end) end = candidate;
+        }
+        return end.Length > 0 ? range with { End = end } : range;
+    }
+
+    // AgentX carries no principal, so a local master is accepted only for the context and successfully registered OIDs
+    // this session owns. The views are a second boundary beneath the PDU checks above.
+    private static SnmpRequestContext Vetted(Session session, string context) => new()
     {
         SecurityModel = 2,
         SecurityName = "agentx",
         ContextName = context,
         PrincipalVetted = true,
-        WriteView = static _ => true,
+        ReadView = oid => Within(session, oid),
+        WriteView = oid => Within(session, oid),
     };
 
     /// <summary>Ping the master every interval (§7.1.11); a Ping that goes unanswered ends the session, and the loop reconnects.</summary>
@@ -389,7 +486,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         {
             while (await ticks.WaitForNextTickAsync(cancellationToken).ConfigureAwait(false))
             {
-                var ping = new AgentXBare(Header(session, AgentXPduType.Ping)) { Context = Said.Options.Context is { Length: > 0 } context ? context : null };
+                var ping = new AgentXBare(Header(session, AgentXPduType.Ping)) { Context = session.Context is { Length: > 0 } context ? context : null };
                 AgentXResponse pong = await session.Connection.RequestAsync(ping, Answering, Time, cancellationToken).ConfigureAwait(false);
                 if (pong.Error == (ushort)AgentXError.NotOpen) return;                    // the master no longer knows the session
             }
@@ -424,7 +521,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             varbinds.Add(new Varbind(SnmpAgentXMaster.SysUpTime0, SnmpValue.TimeTicks(unchecked((uint)(notification.Uptime.Ticks / TimeSpan.TicksPerMillisecond / 10)))));
         varbinds.Add(new Varbind(SnmpAgentXMaster.SnmpTrapOid0, SnmpValue.ObjectIdentifier(notification.TrapOid)));
         varbinds.AddRange(notification.Varbinds);
-        var notify = new AgentXVarbinds(Header(session, AgentXPduType.Notify), varbinds) { Context = Said.Options.Context is { Length: > 0 } context ? context : null };
+        var notify = new AgentXVarbinds(Header(session, AgentXPduType.Notify), varbinds) { Context = session.Context is { Length: > 0 } context ? context : null };
         try
         {
             AgentXResponse answer = await session.Connection.RequestAsync(notify, Answering, Time, cancellationToken).ConfigureAwait(false);
