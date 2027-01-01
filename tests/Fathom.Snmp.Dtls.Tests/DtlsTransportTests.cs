@@ -306,4 +306,15 @@ public sealed class DtlsTransportTests
         Assert.Equal(1, refused.Statistics.CountOf(SnmpTlstmStatistics.SessionOpenErrors));
         Assert.Equal(1, listener.Statistics.CountOf(SnmpTlstmStatistics.SessionInvalidClientCertificates));
     }
+
+    [Fact]
+    public void A_dtls_signer_selects_an_offered_digest_for_its_key_type()
+    {
+        var rsa = Org.BouncyCastle.Tls.SignatureAndHashAlgorithm.GetInstance(
+            Org.BouncyCastle.Tls.HashAlgorithm.sha384, Org.BouncyCastle.Tls.SignatureAlgorithm.rsa);
+        var ec = Org.BouncyCastle.Tls.SignatureAndHashAlgorithm.GetInstance(
+            Org.BouncyCastle.Tls.HashAlgorithm.sha512, Org.BouncyCastle.Tls.SignatureAlgorithm.ecdsa);
+        Assert.Equal(rsa, DtlsCertificates.SelectSignature([ec, rsa], Org.BouncyCastle.Tls.SignatureAlgorithm.rsa));
+        Assert.Throws<Org.BouncyCastle.Tls.TlsFatalAlert>(() => DtlsCertificates.SelectSignature([rsa], Org.BouncyCastle.Tls.SignatureAlgorithm.ecdsa));
+    }
 }

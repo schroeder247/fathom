@@ -28,7 +28,6 @@ public sealed class UsmEngine
     // traps. Each reads the identity's count; none keeps one of its own.
     private readonly SnmpEngineIdentity _identity;
     private readonly byte[] _engineId;
-    private readonly int _boots;
     private readonly ISaltSource _salt;
     private readonly IUsmUserStore _store;
     // §3: the injectable clock is TimeProvider, never Stopwatch inline. It is load-bearing here rather than
@@ -91,7 +90,6 @@ public sealed class UsmEngine
         ArgumentNullException.ThrowIfNull(store);
         _identity = identity;
         _engineId = identity.EngineId.ToArray();
-        _boots = identity.Boots;
         _time = timeProvider ?? identity.TimeProvider;
         _salt = salt ?? new CounterSaltSource();
         _store = store;
@@ -154,7 +152,7 @@ public sealed class UsmEngine
     /// whether it is actually advancing. If it reads the same after a restart, see
     /// <see cref="SnmpEngineIdentity"/>.
     /// </summary>
-    public int EngineBoots => _boots;
+    public int EngineBoots => _identity.Boots;
 
     /// <summary>
     /// The usmStats group (RFC 3414 §5) as this engine has counted it, keyed by instance OID
@@ -188,7 +186,7 @@ public sealed class UsmEngine
     // owns the one agent and passes it to both the v1/v2c path and here — binding a second agent reference
     // into the USM engine would let the two planes diverge on a misconfiguration.
     public async Task<byte[]?> ProcessAsync(ReadOnlyMemory<byte> datagram, ISnmpAgent agent, CancellationToken cancellationToken = default)
-        => (await ReceiveAsync(datagram, agent, sendersEngines: false, cancellationToken).ConfigureAwait(false)).Answer;
+        => (await ReceiveAsync(datagram, agent, sendersEngines: false, cancellationToken: cancellationToken).ConfigureAwait(false)).Answer;
 
     /// <summary>What one inbound v3 datagram came to: the bytes to send back, if any, and why it was refused, if it was.</summary>
     /// <param name="Answer">The response, the inform's acknowledgement or the Report to send; null to send nothing.</param>
@@ -207,7 +205,7 @@ public sealed class UsmEngine
     // drops (the listener 1303 / 1500, the notification receiver 1506).
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1031:Do not catch general exception types",
         Justification = "A datagram that does not decode as a USM message is dropped with no Report by design (RFC 3414 §3.2; answering would be an oracle); the caller logs every refusal.")]
-    internal async Task<UsmOutcome> ReceiveAsync(ReadOnlyMemory<byte> datagram, ISnmpAgent agent, bool sendersEngines, CancellationToken cancellationToken = default)
+    internal async Task<UsmOutcome> ReceiveAsync(ReadOnlyMemory<byte> datagram, ISnmpAgent agent, bool sendersEngines, int transportLimit = MaxMessageSize, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(agent);
         Snapshot snapshot = EnsureCurrent(); // pick up a refreshed store snapshot (rotations); coherent user+key pair
@@ -220,7 +218,7 @@ public sealed class UsmEngine
         // A message under another engine's authority is a trap from that engine, when this engine takes them;
         // anything else under a foreign or empty engine ID is step 3's: discovery, or a stale manager.
         if (sendersEngines && request.Security.EngineId.Length > 0 && !request.Security.EngineId.Span.SequenceEqual(_engineId)
-            && request.ScopedPdu?.Pdu.Type is null or PduType.TrapV2)
+            && (request.ScopedPdu?.Pdu.Type is PduType.TrapV2 || (request.ScopedPdu is null && !request.Reportable)))
             return await TrapAsync(request, authenticated, snapshot, agent, cancellationToken).ConfigureAwait(false);
 
         // RFC 3414 §3.2, in the RFC's own step order, because each step's Report says something the next
@@ -287,13 +285,22 @@ public sealed class UsmEngine
         // the responder in the context and applied by it, behind the floor, the view and the grants; a responder
         // that is not an SnmpAgent answers the SET as it answers any other. The answer is signed with the keys the
         // request came under; the new keys are in force from the next message.
-        SnmpRequestContext context = Context(request, user, scoped) with { UsmKeyChange = set => ChangeKeys(user, snapshot, set) };
+        if (scoped.Pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
+            && !scoped.ContextEngineId.Span.SequenceEqual(_engineId)
+            && !scoped.ContextEngineId.Span.SequenceEqual(TsmCodec.LocalEngineId.Span))
+            return new(null, "unknown context engine");
+
+        SnmpRequestContext context = Context(request, user, scoped, transportLimit) with
+        {
+            LocalEngine = _identity,
+            EngineMaxSize = transportLimit,
+            UsmKeyChange = set => ChangeKeys(user, snapshot, set),
+        };
 
         // The snmpEngine group (RFC 3411 §5) is this engine's to answer where the agent has none: it is how a manager
         // discovers the context engine (RFC 5343), and every value in it is already in this engine's message headers.
         SnmpMessage? response = await agent.HandleAsync(Inner(scoped), context, cancellationToken).ConfigureAwait(false);
-        return new(response is null ? null : Answer(request, user, snapshot, scoped,
-            SnmpEngineAgent.Answered(scoped.Pdu, response.Pdu, _identity, SnmpEngineGroup.UdpMaxMessageSize)), null);
+        return new(response is null ? null : Answer(request, user, snapshot, scoped, response.Pdu), null);
     }
 
     /// <summary>
@@ -341,7 +348,7 @@ public sealed class UsmEngine
         lock (_refreshGate)
         {
             Snapshot current = _current;
-            if (!current.Credentials.TryGetValue(requester.UserName, out UsmCredentials? now))
+            if (!current.Credentials.TryGetValue(requester.UserName, out UsmCredentials? now) || !ReferenceEquals(now, held))
                 return Refused(SnmpErrorStatus.ResourceUnavailable, 0);
             var credentials = current.Credentials.ToDictionary(StringComparer.Ordinal);
             credentials[requester.UserName] = now with { AuthKey = auth ?? now.AuthKey, PrivKey = priv ?? now.PrivKey };
@@ -376,7 +383,7 @@ public sealed class UsmEngine
     /// (<see cref="SnmpRequestContext.RecommendedMaxResponseSize"/>), exactly as a community's is: a GETBULK sent under
     /// a spoofed address must not become a datagram forty times its size at someone else's.
     /// </summary>
-    private static SnmpRequestContext Context(V3Message request, UsmUser user, ScopedPdu scoped) => new()
+    private static SnmpRequestContext Context(V3Message request, UsmUser user, ScopedPdu scoped, int transportLimit = MaxMessageSize) => new()
     {
         SecurityModel = 3,
         SecurityName = user.UserName,
@@ -384,11 +391,12 @@ public sealed class UsmEngine
         // user's configuration. Steps 5, 6 and 8 and the floor have made the flags and the facts agree, so
         // the flags are the level.
         SecurityLevel = request.SecurityLevel,
+        ContextEngineId = scoped.ContextEngineId,
         ContextName = scoped.ContextName,
         MaxResponseSize = SnmpResponseBudget.Bindings(request, user, scoped, Math.Clamp(
             request.MaxSize,
             MinMessageSize,
-            request.SecurityLevel is SnmpSecurityLevel.NoAuthNoPriv ? SnmpRequestContext.RecommendedMaxResponseSize : MaxMessageSize)),
+            transportLimit == MaxMessageSize && request.SecurityLevel is SnmpSecurityLevel.NoAuthNoPriv ? SnmpRequestContext.RecommendedMaxResponseSize : transportLimit)),
     };
 
     /// <summary>
@@ -449,7 +457,7 @@ public sealed class UsmEngine
                 continue;
             }
 
-            int localTime = known.Time + (int)_time.GetElapsedTime(known.ReceivedAt, now).TotalSeconds;
+            long localTime = known.Time + (long)_time.GetElapsedTime(known.ReceivedAt, now).TotalSeconds;
             if (known.Boots == int.MaxValue
                 || security.EngineBoots < known.Boots
                 || (security.EngineBoots == known.Boots && security.EngineTime < localTime - TimeWindowSeconds))
@@ -471,6 +479,7 @@ public sealed class UsmEngine
     /// <summary>Encode a response to <paramref name="request"/> under its user, at the request's own level.</summary>
     private byte[] Answer(V3Message request, UsmUser user, Snapshot snapshot, ScopedPdu scoped, Pdu pdu)
     {
+        var clock = _identity.ReadClock();
         var reply = new V3Message
         {
             MessageId = request.MessageId,
@@ -478,8 +487,8 @@ public sealed class UsmEngine
             Security = new UsmSecurityParameters
             {
                 EngineId = _engineId,
-                EngineBoots = _boots,
-                EngineTime = EngineTime,
+                EngineBoots = clock.Boots,
+                EngineTime = clock.Time,
                 UserName = user.UserName,
             },
             // Echo the request's context (RFC 3412 §7.1 step 3: prepareResponseMsg takes contextEngineID and
@@ -562,9 +571,11 @@ public sealed class UsmEngine
     // RFC 3414 §3.2 (7): timely iff the request's boots equal ours and its time is within ±150s of ours
     // (and our boots haven't hit the 2^31-1 ceiling). Our boots/time are the authoritative clock.
     private bool IsTimely(UsmSecurityParameters security)
-        => _boots != int.MaxValue
-           && security.EngineBoots == _boots
-           && Math.Abs(EngineTime - security.EngineTime) <= TimeWindowSeconds;
+    {
+        var clock = _identity.ReadClock();
+        return clock.Boots != int.MaxValue && security.EngineBoots == clock.Boots
+            && Math.Abs(clock.Time - security.EngineTime) <= TimeWindowSeconds;
+    }
 
     // Increment one usmStats counter and return its new value — the Counter32 the Report carries.
     private SnmpValue Count(Oid stat)
@@ -586,6 +597,7 @@ public sealed class UsmEngine
             RequestId = request.ScopedPdu?.Pdu.RequestId ?? 0,
             Varbinds = new[] { new Varbind(statsOid, counted) },
         };
+        var clock = _identity.ReadClock();
         var report = new V3Message
         {
             MessageId = request.MessageId,
@@ -593,8 +605,8 @@ public sealed class UsmEngine
             Security = new UsmSecurityParameters
             {
                 EngineId = _engineId,
-                EngineBoots = _boots,
-                EngineTime = EngineTime,
+                EngineBoots = clock.Boots,
+                EngineTime = clock.Time,
                 UserName = request.Security.UserName,
             },
             ScopedPdu = new ScopedPdu { ContextEngineId = _engineId, Pdu = reportPdu },

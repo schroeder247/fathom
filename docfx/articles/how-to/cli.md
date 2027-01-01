@@ -3,7 +3,7 @@
 `fathom` is the SDK at a terminal. Its commands are named for the task and mirror the
 [PowerShell module](../powershell/index.md): `get` reads, `walk` reads everything beneath a subtree, `table`
 reads rows and columns, `set` writes, `probe` asks whether a device is up and an agent, `describe` says what the
-MIB says of an object, `ports` lists a device's ports, `watch` reads objects over and over, `compare` says what changed, `resolve` turns a name into an OID and back, `template` writes a monitoring template, and `record` and `serve` record a device and play it back.
+MIB says of an object, `watch` reads objects over and over, `compare` says what changed, `resolve` turns a name into an OID and back, `template` writes a monitoring template, `trap` sends and listens for notifications, `secret` manages secret stores, and `record` and `serve` record a device and play it back.
 `config init` and `config add` build a config; with one, `identify` works over its tree, and
 `config show` and `config validate` read it back, and `mib` compiles vendor MIB text into the types every run uses. Names work everywhere OIDs do,
 because the standard modules are compiled in.
@@ -739,7 +739,7 @@ fathom: receiving on traps at 127.0.0.1:1162 until Ctrl-C
 
 The first line is a note on stderr; the notifications are standard output. `--output jsonl` writes each one as an
 object as it arrives — `at`, `source`, `target`, `version`, `kind`, `notification`, `uptime` and `payload` — and a community
-is never written. With a config, `traps` reads the receiver its `Receivers:` declares (name it when there
+is never written. With a config, `trap listen` reads the receiver its `Receivers:` declares (name it when there
 are several): its buffer, and the v3 users its `Security:` section declares, as a host's receiver does. A v1 trap
 arrives as RFC 3584 translates it, its agent address and enterprise in the payload. A notification from the address of one
 of the config's targets starts with that target's name: `core-1 (10.0.0.1:54524) trap linkDown`.
@@ -1043,4 +1043,4 @@ fathom completion pwsh >> $PROFILE
 
 - [Quickstart: the CLI](../get-started/quickstart-cli.md)
 - [Verify a template in Zabbix](verify-in-zabbix.md)
-- [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a session host
+- [PowerShell](../powershell/index.md) — the same commands as cmdlets, with a live session config (`FathomHost`)

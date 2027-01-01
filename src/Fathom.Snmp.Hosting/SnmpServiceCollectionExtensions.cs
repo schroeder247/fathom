@@ -404,7 +404,10 @@ public static class SnmpServiceCollectionExtensions
             new CounterSaltSource(),
             provider.GetRequiredService<UsmEngineCache>(),
             provider.GetService<SnmpEngine>()?.Identity ?? provider.GetService<SnmpEngineIdentity>(),
-            provider.GetService<FathomMetrics>()));
+            provider.GetService<FathomMetrics>())
+        {
+            EnvironmentExchange = provider.GetService<ISnmpChannelFactory>() is SnmpChannelFactory channels ? channels.Substrate : null,
+        });
 
         services.AddSnmp();
         return services;

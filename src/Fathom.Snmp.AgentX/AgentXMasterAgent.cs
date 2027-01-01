@@ -51,11 +51,14 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
             return await served.HandleAsync(request, context, cancellationToken).ConfigureAwait(false);
 
         // The agent's word on whether this request is answered at all.
-        SnmpMessage probe = request with { Pdu = request.Pdu with { Varbinds = [] } };
+        SnmpMessage probe = request with { Pdu = request.Pdu with { Type = PduType.GetRequest, Varbinds = [] } };
         if (await served.HandleAsync(probe, context, cancellationToken).ConfigureAwait(false) is null) return null;
 
         if (type == PduType.GetBulkRequest && request.Version == SnmpVersion.V1)
             return Answer(request, request.Pdu with { Status = SnmpErrorStatus.GenErr, ErrorIndex = 0 });
+
+        if (type == PduType.SetRequest && context.WriteView is null && served is SnmpAgent native)
+            context = context with { WriteView = native.WritableFor(context) };
 
         var dispatch = new Dispatch(this, request, context, partition, master.NextTransaction());
         Pdu? answer = type switch
@@ -355,7 +358,7 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
             }
             for (int i = 0; i < repetitions && !full; i++)
             {
-                if (columns.All(column => column.Count <= i)) break;
+                bool terminal = columns.All(column => column.Count <= i);
                 for (int s = 0; s < columns.Length && !full; s++)
                 {
                     Varbind cell = i < columns[s].Count
@@ -363,6 +366,7 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
                         : AgentXAgentResponder.EndOfMibView(columns[s].Count > 0 ? columns[s][^1].Oid : repeated[s]);
                     full = !budget.TryAdd(cell);
                 }
+                if (terminal) break;
             }
             return request.Pdu with { ErrorStatus = 0, ErrorIndex = 0, Varbinds = [.. budget.ToVarbinds()] };
         }
@@ -398,42 +402,49 @@ internal sealed class AgentXMasterAgent(ISnmpAgent served, SnmpAgentXMaster mast
             if (echoed.Overflowed) return request.Pdu with { Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] };
 
             await owner.Master.Sets.WaitAsync(cancellationToken).ConfigureAwait(false);
+            bool undo = false;
+            bool finished = false;
             try
             {
                 AgentXAnswer?[] tested = await Task.WhenAll(parts.Select(part => part.Responder.TestSetAsync(Request(part.Timeout), part.Writes, cancellationToken).AsTask())).ConfigureAwait(false);
                 bool declined = tested.Any(result => result is null);
                 Pdu? refused = declined ? null : Failure(parts, tested, (part, failed) => part.Position(failed.Index));
-                if (declined || refused is not null)
-                {
-                    // Nothing is committed: every part that tested is released, and a part that made its write at
-                    // TestSet takes it back (AgentXAgentResponder).
-                    await CleanupAsync(parts).ConfigureAwait(false);
-                    return refused;
-                }
+                if (declined || refused is not null) return refused;
 
-                AgentXAnswer?[] committed = [.. await Task.WhenAll(parts.Select(part => part.Responder.CommitSetAsync(Request(part.Timeout), cancellationToken).AsTask())).ConfigureAwait(false)];
+                // Once commit starts, complete the protocol even if the caller leaves.
+                cancellationToken.ThrowIfCancellationRequested();
+                undo = true;
+                AgentXAnswer?[] committed = [.. await Task.WhenAll(parts.Select(part => part.Responder.CommitSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false)];
                 if (Failure(parts, committed, (part, failed) => part.Position(failed.Index)) is { } commitFailed)
                 {
+                    finished = true;  // UndoSet is terminal, with no subsequent CleanupSet.
                     AgentXAnswer?[] undone = [.. await Task.WhenAll(parts.Select(part => part.Responder.UndoSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false)];
-                    if (Array.Exists(undone, result => result is { Status: SnmpErrorStatus.UndoFailed }))
+                    // RFC 2741 §7.2.5.5 covers every session sent CommitSet, including the
+                    // one reporting failure. Any incomplete undo leaves the whole SET uncertain.
+                    if (Array.Exists(undone, result => result is not { Succeeded: true }))
                     {
                         owner.Master.Logger.UndoFailed(nameof(SnmpErrorStatus.UndoFailed));
                         return request.Pdu with { Status = SnmpErrorStatus.UndoFailed, ErrorIndex = 0 };
                     }
-                    if (Failure(parts, undone, (part, failed) => part.Position(failed.Index)) is { } undoFailed)
-                    {
-                        owner.Master.Logger.UndoFailed(undoFailed.Status.ToString());
-                        return undoFailed;
-                    }
                     return commitFailed;
                 }
 
-                await CleanupAsync(parts).ConfigureAwait(false);
+                undo = false;
                 return request.Pdu with { ErrorStatus = 0, ErrorIndex = 0 };
             }
             finally
             {
-                owner.Master.Sets.Release();
+                try
+                {
+                    if (!finished)
+                    {
+                        if (undo)
+                            await Task.WhenAll(parts.Select(part => part.Responder.UndoSetAsync(Request(part.Timeout), CancellationToken.None).AsTask())).ConfigureAwait(false);
+                        else
+                            await CleanupAsync(parts).ConfigureAwait(false);
+                    }
+                }
+                finally { owner.Master.Sets.Release(); }
             }
         }
 

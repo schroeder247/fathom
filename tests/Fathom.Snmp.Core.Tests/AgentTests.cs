@@ -664,6 +664,29 @@ public class ServeTests
         Assert.Equal("core-1", (await channel.GetVariablesAsync([Mib.Reference("sysName.0")], Mib)).Get<string>("sysName.0"));
     }
 
+    [Trait("Regression", "Standards")]
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task A_rejected_udp_set_reports_the_failing_binding_and_preserves_both_values()
+    {
+        Oid serial = Oid.Parse("1.3.6.1.6.3.1.1.6.1.0");
+        SnmpVariableSet values = SnmpVariableSet.From(
+            [new Varbind(Renamed.Oid, SnmpValue.OctetString("before")), new Varbind(serial, SnmpValue.Integer(5))], Mib);
+        await using ISnmpListener served = values.Serve(community: "public", writeCommunity: "private");
+        await using var exchange = new UdpSnmpExchange();
+        await using SnmpChannel writer = Channel(served, exchange, "private");
+        await using SnmpChannel reader = Channel(served, exchange, "public");
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        SnmpErrorException refused = await Assert.ThrowsAsync<SnmpErrorException>(async () =>
+            await writer.SetAsync([Renamed, new Varbind(serial, SnmpValue.Integer(4))], stop).ToListAsync(stop));
+
+        Assert.Equal((SnmpErrorStatus.InconsistentValue, 2), (refused.ErrorStatus, refused.ErrorIndex));
+        SnmpVariableSet read = await reader.GetVariablesAsync([Renamed.Oid, serial], Mib, stop);
+        Assert.Equal("before", read[Renamed.Oid].As<string>());
+        Assert.Equal(5, read[serial].As<int>());
+    }
+
     /// <summary>And a served set that names a write community accepts a write carrying it.</summary>
     [Fact]
     public async Task A_served_set_accepts_a_write_with_its_write_community()

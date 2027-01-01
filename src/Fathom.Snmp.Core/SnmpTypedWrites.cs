@@ -7,7 +7,7 @@ namespace Fathom;
 /// <summary>
 /// <b>Writing an object whose type the build already knows</b>, the inverse of <see cref="SnmpTypedReads"/>:
 /// <c>string name = await channel.SetAsync(SnmpV2Mib.SysName, "edge-9");</c> is one SET, awaited, typed by the
-/// handle, answered with what the agent now holds.
+/// handle, answered with the value in the SET response.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -24,7 +24,7 @@ namespace Fathom;
 /// </remarks>
 public static class SnmpTypedWrites
 {
-    /// <summary>Write a scalar, and answer what the agent now holds.</summary>
+    /// <summary>Write a scalar, and answer the value in the SET response.</summary>
     /// <typeparam name="T">The scalar's type.</typeparam>
     /// <param name="device">What to write: a channel, a module client, a target, a branch.</param>
     /// <param name="scalar">The scalar.</param>
@@ -37,7 +37,7 @@ public static class SnmpTypedWrites
         return WriteAsync(device, $"{scalar.Name}.0", scalar.Instance.ToOid(), scalar.Syntax, value, cancellationToken);
     }
 
-    /// <summary>Write one cell of a table, and answer what the agent now holds.</summary>
+    /// <summary>Write one cell of a table, and answer the value in the SET response.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="device">What to write: a channel, a module client, a target, a branch.</param>
@@ -53,7 +53,7 @@ public static class SnmpTypedWrites
         return WriteAsync(device, $"{column.Name}.{index}", column.Instance(index).ToOid(), column.Syntax, value, cancellationToken);
     }
 
-    /// <summary>Write one cell of a table, its row named by its typed key, and answer what the agent now holds.</summary>
+    /// <summary>Write one cell of a table, its row named by its typed key, and answer the value in the SET response.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="device">What to write: a channel, a module client, a target, a branch.</param>

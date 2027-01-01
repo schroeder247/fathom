@@ -176,7 +176,8 @@ From here: the [C# quickstart](articles/get-started/quickstart.md) goes on to ta
 
 | You want to | Go to |
 | --- | --- |
-| Learn it step by step | [Tutorial: build a monitored environment](articles/tutorial/index.md) · [PowerShell, step by step](articles/powershell/index.md) |
+| Learn it step by step (top down: config & host) | [Tutorial: build a monitored environment](articles/tutorial/index.md) · [PowerShell, step by step](articles/powershell/index.md) |
+| Learn it step by step (bottom up: engine & channels) | [Tutorial: build with the parts](articles/parts/index.md) · [The layers](articles/concepts/layers.md) |
 | Understand the ideas | [Overview](articles/overview.md) · [Concepts: the model](articles/concepts/model.md) |
 | Do one task | [How-to guides](articles/how-to/compose-a-request.md) · [Cookbook](articles/cookbook.md) |
 | Run it as a service | [Deploy](articles/how-to/deploy.md) · [Monitor](articles/how-to/monitor-fathom.md) · [Harden](articles/how-to/harden-a-deployment.md) · [Troubleshoot](articles/how-to/troubleshoot.md) |

@@ -1,22 +1,25 @@
 # Network requirements
 
-What Fathom sends and listens for, so a firewall rule can be written before the first poll. Every port below is a
-default that the config can change.
+What Fathom sends and listens for, so a firewall rule can be written before the first poll. The table lists conventional
+ports. Select the transport and set the corresponding endpoint explicitly when composing a channel or listener.
 
 ## What Fathom opens
 
 | Direction | Protocol and port | When | Configured by |
 | --- | --- | --- | --- |
-| out, to each device | UDP 161 | always: every read, walk, table and write | the target's `Address` (`host:port`) |
+| out, to each device | UDP 161 | commands using the default UDP exchange | the target's `Address` (`host:port`) |
+| in or out | TCP 161 | SNMP over TCP (RFC 3430): `TcpSnmpExchange` or `TcpSnmpListener` | the target's address; the listener's bind address |
 | in, from devices | UDP 162 | only if a receiver is declared, for traps and informs | `Receivers:<name>:Bind` |
 | out, to a notification target | UDP 162 | only if this process sends traps or informs | the notification target's address |
 | in, from managers | UDP 161 | only if this process serves an agent | `Agents:<name>:Bind` |
-| out, to each device | TCP 10161 (TLS) | only for targets reached over SNMP-over-TLS (RFC 6353) | the target's address; `SnmpTls.AgentPort` |
+| in or out | TCP 10161 (TLS) | SNMP-over-TLS (RFC 6353): `TlsSnmpExchange` or `TlsSnmpListener` | the target's or listener's address; `SnmpTls.AgentPort` |
 | in or out | TCP 10162 (TLS) | notifications over TLS | `SnmpTls.NotificationPort` |
+| in or out | UDP 10161 (DTLS) | SNMP-over-DTLS 1.2 (RFC 6353 §5, `Fathom.Snmp.Dtls`): `DtlsSnmpExchange` or `DtlsSnmpListener` | the target's or listener's address; `SnmpTls.AgentPort` |
+| in or out | UDP 10162 (DTLS) | notifications over DTLS 1.2 (`Fathom.Snmp.Dtls`) | `SnmpTls.NotificationPort` |
 | local | Unix socket `/var/agentx/master`, or TCP 705 on loopback | only for AgentX | the master's `Listen`, the subagent's `Master` |
 | in | the host's HTTP port | only if the host maps `MapFathom()` | ASP.NET Core |
 
-Replies to a poll come back to the UDP source port the request left from, which the operating system picks. A stateful
+Replies to a UDP poll come back to the source port the request left from, which the operating system picks. A stateful
 firewall allows them as the return of an outbound flow; a stateless one needs the ephemeral range open inbound from
 the devices.
 

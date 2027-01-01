@@ -1,0 +1,15 @@
+<!--
+This Source Code Form is subject to the terms of the Mozilla Public
+License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+-->
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>$(FathomLts)</TargetFramework>
+    <TargetFrameworks />
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <!-- Roslyn's FA1001 tests request this reference pack when the tests run. -->
+  <ItemGroup>
+    <PackageDownload Include="Microsoft.NETCore.App.Ref" Version="[8.0.0]" />
+  </ItemGroup>
+</Project>

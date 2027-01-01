@@ -10,18 +10,29 @@ schema: 2.0.0
 
 ## SYNOPSIS
 
-Write one object, typed by its MIB syntax, with -WhatIf and -Confirm.
+Write one object by its MIB syntax or a batch of typed bindings with -WhatIf and -Confirm.
 
 ## SYNTAX
+
+### Device (Default)
 
 ```
 Set-SnmpValue [-Target] <Object> [-Object] <String> [-Value] <String> [-Type <SmiType>] [-Community <String>]
  [-Timeout <TimeSpan>] [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 ```
 
+### Batch
+
+```
+Set-SnmpValue [-Target] <Object> -Bindings <IDictionary> [-Community <String>] [-Timeout <TimeSpan>]
+ [-Retries <Int32>] [-Version <SnmpVersion>] [-User <String>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
+```
+
 ## DESCRIPTION
 
-Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with, which is the value as it now stands. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An OCTET STRING whose convention renders it takes the text in that form: a MAC as `00:1A:2B:3C:4D:5E`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`. An object no loaded MIB defines has no syntax to type the value by, so -Type says what it is (`-Type Integer`), as snmpset's type letter does; without it, such a write is refused before anything is sent.
+Use -Bindings for one atomic SET per target, for example a serial and a change or a row and its required columns. Each pipeline record is independent. The response echoes the submitted bindings. A TestAndIncr response can contain 5 while the device has advanced to 6. Use Get-SnmpValue for a later observation.
+
+Set-SnmpValue sends one SetRequest for the object -Object names, carrying -Value converted to the base type of the object's MIB syntax — an INTEGER for `ifAdminStatus.1`, an OCTET STRING for `sysLocation`, a Counter32, Gauge32, TimeTicks, IpAddress or OBJECT IDENTIFIER from its text — and emits the sample the agent answered with. An enumerated INTEGER takes its label (`down`) or its number (`2`), an OBJECT IDENTIFIER a name the MIB resolves (`hrStorageRam`) or its dotted form, and an empty string clears a DisplayString: text the object cannot take is refused before anything is sent — for an enumeration, naming the labels it can — and that ends the command. An OCTET STRING whose convention renders it takes the text in that form: a MAC as `00:1A:2B:3C:4D:5E`, a DateAndTime as `2026-9-14,13:30:0.0,+2:0`. An object no loaded MIB defines has no syntax to type the value by, so -Type says what it is (`-Type Integer`), as snmpset's type letter does; without it, such a write is refused before anything is sent.
 
 A write changes a production device, so it asks first, even when `$ConfirmPreference` has not been lowered: the cmdlet's impact is High. -WhatIf describes the write instead of doing it; -Confirm:$false does it without asking. Targets piped in are written one after another, each asked about in turn.
 
@@ -58,7 +69,7 @@ Target             Object                       Value
 core-1             sysLocation.0                dc-a, rack 6
 ```
 
-The write itself: the sample is the agent's answer, the value as it now stands on core-1.
+The write itself: the sample is the agent's SET response on core-1.
 
 ### EXAMPLE 3
 
@@ -173,12 +184,27 @@ Accept pipeline input: True (ByPropertyName, ByValue)
 Accept wildcard characters: True
 ```
 
+### -Bindings
+A dictionary of object names and values sent in a single SET. Each object needs a definition in the loaded MIB. Use an ordered dictionary to choose binding order, for example `-Bindings ([ordered]@{sysName = 'edge-2'; sysLocation = 'rack 4'})`.
+
+```yaml
+Type: IDictionary
+Parameter Sets: Batch
+Aliases:
+
+Required: True
+Position: Named
+Default value: None
+Accept pipeline input: False
+Accept wildcard characters: False
+```
+
 ### -Object
 What to write: a scalar's name, which writes its one instance (`sysLocation` writes `sysLocation.0`, and a confirmation names that); a column's instance (`ifAdminStatus.1`); or a dotted OID. Tab-completes from the config's MIB.
 
 ```yaml
 Type: String
-Parameter Sets: (All)
+Parameter Sets: Device
 Aliases: Oid
 
 Required: True
@@ -193,7 +219,7 @@ The value to write, as text, read the way the object's MIB reads it: an enumerat
 
 ```yaml
 Type: String
-Parameter Sets: (All)
+Parameter Sets: Device
 Aliases:
 
 Required: True
@@ -208,7 +234,7 @@ What the value is, for an object no loaded MIB defines: `Integer`, `Gauge32` (Un
 
 ```yaml
 Type: SmiType
-Parameter Sets: (All)
+Parameter Sets: Device
 Aliases:
 Accepted values: Integer, Gauge32, Counter32, Counter64, TimeTicks, OctetString, IpAddress, ObjectIdentifier
 
@@ -344,7 +370,7 @@ A row from Import-Csv, ConvertFrom-Json or `[pscustomobject]`; its Community, Ti
 ## OUTPUTS
 
 ### Fathom.SnmpVariableSample
-The value as the agent now holds it.
+The binding in the SET response.
 
 ## RELATED LINKS
 

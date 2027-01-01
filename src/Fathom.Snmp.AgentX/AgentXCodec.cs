@@ -98,6 +98,7 @@ internal static class AgentXCodec
             AgentXPduType.Response => Response(header, ref read),
             _ => throw new InvalidDataException($"PDU type {(byte)header.Type}, which RFC 2741 §6.1 does not define"),
         };
+        if (!read.End || payload.Length % 4 != 0) throw new InvalidDataException("unexpected or unaligned AgentX payload");
         return pdu with { Context = context };
     }
 
@@ -128,6 +129,7 @@ internal static class AgentXCodec
     private static AgentXClose Close(AgentXHeader header, ref AgentXReader read)
     {
         var reason = (AgentXCloseReason)read.Byte("c.reason");
+        if ((byte)reason is < 1 or > 6) throw new InvalidDataException("unknown close reason");
         read.Skip(3, "the Close's reserved octets");
         return new AgentXClose(header, reason);
     }
@@ -164,7 +166,8 @@ internal static class AgentXCodec
         while (!read.End)
         {
             Oid start = read.Oid(out bool include, "a SearchRange's start");
-            Oid end = read.Oid(out _, "a SearchRange's end");
+            Oid end = read.Oid(out bool includeEnd, "a SearchRange's end");
+            if (includeEnd) throw new InvalidDataException("a SearchRange end is exclusive");
             ranges.Add(new AgentXSearchRange(start, include, end));
         }
         return ranges;
@@ -312,9 +315,9 @@ internal ref struct AgentXReader(ReadOnlySpan<byte> payload, bool bigEndian)
     {
         byte count = Byte(what);
         byte prefix = Byte(what);
-        include = Byte(what) != 0;
+        include = Byte(what) switch { 0 => false, 1 => true, _ => throw new InvalidDataException("invalid include flag") };
         Skip(1, what);
-        if (count > AgentXCodec.MaxSubidentifiers)
+        if (count + (prefix == 0 ? 0 : 5) > AgentXCodec.MaxSubidentifiers)
             throw new InvalidDataException($"{what} has {count} sub-identifiers, where RFC 2741 §5.1 allows {AgentXCodec.MaxSubidentifiers}");
 
         int head = prefix == 0 ? 0 : 5;
@@ -415,7 +418,7 @@ internal sealed class AgentXWriter(bool bigEndian)
         ReadOnlySpan<uint> arcs = oid.Arcs;
         bool compressed = arcs.Length >= 5 && arcs[..4].SequenceEqual([1u, 3u, 6u, 1u]) && arcs[4] is > 0 and <= byte.MaxValue;
         ReadOnlySpan<uint> encoded = compressed ? arcs[5..] : arcs;
-        if (encoded.Length > AgentXCodec.MaxSubidentifiers)
+        if (arcs.Length > AgentXCodec.MaxSubidentifiers)
             throw new ArgumentException($"{oid} is longer than the {AgentXCodec.MaxSubidentifiers} sub-identifiers an AgentX OID carries (RFC 2741 §5.1)", nameof(oid));
 
         Byte((byte)encoded.Length);

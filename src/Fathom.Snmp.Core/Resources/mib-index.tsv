@@ -7032,8 +7032,9 @@ snmpCommunityMIBConformance	1.3.6.1.6.3.18.2	SNMP-COMMUNITY-MIB	node
 snmpCommunityMIBCompliances	1.3.6.1.6.3.18.2.1	SNMP-COMMUNITY-MIB	node										
 snmpCommunityMIBCompliance	1.3.6.1.6.3.18.2.1.1	SNMP-COMMUNITY-MIB	compliance									snmpCommunityTableGroup			[{"object":"snmpCommunityName","access":"ReadOnly"},{"object":"snmpCommunitySecurityName","access":"ReadOnly"},{"object":"snmpCommunityContextEngineID","access":"ReadOnly"},{"object":"snmpCommunityContextName","access":"ReadOnly"},{"object":"snmpCommunityTransportTag","access":"ReadOnly"},{"object":"snmpCommunityStorageType","access":"ReadOnly"},{"object":"snmpCommunityStatus","access":"ReadOnly"}]
 snmpProxyTrapForwardCompliance	1.3.6.1.6.3.18.2.1.2	SNMP-COMMUNITY-MIB	compliance									snmpProxyTrapForwardGroup	
+snmpCommunityMIBFullCompliance	1.3.6.1.6.3.18.2.1.3	SNMP-COMMUNITY-MIB	compliance									snmpCommunityTableGroup	
 snmpCommunityMIBGroups	1.3.6.1.6.3.18.2.2	SNMP-COMMUNITY-MIB	node										
-snmpCommunityGroup	1.3.6.1.6.3.18.2.2.1	SNMP-COMMUNITY-MIB	group										
+snmpCommunityTableGroup	1.3.6.1.6.3.18.2.2.1	SNMP-COMMUNITY-MIB	group									snmpCommunityName,snmpCommunitySecurityName,snmpCommunityContextEngineID,snmpCommunityContextName,snmpCommunityTransportTag,snmpCommunityStorageType,snmpCommunityStatus,snmpTargetAddrTMask,snmpTargetAddrMMS	
 snmpProxyTrapForwardGroup	1.3.6.1.6.3.18.2.2.3	SNMP-COMMUNITY-MIB	group									snmpTrapAddress,snmpTrapCommunity	
 snmpv2tm	1.3.6.1.6.3.19	SNMPv2-TM	identity										
 snmpUsmAesMIB	1.3.6.1.6.3.20	SNMP-USM-AES-MIB	identity										

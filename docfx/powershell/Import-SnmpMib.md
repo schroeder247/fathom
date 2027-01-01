@@ -14,9 +14,13 @@ Add MIB modules to the config from a file or a directory, so their names resolve
 
 ## SYNTAX
 
+### Path (Default)
 ```
 Import-SnmpMib [-Path] <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
+```
 
+### LiteralPath
+```
 Import-SnmpMib -LiteralPath <String[]> [-PassThru] [-Scope <MibAssemblyScope>] [-WhatIf] [-Confirm] [-Config <FathomHost>] [<CommonParameters>]
 ```
 

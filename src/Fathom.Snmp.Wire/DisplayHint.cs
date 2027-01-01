@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 
 namespace Fathom.Snmp;
@@ -25,7 +26,7 @@ public static class DisplayHint
     /// <summary>Render an INTEGER per an integer DISPLAY-HINT (<c>d</c>, <c>d-N</c>, <c>x</c>, <c>o</c>, <c>b</c>).</summary>
     public static string FormatInteger(string? hint, long value)
     {
-        if (string.IsNullOrEmpty(hint)) return value.ToString(CultureInfo.InvariantCulture);
+        if (string.IsNullOrEmpty(hint) || !IsIntegerHint(hint)) return value.ToString(CultureInfo.InvariantCulture);
         switch (hint[0])
         {
             // A negative value is its sign and magnitude, as net-snmp shows it: in two's complement, -1 under `x` was
@@ -74,6 +75,7 @@ public static class DisplayHint
         while (pos < bytes.Length)
         {
             OctetSpec spec = specs[index];
+            if (spec.Count == 0 && !spec.Repeated && index == specs.Count - 1) break;
             if (previous is { Separator: not '\0' } left) sb.Append(left.Separator);
             if (spec.Repeated)
             {
@@ -88,8 +90,7 @@ public static class DisplayHint
                     pos += length;
                 }
 
-                if (spec.Terminator is not '\0') sb.Append(spec.Terminator);
-                previous = spec with { Separator = '\0' };                          // the terminator stood between
+                previous = spec.Terminator == '\0' ? spec : spec with { Separator = spec.Terminator };
             }
             else
             {
@@ -112,10 +113,10 @@ public static class DisplayHint
                 sb.Append(Convert.ToHexString(group));   // uppercase, two chars per byte — identical to the old per-byte loop
                 break;
             case 'd':
-                sb.Append(DecodeUnsigned(group).ToString(CultureInfo.InvariantCulture));
+                sb.Append(new BigInteger(group, isUnsigned: true, isBigEndian: true).ToString(CultureInfo.InvariantCulture));
                 break;
             case 'o':
-                sb.Append(Convert.ToString((long)DecodeUnsigned(group), 8));
+                AppendOctal(sb, group);
                 break;
             case 'a':
                 sb.Append(Utf8Text(group));
@@ -150,15 +151,13 @@ public static class DisplayHint
             if (repeated) i++;                                                    // the value's next octet repeats this spec
             int start = i;
             while (i < hint.Length && char.IsDigit(hint[i])) i++;
-            int count = 1;
-            if (i > start && (!int.TryParse(hint[start..i], CultureInfo.InvariantCulture, out count) || count <= 0))
-                return NoHint(specs);   // RFC 2579 §3.1: the repeat count is a decimal number GREATER THAN ZERO
-            if (i >= hint.Length) break;
+            if (i == start || i == hint.Length || !ushort.TryParse(hint.AsSpan(start, i - start), NumberStyles.None, CultureInfo.InvariantCulture, out ushort count))
+                return NoHint(specs);
             char format = hint[i++];
             if (format is not ('d' or 'x' or 'o' or 'a' or 't')) return NoHint(specs);   // RFC 2579 names five display formats; any other letter is not a hint
             char separator = '\0', terminator = '\0';
-            if (i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') separator = hint[i++];
-            if (repeated && i < hint.Length && !char.IsLetterOrDigit(hint[i]) && hint[i] != '*') terminator = hint[i++];
+            if (i < hint.Length && !char.IsAsciiDigit(hint[i]) && hint[i] != '*') separator = hint[i++];
+            if (repeated && i < hint.Length && !char.IsAsciiDigit(hint[i]) && hint[i] != '*') terminator = hint[i++];
             specs.Add(new OctetSpec(count, format, separator, repeated, terminator));
         }
         return specs;
@@ -188,29 +187,54 @@ public static class DisplayHint
             OctetSpec spec = specs[index];
             // The group runs to its separator; with none, a text group is as many characters as it has octets and a
             // number is the run of digits its format takes.
-            int end = spec.Separator is not '\0' && text.AsSpan(at).IndexOf(spec.Separator) is int found and >= 0
-                ? at + found
-                : spec.Format is 'a' or 't' ? Math.Min(text.Length, at + spec.Count) : Digits(text, at, spec.Format);
-            ReadOnlySpan<char> group = text.AsSpan(at, end - at);
+            if (spec.Count == 0 && index == specs.Count - 1) throw new FormatException($"Zero-width final group in '{hint}'");
+            int repeatAt = octets.Count;
+            if (spec.Repeated) octets.Add(0);
+            while (at < text.Length)
+            {
+                if (spec.Terminator != '\0' && text[at] == spec.Terminator) { at++; break; }
+                if (spec.Repeated)
+                {
+                    if (octets[repeatAt] == byte.MaxValue) throw new FormatException($"Too many groups for '{hint}'");
+                    octets[repeatAt]++;
+                }
 
-            if (spec.Format is 'a' or 't')
-            {
-                octets.AddRange(SnmpText.Value.GetBytes(group.ToString()));
-            }
-            else
-            {
-                int radix = spec.Format switch { 'x' => 16, 'o' => 8, _ => 10 };
-                if (group.IsEmpty || !TryNumber(group, radix, out ulong number) || (spec.Count < 8 && number >> (spec.Count * 8) != 0))
-                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{group}' is not {spec.Count} octet(s) written {Written(spec.Format)}");
-                for (int shift = (spec.Count - 1) * 8; shift >= 0; shift -= 8) octets.Add((byte)(number >> shift));
-            }
-
-            at = end;
-            if (at < text.Length && spec.Separator is not '\0')
-            {
-                if (text[at] != spec.Separator)
-                    throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{spec.Separator}' was expected after '{group}'");
-                at++;
+                int end = at;
+                if (spec.Format is 'a' or 't')
+                {
+                    int remaining = spec.Count;
+                    while (end < text.Length && remaining > 0 && text[end] != spec.Separator && text[end] != spec.Terminator)
+                    {
+                        if (!Rune.TryGetRuneAt(text, end, out Rune rune) || rune.Utf8SequenceLength > remaining)
+                            throw new FormatException($"Character exceeds the octet width of '{hint}'");
+                        remaining -= rune.Utf8SequenceLength;
+                        end += rune.Utf16SequenceLength;
+                    }
+                    octets.AddRange(SnmpText.Value.GetBytes(text[at..end]));
+                }
+                else if (spec.Count > 0)
+                {
+                    end = Digits(text, at, spec.Format);
+                    if (spec.Format == 'x' && spec.Separator == '\0') end = Math.Min(end, at + 2 * spec.Count);
+                    ReadOnlySpan<char> group = text.AsSpan(at, end - at);
+                    int radix = spec.Format switch { 'x' => 16, 'o' => 8, _ => 10 };
+                    if (group.IsEmpty || !TryNumber(group, radix, spec.Count, out BigInteger number))
+                        throw new FormatException($"'{text}' is not in the form of the DISPLAY-HINT '{hint}': '{group}' is not {spec.Count} octet(s) written {Written(spec.Format)}");
+                    byte[] bytes = number.ToByteArray(isUnsigned: true, isBigEndian: true);
+                    for (int pad = bytes.Length; pad < spec.Count; pad++) octets.Add(0);
+                    octets.AddRange(bytes);
+                }
+                if (octets.Count > ushort.MaxValue) throw new FormatException("OCTET STRING exceeds 65535 octets");
+                if (end == at && spec.Count > 0) throw new FormatException($"Missing group in '{hint}'");
+                at = end;
+                if (at == text.Length) break;
+                if (spec.Terminator != '\0' && text[at] == spec.Terminator) { at++; break; }
+                if (spec.Separator != '\0')
+                {
+                    if (text[at] != spec.Separator) throw new FormatException($"Expected '{spec.Separator}' for '{hint}'");
+                    at++;
+                }
+                if (!spec.Repeated || spec.Count == 0) break;
             }
 
             index = index + 1 < specs.Count ? index + 1 : specs.Count - 1;
@@ -225,14 +249,15 @@ public static class DisplayHint
             return end;
         }
 
-        static bool TryNumber(ReadOnlySpan<char> digits, int radix, out ulong number)
+        static bool TryNumber(ReadOnlySpan<char> digits, int radix, int width, out BigInteger number)
         {
             number = 0;
             foreach (char digit in digits)
             {
                 int value = digit switch { >= '0' and <= '9' => digit - '0', >= 'a' and <= 'f' => digit - 'a' + 10, >= 'A' and <= 'F' => digit - 'A' + 10, _ => radix };
-                if (value >= radix || number > (ulong.MaxValue - (ulong)value) / (ulong)radix) return false;
-                number = (number * (ulong)radix) + (ulong)value;
+                if (value >= radix) return false;
+                number = (number * radix) + value;
+                if (number.GetByteCount(isUnsigned: true) > width) return false;
             }
 
             return true;
@@ -255,11 +280,23 @@ public static class DisplayHint
         return specs;
     }
 
-    private static ulong DecodeUnsigned(ReadOnlySpan<byte> bytes)
+    private static void AppendOctal(StringBuilder output, ReadOnlySpan<byte> bytes)
     {
-        ulong value = 0;
-        foreach (byte b in bytes) value = (value << 8) | b;
-        return value;
+        int width = (bytes.Length * 8) % 3;
+        if (width == 0) width = 3;
+        int pending = 0, digit = 0, start = output.Length;
+        foreach (byte value in bytes)
+        {
+            for (int shift = 7; shift >= 0; shift--)
+            {
+                digit = (digit << 1) | ((value >> shift) & 1);
+                if (++pending != width) continue;
+                if (digit != 0 || output.Length > start) output.Append((char)('0' + digit));
+                pending = digit = 0;
+                width = 3;
+            }
+        }
+        if (output.Length == start) output.Append('0');
     }
 
     // RFC 2579's "a" format says the octets are ASCII. SnmpText.Value is UTF-8, a superset, so conforming

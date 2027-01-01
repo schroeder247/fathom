@@ -44,7 +44,9 @@ SnmpVariableSet walked = await core.GetSubtreeAsync("system");
 string module = new PrometheusTemplateExporter("acme").Export(walked, mib);
 ```
 
-The output is a `modules:` document for `snmp_exporter`'s generator, with `lookups` for the tables' indexes.
+The output is a `modules:` document for `snmp_exporter`'s generator, with `lookups` for the tables' indexes. Because
+Prometheus decides its own scrape schedule, `PrometheusTemplateExporter` exports what to walk and how to label indexes
+(without a polling interval), whereas Zabbix templates carry the plan's `30s` delay.
 
 ## Verified against a real Zabbix
 

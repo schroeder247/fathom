@@ -81,6 +81,8 @@ public sealed class MibConformanceTests
         Assert.Equal(MibNodeKind.ModuleCompliance, compliance.Kind);
         Assert.Equal("acmeGeneralGroup,acmeTrapGroup,acmeOtherGroup", compliance.MandatoryGroups);
         Assert.Equal("acmeFastGroup,acmeSlowGroup", compliance.ConditionalGroups);
+        SnmpMib mib = SnmpMib.Default.With(SmiImporter.Import([("ACME-IF-MIB.mib", Module)], SnmpMib.Default));
+        Assert.Equal(["acmeFastGroup", "acmeSlowGroup"], mib["acmeCompliance"].ConditionalGroups);
         Assert.Null(compliance.Members);
     }
 
@@ -220,7 +222,7 @@ public sealed class MibConformanceTests
     }
 
     /// <summary>
-    /// Every member a corpus group names is a node the corpus has, but in the three modules whose shipped revision is
+    /// Every member a corpus group names is a node the corpus has, but in the two modules whose shipped revision is
     /// older than their text: there a group names objects a later revision added, and the generated interface leaves
     /// them out. A new module with a member that resolves nowhere is a typo or a missing module.
     /// </summary>
@@ -235,7 +237,7 @@ public sealed class MibConformanceTests
             .Distinct()
             .Order(StringComparer.Ordinal)];
 
-        Assert.Equal(["CAPWAP-BASE-MIB", "DISMAN-EVENT-MIB", "SNMP-COMMUNITY-MIB"], modules);
+        Assert.Equal(["CAPWAP-BASE-MIB", "DISMAN-EVENT-MIB"], modules);
     }
 
     private static void Fill(string source)
@@ -432,4 +434,37 @@ public sealed class MibConformanceTests
         => SnmpIdentification.Identity(
             new SnmpV2Mib.SystemGroup { SysObjectID = Oid.Parse("1.3.6.1.4.1.8072.3.2.10"), SysDescr = "core-1" },
             [new SnmpV2Mib.SysOREntry { Index = Oid.Parse("1"), SysORID = claimed, SysORDescr = "claimed" }]);
+
+    [Fact]
+    public void Community_compliance_and_snmp_counters_have_distinct_groups()
+    {
+        SnmpMib mib = SnmpMib.Default;
+        Assert.Contains("snmpCommunitySecurityName", mib["snmpCommunityTableGroup"].Members);
+        Assert.Contains("snmpInBadCommunityNames", mib["snmpCommunityGroup"].Members);
+        Assert.Equal("snmpCommunityTableGroup", Assert.Single(mib["snmpCommunityMIBFullCompliance"].Members));
+        Assert.Empty(mib["snmpCommunityMIBFullCompliance"].Refinements);
+    }
+
+    [Fact]
+    public void Imported_names_bind_to_the_named_module_and_keep_quoted_defaults()
+    {
+        const string first = "FIRST-MIB DEFINITIONS ::= BEGIN shared OBJECT IDENTIFIER ::= { enterprises 8001 } END";
+        const string second = "SECOND-MIB DEFINITIONS ::= BEGIN shared OBJECT IDENTIFIER ::= { enterprises 8002 } END";
+        const string use = """
+            USER-MIB DEFINITIONS ::= BEGIN
+            IMPORTS OBJECT-TYPE FROM SNMPv2-SMI shared FROM SECOND-MIB;
+            example OBJECT-TYPE
+                SYNTAX OCTET STRING
+                MAX-ACCESS read-write
+                STATUS current
+                DESCRIPTION "Ignore DEFVAL { 42 } in the description"
+                DEFVAL { "a}b" }
+                ::= { shared 9 }
+            END
+            """;
+        var result = SmiImporter.Import([("first", first), ("second", second), ("user", use)], SnmpMib.Default);
+        MibNode node = Assert.Single(result.Nodes, item => item.Name == "example");
+        Assert.Equal(Oid.Parse("1.3.6.1.4.1.8002.9"), node.Oid);
+        Assert.Equal("\"a}b\"", node.DefaultValue);
+    }
 }

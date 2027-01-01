@@ -147,4 +147,25 @@ public sealed class SnmpEngineIdentityTests
         Assert.Equal(90, identity.Time);
         Assert.Equal(90, (identity with { Boots = identity.Boots }).Time);
     }
+
+    [Fact]
+    public void Time_rollover_advances_the_shared_engine_clock_and_persists_before_restarting()
+    {
+        string path = StateFile();
+        try
+        {
+            var clock = new FakeTimeProvider();
+            var engine = SnmpEngineIdentity.FromFile(path, 99999, clock);
+            int hash = engine.GetHashCode();
+            clock.Advance(TimeSpan.FromSeconds(int.MaxValue - 1));
+            Assert.Equal((1, int.MaxValue - 1), engine.ReadClock());
+            clock.Advance(TimeSpan.FromSeconds(1));
+            Assert.Equal((2, 0), engine.ReadClock());
+            Assert.Equal(hash, engine.GetHashCode());
+            clock.Advance(TimeSpan.FromSeconds(31));
+            Assert.Equal((2, 31), engine.ReadClock());
+            Assert.Equal(3, SnmpEngineIdentity.FromFile(path, 99999, clock).Boots);
+        }
+        finally { Directory.Delete(Path.GetDirectoryName(path)!, recursive: true); }
+    }
 }

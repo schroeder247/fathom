@@ -54,7 +54,12 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
     private readonly IHost _host;
     private readonly FathomConfigProvider _writable;
     private readonly bool _borrowed;
-    private int _started;
+    private enum Transition { Stop, Start, Dispose }
+
+    private readonly Lock _lifetime = new();
+    private Transition _last;
+    private Task _transition = Task.CompletedTask;
+    private bool _running; // Read and written only by the serialized transitions.
 
     private readonly FathomLayeredProvider? _base;
 
@@ -510,9 +515,82 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
     /// Start what the config declares: the plane, the agents, the receivers. Idempotent. A borrowed host
     /// (<see cref="Over"/>) starts nothing: its host is the application's to start.
     /// </summary>
-    /// <param name="cancellationToken">Aborts the start.</param>
+    /// <param name="cancellationToken">Aborts the start. A caller joining a pending start cancels only its own wait.</param>
     public Task StartAsync(CancellationToken cancellationToken = default)
-        => !_borrowed && Interlocked.Exchange(ref _started, 1) == 0 ? StartingAsync(cancellationToken) : Task.CompletedTask;
+        => Change(Transition.Start, cancellationToken);
+
+    /// <summary>Stop what was started, gracefully, within the host's shutdown timeout. A borrowed Fathom host stops nothing.</summary>
+    /// <param name="cancellationToken">Ends the grace. A caller joining a pending stop cancels only its own wait.</param>
+    public Task StopAsync(CancellationToken cancellationToken = default)
+        => Change(Transition.Stop, cancellationToken);
+
+    // Publish one task per transition. Opposite transitions run in request order, including failed-start
+    // cleanup. A repeated request joins its predecessor instead of reporting success ahead of it.
+    private Task Change(Transition next, CancellationToken cancellationToken)
+    {
+        if (_borrowed) return Task.CompletedTask;
+        lock (_lifetime)
+        {
+            if (_last == Transition.Dispose)
+            {
+                ObjectDisposedException.ThrowIf(next == Transition.Start, this);
+                return _transition.WaitAsync(cancellationToken);
+            }
+            if (_last == next && !_transition.IsFaulted && !_transition.IsCanceled)
+                return _transition.WaitAsync(cancellationToken);
+
+            bool joiningStop = _last == Transition.Stop && !_transition.IsCompleted;
+            _last = next;
+            return _transition = ChangeAsync(_transition, next, joiningStop, cancellationToken);
+        }
+    }
+
+    private async Task ChangeAsync(Task previous, Transition next, bool joiningStop, CancellationToken cancellationToken)
+    {
+        // Yield even when the predecessor is complete so no hosted service is called under our lock.
+        // Its callers own its failure. Disposal also observes a stop it joined.
+        await previous.ConfigureAwait(ConfigureAwaitOptions.ForceYielding | ConfigureAwaitOptions.SuppressThrowing);
+        if (next == Transition.Start)
+        {
+            if (!_running)
+            {
+                await StartingAsync(cancellationToken).ConfigureAwait(false);
+                _running = true;
+            }
+            return;
+        }
+
+        if (next == Transition.Stop)
+        {
+            await StopOwnedAsync(cancellationToken).ConfigureAwait(false);
+            return;
+        }
+
+        try
+        {
+            await (joiningStop ? previous : StopOwnedAsync(CancellationToken.None)).ConfigureAwait(false);
+        }
+        catch (Exception stopFailure)
+        {
+            try { await ReleaseAsync().ConfigureAwait(false); }
+            catch (Exception releaseFailure) { throw new AggregateException(stopFailure, releaseFailure); }
+            throw;
+        }
+        await ReleaseAsync().ConfigureAwait(false);
+    }
+
+    private Task StopOwnedAsync(CancellationToken cancellationToken)
+    {
+        if (!_running) return Task.CompletedTask;
+        _running = false;
+        return _host.StopAsync(cancellationToken);
+    }
+
+    private async ValueTask ReleaseAsync()
+    {
+        if (_host is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
+        else _host.Dispose();
+    }
 
     // A host that failed before it resolved its hosted services cannot be stopped -- its StopAsync throws an
     // ArgumentNullException of its own, which used to replace the reason the start failed (M7). So a failed
@@ -526,7 +604,6 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
         }
         catch
         {
-            Volatile.Write(ref _started, 0);
 #pragma warning disable CA1031 // the start's exception is the one the caller is owed; a stop that cannot run has nothing to add
             try { await _host.StopAsync(CancellationToken.None).ConfigureAwait(false); }
             catch { }
@@ -534,11 +611,6 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
             throw;
         }
     }
-
-    /// <summary>Stop what was started, gracefully, within the host's shutdown timeout. A borrowed Fathom host stops nothing.</summary>
-    /// <param name="cancellationToken">Ends the grace.</param>
-    public Task StopAsync(CancellationToken cancellationToken = default)
-        => !_borrowed && Interlocked.Exchange(ref _started, 0) == 1 ? _host.StopAsync(cancellationToken) : Task.CompletedTask;
 
     /// <summary>
     /// Close the agents and the receivers this host runs, for the host that is about to take its place: one that listens
@@ -626,13 +698,7 @@ public sealed partial class FathomHost : IHost, IConfigurationManager, IAsyncDis
     /// Stop what was started and end every poll, close every socket, release the config's sources. A borrowed
     /// host releases nothing: closing a console over a server never disposes the server.
     /// </summary>
-    public async ValueTask DisposeAsync()
-    {
-        if (_borrowed) return;
-        await StopAsync().ConfigureAwait(false);
-        if (_host is IAsyncDisposable disposable) await disposable.DisposeAsync().ConfigureAwait(false);
-        else _host.Dispose();
-    }
+    public ValueTask DisposeAsync() => new(Change(Transition.Dispose, CancellationToken.None));
 
     /// <inheritdoc/>
     public void Dispose() => DisposeAsync().AsTask().GetAwaiter().GetResult();

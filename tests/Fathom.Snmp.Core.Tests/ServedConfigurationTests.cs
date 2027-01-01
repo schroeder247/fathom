@@ -236,17 +236,43 @@ public sealed class ServedConfigurationTests
         Assert.Equal(1u, agent.Values[CertToTsnCount].As<uint>());
     }
 
-    /// <summary>A fingerprint may be SHA-1, SHA-256, SHA-384 or SHA-512, told apart by its length, and is served with its algorithm's octet.</summary>
+    /// <summary>A fingerprint may be SHA-256, SHA-384 or SHA-512, told apart by its length, and is served with its algorithm's octet.</summary>
     [Fact]
     public void A_fingerprint_names_its_algorithm_by_length()
     {
         using X509Certificate2 device = Certificate("CN=router-8");
         var map = new SnmpTlsCertificateMap()
-            .Add(Convert.ToHexString(device.GetCertHash(HashAlgorithmName.SHA1)), SnmpTlsMapping.Specified, "by-sha1")
+            .Add(Convert.ToHexString(device.GetCertHash(HashAlgorithmName.SHA384)), SnmpTlsMapping.Specified, "by-sha384")
             .Add(Convert.ToHexString(device.GetCertHash(HashAlgorithmName.SHA512)), SnmpTlsMapping.Specified, "by-sha512");
 
-        Assert.Equal("by-sha1", map.NameOf(device));
-        Assert.Equal([2, 6], map.ToVarbinds().Where(binding => binding.Oid.StartsWith(CertToTsnEntry.Append(2))).Select(binding => (int)binding.Value.AsBytes()[0]));
+        Assert.Equal("by-sha384", map.NameOf(device));
+        Assert.Equal([5, 6], map.ToVarbinds().Where(binding => binding.Oid.StartsWith(CertToTsnEntry.Append(2))).Select(binding => (int)binding.Value.AsBytes()[0]));
+        Assert.Throws<ArgumentException>(() => new SnmpTlsCertificateMap().Add(new string('0', 40), SnmpTlsMapping.CommonName));
         Assert.Throws<ArgumentException>(() => new SnmpTlsCertificateMap().Add("0011", SnmpTlsMapping.CommonName));
+    }
+
+    [Fact]
+    public void A_zoned_ipv6_target_round_trips_the_zone_before_the_port()
+    {
+        SnmpTarget target = Target("zoned", "[fe80::1%7]:162", SnmpVersion.V2c, "alarms");
+        SnmpNotifyConfiguration configuration = new SnmpNotifyConfiguration().ServeOn(Agent(), [target]);
+        Assert.Equal(target.EndPoint, Assert.Single(configuration.Targets).EndPoint);
+    }
+
+    [Fact]
+    public async Task Active_certificate_rows_preserve_their_mapping_and_only_committed_writes_stamp_the_table()
+    {
+        var time = new Microsoft.Extensions.Time.Testing.FakeTimeProvider();
+        var agent = new SnmpAgent(SnmpTwin.From(SnmpVariableSet.Empty(), clock: time), writeCommunity: "private");
+        var map = new SnmpTlsCertificateMap().Add(new string('a', 64), SnmpTlsMapping.CommonName).ServeOn(agent);
+        Oid index = Oid.Parse("1");
+        Oid changed = Oid.Parse("1.3.6.1.2.1.198.2.2.1.2.0");
+        time.Advance(TimeSpan.FromSeconds(5));
+        Pdu refused = await SetAsync(agent, Text(CertToTsnEntry, 4, index, "other"));
+        Assert.Equal(SnmpErrorStatus.InconsistentValue, refused.Status);
+        Assert.Equal(SnmpValue.TimeTicks(0), agent.Values[changed]);
+        Assert.Equal(SnmpErrorStatus.NoError, (await SetAsync(agent, Number(CertToTsnEntry, 6, index, 6))).Status);
+        Assert.Equal(SnmpValue.TimeTicks(500), agent.Values[changed]);
+        Assert.Contains(map.ToVarbinds(), binding => binding.Oid == changed && binding.Value == SnmpValue.TimeTicks(500));
     }
 }

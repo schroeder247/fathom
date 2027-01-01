@@ -108,6 +108,12 @@ public class DisplayHintTests
     [InlineData("2d-1d-1d,1d:1d:1d.1d,1a1d:1d", "07EA090E0D1E00002B0200")]
     [InlineData("255a", "636F72652D31")]
     [InlineData("1d-1d", "0102")]
+    [InlineData("1dT1d", "0102")]
+    [InlineData("2t1d", "C3A90A")]
+    [InlineData("*1d./1d", "030102030A")]
+    [InlineData("*1d./", "020102")]
+    [InlineData("9d", "FFFFFFFFFFFFFFFFFF")]
+    [InlineData("9o", "FFFFFFFFFFFFFFFFFF")]
     public void An_octet_hint_reads_back_what_it_renders(string hint, string octets)
     {
         byte[] value = Convert.FromHexString(octets);
@@ -159,4 +165,13 @@ public class DisplayHintTests
     [Fact]
     public void An_unsigned_value_takes_an_integer_hint()
         => Assert.Equal("21.50", SnmpValue.Gauge32(2150).ToString("d-2"));
+
+    [Fact]
+    public void Repeat_terminators_only_separate_groups_and_zero_width_hints_terminate()
+    {
+        Assert.Equal("1.2", DisplayHint.FormatOctets("*1d./", [2, 1, 2]));
+        Assert.Equal("1T2", DisplayHint.FormatOctets("1dT1d", [1, 2]));
+        Assert.Equal("4722366482869645213695", DisplayHint.FormatOctets("9d", Convert.FromHexString("FFFFFFFFFFFFFFFFFF")));
+        Assert.Equal("A", DisplayHint.FormatOctets("1a0a", "AB"u8));
+    }
 }

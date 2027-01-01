@@ -57,7 +57,7 @@ public sealed class SnmpEngine : IAsyncDisposable
 
     /// <summary>The engine over <paramref name="exchange"/>.</summary>
     /// <param name="exchange">The sockets every channel shares; sockets of the engine's own, opened now, when <see langword="null"/>.</param>
-    /// <param name="codec">How v1 and v2c messages are written; BER by default.</param>
+    /// <param name="codec">BER for v1/v2c by default. Supply a TsmCodec with a secure exchange for v3 TSM.</param>
     /// <param name="peers">What is known of the engines this one talks to at v3; a cache of its own when <see langword="null"/>.</param>
     /// <param name="identity">This entity's engine identity; one minted for the process, on first use, when <see langword="null"/>.</param>
     /// <param name="time">The clock every channel and pipeline reads.</param>
@@ -92,7 +92,7 @@ public sealed class SnmpEngine : IAsyncDisposable
     /// <summary>The sockets every channel shares, demultiplexed by request id.</summary>
     public ISnmpExchange Exchange { get; }
 
-    /// <summary>How v1 and v2c messages are written.</summary>
+    /// <summary>The community codec or the per-peer TSM codec template. USM uses V3Codec.</summary>
     public ISnmpCodec Codec { get; }
 
     /// <summary>What is known of the engines this one talks to at v3: their IDs, clocks, and the keys localized to them.</summary>
@@ -115,10 +115,20 @@ public sealed class SnmpEngine : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(target);
         logger ??= _logger;
-        ISnmpExchange substrate = Resilient(target, resilience ?? FathomTargetResilience.None, exchange ?? Exchange, pipelines ?? [], logger);
+        ISnmpExchange transport = exchange ?? Exchange;
+        if (Codec is TsmCodec) RequireTsm(target, transport);
+        ISnmpExchange substrate = Resilient(target, resilience ?? FathomTargetResilience.None, transport, pipelines ?? [], logger);
+        if (Codec is TsmCodec tsm)
+            return new SnmpChannel(target, substrate, tsm.ForPeer(), logger: logger, clock: _time, metrics: _metrics);
         return target.Version is SnmpVersion.V3
             ? new V3SnmpChannel(substrate, RandomRequestIds.Shared, _salt, Peers, target, logger, _time, _metrics)
             : new SnmpChannel(target, substrate, Codec, logger: logger, clock: _time, metrics: _metrics);
+    }
+
+    internal static void RequireTsm(SnmpTarget target, ISnmpExchange transport)
+    {
+        if (transport is not ISnmpSecureExchange || target.Version != SnmpVersion.V3 || target.User is not null)
+            throw new InvalidOperationException("TsmCodec requires an ISnmpSecureExchange and a v3 target without a USM user.");
     }
 
     // The target's pipeline, built once for its words and kept: a second channel to the same target, or the same target

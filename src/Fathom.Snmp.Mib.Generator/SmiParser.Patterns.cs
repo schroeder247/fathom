@@ -31,6 +31,7 @@ public static partial class SmiParser
     private static partial Regex BeginEnd() => Declared();
     private static partial Regex ImportsClause() => Declared();
     private static partial Regex ImportFrom() => Declared();
+    private static partial Regex DefaultClause() => Declared();
     private static partial Regex MacroObject() => Declared();
     private static partial Regex DefinitionHeader() => Declared();
     private static partial Regex MacroName() => Declared();

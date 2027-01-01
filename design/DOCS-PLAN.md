@@ -154,7 +154,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | --- | --- | --- | --- | --- |
 | **Fathom host** | `FathomHost` | — | `Context` (`DbContext`, `HttpContext`) | the absolute root: a config in any form (`From(options)`, `From(IConfiguration)`, `From(IDictionary)`), realised as an embedded host — the environment, the plane, the named channels, receivers, agents, senders, the MIB, the status, and the config itself; a PowerShell runspace has exactly one (`Get-FathomConfig`, `Set-FathomConfig`); an application with its own container uses `AddFathom()` instead |
 | **config** / **options graph** | `FathomConfig` | — | `Options` (`IOptions<T>`), `IConfiguration` | **the** config: one graph that everything in the SDK lines up with — the fluent verbs write it (`FathomConfigExtensions`), the PowerShell builders write it (`New-FathomConfig`, `Add-SnmpTarget`), the CLI reads it (`--config fathom.yaml`), and a file binds it (the `Fathom:` section of any .NET configuration, so YAML, JSON, environment variables and KeyPerFile layer into one); any part of it may be said in any of those forms. Read by one composition root and followed live (`IOptionsMonitor`); what is in force, and where each value came from, is `fathom.GetEffectiveConfig()` and, for one target,
-`fathom.GetEffectiveSettings(name)` — `Get-FathomConfig -Effective` / `-Target`, `fathom config show`. Its static members are its own operations — `FathomConfig.Section` (`"Fathom"`), `Bind`, `ToJson`, `ToRedactedJson`; the sections are named by their keys (`Environments:`, `Policies:`, `Watches:`, `Sinks:`, `Channels:`, `Receivers:`, `Agents:`, `Security:`, `Mibs:`, `Identify:`, `Exchange:`, `Logging:`, `Api:`) |
+`fathom.GetEffectiveSettings(name)` — `Get-FathomConfig -Effective` / `-Target`, `fathom config show`. Its static members are its own operations — `FathomConfig.Section` (`"Fathom"`), `Bind`, `ToJson`, `ToRedactedJson`; the sections are named by their keys (`Exchange:`, `Logging:`, `Telemetry:`, `Security:`, `Mibs:`, `Identify:`, `Policies:`, `Resilience:`, `Targets:`, `Environments:`, `Receivers:`, `Agents:`, `Watches:`, `Sinks:`, `Secrets:`, `Api:`) |
 | **environment** | `FathomEnvironment` (`IFathomEnvironment`) | — | `Environment` | one address space beneath the root (`FathomEnvironments`, `fathom.Environments` — every environment as one scope), holding the scopes and targets the config declares under `Environments:<name>`; `env["core-1"]` (a target by name), `env.Scopes["dc-a"]`, `env.Targets`, `env.Where(...)`; it follows its config, discovery and the corpus, composing again what changed |
 | **scope** | `IFathomScope` (`FathomScope`) | — | `Scope` (`IServiceScope`) | a named group of targets and the words every target beneath inherits; a scope may `Discover` its targets instead of listing them. Scopes may nest, but nesting is grouping, never the way to give a class of device a shared fact — that is a **policy**. Say *a scope holds*, never *a scope decides what is true of* |
 | **policy** | `FathomPolicyOptions` (`policies:`) | — | — | the config's **second axis**: `When` selects targets by predicate (name, tag, network `In(...)`), wherever the tree put them; `Observed` and `Holds` condition it on what the samples say; the `Effect` (`Modify`, `Append`, `Deny`, `Audit`) states what holds — `Set` the connection facts, `Add` tags, watches and branches, `Log` a message. Applied over the target the tree settled, the nearest assignment last, so a policy **overrides** the row. Use it for any fact that cuts across the nesting. Never call a scope's inherited words "the scope's policy" — the words cascade, the policy selects |
@@ -186,7 +186,7 @@ word on a page. This table is the result of the naming research, as it stands on
 | **agent** / **listener** | `ISnmpAgent` (`SnmpAgent`, `VacmAgent`, `SnmpNetworkCommunities`), `ISnmpListener` (`UdpSnmpListener`) | command responder (RFC 3411 §3.1.3.2) | `Host` | the server side: an agent answers from a variable set; a listener binds it to a socket, one socket per address; `set.Serve()`, `Agents:` in the config with `AddSnmpAgent` supplying the state |
 | **twin** | `SnmpTwin`, `SnmpServedTwins` | proxy forwarder (RFC 3413 §3.5) | — | a served variable set that follows its target; `plane.Serve(mib: mib)` is one twin per target |
 | **notification** | `SnmpNotification` | notification (RFC 3413 §3.3) | — | a trap or inform, sent or received as one type |
-| **sender** / **receiver** | `ISnmpNotificationSender`, `ISnmpNotificationReceiver` (`UdpSnmpNotificationReceiver`) | originator / receiver (RFC 3411 §3.1.3) | `Sender`/`Receiver` | `SnmpNotifications.Trap(oid, sender).SendAsync()`, `Inform(...)` acknowledged or `false`; the receiver is a multi-consumer stream of notifications and acknowledges informs |
+| **sender** / **receiver** | `ISnmpNotificationSender`, `ISnmpNotificationReceiver` (`UdpSnmpNotificationReceiver`) | originator / receiver (RFC 3411 §3.1.3) | `Sender`/`Receiver` | `SnmpNotifications.Trap(oid, sender).SendAsync()`, `Inform(...)` acknowledged or `false`; the receiver is a single-reader stream of notifications and acknowledges informs |
 | **view** / **VACM** | `Vacm`, `VacmView`, `VacmAgent` | MIB view, group, access (RFC 3415) | — | what a group may read, write and be notified of |
 | **probe** | `SnmpProbe`, `SnmpTargetProbe` | — | `Probe` | is it there, and is it an agent: a ping, then one read; `Test-SnmpTarget` |
 | **circuit** | `IFathomCircuit`, `FathomCircuit` | — | circuit breaker | the breaker's state on a wire, readable at any time: closed, open, half-open, isolated, none |
@@ -200,8 +200,7 @@ Retired words, never in prose: *fleet*, *landscape*, *inventory*, *world*, *devi
 the config's section, and *watching* the practice), *listener* for the notification receiver (the agent's
 `UdpSnmpListener` keeps its word), *notifier* (say sender), *session* (the runspace is the session; the root
 is the host), *transport* (say exchange). The CLI's commands are `get`, `walk`, `table`, `set`, `probe`, `describe`, `resolve`,
-`export`, and — with a config (`--config fathom.yaml`) — `identify`, `watch`, `config show`,
-`config validate`; each mirrors
+`identify`, `watch`, `trap`, `template`, `compare`, `record`, `serve`, `config`, `secret`, `mib`, `completion`; each mirrors
 a cmdlet (`get` is `Get-SnmpValue`, `probe` is `Test-SnmpTarget`, `describe` is `Get-SnmpMibNode`, `config show` is `Get-FathomConfig`), and its options
 are long words (`--community`, `--snmp-version`, `--timeout`, `--output`), never Net-SNMP's letters.
 
@@ -373,8 +372,8 @@ write — and a fence of those kinds is added to this table.
   addresses", "errors", "one config per runspace") lives once in `about_Fathom` and each cmdlet page links to it in one sentence;
   parameter descriptions are specific to the cmdlet (a receiver's `-Port` is where it binds).
 - Full parameter names, no aliases, no positional parameters, no backtick continuations; splat long calls.
-- The read cmdlets emit the SDK's own `SnmpVariableSample`; a page that shows a value shows how to cast it
-  (`[string]$_.Value`, `[long]$_.Value`, `[timespan]$_.Value`).
+- The read cmdlets emit the SDK's own `SnmpVariableSample` with `Fathom.types.ps1xml` (`SnmpSampleView`) projecting the
+  CLR value onto `.Value` and exposing the wire `SnmpValue` on `.Raw`.
 
 ## 6. Front door first, then down (2026-12-18)
 

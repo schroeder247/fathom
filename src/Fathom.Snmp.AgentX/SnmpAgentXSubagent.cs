@@ -1,6 +1,5 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
 using System.Net;
@@ -48,13 +47,20 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     private readonly AgentXTelemetry _telemetry;
     private Session? _session;
 
-    // What the master has, while it has it: the connection, the session it assigned, what it accepted, and the SET
-    // transactions whose TestSet this session successfully began. The latter keeps later phases from being authorized
-    // by a transaction number left by another session.
-    private sealed record Session(AgentXConnection Connection, uint Id, IReadOnlyList<Oid> Registered, Words From)
+    // What the master has, while it has it: the connection, the session it assigned, and the subtrees it may ask for. A
+    // subtree is one of them from the moment its Register is sent, and no longer once the master refuses it: a master
+    // dispatches as soon as it accepts, before the answer to the Register has been read here.
+    private sealed record Session(AgentXConnection Connection, uint Id, Words From)
     {
+        private IReadOnlyList<Oid> _registered = [];
+
         public string Context => From.Context;
-        public ConcurrentDictionary<uint, string> Writes { get; } = new();
+
+        public IReadOnlyList<Oid> Registered
+        {
+            get => Volatile.Read(ref _registered);
+            set => Volatile.Write(ref _registered, value);
+        }
     }
 
     /// <summary>A subagent serving <paramref name="agent"/> into the master <paramref name="options"/> names.</summary>
@@ -212,6 +218,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                     await alive.CancelAsync().ConfigureAwait(false);
                     await session.Connection.DisposeAsync().ConfigureAwait(false);
                     await serving.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+                    await _responder.EndSessionAsync().ConfigureAwait(false);
                     await pinging.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
                 }
             }
@@ -234,9 +241,9 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     {
         try
         {
-            await session.Connection.SendAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), cancellationToken).ConfigureAwait(false);
+            await session.Connection.RequestAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), TimeSpan.FromSeconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException or TimeoutException)
         {
             // A master that cannot be told is gone already.
         }
@@ -244,9 +251,6 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
 
     private static AgentXHeader Header(Session session, AgentXPduType type)
         => new(type, AgentXFlags.NetworkByteOrder, session.Id, 0, session.Connection.NextPacketId());
-
-    private static AgentXHeader Header(AgentXConnection connection, uint session, AgentXPduType type)
-        => new(type, AgentXFlags.NetworkByteOrder, session, 0, connection.NextPacketId());
 
     /// <summary>Reach the master, open a session, and register every subtree: the session, and the task answering on it.</summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the connection is handed to the session returned, which the session loop disposes; a failure disposes it here")]
@@ -274,24 +278,25 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 _logger.SubagentOpenRefused(Name, said.Described, refusal);
                 throw new IOException($"the master at {said.Described} refused the session: {refusal}");
             }
-            uint id = answer.Header.SessionId;
+            var session = new Session(connection, answer.Header.SessionId, said);
+            Volatile.Write(ref assigned.Value, session);
 
-            var registered = new List<Oid>(said.Subtrees.Count);
             foreach (Oid subtree in said.Subtrees)
             {
-                var register = new AgentXRegister(Header(connection, id, AgentXPduType.Register), 0, (byte)Math.Clamp(said.Options.Priority, 1, byte.MaxValue), 0, subtree, 0)
+                var register = new AgentXRegister(Header(session, AgentXPduType.Register), 0, (byte)Math.Clamp(said.Options.Priority, 1, byte.MaxValue), 0, subtree, 0)
                 {
                     Context = said.Context is { Length: > 0 } context ? context : null,
                 };
+                IReadOnlyList<Oid> accepted = session.Registered;
+                session.Registered = [.. accepted, subtree];
                 AgentXResponse registering = await connection.RequestAsync(register, Answering, Time, cancellationToken).ConfigureAwait(false);
-                if (registering.Succeeded) registered.Add(subtree);
-                else _logger.SubagentRefused(Name, subtree.ToString(), said.Context, said.Options.Priority, Refusal(registering.Error));
+                if (registering.Succeeded) continue;
+                session.Registered = accepted;
+                _logger.SubagentRefused(Name, subtree.ToString(), said.Context, said.Options.Priority, Refusal(registering.Error));
             }
-            var session = new Session(connection, id, [.. registered], said);
-            Volatile.Write(ref assigned.Value, session);
             Volatile.Write(ref _session, session);
             _telemetry.Opened(Name);
-            _logger.SubagentOpened(Name, id, said.Described, registered.Count, said.Subtrees.Count);
+            _logger.SubagentOpened(Name, session.Id, said.Described, session.Registered.Count, said.Subtrees.Count);
             return (session, serving);
         }
         catch
@@ -320,6 +325,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 AgentXHeader header = pdu.Header;
                 if (pdu is AgentXClose close && session is not null && header.SessionId == session.Id)
                 {
+                    await connection.SendAsync(AgentXResponse.Done(header, 0), cancellationToken).ConfigureAwait(false);
                     if (_logger.IsEnabled(LogLevel.Information)) _logger.SubagentClosedByMaster(Name, header.SessionId, SnmpAgentXMaster.Describe(close.Reason));
                     return;
                 }
@@ -361,15 +367,6 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
                 AgentXBare { Header.Type: AgentXPduType.CleanupSet } => await CleanupAsync(request, cancellationToken).ConfigureAwait(false),
                 _ => AgentXAnswer.Failed((SnmpErrorStatus)(ushort)AgentXError.ProcessingError, 0),
             };
-            if (pdu is AgentXVarbinds { Header.Type: AgentXPduType.TestSet })
-            {
-                if (answer is { Succeeded: true }) session.Writes[header.TransactionId] = pdu.ContextName;
-                else session.Writes.TryRemove(header.TransactionId, out _);
-            }
-            else if (header.Type is AgentXPduType.UndoSet or AgentXPduType.CleanupSet)
-            {
-                session.Writes.TryRemove(header.TransactionId, out _);
-            }
             if (pdu.Header.Type == AgentXPduType.CleanupSet) return null;                  // §7.2.4.4: no Response
             AgentXAnswer given = answer ?? AgentXAnswer.Failed(SnmpErrorStatus.GenErr, 1);
             if (!given.Succeeded) activity?.SetTag(FathomTelemetryNames.TagErrorType, given.Status.RfcName);
@@ -377,7 +374,6 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
         }
         catch (Exception failure) when (failure is not OperationCanceledException)
         {
-            if (header.Type == AgentXPduType.TestSet) session.Writes.TryRemove(header.TransactionId, out _);
             activity.Fail(failure);
             _logger.SubagentAnswerFailed(failure, Name, header.Type);
             return pdu.Header.Type == AgentXPduType.CleanupSet ? null : AgentXResponse.Failed(header, 0, (AgentXError)(ushort)SnmpErrorStatus.GenErr, 1);
@@ -400,10 +396,7 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             AgentXGet next => FirstOutside(session, next.Ranges),
             AgentXGetBulk bulk => FirstOutside(session, bulk.Ranges),
             AgentXVarbinds { Header.Type: AgentXPduType.TestSet } test => FirstOutside(session, test.Varbinds.Select(varbind => varbind.Oid)),
-            AgentXBare { Header.Type: AgentXPduType.CommitSet or AgentXPduType.UndoSet or AgentXPduType.CleanupSet }
-                when !session.Writes.TryGetValue(pdu.Header.TransactionId, out string? context)
-                    || !string.Equals(context, pdu.ContextName, StringComparison.Ordinal) => 0,
-            _ => -1,
+            _ => -1,                    // the later phases name no object: the responder holds what this session's TestSet prepared
         };
         return outside >= 0 ? (AgentXError.RequestDenied, outside + 1) : null;
     }

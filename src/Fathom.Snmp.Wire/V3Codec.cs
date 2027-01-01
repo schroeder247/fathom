@@ -263,17 +263,18 @@ public static class V3Codec
 
         var reader = new BerReader(bytes);
         BerReader msg = reader.ReadConstructed(Seq);
+        PduCodec.RequireEnd(reader);
         if (PduCodec.ReadInteger(ref msg) != 3) throw new BerException("not an SNMPv3 message");
 
         BerReader header = msg.ReadConstructed(Seq);
         int messageId = Bounded(PduCodec.ReadInteger(ref header), "msgID");
         int maxSize = Bounded(PduCodec.ReadInteger(ref header), "msgMaxSize");
-        header.ReadTlv(out ReadOnlySpan<byte> flagsContent);
-        byte flags = flagsContent.Length > 0 ? flagsContent[0] : (byte)0;
-        // RFC 3412 §7.2 step 5: a msgSecurityModel this engine does not implement is counted
-        // (snmpUnknownSecurityModels) and the message discarded — this codec IS the USM (3) codec, so any
-        // other model is undecodable here, the same outcome as a malformed envelope.
+        if (maxSize < 484) throw new BerException("msgMaxSize is below 484 (RFC 3412 §6.3)");
+        ReadOnlySpan<byte> flagsContent = PduCodec.ReadField(ref header);
+        if (flagsContent.Length != 1) throw new BerException("msgFlags requires exactly one octet");
+        byte flags = flagsContent[0];
         long securityModel = PduCodec.ReadInteger(ref header);
+        PduCodec.RequireEnd(header);
         if (securityModel != UsmSecurityModel)
             throw new FormatException($"msgSecurityModel {securityModel} is not USM (3) (RFC 3412 §7.2 step 5)");
         bool auth = (flags & 1) != 0;
@@ -281,7 +282,7 @@ public static class V3Codec
         bool reportable = (flags & 4) != 0;
         if (priv && !auth) throw new FormatException("illegal msgFlags: privFlag without authFlag (RFC 3412 §7.2)");
 
-        msg.ReadTlv(out ReadOnlySpan<byte> secContent);
+        ReadOnlySpan<byte> secContent = PduCodec.ReadField(ref msg);
         var usmReader = new BerReader(secContent);
         BerReader usm = usmReader.ReadConstructed(Seq);
         // The decode is the trust boundary, so each attacker-controlled USM field is read THROUGH its spec
@@ -298,6 +299,8 @@ public static class V3Codec
         byte[] authParams = authField.ToArray();
         byte[] privParams = ReadUsmField(ref usm, 8, 8, "msgPrivacyParameters").ToArray();
 
+        PduCodec.RequireEnd(usmReader);
+        PduCodec.RequireEnd(usm);
         UsmCredentials? credentials = userLookup(engineId, user);
 
         if (auth && credentials is { Auth: not AuthProtocol.None })
@@ -313,7 +316,8 @@ public static class V3Codec
             authenticated = UsmCrypto.VerifyMac(authParams, mac[..written]);
         }
 
-        msg.ReadTlv(out ReadOnlySpan<byte> dataContent);
+        ReadOnlySpan<byte> dataContent = PduCodec.ReadField(ref msg, priv ? OctetString : Seq);
+        PduCodec.RequireEnd(msg);
         ScopedPdu? scopedPdu = null;
         if (!priv)
         {
@@ -339,6 +343,7 @@ public static class V3Codec
                 };
                 var sp = new BerReader(plaintext);
                 BerReader scoped = sp.ReadConstructed(Seq);
+                if (credentials.Priv != PrivProtocol.Des || sp.BytesRemaining >= 8) PduCodec.RequireEnd(sp);
                 scopedPdu = ReadScopedPdu(ref scoped);
                 decrypted = true;
             }
@@ -374,12 +379,13 @@ public static class V3Codec
     // The scopedPDU SEQUENCE's content: contextEngineID, contextName, then the PDU (RFC 3412 §6.8).
     internal static ScopedPdu ReadScopedPdu(ref BerReader scoped)
     {
-        scoped.ReadTlv(out ReadOnlySpan<byte> ctxEngineSpan);
-        byte[] contextEngineId = ctxEngineSpan.ToArray();
-        scoped.ReadTlv(out ReadOnlySpan<byte> ctxNameSpan);
+        byte[] contextEngineId = PduCodec.ReadField(ref scoped).ToArray();
+        ReadOnlySpan<byte> ctxNameSpan = PduCodec.ReadField(ref scoped);
+        if (ctxNameSpan.Length > 32) throw new BerException("contextName exceeds 32 octets");
         string contextName = SnmpText.DecodeIdentity(ctxNameSpan, "contextName");
         if (!scoped.TryReadHeader(out AsnTag pduTag, out int pduLen)) throw new BerException("scopedPDU: missing PDU");
         Pdu pdu = PduCodec.ReadPdu(pduTag, scoped.ReadContent(pduLen));
+        PduCodec.RequireEnd(scoped);
         return new ScopedPdu { ContextEngineId = contextEngineId, ContextName = contextName, Pdu = pdu };
     }
 
@@ -433,7 +439,7 @@ public static class V3Codec
 
     private static ReadOnlySpan<byte> ReadUsmField(ref BerReader usm, int min, int max, string field)
     {
-        usm.ReadTlv(out ReadOnlySpan<byte> span);
+        ReadOnlySpan<byte> span = PduCodec.ReadField(ref usm);
         if (span.Length != 0 && (span.Length < min || span.Length > max))
             throw new FormatException($"{field} must be empty or {min}–{max} octets, found {span.Length}");
         return span;

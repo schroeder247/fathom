@@ -81,7 +81,7 @@ internal static class Snmpv3
             managerCertificate,
             SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort), Version = SnmpVersion.V3 },
             exchange,
             new TsmCodec());
         SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
@@ -158,7 +158,7 @@ internal static class Snmpv3
             managerCertificate,
             SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(agentCertificate))));
         await using var channel = new SnmpChannel(
-            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort) },
+            new SnmpTarget { Name = "core-1", EndPoint = new IPEndPoint(IPAddress.Parse("192.0.2.10"), SnmpTls.AgentPort), Version = SnmpVersion.V3 },
             exchange,
             new TsmCodec());
         SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0", "sysUpTime.0"]);
@@ -187,10 +187,11 @@ internal static class Snmpv3
         Console.WriteLine(acknowledged);
     }
 
-    public static async Task ChangeKeysAsync(ISnmpChannelFactory factory, UsmUser user)
+    public static async Task ChangeKeysAsync(UsmUser user)
     {
         #region snmpv3-change-keys
-        await using ISnmpChannel channel = factory.Create(new SnmpTarget
+        await using var engine = new SnmpEngine();
+        await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget
         {
             Name = "vault-1",
             EndPoint = IPEndPoint.Parse("10.0.0.5:161"),
@@ -200,7 +201,9 @@ internal static class Snmpv3
         UsmUser rotated = UsmUsers.Define("ops", u => u
             .WithAuth(AuthProtocol.HmacSha256, "auth-pass-5678")
             .WithPriv(PrivProtocol.Aes128, "priv-pass-5678"));
-        if (channel is V3SnmpChannel v3) await v3.ChangeKeysAsync(rotated);
+        if (channel is not V3SnmpChannel v3)
+            throw new InvalidOperationException("Key changes require an SNMPv3 USM channel.");
+        await v3.ChangeKeysAsync(rotated);
         #endregion
     }
 }

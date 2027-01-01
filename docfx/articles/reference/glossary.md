@@ -9,7 +9,7 @@ lookup.
 | Word | Meaning |
 | --- | --- |
 | **SNMP** | the Simple Network Management Protocol: how a program asks a network device about itself |
-| **agent** | the server on a device that answers, on UDP port 161 |
+| **agent** | the server on a device that answers, on UDP or TCP port 161 (TLS/DTLS port 10161) |
 | **manager** | the program that asks; Fathom, when it reads and writes |
 | **object** | one kind of thing a device exposes, such as `sysName` or `ifInOctets` |
 | **instance** | one value of an object: `sysName.0` for a scalar, `ifInOctets.3` for row 3 of a table |
@@ -19,8 +19,14 @@ lookup.
 | **GET**, **GETNEXT**, **GETBULK**, **SET** | the four operations: read these, read what follows, read the next *N*, write |
 | **walk** | reading everything beneath a point in the OID tree |
 | **community** | the shared word that is the credential of SNMPv1 and v2c, sent in clear text |
-| **USM** | the user-based security model of SNMPv3: a user with authentication and privacy keys |
+| **USM** | the user-based security model of SNMPv3: a user with optional authentication and privacy (RFC 3414) |
+| **TSM** | the transport security model of SNMPv3 (`securityModel = 4`, RFC 5591): delegates authentication and encryption to TLS or DTLS |
+| **TLS / DTLS** | SNMPv3 over mutual TLS (TCP 10161/10162) or DTLS 1.2 (UDP 10161/10162, `Fathom.Snmp.Dtls`) with certificate mapping (RFC 6353) |
 | **engine ID** | the name of one SNMP entity under v3, which keys are tied to |
+| **context engine ID** | the SNMPv3 engine ID that owns a management context (RFC 5343 discovery uses `localEngineID` `0x8000000006`) |
+| **conformance** | generated interfaces for RFC 2580 groups and compliances, plus metadata for capability statements and refinements |
+| **RowStatus** | the RFC 2579 textual convention controlling creation, activation, suspension, and destruction of conceptual table rows |
+| **AgentX** | the agent extensibility protocol (RFC 2741): a **master** SNMP agent dispatches registered subtrees to **subagents** over TCP 705 or a Unix socket |
 | **trap**, **inform** | a message a device sends unprompted, to UDP port 162; an inform is acknowledged, a trap is not |
 
 [SNMP in five minutes](../get-started/snmp-primer.md) explains these in order.
@@ -37,6 +43,8 @@ lookup.
 | **target** | `SnmpTarget` | where and how to reach one device: address, version, community or user, timeout, retries |
 | **variable branch** | `ISnmpVariableScope` | what a target pulls beneath one OID prefix (`system`, `ifTable`), and how often |
 | **policy** | `Policies:` | a rule that selects targets by name, tag, network or what they implement, wherever the tree put them, and says what must hold |
+| **resilience** | `Resilience:` | a named Polly pipeline (`Retry`, `Timeout`, `CircuitBreaker`, `RateLimiter`) applied to exchanges |
+| **secret store** | `Secrets:` | an external store (Azure Key Vault, HashiCorp Vault, AWS Secrets Manager, OS store) referenced by `secret://name/path` |
 | **discovery** | `Discover:` | where a scope's targets come from when it does not list them: a service, a host name, a network sweep |
 | **sweep**, network scan | `SnmpSweep`, `Discover:` | asking every address of a network, the empty ones too; [what does it](network-requirements.md#what-scans-a-network) |
 
@@ -68,6 +76,9 @@ lookup.
 | **sample** | `SnmpVariableSample` | one measurement of one object at a moment, stamped with its environment, scope, target and tags |
 | **plan** | `FathomPollPlan` | what to poll and how often, as data, refined by every level it passes |
 | **monitor** | `FathomMonitor` | what `Watch(plan)` returns: a live stream with `Current`, `Status` and `Windows` |
+| **watch** | `Watches:` | a named subscription over the data plane's stream, routing matching samples to sinks and rules |
+| **rule** | `Rules:` | a sample predicate on a watch that emits a log event or alert when held past its threshold |
+| **sink** | `IFathomSampleSink`, `Sinks:` | a destination that consumes samples from a watch (`log`, `file`, `webhook`, `store`, `spikes`, or custom) |
 | **plane** | `FathomDataPlane` | the one shared observation of everything the config's `Variables:` pull; a watch subscribes to it |
 | **stream** | `IAsyncEnumerable<T>` | anything that arrives over time; `await foreach` and async LINQ |
 | **status** | `FathomPollStatus` | what the polls know about themselves, folded up the tree |

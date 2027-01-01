@@ -76,6 +76,15 @@ public static class SnmpProbe
         }
     }
 
+    /// <summary>Probe through a channel the caller already owns, including its configured transport and policies.</summary>
+    /// <param name="channel">The channel to probe.</param>
+    /// <param name="cancellationToken">Ends the probe.</param>
+    public static Task<SnmpTargetProbe> ProbeAsync(this ISnmpChannel channel, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(channel);
+        return ProbeAsync(channel.Target, channel, TimeProvider.System, cancellationToken);
+    }
+
     private static async Task<SnmpTargetProbe> ProbeAsync(SnmpTarget target, ISnmpChannel channel, TimeProvider clock, CancellationToken cancellationToken)
     {
         IPEndPoint endPoint = channel.Target.ResolvedEndPoint;

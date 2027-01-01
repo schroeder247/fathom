@@ -110,4 +110,17 @@ public sealed class SnmpInetAddressTests
         Assert.Equal(SnmpInetAddress.Parse(""), empty);
         Assert.Equal("", empty.ToString());
     }
+
+    [Theory]
+    [InlineData("core")]
+    [InlineData("router01")]
+    public void Explicit_dns_type_disambiguates_an_ip_width_name(string name)
+    {
+        SnmpInetAddress dns = SnmpInetAddress.FromSnmpValue(SnmpValue.OctetString(name), 16);
+        Assert.Equal(name, dns.Host);
+        Assert.Null(dns.Address);
+        Assert.Null(dns.Zone);
+        Assert.Equal(name, dns.ToString());
+        Assert.Equal(name, SnmpInetAddress.Parse(name).ToString());
+    }
 }

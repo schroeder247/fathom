@@ -42,8 +42,7 @@ and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
 
 `Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
 types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module joins them when its `.mib` file is in
-your project. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
-older, per-table way, which still works.
+your project. See [MIBs as types](../reference/mibs-as-types.md).
 
 ## 2a. Use the compiled types
 
@@ -156,12 +155,20 @@ Three things worth knowing:
 
 - **`[MibTable]` fills tables only.** A generated scalar model would need a shape of its own to bind against,
   and that is what a variable set already is; `[MibModule]` also emits `MibScalar<T>` and `MibGroup<T>` handles.
-- **No imports are resolved.** A table's shape is local — the row names the table, each column names the
-  row — so a vendor module compiles on its own, without the standard corpus and without its `IMPORTS`.
+- **`[MibTable]` resolves no imports.** A table's shape is local — the row names the table, each column names the
+  row — so `[MibTable]` alone compiles without the standard corpus; full module compilation (`[MibModule]` and `.mib`
+  files) resolves `IMPORTS` from sibling files and `SNMPv2-TC`, warning (`FA2001`) if a parent module such as
+  `VENDOR-SMI` is missing.
 - **The module is also a client.** `MyAppMib.Client` reads the module's objects as methods
   (`GetMyQueueTableAsync()`) and names what arrives with the module, with no `.mib` file at run time; a target in the
   tree mints it (`GetClient<MyAppMib.Client>()`), and `services.AddSnmpClient<MyAppMib.Client>()` injects it by the
   device's name. `Mibs:` (§5) is for a module nobody compiled. See [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client).
+- **RFC 2580 conformance interfaces and refinements.** Generated `OBJECT-GROUP`, `NOTIFICATION-GROUP`, and
+  `MODULE-COMPLIANCE` definitions become interfaces that a module client implements. A target's `sysORTable` claims
+  populate `SnmpDeviceIdentity.Conformance`, letting code check `Implements<T>()` and `TryAs<T>(out ...)` (or inspect
+  `MibConformances.Of<T>()`). Refinements and `VARIATION`s from the built-in index and runtime-imported modules are
+  exposed on `MibNode.Refinements`; objects a device's listed capabilities mark `not-implemented` appear in
+  `SnmpDeviceIdentity.NotImplemented` and are omitted automatically from polls (event 1037).
 
 ## 4. Write a bound type by hand
 

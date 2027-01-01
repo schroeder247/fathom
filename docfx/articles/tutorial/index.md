@@ -11,12 +11,20 @@ from the parts and climb is served by the second track, [Tutorial: build with th
 
 ## What you will build
 
+```mermaid
+flowchart LR
+    S1["1–3: Read · Tree · MIBs"] --> S2["4–5: Tables · Watch"]
+    S2 --> S3["6–7: YAML · Agents & Twins"]
+    S3 --> S4["8–9: Templates · History"]
+    S4 --> S5["10: Channels by hand"]
+```
+
 | Step | You will | The idea |
 | --- | --- | --- |
 | [1. Read a device](01-read-a-device.md) | name a device in a config and read it by name, then typed | the host is the front door |
 | [2. The environment](02-the-environment.md) | describe three devices as one config and read them with one verb | the tree, the cascade |
 | [3. Your MIBs](03-your-mibs.md) | configure a vendor's MIB, read its objects by name, compile it into C# types | the MIB is the vocabulary |
-| [4. Walk a subtree and read a table](04-walk-and-tables.md) | walk `ifTable`, read it as rows, typed rows and your own row type, diff two snapshots | a walk is a stream; a table is rows |
+| [4. Walk a subtree and read a table](04-walk-and-tables.md) | walk `ifTable`, read it as rows, typed rows and your own row type, diff two variable sets | a walk is a stream; a table is rows |
 | [5. Watch the environment](05-watch.md) | poll on a plan, query the stream with LINQ, read the status | monitors, the plane, rules |
 | [6. Configure from a file](06-configure-from-a-file.md) | bind the same config from YAML; follow it live; discover targets | the config is the tree |
 | [7. Serve and proxy](07-serve-and-proxy.md) | serve a set as an agent; serve the plane as twins; replay history | the other side of the same engine |
@@ -47,7 +55,8 @@ using Fathom.Mibs;
 using Fathom.Snmp;
 ```
 
-The Setup block:
+The Setup block (lab-only scaffolding — you do not need to study the raw OIDs inside `Serve`; it runs three stand-in
+switches on loopback so every step needs no hardware):
 
 <!-- snippet: tutorial-index-setup -->
 ```csharp
@@ -77,7 +86,7 @@ await using ISnmpListener core2 = Serve("core-2", 17162, interfaces: 3);
 await using ISnmpListener edge1 = Serve("edge-1", 17163, interfaces: 1, status: 2);
 ```
 
-The variable names are the same on every page: `configuration` (a `FathomConfig`), `fathom`
+The variable names are the same on every page: `config` (a `FathomConfig`), `fathom`
 (a `FathomHost`), `environment` (an `FathomEnvironment`), `core` (an `IFathomTargetNode`), `channel`
 (an `ISnmpChannel`), `mib` (an `SnmpMib`), `monitor` (an `FathomMonitor`), `plane` (an `FathomDataPlane`),
 `sample` (an `SnmpVariableSample`). A page that builds a second one of anything gives it a name of its own.

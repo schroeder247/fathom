@@ -54,9 +54,26 @@ public static class MibClients
     /// </summary>
     /// <param name="node">The target.</param>
     /// <exception cref="NotSupportedException">The node reaches its device through something that is not a channel.</exception>
+    internal static ISnmpChannel Lend(IFathomTargetNode node) => Open(node, null, null);
+
+    /// <summary>
+    /// Get a channel for a selected node. With no override the channel borrows the live wire.
+    /// An overridden target keeps the selected node's environment, policies and decorations.
+    /// Dispose the returned channel in either case.
+    /// </summary>
+    /// <param name="factory">The factory of the host that owns the node.</param>
+    /// <param name="node">The selected target, including its scope.</param>
+    /// <param name="target">The target with per-call overrides, or the node's own target.</param>
+    public static ISnmpChannel Create(this ISnmpChannelFactory factory, IFathomTargetNode node, SnmpTarget? target = null)
+    {
+        ArgumentNullException.ThrowIfNull(factory);
+        ArgumentNullException.ThrowIfNull(node);
+        return Open(node, factory, target);
+    }
+
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "a lent channel closes nothing when disposed: the node owns the wire")]
-    internal static ISnmpChannel Lend(IFathomTargetNode node)
+    private static ISnmpChannel Open(IFathomTargetNode node, ISnmpChannelFactory? factory, SnmpTarget? target)
     {
         ArgumentNullException.ThrowIfNull(node);
         // What the node was decorated with goes with its channel, innermost first: a client minted by a read-only target cannot write.
@@ -65,6 +82,12 @@ public static class MibClients
         {
             if (decorated.WireDecoration is { } decoration) decorations.Push(decoration);
             node = decorated.Undecorated;
+        }
+
+        if (factory is not null && (target is not null && !ReferenceEquals(target, node.Target) || node is not FathomTargetNode { WireNow: not null }))
+        {
+            ISnmpChannel opened = factory.Create(target ?? node.Target, node.Path, node.Resilience);
+            return decorations.Aggregate(opened, static (channel, decorate) => decorate(channel));
         }
 
         if (node is not FathomTargetNode { WireNow: not null } device)

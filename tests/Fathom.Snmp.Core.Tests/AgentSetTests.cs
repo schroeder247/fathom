@@ -27,7 +27,7 @@ public sealed class AgentSetTests
 
     private static async Task<Pdu> AnswerAsync(ISnmpAgent agent, SnmpMessage request, SnmpRequestContext? context = null)
     {
-        SnmpMessage? reply = await agent.HandleAsync(request, context ?? Writer);
+        SnmpMessage? reply = await agent.HandleAsync(request, context ?? Writer, TestContext.Current.CancellationToken);
         Assert.NotNull(reply);
         return reply!.Pdu;
     }
@@ -103,5 +103,75 @@ public sealed class AgentSetTests
         Assert.Equal(0, reply.ErrorIndex);
         Assert.Equal(write, Assert.Single(reply.Varbinds));
         Assert.Equal("core-1", agent.Values.Get<string>("sysName.0"));
+    }
+
+    private static readonly Oid Name = Oid.Parse("1.3.6.1.2.1.1.5.0");
+    private static readonly Oid Location = Oid.Parse("1.3.6.1.2.1.1.6.0");
+    private static readonly Oid Serial = Oid.Parse("1.3.6.1.6.3.1.1.6.1.0");
+
+    private static Varbind Number(Oid oid, int value) => new(oid, SnmpValue.Integer(value));
+    private static Varbind Text(Oid oid, string value) => new(oid, SnmpValue.OctetString(value));
+
+    private static SnmpAgent Agent() => new(SnmpVariableSet.From(
+        [Text(Name, "old"), Text(Location, "west"), Number(Serial, 5)], SnmpMib.Default), writeCommunity: "private");
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task Two_managers_cannot_both_take_the_same_serial_numberAsync()
+    {
+        SnmpAgent agent = Agent();
+        using var writers = new Barrier(2);
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        // A legal interleaving. Both managers have validated the first binding by the time they
+        // reach the second. The bound lets a serialized implementation proceed with one writer.
+        SnmpRequestContext context = Writer with
+        {
+            WriteView = oid =>
+            {
+                if (oid == Name) writers.SignalAndWait(TimeSpan.FromSeconds(2), stop);
+                return true;
+            },
+        };
+        Task<Pdu> WriteAsync(string name, int id) => Task.Run(() =>
+        {
+            SnmpMessage message = Set(SnmpVersion.V2c, Number(Serial, 5), Text(Name, name));
+            return AnswerAsync(agent, message with { Pdu = message.Pdu with { RequestId = id } }, context);
+        }, stop);
+        Pdu[] answers = await Task.WhenAll(WriteAsync("east", 1), WriteAsync("west", 2));
+        Pdu winner = Assert.Single(answers, p => p.Status == SnmpErrorStatus.NoError);
+        Assert.Single(answers, p => p.Status == SnmpErrorStatus.InconsistentValue && p.ErrorIndex == 1);
+        Assert.Equal(6, agent.Values[Serial].As<int>());
+        Assert.Equal(winner.RequestId == 1 ? "east" : "west", agent.Values[Name].As<string>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task Reading_only_the_first_answer_still_applies_one_whole_twin_setAsync()
+    {
+        await using SnmpTwin twin = Agent().Twin;
+        _ = await twin.SetAsync([Text(Name, "new"), Text(Location, "east")], TestContext.Current.CancellationToken)
+            .FirstAsync(TestContext.Current.CancellationToken);
+        Assert.Equal("new", twin.Values[Name].As<string>());
+        Assert.Equal("east", twin.Values[Location].As<string>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task A_failed_second_binding_leaves_the_first_unchangedAsync()
+    {
+        SnmpAgent agent = Agent();
+        Pdu reply = await AnswerAsync(agent, Set(SnmpVersion.V2c, Text(Name, "new"), Number(Location, 9)));
+        Assert.Equal((SnmpErrorStatus.WrongType, 2), (reply.Status, reply.ErrorIndex));
+        Assert.Equal("old", agent.Values[Name].As<string>());
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task SysName_is_at_most_255_octetsAsync()
+    {
+        SnmpAgent agent = Agent();
+        Pdu reply = await AnswerAsync(agent, Set(SnmpVersion.V2c, Text(Location, "east"), Text(Name, new string('a', 256))));
+        Assert.Equal((SnmpErrorStatus.WrongLength, 2), (reply.Status, reply.ErrorIndex));
+        Assert.Equal("west", agent.Values[Location].As<string>());
     }
 }

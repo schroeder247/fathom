@@ -6,6 +6,17 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **One PowerShell SET for several objects.** `Set-SnmpValue core-1 -Bindings ([ordered]@{sysName='core-1'; sysLocation='rack 4'})`
+  prompts once per device. Each entry uses the loaded MIB. Each response binding echoes the submitted value.
+  Use `Get-SnmpValue` to observe a row transition or an incremented serial.
+
+- **A configured channel from a selected target.** `host.Channels.Create(node, overrides)` retains the node's
+  environment, resilience and channel decorators. Dispose the returned channel after use. A channel can also
+  run `ProbeAsync()` directly. A notification sender can select the same environment with `Create(target, node.Path)`.
+
+- **Transport security through the engine.** Pair `TsmCodec` with `ISnmpSecureExchange` and a v3 target
+  without a USM user. TLS and DTLS implement this transport contract. Context discovery is per channel.
+
 - **Columns of the tables that extend a table.** `fathom table sw-1 ifTable --columns ifName,ifOperStatus,ifAlias` and
   `Get-SnmpTable -Column` put `ifXTable`'s names beside `ifTable`'s states: the MIB says the two have the same rows (AUGMENTS).
   In C#: `SnmpTable.Columns`, and `SnmpTable.TryGetDefinition` says whether an object is a table.
@@ -293,7 +304,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   writable (`SnmpStorageType`, nonVolatile by default), and from then on read the rows the agent holds: a manager's SET
   adds, moves, retypes, filters or retires a destination, and adds or retires a certificate rule, with no restart.
   `notify.Targets` and `notify.Senders(factory)` give the destinations as the tables stand. `ToVarbinds` takes a storage
-  type. A certificate rule's fingerprint may now be SHA-1, SHA-384 or SHA-512 as well as SHA-256.
+  type. A certificate rule's fingerprint may now be SHA-384 or SHA-512 as well as SHA-256.
 
 - **SNMP-TLS-TM-MIB certificate map table.** `SnmpTlsCertificateMap.ToVarbinds()` serves `snmpTlstmCertToTSNCount` and
   `snmpTlstmCertToTSNTable` (RFC 6353 §7) read-only, a row per rule.
@@ -749,6 +760,18 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   10.9 extension packages require.
 
 ## Fixed
+
+- The CLI and PowerShell retain environment-specific source addresses across target overrides, one-step reads,
+  writes and notifications. PowerShell keeps each read channel open for enumeration and disposes it afterwards.
+- A twin publishes an entire SET together. AgentX validates privately, commits the prepared changes and can
+  restore deleted or newly created cells on undo. Custom agents opt in through `ISnmpStagingAgent` and
+  `ISnmpSetTransaction`. A participant without staging support refuses AgentX writes.
+- SET applies MIB numeric ranges, octet sizes, StorageType rules and the required columns and active-row
+  restrictions in the SNMP target address and parameters tables.
+- Response budgets account for the TSM context. Oversized informs stop before delivery. GETBULK preserves the
+  ordered response prefix when a request exceeds the binding cap. Multi-root walks honor cancellation between items.
+- BER supports the full first packed OID subidentifier and leading zeroes in definite lengths. DateAndTime
+  conversion returns false outside the CLR range. Built-in v3 retries refresh the message ID.
 
 - **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
   tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
@@ -1645,6 +1668,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
+- **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
+  port now times out.
 
 - **A table asked for is a table.** `fathom get` and `walk`, `Get-SnmpValue` and `Invoke-SnmpWalk` give a table's rows, as
   `fathom table` and `Get-SnmpTable` do, whether it is named by table, by row (`ifEntry`) or by OID. `--list` (`-AsList`) gives

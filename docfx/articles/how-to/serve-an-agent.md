@@ -227,8 +227,20 @@ await using var channel = new SnmpChannel(
 SnmpVariableSet system = await channel.GetVariablesAsync(["sysDescr.0"]);
 ```
 
+## 9. Row lifecycles and other transports
+
+- **Row lifecycles (`RowStatus`, `StorageType`, `TestAndIncr`):** `SnmpAgent` validates row transitions before applying the SET. Both `SNMP-TARGET-MIB` tables also have required-column checks. See
+  [Write safely §9](write-safely.md#9-create-and-delete-conceptual-table-rows-rowstatus-storagetype-testandincr).
+- **TLS and DTLS 1.2 (RFC 6353):** serve mutual-TLS or DTLS 1.2 agents with `TlsSnmpListener` and `DtlsSnmpListener`
+  (`Fathom.Snmp.Dtls`) using `SnmpTlsCertificateMap` — see [Use SNMPv3](snmpv3.md).
+- **Writable notification tables (RFC 3413 §4–§7):** call `SnmpNotifyConfiguration.ServeOn(agent, targets)` to expose
+  `SNMP-TARGET-MIB` and `SNMP-NOTIFICATION-MIB` read-write — see [Send and receive traps and informs](traps-and-informs.md).
+- **AgentX (RFC 2741):** extend an agent with subagents or serve it under another master — see
+  [Extend an agent with AgentX](agentx.md).
+
 ## Next steps
 
 - [Control access (VACM)](access-control.md)
 - [Use SNMPv3](snmpv3.md)
+- [Extend an agent with AgentX](agentx.md)
 - [Test SNMP code](test-snmp-code.md) — serving is the fastest test rig there is

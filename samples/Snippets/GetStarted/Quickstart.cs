@@ -76,7 +76,15 @@ internal static class Quickstart
         builder.Services.AddFathom();
         using IHost host = builder.Build();
         await host.StartAsync();
-        FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
+        try
+        {
+            FathomEnvironments environments = host.Services.GetRequiredService<FathomEnvironments>();
+            Console.WriteLine(await environments.Targets["core-1"].GetAsync(SnmpV2Mib.SysName));
+        }
+        finally
+        {
+            await host.StopAsync();
+        }
         #endregion
     }
 }
