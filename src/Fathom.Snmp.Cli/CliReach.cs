@@ -298,13 +298,15 @@ internal sealed class CliReach : IAsyncDisposable
     /// <param name="word">The word as written.</param>
     /// <param name="cancellationToken">Ends a passphrase prompt.</param>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "a name's scope is the host's own, which the reach disposes")]
-    public async ValueTask<SnmpTarget> ManagerAsync(string word, CancellationToken cancellationToken)
+    public async ValueTask<(SnmpTarget Target, string? Path)> ManagerAsync(string word, CancellationToken cancellationToken)
     {
         UsmUser? user = await UserAsync(cancellationToken).ConfigureAwait(false);
         SnmpTarget manager;
+        string? path = null;
         if (Configuration is not null && TryNamed(word, out IFathomScope? scope))
         {
             if (scope is not IFathomTargetNode node) throw new InvalidOperationException($"'{word}' is a scope; a notification goes to one manager, a target's name or an address");
+            path = node.Path;
             manager = Says(user, null) ? Overridden(node.Target, user, null) : node.Target;
         }
         else
@@ -313,7 +315,7 @@ internal sealed class CliReach : IAsyncDisposable
         }
 
         _reached.Add(manager);
-        return manager;
+        return (manager, path);
     }
 
     /// <summary>
@@ -453,14 +455,17 @@ internal sealed class CliReach : IAsyncDisposable
     private FathomScope Overridden(IFathomScope named, UsmUser? user, int? maxRepetitions)
     {
         FathomScope minted = named is IFathomTargetNode one
-            ? Minted(Overridden(one.Target, user, maxRepetitions))
-            : new FathomScope(named.Name, [.. named.Targets.Select(node => Minted(Overridden(node.Target, user, maxRepetitions)))]);
+            ? Minted(Overridden(one.Target, user, maxRepetitions), one)
+            : new FathomScope(named.Name, [.. named.Targets.Select(node => Minted(Overridden(node.Target, user, maxRepetitions), node))]);
         _minted.Add(minted);
         return minted;
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope", Justification = "the node owns its channel, and the scope it joins owns the node")]
-    private FathomTargetNode Minted(SnmpTarget target) => new(target, Fathom.Channels.Create(target));
+    private FathomTargetNode Minted(SnmpTarget target, IFathomTargetNode? node = null)
+        => new(target, node is null ? Fathom.Channels.Create(target) : Fathom.Channels.Create(node, target),
+            path: node?.Path)
+        { Resilience = node?.Resilience ?? FathomTargetResilience.None };
 
     // The targets standard input lists, as one scope: each line a word as the command line's own would be -- a name in
     // the config, a scope's path (every target beneath it), or an address -- so a list reads as a scope does,
@@ -474,7 +479,7 @@ internal sealed class CliReach : IAsyncDisposable
             if (Configuration is not null && TryNamed(word, out IFathomScope? named))
             {
                 IEnumerable<IFathomTargetNode> beneath = named is IFathomTargetNode one ? [one] : named.Targets;
-                nodes.AddRange(beneath.Select(node => Minted(Overridden(node.Target, user, maxRepetitions))));
+                nodes.AddRange(beneath.Select(node => Minted(Overridden(node.Target, user, maxRepetitions), node)));
             }
             else
             {

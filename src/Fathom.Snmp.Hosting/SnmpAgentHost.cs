@@ -236,8 +236,10 @@ internal sealed class SnmpAgentHostFactory(
     /// names no community answers in v1 and v2c. Silence, as for any wrong community (RFC 1157 §4.1 has no status
     /// for it).
     /// </summary>
-    private sealed class SnmpCommunitiesClosed(ISnmpAgent inner) : ISnmpAgent
+    private sealed class SnmpCommunitiesClosed(ISnmpAgent inner) : ISnmpStagingAgent
     {
+        bool ISnmpStagingAgent.CanStage => inner is ISnmpStagingAgent { CanStage: true };
+
         public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
         {
             ArgumentNullException.ThrowIfNull(context);

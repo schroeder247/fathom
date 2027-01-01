@@ -232,7 +232,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     {
         using Mutex gate = KeyLock(scope, cache, source);
         try { gate.WaitOne(); }
-        catch (AbandonedMutexException) { /* held now; an exclusively created key left incomplete is refused rather than imported */ }
+        catch (AbandonedMutexException) { /* held now; the compile that died holding it left no half-made key, as both are moved into place whole */ }
 
         try { return ReadOrMakeKey(scope, cache, source); }
         finally { gate.ReleaseMutex(); }
@@ -245,23 +245,25 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
         string privatePath = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
         string publicPath = Path.Combine(cache, MibAssemblyStore.PublicKeyFile);
         EnsureCache(scope, cache, source);
-        if (File.Exists(privatePath) && MibAssemblyStore.DistrustedPrivateKey(scope) is { } planted) throw UntrustedKey(scope, source, planted);
         IDataProtector? protector = scope is MibAssemblyScope.CurrentUser ? Protector(cache, source) : null;
         var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);
         try
         {
             if (!File.Exists(privatePath))
             {
-                // CreateNew is the filesystem's exclusive operation: a key planted after the absence check wins no
-                // race and is never overwritten or imported. The scope lock keeps another legitimate compile from
-                // observing the write before the stream closes.
+                // Written aside and moved into place, so a compile killed mid-write never leaves a truncated key that
+                // every compile after would fail to read. Nobody else can put one there meanwhile: EnsureCache has seen
+                // that only this account or the machine's administrators write the cache.
                 Writable(scope, cache, source, () =>
                 {
                     byte[] secret = key.ExportPkcs8PrivateKey();
-                    WritePrivateKey(scope, privatePath, protector is null ? secret : protector.Protect(secret));
+                    string aside = privatePath + "." + Guid.NewGuid().ToString("N");
+                    WritePrivateKey(scope, aside, protector is null ? secret : protector.Protect(secret));
+                    File.Move(aside, privatePath);
                 });
             }
 
+            // Before it is read, whoever made it: a key another account could have written signs nothing and is never published.
             if (MibAssemblyStore.DistrustedPrivateKey(scope) is { } unsafeKey) throw UntrustedKey(scope, source, unsafeKey);
 
             byte[] stored;
@@ -408,7 +410,7 @@ public sealed class MibAssemblyCompiler : IMibAssemblyCompiler
     }
 
     private static MibCompileException UntrustedKey(MibAssemblyScope scope, string source, string reason)
-        => new(source, $"the {scope} MIB cache's signing key is not trusted: {reason}");
+        => new(source, $"the {scope} MIB cache's signing key is not trusted: {reason}. Correct that path's permissions, or remove {MibAssemblyStore.Directory(scope)} and compile again, which makes a new key");
 
     // A scope's key lock: one named Mutex per cache, for the current user, across every session -- on Unix each shell is
     // a session of its own, and two shells importing must still take turns. CurrentUserOnly keeps another user from

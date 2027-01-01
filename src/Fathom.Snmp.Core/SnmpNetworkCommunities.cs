@@ -14,8 +14,10 @@ namespace Fathom;
 /// <c>Communities: { 10.0.0.0/8: ops, 0.0.0.0/0: public }</c>; the framework's <see cref="IPNetwork"/> parses
 /// the keys and answers <see cref="IPNetwork.Contains"/>.
 /// </summary>
-public sealed class SnmpNetworkCommunities : ISnmpAgent
+public sealed class SnmpNetworkCommunities : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => _inner is ISnmpStagingAgent { CanStage: true };
+
     private readonly ISnmpAgent _inner;
     private readonly (IPNetwork Network, string Community)[] _communities;
     private readonly string? _fallback;

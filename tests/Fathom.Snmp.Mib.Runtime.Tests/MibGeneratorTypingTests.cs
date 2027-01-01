@@ -181,4 +181,13 @@ public sealed class MibGeneratorTypingTests
 
         public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
     }
+
+    [Fact]
+    public void Binary_octet_keys_preserve_structural_equality_and_fixed_size()
+    {
+        string binary = Conventions.Replace("Integer32 (1..100)", "OCTET STRING (SIZE (5..5))", StringComparison.Ordinal);
+        string generated = Generate(("ACME-TYPED-MIB.mib", Module), ("ACME-TYPED-TC.mib", binary));
+        Assert.Contains("Key(global::Fathom.Snmp.SnmpValue ", generated, StringComparison.Ordinal);
+        Assert.Contains("SmiType.OctetString, 5)", generated, StringComparison.Ordinal);
+    }
 }

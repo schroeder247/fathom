@@ -79,11 +79,14 @@ Output:
 2: eth1 is Up, 19161 octets in
 ```
 
-A column the device did not answer is `null`, never `0`, so a missing counter cannot pass for an idle port.
+A column the device did not answer is `null`, never `0`, so a missing counter cannot pass for an idle port. Notice the
+indexing difference: `SnmpTable` (`table[0]`) is positional (`0`-based), whereas the typed dictionary is keyed by the
+row's `ifIndex`. These are positive identifiers and can have gaps.
 
 ## Your own row type
 
-For a table no module types, or a row shaped your way, write the record yourself: one that says which table it is
+For a table no module types, or when you want a small domain projection of a wide table (such as a computed `bool Up`
+property) instead of compiling the vendor MIB, write the record yourself: one that says which table it is
 and how a row becomes it is a typed table. `IMibRowBound<T>` is the whole contract. The record goes at the end of
 `Program.cs`, after every statement:
 
@@ -112,7 +115,7 @@ eth0: 18161 octets in, up
 eth1: 19161 octets in, up
 ```
 
-## Snapshot and diff
+## Capture a subtree and diff
 
 `GetSubtreeAsync` walks a branch into an `SnmpVariableSet`; two sets diff.
 

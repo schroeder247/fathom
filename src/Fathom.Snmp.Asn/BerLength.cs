@@ -38,6 +38,7 @@ public static class BerLength
     public static int OidContent(ReadOnlySpan<uint> arcs)
     {
         if (arcs.Length < 2) throw new BerException("OID requires at least two arcs");
+        if (arcs.Length > BerReader.MaxOidArcs) throw new BerException("OID exceeds 128 arcs");
         int length = Base128(PackRoot(arcs[0], arcs[1]));
         for (int i = 2; i < arcs.Length; i++) length += Base128(arcs[i]);
         return length;
@@ -46,18 +47,13 @@ public static class BerLength
     /// <summary>
     /// Pack the first two arcs into the single sub-identifier X.690 §8.19.4 encodes them as, rejecting the
     /// roots whose packing is not reversible: arc0 must be 0-2, arc1 must be at most 39 under roots 0 and 1,
-    /// and — under root 2, where arc1 is otherwise unbounded — the sum must still fit the 32-bit
-    /// sub-identifier a decoder reads back. Without the last check <c>2.4294967290</c> wraps and decodes as
-    /// <c>1.34</c>: a different OID, encoded without complaint.
+    /// and root 2 may add 80 to any 32-bit arc. Only this intermediate needs an extra bit.
     /// </summary>
-    internal static uint PackRoot(uint arc0, uint arc1)
+    internal static ulong PackRoot(uint arc0, uint arc1)
     {
         if (arc0 > 2 || (arc0 < 2 && arc1 > 39))
             throw new BerException($"invalid OID root {arc0}.{arc1}: first arc must be 0-2, second <= 39 under roots 0/1");
-        ulong packed = (ulong)arc0 * 40 + arc1;
-        if (packed > uint.MaxValue)
-            throw new BerException($"invalid OID root {arc0}.{arc1}: the packed first sub-identifier exceeds 32 bits");
-        return (uint)packed;
+        return (ulong)arc0 * 40 + arc1;
     }
 
     /// <summary>The bytes a complete OBJECT IDENTIFIER TLV occupies.</summary>
@@ -92,7 +88,7 @@ public static class BerLength
         return (8 - start) + ((be[start] & 0x80) != 0 ? 1 : 0);
     }
 
-    private static int Base128(uint value)
+    private static int Base128(ulong value)
     {
         int octets = 1;
         while ((value >>= 7) > 0) octets++;

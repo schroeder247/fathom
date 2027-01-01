@@ -40,7 +40,7 @@ Fathom:
 
 `FathomHost.From` realises the config: the environment tree, the MIB that names every object, and the
 sockets every read shares. `fathom.Environments.Targets["core-1"]` is the device wherever the tree put it, and
-`GetVariablesAsync` reads any objects by name in one request:
+`GetVariablesAsync` reads the named objects together, splitting a large GET if necessary.
 
 <!-- snippet: tutorial-read-a-device-read -->
 ```csharp
@@ -59,7 +59,11 @@ core-1: lab switch core-1, up 00:20:34.5600000
 
 A name means every instance it names: `sysName` is its one instance, `sysName.0`. `Get<T>` converts by the SMI type,
 so `TimeTicks` comes back as a `TimeSpan`, a counter as a number and an `OCTET STRING` as text. A device that does not
-answer within the target's `Timeout` is asked again `Retries` times, then the read throws `SnmpUnreachableException`.
+answer within the target's `Timeout` (5 s by default) is asked again `Retries` times (2 by default), then the read
+throws `SnmpUnreachableException`.
+
+`GetVariablesAsync` returns an `SnmpVariableSet` keyed by OID. Its `Get<T>` method resolves names
+through the MIB. The typed `GetAsync` below returns the C# value directly.
 
 ## Read it typed
 

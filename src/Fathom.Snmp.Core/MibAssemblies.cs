@@ -121,13 +121,15 @@ public static class MibAssemblyStore
     internal static string CacheRoot(MibAssemblyScope scope)
     {
         if (Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME") is { Length: > 0 } home) return Path.GetFullPath(home);
-        return Path.GetFullPath(scope switch
+        string folder = scope switch
         {
             MibAssemblyScope.CurrentUser => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData, Environment.SpecialFolderOption.DoNotVerify),
             _ when OperatingSystem.IsWindows() => Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData, Environment.SpecialFolderOption.DoNotVerify),
             _ when OperatingSystem.IsMacOS() => "/Library/Application Support",
             _ => "/var/lib",
-        });
+        };
+        // An account with no profile has no folder, and Directory's path is then relative to the working directory.
+        return Path.GetFullPath(folder is "" ? "." : folder);
     }
 
     // A configured root belongs to the process identity rather than every account on the machine. The compiler uses
@@ -252,13 +254,13 @@ public static class MibAssemblyStore
         }
 
         manifest = System.Text.Json.JsonSerializer.Deserialize(signed, MibAssemblyJson.Default.MibAssemblyManifest)!;
-        if (manifest.Sources.Count == 0 || manifest.Sources[0].Path is not { Length: > 0 } source)
+        if (manifest.Sources.Count == 0 || manifest.Sources[0].Path is not { Length: > 0 } primary)
         {
             reason = "its signed manifest does not name the source whose cache entry this is";
             return MibAssemblyState.Refused;
         }
         string expectedEntry;
-        try { expectedEntry = EntryName(source); }
+        try { expectedEntry = EntryName(primary); }
         catch (Exception invalid) when (invalid is ArgumentException or NotSupportedException or PathTooLongException)
         {
             reason = $"its signed manifest names an invalid source path ({invalid.Message})";
@@ -326,8 +328,9 @@ public static class MibAssemblyStore
     /// entry a scope holds is verified under the <see cref="PublicKeyFile"/> beside it, so whoever can write that
     /// file decides what loads: a key is trusted only when nobody but this user or the machine's administrators could
     /// have put it there. On Windows a machine-wide path must be owned and writable only by Administrators, SYSTEM or
-    /// TrustedInstaller; a per-user path may additionally belong to that user. No component may be a reparse point.
-    /// Elsewhere no such path may be a symbolic link or writable by its group or every user.
+    /// TrustedInstaller, and a per-user path by that user as well. Elsewhere no path may be writable by every user, and a
+    /// machine-wide one not by its group either. Every folder above the key is held to it, since whoever can replace one
+    /// of them replaces the key. A machine-wide path may hold no link; a user's may, and where it leads is held to the same.
     /// </summary>
     /// <param name="scope">The scope.</param>
     public static string? Distrusted(MibAssemblyScope scope)
@@ -349,57 +352,61 @@ public static class MibAssemblyStore
         => System.IO.Directory.Exists(Directory(scope)) ? DistrustedPath(scope, path: null) : null;
 
     private static string? DistrustedPath(MibAssemblyScope scope, string? path)
+        => (path is null ? null : DistrustedEntry(scope, new FileInfo(path), holdsCache: true))
+            ?? DistrustedFolders(scope, Path.GetFullPath(Directory(scope)), UsesConfiguredRoot() ? CacheRoot(scope) : null);
+
+    // A folder and those above it, up to the ceiling (the root a process configured, which its environment chose) or the
+    // filesystem's own root. A user's folder may be a link -- a home on another disk, a dotfiles checkout -- so where it
+    // leads is walked too, to the root: whoever can replace a folder on that way decides the key as much.
+    internal static string? DistrustedFolders(MibAssemblyScope scope, string folder, string? ceiling, bool holdsCache = false)
     {
-        string cache = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Directory(scope)));
-        string root = Path.TrimEndingDirectorySeparator(CacheRoot(scope));
-        string boundary = UsesConfiguredRoot() ? root : Path.TrimEndingDirectorySeparator(Path.GetPathRoot(root)!);
         StringComparison comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string rootPrefix = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
-        if (!string.Equals(cache, root, comparison) && !cache.StartsWith(rootPrefix, comparison))
-            return $"{cache} is outside its configured cache root {root}, so its signing key is not trusted";
-
-        var checkedPaths = new List<(FileSystemInfo Info, bool ProtectContents)>();
-        if (path is not null) checkedPaths.Add((new FileInfo(path), true));
-        for (var directory = new DirectoryInfo(cache); ; directory = directory.Parent!)
+        string root = Path.TrimEndingDirectorySeparator(CacheRoot(scope));
+        string beneath = Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar;
+        string? last = ceiling is null ? null : Path.TrimEndingDirectorySeparator(ceiling);
+        for (var directory = new DirectoryInfo(Path.TrimEndingDirectorySeparator(folder)); directory is not null; directory = directory.Parent)
         {
-            string fullName = Path.TrimEndingDirectorySeparator(directory.FullName);
-            bool protectsContents = !string.Equals(fullName, root, comparison)
-                && (fullName.StartsWith(rootPrefix, comparison) || string.Equals(fullName, cache, comparison));
-            checkedPaths.Add((directory, protectsContents));
-            if (string.Equals(fullName, boundary, comparison)) break;
-            if (directory.Parent is null)
-                return $"{cache} does not descend from its filesystem root {boundary}, so its signing key is not trusted";
-        }
-
-        foreach ((FileSystemInfo info, bool protectContents) in checkedPaths)
-        {
-            FileAttributes attributes = info.Attributes;
-            bool directory = info is DirectoryInfo;
-            if (((attributes & FileAttributes.Directory) != 0) != directory)
-                return $"{info.FullName} is not the expected {(directory ? "directory" : "regular file")}, so the signing key there is not trusted";
-            if ((attributes & (FileAttributes.ReparsePoint | FileAttributes.Device)) != 0 || info.LinkTarget is not null)
-                return $"{info.FullName} is a symbolic link, reparse point or device, so another path decides what signing key is read";
-
-            string? refused = OperatingSystem.IsWindows()
-                ? DistrustedOnWindows(info, protectContents, IsMachineWide(scope))
-                : DistrustedOnUnix(info.FullName);
-            if (refused is not null) return refused;
+            string path = Path.TrimEndingDirectorySeparator(directory.FullName);
+            holdsCache |= path.StartsWith(beneath, comparison);
+            if (DistrustedEntry(scope, directory, holdsCache) is { } refused) return refused;
+            if (directory.ResolveLinkTarget(returnFinalTarget: true) is { } target && DistrustedFolders(scope, target.FullName, ceiling: null, holdsCache) is { } led) return led;
+            if (string.Equals(path, last, comparison)) break;
+            holdsCache = false;
         }
 
         return null;
     }
 
+    private static string? DistrustedEntry(MibAssemblyScope scope, FileSystemInfo info, bool holdsCache)
+    {
+        FileAttributes attributes = info.Attributes;
+        bool folder = info is DirectoryInfo, link = info.LinkTarget is not null;
+        if (((attributes & FileAttributes.Directory) != 0) != folder)
+            return $"{info.FullName} is not the expected {(folder ? "directory" : "regular file")}, so the signing key there is not trusted";
+        if ((attributes & FileAttributes.Device) != 0 || (link && (!folder || scope is MibAssemblyScope.AllUsers))
+            || (!link && (attributes & FileAttributes.ReparsePoint) != 0))
+            return $"{info.FullName} is a symbolic link, reparse point or device, so another path decides what signing key is read";
+        if (link && !OperatingSystem.IsWindows()) return null;        // a link has no mode of its own; the folder it leads to is walked
+        return OperatingSystem.IsWindows()
+            ? DistrustedOnWindows(info, holdsCache, IsMachineWide(scope))
+            : DistrustedOnUnix(info.FullName, scope);
+    }
+
+    // A user's group is most often the user's own (and OpenShift runs every account in one), so it is not refused for a
+    // user's cache; root's is the machine's, and no group writes that.
     [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
-    private static string? DistrustedOnUnix(string path)
+    private static string? DistrustedOnUnix(string path, MibAssemblyScope scope)
     {
         UnixFileMode mode = File.GetUnixFileMode(path);
-        if ((mode & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
-            return $"{path} is writable by its group or every user of this machine, so the key there says nothing about who signed the cache";
-        return null;
+        if ((mode & UnixFileMode.OtherWrite) != 0)
+            return $"{path} is writable by every user of this machine, so the key there says nothing about who signed the cache";
+        return scope is MibAssemblyScope.AllUsers && (mode & UnixFileMode.GroupWrite) != 0
+            ? $"{path} is writable by its group, so the key there says nothing about who signed the cache"
+            : null;
     }
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static string? DistrustedOnWindows(FileSystemInfo info, bool protectContents, bool machineWide)
+    private static string? DistrustedOnWindows(FileSystemInfo info, bool holdsCache, bool machineWide)
     {
         System.Security.AccessControl.FileSystemSecurity security = info is FileInfo file
             ? file.GetAccessControl()
@@ -419,11 +426,12 @@ public static class MibAssemblyStore
             | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete
             | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles | System.Security.AccessControl.FileSystemRights.WriteAttributes
             | System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes;
+        // Above the cache, only what replaces a folder already there: any user may create one in ProgramData and write its
+        // attributes, and neither changes the folder Fathom made.
         const System.Security.AccessControl.FileSystemRights ReplacesDescendants = System.Security.AccessControl.FileSystemRights.ChangePermissions
             | System.Security.AccessControl.FileSystemRights.TakeOwnership | System.Security.AccessControl.FileSystemRights.Delete
-            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles | System.Security.AccessControl.FileSystemRights.WriteAttributes
-            | System.Security.AccessControl.FileSystemRights.WriteExtendedAttributes;
-        System.Security.AccessControl.FileSystemRights writes = protectContents ? ChangesContents : ReplacesDescendants;
+            | System.Security.AccessControl.FileSystemRights.DeleteSubdirectoriesAndFiles;
+        System.Security.AccessControl.FileSystemRights writes = holdsCache ? ChangesContents : ReplacesDescendants;
         foreach (System.Security.AccessControl.FileSystemAccessRule rule in security.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)))
         {
             if (rule.IdentityReference is not System.Security.Principal.SecurityIdentifier writer) continue;

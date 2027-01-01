@@ -42,8 +42,7 @@ and `mib.Modules["IF-MIB"]["ifDescr"]` are the same node.
 
 `Fathom.Mibs` ships SNMPv2-MIB, IF-MIB, IP-MIB, LLDP-MIB, BRIDGE-MIB, ENTITY-MIB and HOST-RESOURCES-MIB as
 types: `IfMib.IfTable`, `IfMib.IfEntry`, `SnmpV2Mib.System`. Any other module joins them when its `.mib` file is in
-your project. See [MIBs as types](../reference/mibs-as-types.md); the sections below are the
-older, per-table way, which still works.
+your project. See [MIBs as types](../reference/mibs-as-types.md).
 
 ## 2a. Use the compiled types
 
@@ -156,12 +155,20 @@ Three things worth knowing:
 
 - **`[MibTable]` fills tables only.** A generated scalar model would need a shape of its own to bind against,
   and that is what a variable set already is; `[MibModule]` also emits `MibScalar<T>` and `MibGroup<T>` handles.
-- **No imports are resolved.** A table's shape is local — the row names the table, each column names the
-  row — so a vendor module compiles on its own, without the standard corpus and without its `IMPORTS`.
+- **`[MibTable]` resolves no imports.** A table's shape is local — the row names the table, each column names the
+  row — so `[MibTable]` alone compiles without the standard corpus; full module compilation (`[MibModule]` and `.mib`
+  files) resolves `IMPORTS` from sibling files and `SNMPv2-TC`, warning (`FA2001`) if a parent module such as
+  `VENDOR-SMI` is missing.
 - **The module is also a client.** `MyAppMib.Client` reads the module's objects as methods
   (`GetMyQueueTableAsync()`) and names what arrives with the module, with no `.mib` file at run time; a target in the
   tree mints it (`GetClient<MyAppMib.Client>()`), and `services.AddSnmpClient<MyAppMib.Client>()` injects it by the
   device's name. `Mibs:` (§5) is for a module nobody compiled. See [MIBs as types](../reference/mibs-as-types.md#a-module-is-a-client).
+- **RFC 2580 conformance interfaces and refinements.** Generated `OBJECT-GROUP`, `NOTIFICATION-GROUP`, and
+  `MODULE-COMPLIANCE` definitions become interfaces that a module client implements. A target's `sysORTable` claims
+  populate `SnmpDeviceIdentity.Conformance`, letting code check `Implements<T>()` and `TryAs<T>(out ...)` (or inspect
+  `MibConformances.Of<T>()`). Refinements and `VARIATION`s from the built-in index and runtime-imported modules are
+  exposed on `MibNode.Refinements`; objects a device's listed capabilities mark `not-implemented` appear in
+  `SnmpDeviceIdentity.NotImplemented` and are omitted automatically from polls (event 1037).
 
 ## 4. Write a bound type by hand
 
@@ -326,11 +333,15 @@ to load, so a correctly signed assembly that reaches for any of them is refused 
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
 
-The key is trusted only when nobody but you or the machine's administrators could have written it. On Windows its
-owner must be you, Administrators, SYSTEM or TrustedInstaller, and no rule may let Everyone, Users or Authenticated
-Users write it. This matters because any user may create files in ProgramData, where the machine's cache lives.
-Elsewhere neither the key nor its folder may be writable by every user. A key that fails this signs nothing: every
-entry under it is refused (event 2012, and `fathom mib verify` says why), and the compiler writes keys that pass it.
+The key is trusted only when nobody but you or the machine's administrators could have put it there. That is asked of
+the key and of every folder above it, since whoever can replace a folder replaces the key in it; under
+`FATHOM_MIBS_HOME`, up to that root. On Windows each must be owned by Administrators, SYSTEM or TrustedInstaller, and by
+you for your own cache, and nobody else may write or replace it. This matters because any user may create files in
+ProgramData, where the machine's cache lives. Elsewhere none may be writable by every user, and for the machine's cache
+not by a group either, nor be a link. A key that fails this signs nothing: every entry under it is refused (event 2012,
+and `fathom mib verify` says why), and the compiler neither reads it nor makes one beside it. Correct the permissions it
+names, or remove the cache and compile again. A manifest also belongs to the one MIB file whose entry it is in, so an
+entry copied over another's is refused.
 
 This protects against a planted, swapped or tampered DLL, against a planted key, and against anyone who can write the
 cache without the scope's private key. The machine's cache trusts what its administrators wrote: that is the line,

@@ -19,7 +19,7 @@ namespace Fathom.Integration.Tests;
 public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
 {
     private const string TemplateName = "Fathom lab projection";
-    private const string TemplateGroup = "Templates/Fathom lab";
+    private const string TemplateGroup = "Templates/" + TemplateName;
     private const string HostGroup = "fathom-lab";
 
     [LabFact]
@@ -38,7 +38,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
         string yaml = new ZabbixTemplateExporter(TemplateName, TemplateGroup).Export(fathom.Environments, fathom.Options, fathom.Mib);
         output.WriteLine(yaml);
 
-        using var api = new ZabbixApi(new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, Lab.ZabbixUrl);
+        using var api = new ZabbixApi(Lab.ZabbixUrl);
         await api.LoginAsync(Lab.ZabbixUser, Lab.ZabbixPassword);
         try
         {
@@ -120,7 +120,7 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
         List<JsonElement> found = await read();
         while (!ready(found) && Stopwatch.GetElapsedTime(started) < within)
         {
-            await Task.Delay(TimeSpan.FromSeconds(5));
+            await Task.Delay(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
             found = await read();
         }
 
@@ -155,8 +155,10 @@ public sealed class ZabbixProjectionLabTests(ITestOutputHelper output)
                 if (hostIds.Length > 0) await api.CallAsync("host.delete", hostIds);
             }
 
-            JsonElement templates = await api.CallAsync("template.get", new { search = new { host = TemplateName }, output = new[] { "templateid" } });
-            string[] templateIds = [.. templates.EnumerateArray().Select(t => t.GetProperty("templateid").GetString()!)];
+            JsonElement templates = await api.CallAsync("template.get", new { search = new { host = TemplateName }, output = new[] { "templateid", "host" } });
+            string[] templateIds = [.. templates.EnumerateArray()
+                .Where(t => t.GetProperty("host").GetString()!.StartsWith(TemplateName + " - ", StringComparison.Ordinal))
+                .Select(t => t.GetProperty("templateid").GetString()!)];
             if (templateIds.Length > 0) await api.CallAsync("template.delete", templateIds);
 
             foreach (string id in (await api.CallAsync("hostgroup.get", new { filter = new { name = new[] { HostGroup } }, output = new[] { "groupid" } })).EnumerateArray().Select(g => g.GetProperty("groupid").GetString()!))

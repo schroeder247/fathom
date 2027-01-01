@@ -22,6 +22,11 @@ address or, with a config, a name.
 
 An empty cell means that face does not do the task yet.
 
+## Prerequisites
+
+- [Install](../get-started/install.md) whichever face you want to use: the `fathom` CLI, the PowerShell module, or the
+  C# SDK.
+
 ## The options
 
 | Net-SNMP | `fathom` | PowerShell | Note |

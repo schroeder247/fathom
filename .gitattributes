@@ -8,3 +8,6 @@
 *.snk binary
 *.zip binary
 *.dll binary
+
+# Empty final TSV fields are part of the generated MIB index.
+src/Fathom.Snmp.Core/Resources/mib-index.tsv whitespace=-blank-at-eol

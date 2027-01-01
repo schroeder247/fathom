@@ -15,6 +15,10 @@ Fathom.Snmp.Configuration           every source a configuration file is read fr
 Fathom.Snmp.Templates               export what a device implements: Zabbix, Prometheus
 Fathom.Snmp.Store                   history as a pipeline stage (EF Core)
 Fathom.Snmp.Analysis                spikes and change points over the plane (ML.NET), and the `spikes` sink
+Fathom.Snmp.AgentX                  AgentX master and subagent (RFC 2741) and AGENTX-MIB (RFC 2742)
+Fathom.Snmp.Compute                 aggregates over sample streams
+Fathom.Snmp.Dtls                    SNMPv3 over DTLS 1.2 (RFC 6353 §5, RFC 6347) on BouncyCastle
+Fathom.Snmp.Mib.Runtime             runtime .mib compiler and collectible assembly loader
 Fathom.Snmp.Secrets.AzureKeyVault   the `azure-key-vault` secret store kind, over Microsoft's configuration provider
 Fathom.Snmp.Secrets.HashiCorpVault  the `hashicorp-vault` secret store kind, over VaultSharp and the KV version 2 engine
 Fathom.Snmp.Secrets.Aws             the `aws-secrets-manager` secret store kind, over Amazon's SDK
@@ -112,7 +116,7 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 | `SmiVocabulary.cs` | What an SMI declaration says (`MibNodeKind`, `SmiAccess`, `SmiNamedNumber`) and what went wrong reading one (`SmiDiagnostic`). Free of the runtime model, because `Fathom.Snmp.Mib.Generator` compiles it too. |
 | `SnmpMib.cs` | Name → position and position → name. A **sorted array plus a `FrozenDictionary`**, not a trie: one ordering answers exact lookup, longest-prefix, and subtree. |
 | `MibNavigation.cs` | `MibSubtree` (the OID axis as a collection: enumerate, index, children, narrow) and `MibModule` (provider → module → node). |
-| `MibIndex.cs` | The TSV corpus reader — the fast path. 7036 standard nodes ship embedded. |
+| `MibIndex.cs` | The TSV corpus reader — the fast path. Over 7,000 standard nodes ship embedded. |
 | `SmiParser.cs`, `SmiImporter.cs`, `MibImportResult.cs` | Real `.mib` parsing, so a vendor module is a file you drop next to the deployment. Anchors resolve against the corpus. The parser is compiled into the generator as well, so the same module reads the same way at build time. |
 | `SnmpNaming.cs` | `WithNames` — resolving a bare string on the way down, so `env.GetAsync("sysDescr.0")` is not an empty OID. |
 | `Hosting/MibServiceCollectionExtensions.cs` | `AddSnmpMib`, `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` — each writing the one graph. |
@@ -140,7 +144,17 @@ cannot name the tree. The source map below lists all three; a `Hosting/` path is
 
 | Project | What it holds |
 |---|---|
+| `Fathom.Snmp.AgentX.Tests` | AgentX wire codec, master/subagent dispatch, `AGENTX-MIB` and staged SET transactions. |
+| `Fathom.Snmp.Analysis.Tests` | Spike and change-point detection sink tests. |
 | `Fathom.Snmp.Asn.Tests` | BER round trips, OID root packing. |
+| `Fathom.Snmp.AspNetCore.Tests` | `MapFathom()` HTTP endpoints, redaction, and auth behavior. |
+| `Fathom.Snmp.Cli.Tests` | CLI verbs (`get`, `walk`, `table`, `set`, `trap`, `probe`, `describe`, `resolve`, `identify`, `watch`, `template`, `compare`, `record`, `serve`, `config`, `secret`, `mib`, `completion`), output formats, exit codes. |
+| `Fathom.Snmp.Compute.Tests` | Aggregates over sample streams. |
+| `Fathom.Snmp.Configuration.Generator.Tests` | Options-graph source generator and FA1001/FA1002 analyzers. |
+| `Fathom.Snmp.Configuration.Tests` | YAML reader, layering, and strict config binding. |
+| `Fathom.Snmp.Dtls.Tests` | DTLS 1.2 loopback sessions, cookie exchange, certificate mapping, notifications. |
+| `Fathom.Snmp.Integration.Tests` | In-process contract tests and an opt-in lab with Net-SNMP 5.9.x, AgentX in both directions, Zabbix 7.4, Prometheus `snmp_exporter` and Vault. |
+| `Fathom.Snmp.Mib.Runtime.Tests` | Runtime MIB compilation, signing, caching, and collectible loading. |
 | `Fathom.Snmp.Wire.Tests` | Message round trips, secrets, RFC 3414 USM vectors, the v3 codec, credential stores. |
 | `Fathom.Snmp.Templates.Tests` | Zabbix and Prometheus documents, parsed back and asserted. |
 | `Fathom.Snmp.Secrets.AzureKeyVault.Tests` | The `azure-key-vault` store over the vault's REST protocol: what is fetched, what a refusal says. |

@@ -290,6 +290,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         // Stamped HERE, at the socket, not at the reader.
         SnmpMessage message;
         SnmpNotification? notification;
+        ArrayBufferWriter<byte>? acknowledgement = null;
         try
         {
             try
@@ -314,7 +315,20 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
 
             // The clock is handed to the decoder, so ReceivedAt is read at THIS point -- the one
             // place reception time is read -- rather than anywhere downstream.
-            notification = _telemetry.Receive(message, received.From, _time);
+            bool deliver = true;
+            if (message.Pdu.Type == PduType.InformRequest)
+            {
+                acknowledgement = new ArrayBufferWriter<byte>();
+                _codec.Encode(SnmpResponseBudget.InformResponse(message, int.MaxValue)!, acknowledgement);
+                if (acknowledgement.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize)
+                {
+                    deliver = false;
+                    acknowledgement.Clear();
+                    _codec.Encode(SnmpResponseBudget.TooBig(message), acknowledgement);
+                    if (acknowledgement.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize) return;
+                }
+            }
+            notification = deliver ? _telemetry.Receive(message, received.From, _time) : null;
         }
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {
@@ -328,13 +342,11 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         // socket it arrived on, before it is queued -- the sender is waiting, and its retransmits are
         // the cost of silence. Acknowledged whether or not a reader will ever take it: the sender's
         // question is "did it arrive", and it did.
-        if (message.Pdu.Type == PduType.InformRequest)
+        if (acknowledgement is not null)
         {
             try
             {
-                var buffer = new ArrayBufferWriter<byte>();
-                _codec.Encode(message with { Pdu = message.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }, buffer);
-                await SnmpSocketSet.SendAsync(received.Via, buffer.WrittenMemory, received.From, token).ConfigureAwait(false);
+                await SnmpSocketSet.SendAsync(received.Via, acknowledgement.WrittenMemory, received.From, token).ConfigureAwait(false);
                 if (_logger?.IsEnabled(LogLevel.Debug) == true) _logger.InformAcknowledged(received.From.ToString(), message.Pdu.RequestId);
             }
             catch (SocketException failure)
@@ -377,7 +389,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         UsmEngine.UsmOutcome outcome;
         try
         {
-            outcome = await usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+            outcome = await usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, cancellationToken: token).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {
@@ -426,11 +438,11 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         {
             if (request.Pdu.Type is not (PduType.TrapV2 or PduType.InformRequest)) return ValueTask.FromResult<SnmpMessage?>(null);
 
-            Notification = telemetry.Receive(request, source, time);
+            SnmpMessage? response = SnmpResponseBudget.InformResponse(request, context.MaxResponseSize);
+            if (response?.Pdu.Status != SnmpErrorStatus.TooBig)
+                Notification = telemetry.Receive(request, source, time) with { ContextName = context.ContextName };
             RequestId = request.Pdu.RequestId;
-            return ValueTask.FromResult<SnmpMessage?>(request.Pdu.Type == PduType.InformRequest
-                ? request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } }
-                : null);
+            return ValueTask.FromResult(response);
         }
     }
 

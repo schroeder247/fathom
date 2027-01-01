@@ -31,14 +31,14 @@ public class OidRootPackingTests
     [InlineData(2u, 0u)]
     [InlineData(2u, 40u)]
     [InlineData(2u, 4294967215u)]   // the largest arc1 that still packs inside 32 bits (80 + it == uint.MaxValue)
+    [InlineData(2u, 4294967216u)]
+    [InlineData(2u, uint.MaxValue)]
     public void Encodable_roots_round_trip(uint arc0, uint arc1)
         => Assert.Equal([arc0, arc1, 7u], RoundTrip([arc0, arc1, 7u]));
 
     [Theory]
     [InlineData(3u, 1u)]            // no such root
     [InlineData(1u, 40u)]           // arc1 above 39 under root 0/1 aliases onto the next root
-    [InlineData(2u, 4294967216u)]   // packs to 2^32, wrapping to a different OID entirely
-    [InlineData(2u, 4294967290u)]
     public void Unencodable_roots_are_refused_not_silently_aliased(uint arc0, uint arc1)
     {
         Assert.Throws<BerException>(() => RoundTrip([arc0, arc1]));

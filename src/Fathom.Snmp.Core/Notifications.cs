@@ -266,6 +266,8 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     /// <inheritdoc/>
     public SnmpTarget Target { get; }
 
+    internal TsmCodec? TransportSecurity => _codec as TsmCodec;
+
     // Trap/Inform are the interface's extension members (SnmpNotificationSenderExtensions), for this sender and every other.
 
     /// <inheritdoc/>
@@ -296,18 +298,28 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
             // the alarm. The receiving side's own trade depends on this: a receiver buffers before it
             // acknowledges precisely so that a spool failure becomes a retransmit rather than a silent loss.
             //
-            // Same bytes, same request-id on every attempt (RFC 3413 §3), exactly as the channels
-            // retransmit — so a manager that already took responsibility recognises the duplicate instead of
-            // recording a second event. And, as at SnmpChannel.cs, this is not a Polly pipeline because the
-            // RFC MANDATES it, not because a policy could not resend the same bytes.
+            // Retain the logical request-id and refresh a v3 transport envelope on each attempt.
             for (int attempt = 0; ; attempt++)
             {
                 try
                 {
+                    int messageId = id;
+                    ReadOnlyMemory<byte> bytes = buffer.WrittenMemory;
+                    if (attempt > 0 && _codec is TsmCodec secure)
+                    {
+                        messageId = _ids.NextId();
+                        bytes = secure.Encode(stamped, messageId);
+                    }
                     ReadOnlyMemory<byte> reply = await _transport
-                        .ExchangeAsync(buffer.WrittenMemory, id, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                        .ExchangeAsync(bytes, messageId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
                         .ConfigureAwait(false);
-                    return _codec.Parse(reply).Pdu.ErrorStatus == 0; // acknowledged
+                    SnmpMessage ack = _codec is TsmCodec transport ? transport.ParseResponse(reply, messageId) : _codec.Parse(reply);
+                    return ack.Pdu is { Type: PduType.Response, ErrorStatus: 0 } && ack.Pdu.RequestId == id
+                        && (_codec is TsmCodec || (ack.Version == stamped.Version && ack.Community == stamped.Community));
+                }
+                catch (Exception malformed) when (malformed is Fathom.Asn.BerException or FormatException or SnmpProtocolException)
+                {
+                    return false;
                 }
                 // The exchange says "did not answer" in the SDK's vocabulary, SnmpUnreachableException, never as a
                 // raw TimeoutException -- a loop catching the latter never retransmitted, and let the failure
@@ -358,6 +370,12 @@ public interface ISnmpNotificationSenderFactory
 {
     /// <summary>A sender that sends to <paramref name="target"/>.</summary>
     ISnmpNotificationSender Create(SnmpTarget target);
+
+    /// <summary>Send through the selected environment's exchange when available.</summary>
+    /// <param name="target">The resolved manager.</param>
+    /// <param name="path">The manager's qualified path, or null for a standalone endpoint.</param>
+    ISnmpNotificationSender Create(SnmpTarget target, string? path) => Create(target);
+
     /// <summary>A sender per destination, as one collection — for fanning a single notification out to every manager concurrently (<see cref="SnmpNotificationBuilder.SendAsync(SnmpNotificationSenderCollection, CancellationToken)"/>).</summary>
     SnmpNotificationSenderCollection CreateSenders(IEnumerable<SnmpTarget> targets);
 }
@@ -399,25 +417,36 @@ public sealed class SnmpNotificationSenderFactory : ISnmpNotificationSenderFacto
     }
 
     /// <inheritdoc/>
-    public ISnmpNotificationSender Create(SnmpTarget target)
+    public ISnmpNotificationSender Create(SnmpTarget target) => Create(target, null);
+
+    internal Func<string, ISnmpExchange>? EnvironmentExchange { get; init; }
+
+    /// <inheritdoc/>
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
+        Justification = "The sender keeps the resilient exchange. It owns no sockets and its DisposeAsync is a no-op.")]
+    public ISnmpNotificationSender Create(SnmpTarget target, string? path)
     {
         ArgumentNullException.ThrowIfNull(target);
         target = SnmpAddress.Resolve(target);            // resolve a named target before it sends (idempotent)
+        ISnmpExchange transport = path is null ? _transport : EnvironmentExchange?.Invoke(path) ?? _transport;
+        if (_codec is TsmCodec tsm)
+        {
+            SnmpEngine.RequireTsm(target, transport);
+            return new SnmpNotificationSender(transport, tsm.ForPeer(), _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>(), _metrics);
+        }
         // v1 traps ride the community codec (it writes the RFC 1157 Trap-PDU); a v3 target gets the
         // USM sender when the factory was composed with the v3 pieces (AddSnmpNotificationSender wires them).
         if (target.Version == SnmpVersion.V3)
         {
             if (_salt is null || _engines is null)
                 throw new NotSupportedException("this factory was built without the v3 pieces — compose it through AddSnmpNotificationSender, or construct V3SnmpNotificationSender directly");
-            // The v3 sender's channel leaves RFC 3413's retransmit -- the same bytes, the same msgID, again -- to the
-            // resilience at the exchange beneath it, as every v3 channel does; handed the bare transport, an inform went
-            // out once whatever Retries said. The pipeline is the one the target's words build for a channel.
+            // The pipeline owns the retry schedule. The channel renews the v3 envelope on every attempt.
             ISnmpExchange exchange = FathomResilience.Wanted(target)
-                ? new ResilientSnmpExchange(_transport, FathomResilience.For(FathomResilience.Named(new ResiliencePipelineBuilder(), target), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), metrics: _metrics))
-                : _transport;
+                ? new ResilientSnmpExchange(transport, FathomResilience.For(FathomResilience.Named(new ResiliencePipelineBuilder(), target), target, logger: _loggerFactory?.CreateLogger<V3SnmpNotificationSender>(), metrics: _metrics))
+                : transport;
             return new V3SnmpNotificationSender(exchange, _ids, _salt, _engines, _identity.Value, target, _loggerFactory, metrics: _metrics);
         }
-        return new SnmpNotificationSender(_transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>(), _metrics);
+        return new SnmpNotificationSender(transport, _codec, _ids, target, _loggerFactory?.CreateLogger<SnmpNotificationSender>(), _metrics);
     }
 
     /// <inheritdoc/>
@@ -492,6 +521,9 @@ public sealed record SnmpNotification(
     [Secret]
     public ProtectedSecret Community { get; init; }
 
+    /// <summary>The context of the originating scoped PDU or AgentX Notify.</summary>
+    public string ContextName { get; init; } = string.Empty;
+
     /// <summary>
     /// <b>The receive span's context</b>, captured when the datagram was decoded — <c>default</c> when nothing
     /// was listening. A consumer links its own processing span to this rather than parenting to it, because
@@ -553,6 +585,7 @@ public sealed record SnmpNotification(
         => other is not null
            && Equals(Source, other.Source)
            && Version == other.Version
+           && ContextName == other.ContextName
            && Community.Equals(other.Community)
            && ReceivedAt == other.ReceivedAt
            && Kind == other.Kind
@@ -566,6 +599,7 @@ public sealed record SnmpNotification(
         var hash = new HashCode();
         hash.Add(Source);
         hash.Add(Version);
+        hash.Add(ContextName, StringComparer.Ordinal);
         hash.Add(Community);
         hash.Add(ReceivedAt);
         hash.Add(Kind);
@@ -594,10 +628,12 @@ public sealed record SnmpNotification(
         // RFC 3416 §4.2.6: the preamble is the FIRST binding (sysUpTime.0) and the SECOND (snmpTrapOID.0), by
         // position. The same names later in the list are the sender's payload -- a notification reporting
         // another device's uptime -- and stay there.
-        int at = 0;
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = UptimeOf(all[at++].Value);
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SnmpTrapOid0)) trapOid = all[at++].Value.AsOid();
-        for (; at < all.Count; at++) payload.Add(all[at]);
+        if (all.Count < 2 || all[0].Oid != SnmpNotifications.SysUpTime0 || all[1].Oid != SnmpNotifications.SnmpTrapOid0
+            || all[1].Value.Type != SmiType.ObjectIdentifier)
+            throw new SnmpProtocolException("a notification must begin with sysUpTime.0 and snmpTrapOID.0 (RFC 3416 §4.2.6)");
+        uptime = UptimeOf(all[0].Value);
+        trapOid = all[1].Value.AsOid();
+        for (int at = 2; at < all.Count; at++) payload.Add(all[at]);
         return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
         {
             Community = message.Version == SnmpVersion.V3 ? ProtectedSecret.None : message.Community,   // v3 carries no community

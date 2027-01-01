@@ -421,7 +421,7 @@ public sealed class MibAssemblyCompilerTests
                     System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
                 directory.SetAccessControl(opened);
             }
-            else File.SetUnixFileMode(root, File.GetUnixFileMode(root) | UnixFileMode.GroupWrite);
+            else File.SetUnixFileMode(root, File.GetUnixFileMode(root) | UnixFileMode.OtherWrite);
 
             string? refused = MibAssemblyStore.Distrusted(MibAssemblyScope.CurrentUser);
 
@@ -432,6 +432,42 @@ public sealed class MibAssemblyCompilerTests
         {
             Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
         }
+    }
+
+    /// <summary>The machine's folder as the system ships it is trusted: on Windows any user may create a folder in ProgramData, which is no reason to refuse the one Fathom made there.</summary>
+    [Fact]
+    public void The_platforms_own_folder_for_the_machines_cache_is_trusted()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", null);
+        try { Assert.Null(MibAssemblyStore.DistrustedFolders(MibAssemblyScope.AllUsers, MibAssemblyStore.CacheRoot(MibAssemblyScope.AllUsers), ceiling: null)); }
+        finally { Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home); }
+    }
+
+    /// <summary>A user's cache may be reached through a link, and is held to the folder it leads to; the machine's may not.</summary>
+    [Fact]
+    public void A_linked_cache_is_trusted_for_its_user_as_far_as_where_it_leads()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "a link needs elevation there");
+        if (OperatingSystem.IsWindows()) return;
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        string root = TestFolder.Create("mibs-linked"), elsewhere = TestFolder.Create("mibs-elsewhere");
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", root);
+        try
+        {
+            foreach (string scope in (string[])["current-user", "all-users"]) Directory.CreateSymbolicLink(Path.Combine(root, scope), elsewhere);
+
+            // The folder a test writes in is beneath the system's temporary one, which every user writes: where the link leads.
+            string? user = MibAssemblyStore.DistrustedCache(MibAssemblyScope.CurrentUser);
+            string? machine = MibAssemblyStore.DistrustedCache(MibAssemblyScope.AllUsers);
+
+            Assert.DoesNotContain("symbolic link", user ?? "", StringComparison.Ordinal);
+            Assert.Contains("symbolic link", machine!, StringComparison.Ordinal);
+
+            File.SetUnixFileMode(elsewhere, File.GetUnixFileMode(elsewhere) | UnixFileMode.OtherWrite);
+            Assert.StartsWith($"{elsewhere} is writable by every user", MibAssemblyStore.DistrustedCache(MibAssemblyScope.CurrentUser), StringComparison.Ordinal);
+        }
+        finally { Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home); }
     }
 
     /// <summary>

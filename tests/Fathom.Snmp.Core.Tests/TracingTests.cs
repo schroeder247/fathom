@@ -37,18 +37,12 @@ public sealed class TracingTests
         await using FathomMonitor monitor = node.Watch(new FathomPollPlan(["1.3.6.1.2.1.1.5.0"], TimeSpan.FromSeconds(5)));
 
         clock.Advance(TimeSpan.FromSeconds(5));
-        for (int i = 0; i < 300; i++)
-        {
-            lock (stopped) if (stopped.Any(a => a.OperationName == FathomTelemetryNames.SpanPoll && Equals(a.GetTagItem("fathom.node"), "traced-1"))) break;
-            await Task.Delay(10);
-        }
-
         // Other tests poll too, and the listener hears every source in the process: this test's spans are the
         // ones tagged with its node, and the reads beneath that tick.
-        Activity poll, get;
+        Activity poll = await SpanAsync(stopped, a => a.OperationName == FathomTelemetryNames.SpanPoll && Equals(a.GetTagItem("fathom.node"), "traced-1"));
+        Activity get;
         lock (stopped)
         {
-            poll = Assert.Single(stopped, a => a.OperationName == FathomTelemetryNames.SpanPoll && Equals(a.GetTagItem("fathom.node"), "traced-1"));
             get = Assert.Single(stopped, a => a.OperationName == FathomTelemetryNames.SpanGet && a.ParentSpanId == poll.SpanId);
         }
 
@@ -157,11 +151,10 @@ public sealed class TracingTests
 
     private static async Task<Activity> SpanAsync(List<Activity> stopped, Func<Activity, bool> which)
     {
-        for (int i = 0; i < 500; i++)
+        Assert.True(await Eventually.TrueAsync(() =>
         {
-            lock (stopped) if (stopped.Find(a => which(a)) is { } found) return found;
-            await Task.Delay(10);
-        }
+            lock (stopped) return stopped.Any(which);
+        }), "The expected activity did not finish.");
 
         lock (stopped) return Assert.Single(stopped, a => which(a));
     }

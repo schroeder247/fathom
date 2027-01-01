@@ -219,7 +219,7 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
         using SnmpSessionTelemetry.Open open = setup.Opened();
         string name = server.SecurityName!;
         Log.Accepted(_logger, from, name);
-        Statistics.Count(SnmpTlstmStatistics.SessionAccepts);
+        bool accepted = false;
         byte[] buffer = new byte[dtls.GetReceiveLimit()];
         long heard = _clock.GetTimestamp();
         string reason = "the listener stopped";
@@ -241,8 +241,13 @@ public sealed partial class DtlsSnmpListener : ISnmpListener
                     break;
                 }
 
+                if (!accepted)
+                {
+                    Statistics.Count(SnmpTlstmStatistics.SessionAccepts);
+                    accepted = true;
+                }
                 heard = _clock.GetTimestamp();
-                ReadOnlyMemory<byte>? answer = _answerer.AnswerAsync(buffer.AsMemory(0, length).ToArray(), from, name, token).AsTask().GetAwaiter().GetResult();
+                ReadOnlyMemory<byte>? answer = _answerer.AnswerAsync(buffer.AsMemory(0, length).ToArray(), from, name, dtls.GetSendLimit(), token).AsTask().GetAwaiter().GetResult();
                 if (answer is { } reply) dtls.Send(reply.Span);
             }
         }

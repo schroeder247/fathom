@@ -1,0 +1,149 @@
+"area","test_project_suffix","framework","selector_type","selector","passed","failed","skipped"
+"Message bounds and encoding","Asn","net10.0","class","BerInteropTests",7,0,0
+"Message bounds and encoding","Asn","net10.0","class","OidArcBoundTests",5,0,0
+"Message bounds and encoding","Asn","net10.0","class","OidRootPackingTests",10,0,0
+"Message bounds and encoding","Asn","net11.0","class","BerInteropTests",7,0,0
+"Message bounds and encoding","Asn","net11.0","class","OidArcBoundTests",5,0,0
+"Message bounds and encoding","Asn","net11.0","class","OidRootPackingTests",10,0,0
+"SNMPv3 and engine state","Wire","net10.0","class","SnmpEngineIdentityTests",7,0,0
+"Configuration and lifecycle","Wire","net10.0","class","SnmpTargetTests",5,0,0
+"SNMPv3 and engine state","Wire","net10.0","class","UsmUserStoreTests",13,0,0
+"SNMPv3 and engine state","Wire","net10.0","class","UsmCryptoTests",59,0,0
+"SNMPv3 and engine state","Wire","net10.0","class","Sha224Tests",8,0,0
+"SNMPv3 and engine state","Wire","net10.0","class","V3CodecTests",26,0,0
+"SNMPv3 and engine state","Wire","net11.0","class","SnmpEngineIdentityTests",7,0,0
+"Configuration and lifecycle","Wire","net11.0","class","SnmpTargetTests",5,0,0
+"SNMPv3 and engine state","Wire","net11.0","class","UsmUserStoreTests",13,0,0
+"SNMPv3 and engine state","Wire","net11.0","class","UsmCryptoTests",59,0,0
+"SNMPv3 and engine state","Wire","net11.0","class","Sha224Tests",8,0,0
+"SNMPv3 and engine state","Wire","net11.0","class","V3CodecTests",26,0,0
+"SET and AgentX integrity","AgentX","net10.0","class","AgentXAgentResponderTests",9,0,0
+"Access control","AgentX","net10.0","class","CompositionTests",14,0,0
+"SET and AgentX integrity","AgentX","net10.0","class","RegistryTests",18,0,0
+"SET and AgentX integrity","AgentX","net11.0","class","AgentXAgentResponderTests",9,0,0
+"Access control","AgentX","net11.0","class","CompositionTests",14,0,0
+"SET and AgentX integrity","AgentX","net11.0","class","RegistryTests",18,0,0
+"Application and export interfaces","AspNetCore","net10.0","class","ConfigurationSecretTests",2,0,0
+"Application and export interfaces","AspNetCore","net10.0","class","EndpointTests",13,0,0
+"Application and export interfaces","AspNetCore","net11.0","class","ConfigurationSecretTests",2,0,0
+"Application and export interfaces","AspNetCore","net11.0","class","EndpointTests",13,0,0
+"Shell interfaces","Cli","net10.0","class","SecretCommandTests",22,0,0
+"Shell interfaces","Cli","net10.0","class","ConfigCommandTests",9,0,0
+"Shell interfaces","Cli","net10.0","class","V3Tests",17,0,0
+"Shell interfaces","PowerShell","net10.0","class","SecretCmdletTests",12,0,0
+"Shell interfaces","PowerShell","net10.0","class","SecretStoreCmdletTests",9,0,0
+"Shell interfaces","PowerShell","net10.0","class","ModuleDependencyTests",2,0,0
+"Shell interfaces","PowerShell","net10.0","method","CmdletTests.Get_FathomConfig_names_each_keys_source_and_each_words_origin_and_withholds_secrets",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","CmdletTests.The_configs_views_withhold_its_secrets",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","CmdletTests.A_secret_in_a_log_record_is_erased_before_it_reaches_the_shell",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","BuilderTests.A_configuration_written_to_a_file_redacts_its_credentials_unless_asked",2,0,0
+"Shell interfaces","PowerShell","net10.0","method","BuilderTests.A_configuration_with_agents_exports_redacted",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","BuilderTests.A_user_is_added_with_its_secrets_held_securely",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","BuilderTests.No_cmdlet_takes_a_secret_as_text",1,0,0
+"Shell interfaces","PowerShell","net10.0","method","AdminFlowTests.Save_leaves_a_secret_laid_over_the_file_where_it_is",1,0,0
+"Access control","Core","net10.0","class","VacmAccessSelectionTests",8,0,0
+"Access control","Core","net10.0","class","VacmAgentTests",8,0,0
+"Access control","Core","net10.0","class","VacmNotifyViewTests",5,0,0
+"Access control","Core","net10.0","class","VacmPrecedenceTests",17,0,0
+"Secrets and redaction","Core","net10.0","class","LogRedactionTests",2,0,0
+"Secrets and redaction","Core","net10.0","class","FathomHostSecretTests",4,0,0
+"Secrets and redaction","Core","net10.0","class","SecretRegistrationTests",7,0,0
+"Secrets and redaction","Core","net10.0","class","SecretStoreTests",32,0,0
+"Secrets and redaction","Core","net10.0","class","EncryptedSecretTests",24,0,0
+"Secrets and redaction","Core","net10.0","class","CompositionKeyTests",2,0,0
+"SNMPv3 and engine state","Core","net10.0","class","UsmEngineTests",2,0,0
+"SNMPv3 and engine state","Core","net10.0","class","UsmStepOrderTests",11,0,0
+"SNMPv3 and engine state","Core","net10.0","class","SnmpGraphUsmUserStoreTests",2,0,0
+"Secrets and redaction","Core","net10.0","class","V3FailurePathLogTests",3,0,0
+"TLS and DTLS","Core","net10.0","class","TlsTransportTests",16,0,0
+"TLS and DTLS","Core","net10.0","class","TlsTargetMapTests",5,0,0
+"TLS and DTLS","Core","net10.0","class","TlsNotificationTests",5,0,0
+"TLS and DTLS","Core","net10.0","class","TlstmStatisticsTests",4,0,0
+"Message bounds and encoding","Core","net10.0","class","SnmpMessageSizeTests",5,0,0
+"Message bounds and encoding","Core","net10.0","class","ResponseBudgetTests",14,0,0
+"SET and AgentX integrity","Core","net10.0","class","AgentSetTests",8,0,0
+"Configuration and lifecycle","Core","net10.0","class","FathomHostLifecycleTests",7,0,0
+"Configuration and lifecycle","Core","net10.0","class","FathomHostOverHostTests",11,0,0
+"Configuration and lifecycle","Core","net10.0","class","SnmpEngineTargetTests",1,0,0
+"Secrets and redaction","Core","net10.0","class","EffectiveConfigurationTests",16,0,0
+"Access control","Core","net11.0","class","VacmAccessSelectionTests",8,0,0
+"Access control","Core","net11.0","class","VacmAgentTests",8,0,0
+"Access control","Core","net11.0","class","VacmNotifyViewTests",5,0,0
+"Access control","Core","net11.0","class","VacmPrecedenceTests",17,0,0
+"Secrets and redaction","Core","net11.0","class","LogRedactionTests",2,0,0
+"Secrets and redaction","Core","net11.0","class","FathomHostSecretTests",4,0,0
+"Secrets and redaction","Core","net11.0","class","SecretRegistrationTests",7,0,0
+"Secrets and redaction","Core","net11.0","class","SecretStoreTests",32,0,0
+"Secrets and redaction","Core","net11.0","class","EncryptedSecretTests",24,0,0
+"Secrets and redaction","Core","net11.0","class","CompositionKeyTests",2,0,0
+"SNMPv3 and engine state","Core","net11.0","class","UsmEngineTests",2,0,0
+"SNMPv3 and engine state","Core","net11.0","class","UsmStepOrderTests",11,0,0
+"SNMPv3 and engine state","Core","net11.0","class","SnmpGraphUsmUserStoreTests",2,0,0
+"Secrets and redaction","Core","net11.0","class","V3FailurePathLogTests",3,0,0
+"TLS and DTLS","Core","net11.0","class","TlsTransportTests",16,0,0
+"TLS and DTLS","Core","net11.0","class","TlsTargetMapTests",5,0,0
+"TLS and DTLS","Core","net11.0","class","TlsNotificationTests",5,0,0
+"TLS and DTLS","Core","net11.0","class","TlstmStatisticsTests",4,0,0
+"Message bounds and encoding","Core","net11.0","class","SnmpMessageSizeTests",5,0,0
+"Message bounds and encoding","Core","net11.0","class","ResponseBudgetTests",14,0,0
+"SET and AgentX integrity","Core","net11.0","class","AgentSetTests",8,0,0
+"Configuration and lifecycle","Core","net11.0","class","FathomHostLifecycleTests",7,0,0
+"Configuration and lifecycle","Core","net11.0","class","FathomHostOverHostTests",11,0,0
+"Configuration and lifecycle","Core","net11.0","class","SnmpEngineTargetTests",1,0,0
+"Secrets and redaction","Core","net11.0","class","EffectiveConfigurationTests",16,0,0
+"Secrets and redaction","Core","net10.0","method","NotificationTests.A_v1_traps_community_is_carried_as_the_secret_and_never_as_a_varbind",1,0,0
+"Secrets and redaction","Core","net10.0","method","LoggingTests.A_secret_cannot_be_formatted_into_a_log",1,0,0
+"Secrets and redaction","Core","net10.0","method","ConfigurationTests.A_community_from_config_is_protected_immediately",1,0,0
+"Secrets and redaction","Core","net11.0","method","NotificationTests.A_v1_traps_community_is_carried_as_the_secret_and_never_as_a_varbind",1,0,0
+"Secrets and redaction","Core","net11.0","method","LoggingTests.A_secret_cannot_be_formatted_into_a_log",1,0,0
+"Secrets and redaction","Core","net11.0","method","ConfigurationTests.A_community_from_config_is_protected_immediately",1,0,0
+"Configuration and lifecycle","Configuration","net10.0","class","YamlConfigurationTests",29,0,0
+"Configuration and lifecycle","Configuration","net10.0","class","FathomConfigFileTests",12,0,0
+"Configuration and lifecycle","Configuration","net10.0","class","FathomConfigTextTests",24,0,0
+"Configuration and lifecycle","Configuration","net11.0","class","YamlConfigurationTests",29,0,0
+"Configuration and lifecycle","Configuration","net11.0","class","FathomConfigFileTests",12,0,0
+"Configuration and lifecycle","Configuration","net11.0","class","FathomConfigTextTests",24,0,0
+"Configuration and lifecycle","Configuration.Generator","net10.0","class","FathomOptionsGraphGeneratorTests",2,0,0
+"Configuration and lifecycle","Configuration.Generator","net10.0","class","CompositionVerbAnalyzerTests",5,0,0
+"Configuration and lifecycle","Configuration.Generator","net11.0","class","FathomOptionsGraphGeneratorTests",2,0,0
+"Configuration and lifecycle","Configuration.Generator","net11.0","class","CompositionVerbAnalyzerTests",5,0,0
+"TLS and DTLS","Dtls","net10.0","class","DtlsNotificationTests",3,0,0
+"TLS and DTLS","Dtls","net10.0","class","DtlsTransportTests",11,0,0
+"TLS and DTLS","Dtls","net11.0","class","DtlsNotificationTests",3,0,0
+"TLS and DTLS","Dtls","net11.0","class","DtlsTransportTests",11,0,0
+"MIB loading and generation","Mib.Runtime","net10.0","class","MibCompiledHereTests",7,0,0
+"MIB loading and generation","Mib.Runtime","net10.0","class","MibAssemblyCompilerTests",23,0,0
+"MIB loading and generation","Mib.Runtime","net10.0","class","MibGeneratorDiagnosticsTests",4,0,0
+"MIB loading and generation","Mib.Runtime","net10.0","class","MibGeneratorTypingTests",6,0,0
+"MIB loading and generation","Mib.Runtime","net10.0","class","MibReloadTests",3,0,0
+"MIB loading and generation","Mib.Runtime","net11.0","class","MibCompiledHereTests",7,0,0
+"MIB loading and generation","Mib.Runtime","net11.0","class","MibAssemblyCompilerTests",23,0,0
+"MIB loading and generation","Mib.Runtime","net11.0","class","MibGeneratorDiagnosticsTests",4,0,0
+"MIB loading and generation","Mib.Runtime","net11.0","class","MibGeneratorTypingTests",6,0,0
+"MIB loading and generation","Mib.Runtime","net11.0","class","MibReloadTests",3,0,0
+"Secret providers","Secrets.System","net10.0","class","SystemStoreTests",29,0,0
+"Secret providers","Secrets.System","net11.0","class","SystemStoreTests",29,0,0
+"Secret providers","Secrets.Aws","net10.0","class","AwsSecretsManagerTests",6,0,0
+"Secret providers","Secrets.Aws","net11.0","class","AwsSecretsManagerTests",6,0,0
+"Secret providers","Secrets.AzureKeyVault","net10.0","class","AzureKeyVaultTests",5,0,0
+"Secret providers","Secrets.AzureKeyVault","net11.0","class","AzureKeyVaultTests",5,0,0
+"Secret providers","Secrets.HashiCorpVault","net10.0","class","HashiCorpVaultTests",8,0,0
+"Secret providers","Secrets.HashiCorpVault","net11.0","class","HashiCorpVaultTests",8,0,0
+"Application and export interfaces","Templates","net10.0","class","ProjectionTests",9,0,0
+"Application and export interfaces","Templates","net10.0","class","TriggerTranslationTests",24,0,0
+"Application and export interfaces","Templates","net11.0","class","ProjectionTests",9,0,0
+"Application and export interfaces","Templates","net11.0","class","TriggerTranslationTests",24,0,0
+"Persistence and data processing","Store","net10.0","class","StoreSectionTests",3,0,0
+"Persistence and data processing","Store","net10.0","class","StoreTests",16,0,0
+"Persistence and data processing","Store","net11.0","class","StoreSectionTests",3,0,0
+"Persistence and data processing","Store","net11.0","class","StoreTests",16,0,0
+"Persistence and data processing","Compute","net10.0","class","MergeLawTests",2,0,0
+"Persistence and data processing","Compute","net10.0","class","FathomMomentsTests",15,0,0
+"Persistence and data processing","Compute","net10.0","class","FathomCorrelationTests",15,0,0
+"Persistence and data processing","Compute","net11.0","class","MergeLawTests",2,0,0
+"Persistence and data processing","Compute","net11.0","class","FathomMomentsTests",15,0,0
+"Persistence and data processing","Compute","net11.0","class","FathomCorrelationTests",15,0,0
+"Persistence and data processing","Analysis","net10.0","class","AnomalyTests",2,0,0
+"Persistence and data processing","Analysis","net11.0","class","AnomalyTests",2,0,0
+"Loopback integration","Integration","net10.0","class","TwinAgentContractTests",6,0,0
+"Loopback integration","Integration","net11.0","class","TwinAgentContractTests",6,0,0

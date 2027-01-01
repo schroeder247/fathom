@@ -53,7 +53,10 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     }
 
     /// <summary>snmpEngineBoots — how many times this engine has started since its ID was assigned.</summary>
-    public int Boots { get; init; } = Boots;
+    public int Boots { get => ReadClock().Boots; init => _initialBoots = value; }
+
+    private readonly int _initialBoots = Boots;
+    private DurableClock? _durable;
 
     // One clock per engine (RFC 3414 §2.2): snmpEngineTime is the engine's, counted since its boots last
     // moved, and an identity is established once per start — which is when they moved. So the count begins
@@ -81,23 +84,61 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
     /// every trap sent under it tell this time, so a manager or a receiver that has learned the engine's
     /// clock from one of them finds the next within the window.
     /// </summary>
-    public int Time => (int)Math.Min(_timeProvider.GetElapsedTime(_began).TotalSeconds, int.MaxValue);
+    public int Time => ReadClock().Time;
+
+    // At the maximum time RFC 3414 §2.2.2 counts a restart. Take one timestamp for both fields.
+    internal (int Boots, int Time) ReadClock()
+    {
+        long seconds = Math.Max(0, _timeProvider.GetElapsedTime(_began).Ticks / TimeSpan.TicksPerSecond);
+        long restarts = seconds / int.MaxValue;
+        int boots = (int)Math.Min(MaxBoots, _initialBoots + restarts);
+        if (restarts > 0) _durable?.Advance(this, boots);
+        return (boots, (int)(seconds % int.MaxValue));
+    }
+
+    // Share the persistence guard across record copies. A stale process or a copy edited with “with”
+    // must never overwrite a newer run's state.
+    private sealed class DurableClock(string path, int initialBoots)
+    {
+        private readonly Lock _gate = new();
+        private readonly int _initial = initialBoots;
+        private int _saved = initialBoots;
+
+        public void Advance(SnmpEngineIdentity owner, int boots)
+        {
+            if (Volatile.Read(ref _saved) >= boots) return;
+            lock (_gate)
+            {
+                if (_saved >= boots) return;
+                Started(path, stored =>
+                {
+                    if (owner._initialBoots != _initial || stored is null || stored.Boots != _saved
+                        || !stored.EngineId.Span.SequenceEqual(owner.EngineId.Span))
+                        throw new InvalidOperationException("The persisted engine identity changed before the clock rolled over.");
+                    return new SnmpEngineIdentity(owner.EngineId, boots);
+                });
+                Volatile.Write(ref _saved, boots);
+            }
+        }
+    }
 
     /// <summary>The clock <see cref="Time"/> is counted on.</summary>
     internal TimeProvider TimeProvider => _timeProvider;
 
-    private static byte[] Copy(ReadOnlyMemory<byte> engineId) => engineId.ToArray();
+    private static byte[] Copy(ReadOnlyMemory<byte> engineId)
+        => engineId.Length is >= 5 and <= 32 ? engineId.ToArray()
+            : throw new ArgumentException("snmpEngineID requires 5–32 octets (RFC 3411 §5)", nameof(engineId));
 
-    /// <summary>Value equality: the same octets and the same boots count.</summary>
+    /// <summary>Value equality: the same octets and starting boots count, stable as the clock advances.</summary>
     public bool Equals(SnmpEngineIdentity? other)
-        => other is not null && Boots == other.Boots && _engineId.AsSpan().SequenceEqual(other._engineId);
+        => other is not null && _initialBoots == other._initialBoots && _engineId.AsSpan().SequenceEqual(other._engineId);
 
     /// <inheritdoc/>
     public override int GetHashCode()
     {
         var hash = new HashCode();
         hash.AddBytes(_engineId);
-        hash.Add(Boots);
+        hash.Add(_initialBoots);
         return hash.ToHashCode();
     }
 
@@ -249,6 +290,7 @@ public sealed record SnmpEngineIdentity(ReadOnlyMemory<byte> EngineId, int Boots
                                                 // the host is not the non-volatile storage RFC 3414 §2.2 asks for
         }
         Replace(staging, full);
+        next._durable = new DurableClock(full, next._initialBoots);
         return next;
     }
 

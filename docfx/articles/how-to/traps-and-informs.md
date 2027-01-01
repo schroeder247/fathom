@@ -1,7 +1,7 @@
 # Send and receive traps and informs
 
-A trap is fire-and-forget; an inform is acknowledged, and sent again until it is. Fathom receives both on one
-stream, sends both through one builder, and acknowledges an inform it receives before handing it on.
+A trap is unconfirmed. An inform requests acknowledgement and has a finite retry budget. Fathom receives both on one
+stream and supports both through the same builder.
 
 ## Prerequisites
 
@@ -132,12 +132,13 @@ bool acknowledged = await SnmpNotifications.Inform(linkDown, sender)
     .Add(Oid.Parse("1.3.6.1.2.1.2.2.1.1.7"), SnmpValue.Integer(7))
     .SendAsync();
 
-Console.WriteLine(acknowledged ? "the manager has it" : "the manager never answered");
+Console.WriteLine(acknowledged ? "acknowledged" : "no successful acknowledgement");
 ```
 
-An inform is sent with the target's `Timeout` and re-sent `Retries` times, and `false` is the answer when
-no acknowledgement came, with event 1501 saying so. A receiver acknowledges every inform it decodes before it
-yields it (event 1503).
+For this v2c sender, a missing reply can trigger up to `Retries` additional attempts after `Timeout`.
+`false` can mean the retry budget expired or the receiver returned an error. It does not prove
+the notification was lost. An acknowledgement can itself be lost, so handle duplicate deliveries.
+An oversized inform can receive `tooBig` without reaching the application.
 
 ## 5. Tell every manager at once
 
@@ -211,7 +212,7 @@ await using var v3 = new UdpSnmpNotificationReceiver(new IPEndPoint(IPAddress.Lo
 ```
 
 A v3 target from the same factory as §1 gets the v3 sender, `V3SnmpNotificationSender`: the target's user, and
-the host's own engine identity as the authoritative engine of a trap (RFC 3413 §3.2). The builder is the same:
+the host's own engine identity as the authoritative engine of a trap (RFC 3414 §1.5.1). The builder is the same:
 
 <!-- snippet: traps-and-informs-v3-sender -->
 ```csharp
@@ -229,12 +230,11 @@ ISnmpNotificationSender secure = fathom.Services.GetRequiredService<ISnmpNotific
 await SnmpNotifications.Trap(linkDown, secure).SendAsync();
 ```
 
-RFC 3412 decides whose engine each notification is under:
+[RFC 3414](https://www.rfc-editor.org/rfc/rfc3414.html#section-1.5.1) identifies the authoritative USM engine for each notification.
 
 - **A trap is under its sender's engine.** The receiver derives the user's keys for whatever engine ID the
   trap names, so a trap from any device that knows the user is received — net-snmp's `snmptrapd` needs a
-  `createUser -e <engineID>` per sending engine for the same thing. A trap older than what the receiver has
-  learned of that sender's clock is a replay and is refused.
+  `createUser -e <engineID>` per sending engine for the same thing. The receiver checks authenticated traps against the time window for that engine.
 - **An inform is under the receiver's engine.** The sender discovers it (the receiver answers with its engine
   id, boots and time), sends the inform under keys localized to it, and gets a v3 Response under the same
   user and level as the acknowledgement.
@@ -288,6 +288,9 @@ reader, and `FathomStreamPolicy` says how big it is and what happens when it is 
 
 From a shell, `fathom trap send` sends one and `fathom trap listen` prints what a receiver hears: see
 [Use the CLI](cli.md#send-and-receive-traps).
+
+To send or receive notifications over mutual TLS or DTLS 1.2 (port 10162, `TlsSnmpNotificationReceiver` /
+`DtlsSnmpNotificationReceiver`), see [Use SNMPv3](snmpv3.md).
 
 ## Next steps
 

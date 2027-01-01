@@ -75,12 +75,9 @@ internal interface IAgentXResponder
 /// </summary>
 /// <remarks>
 /// <para>
-/// <b>The write is made at TestSet.</b> An agent validates and applies in one call (RFC 3416 §4.2.5 is all or nothing
-/// within it), so testing it is applying it; what TestSet holds is the values it replaced, and an UndoSet — or a
-/// CleanupSet that comes without a commit, because another part of the request failed its test — writes them back.
-/// The cost is a moment in which the new values are visible before the master commits; the gain is that a wrong
-/// type or value is refused at TestSet with its own error, as §7.2.4.1 asks, rather than surfacing as
-/// <c>commitFailed</c>.
+/// TestSet prepares a revision through the same access and validation path as ordinary SET.
+/// Commit publishes it and Undo restores the exact previous samples, including row membership.
+/// Agents without that capability remain readable but cannot participate in a distributed write.
 /// </para>
 /// <para>
 /// The agent is asked at the version it was asked at, except that a v1 request is asked as v2c: the master decides
@@ -90,13 +87,12 @@ internal interface IAgentXResponder
 /// </remarks>
 internal sealed class AgentXAgentResponder(ISnmpAgent agent) : IAgentXResponder
 {
-    // What a write replaced, by transaction, until it is committed and cleaned up or undone.
-    private readonly ConcurrentDictionary<uint, Write> _writes = new();
+    private readonly ConcurrentDictionary<uint, ISnmpSetTransaction> _writes = new();
 
-    private sealed class Write(IReadOnlyList<Varbind> replaced)
+    internal async ValueTask EndSessionAsync()
     {
-        public IReadOnlyList<Varbind> Replaced { get; } = replaced;
-        public bool Committed { get; set; }
+        foreach (uint id in _writes.Keys)
+            if (_writes.TryRemove(id, out ISnmpSetTransaction? pending)) await pending.DisposeAsync().ConfigureAwait(false);
     }
 
     // A sub-request's answer is measured by the master once, for the whole response; the part the agent is asked for
@@ -188,8 +184,10 @@ internal sealed class AgentXAgentResponder(ISnmpAgent agent) : IAgentXResponder
         int r = ranges.Count - n;
         var found = new Varbind?[ranges.Count];
 
-        // The non-repeaters are a GETNEXT each (§7.2.3.3), and so is the first repetition of every column.
-        (bool declined, AgentXAnswer? failed) = await FirstAsync(request, ranges, [.. Enumerable.Range(0, ranges.Count)], found, cancellationToken).ConfigureAwait(false);
+        // No repeater is evaluated when the caller asked for zero repetitions.
+        int count = maxRepetitions <= 0 ? n : ranges.Count;
+        if (count == 0) return AgentXAnswer.Of([]);
+        (bool declined, AgentXAnswer? failed) = await FirstAsync(request, ranges, [.. Enumerable.Range(0, count)], found, cancellationToken).ConfigureAwait(false);
         if (declined) return null;
         if (failed is not null) return failed;
         var answer = new List<Varbind>(n + (r * Math.Max(maxRepetitions, 0)));
@@ -244,54 +242,55 @@ internal sealed class AgentXAgentResponder(ISnmpAgent agent) : IAgentXResponder
                     return AgentXAnswer.Of(answer);                                          // the agent stopped short: a constraint, not an end
                 }
             }
-            if (!any) break;
             answer.AddRange(row);
+            if (!any) break;
         }
         return AgentXAnswer.Of(answer);
     }
 
     public async ValueTask<AgentXAnswer?> TestSetAsync(AgentXRequest request, IReadOnlyList<Varbind> varbinds, CancellationToken cancellationToken)
     {
-        int[] all = [.. Enumerable.Range(0, varbinds.Count)];
-        if (await AskAsync(request, PduType.GetRequest, Names(varbinds.Select(write => write.Oid)), cancellationToken).ConfigureAwait(false) is not { } before)
-            return null;
+        if (agent is not ISnmpStagingAgent { CanStage: true })
+            return AgentXAnswer.Failed(SnmpErrorStatus.NotWritable, 1);
 
-        // What the write will replace: the values held now. An object the write creates has nothing to go back to, and an
-        // agent has no verb for un-creating it; it stays, and an undo reports what it could not restore.
-        Varbind[] replaced = before.Status == SnmpErrorStatus.NoError ? [.. before.Varbinds] : [];
-        if (await AskAsync(request, PduType.SetRequest, varbinds, cancellationToken).ConfigureAwait(false) is not { } written)
-            return null;
-        if (written.ErrorStatus != 0) return Failed(written, all);
-        _writes[request.TransactionId] = new Write(replaced);
-        return AgentXAnswer.Of([]);
+        List<ISnmpSetTransaction> prepared = new(1);
+        AgentXRequest test = request with { Snmp = request.Snmp with { PrepareSet = prepared.Add } };
+        try
+        {
+            Pdu? answer = await AskAsync(test, PduType.SetRequest, varbinds, cancellationToken).ConfigureAwait(false);
+            if (answer is null) return null;
+            if (answer.ErrorStatus != 0) return AgentXAnswer.Failed(answer.Status, answer.ErrorIndex);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (prepared is not [var change] || !_writes.TryAdd(request.TransactionId, change))
+                return AgentXAnswer.Failed(SnmpErrorStatus.ResourceUnavailable, 1);
+            prepared.Clear(); // The transaction table now owns it.
+            return AgentXAnswer.Of([]);
+        }
+        finally
+        {
+            foreach (ISnmpSetTransaction pending in prepared) await pending.DisposeAsync().ConfigureAwait(false);
+        }
     }
 
-    public ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-    {
-        if (_writes.TryGetValue(request.TransactionId, out Write? write)) write.Committed = true;
-        return ValueTask.FromResult(AgentXAnswer.Of([]));
-    }
+    public async ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
+        => _writes.TryGetValue(request.TransactionId, out ISnmpSetTransaction? change) && await change.CommitAsync(cancellationToken).ConfigureAwait(false)
+            ? AgentXAnswer.Of([])
+            : AgentXAnswer.Failed(SnmpErrorStatus.CommitFailed, 1);
 
     public async ValueTask<AgentXAnswer> UndoSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-        => _writes.TryRemove(request.TransactionId, out Write? write)
-            ? await RestoreAsync(request, write, cancellationToken).ConfigureAwait(false)
-            : AgentXAnswer.Of([]);
+    {
+        if (!_writes.TryRemove(request.TransactionId, out ISnmpSetTransaction? change))
+            return AgentXAnswer.Failed(SnmpErrorStatus.UndoFailed, 0);
+        await using (change.ConfigureAwait(false))
+            return await change.UndoAsync(cancellationToken).ConfigureAwait(false)
+                ? AgentXAnswer.Of([])
+                : AgentXAnswer.Failed(SnmpErrorStatus.UndoFailed, 0);
+    }
 
     public async ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
     {
-        // Cleaned up without a commit: the master is abandoning a write this agent already made, so it goes back.
-        if (_writes.TryRemove(request.TransactionId, out Write? write) && !write.Committed)
-            await RestoreAsync(request, write, cancellationToken).ConfigureAwait(false);
-    }
-
-    private async ValueTask<AgentXAnswer> RestoreAsync(AgentXRequest request, Write write, CancellationToken cancellationToken)
-    {
-        Varbind[] restorable = [.. write.Replaced.Where(held => !held.Value.IsException)];
-        if (restorable.Length == 0) return AgentXAnswer.Of([]);
-        Pdu? restored = await AskAsync(request, PduType.SetRequest, restorable, cancellationToken).ConfigureAwait(false);
-        return restored is { ErrorStatus: 0 } && restorable.Length == write.Replaced.Count
-            ? AgentXAnswer.Of([])
-            : AgentXAnswer.Failed(SnmpErrorStatus.UndoFailed, restored is { ErrorIndex: > 0 } ? restored.ErrorIndex : 0);
+        if (_writes.TryRemove(request.TransactionId, out ISnmpSetTransaction? change))
+            await change.DisposeAsync().ConfigureAwait(false);
     }
 
     internal static Varbind EndOfMibView(Oid name) => new(name, SnmpValue.Exception(SmiType.EndOfMibView));

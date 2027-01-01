@@ -23,6 +23,8 @@ the same things the SDK throws.
 | The process stops at start, naming a key | a typo or an invalid value in the config | `fathom config validate --config <file>`; [§9](#9-config-that-does-not-bind) |
 | Samples go missing; event 1032 | a reader slower than the polls | [Scale, buffer and back-pressure](scale-and-buffering.md) |
 | `Broken` above zero in the status | a circuit breaker is open for a device that stopped answering | [§7](#7-read-the-status), [Add resilience](resilience.md#3-catch-an-open-circuit) |
+| TLS connection refusal (1615) or DTLS handshake refusal (1620) | untrusted chain, fingerprint mismatch, or no matching `SnmpTlsCertificateMap` rule | check `Statistics` (`snmpTlstmSession*` counters) and [Use SNMPv3](snmpv3.md) |
+| AgentX master/subagent failure, events 1805, 1809, 1810, 1851, 1852 | unreachable master, duplicate registration, or session timeout | verify socket path/port and [Extend an agent with AgentX](agentx.md) |
 | `fathom` exit `1`: another program holds that address and port | a second lab, agent or receiver on the same port | stop the other one, or choose another port |
 | `dotnet --version` fails inside the repository | an older SDK is first on the PATH | [Install: build from source](../get-started/install.md#build-from-source) |
 
@@ -124,17 +126,14 @@ one site. Secrets never appear: a community or a passphrase renders as `***`. Ev
 
 ## 3. Nothing comes back at all
 
-Event 1300 says a request went unanswered; 1305 says it was retransmitted. If neither appears, the datagram
-never left: check the words. If 1305 appears and 1301 follows, the device answered late, after the timeout,
-and the late reply was dropped as unmatched: raise `Timeout`. If 1302 appears, the reply came from another
-address than the one asked, which a device with several interfaces does: address the interface it answers
-from.
+At Debug level, event 1300 records an unanswered UDP attempt and 1305 records a retry. Event
+1301 indicates an unmatched reply, which may have arrived late. Event 1302 indicates an
+unexpected source address. Check which interface a device with several addresses uses for replies.
 
-A read of many objects is never one oversized datagram: the client packs a GET into PDUs of at most 1472
-bytes (RFC 3417's unfragmented size), so an agent is not handed a request whose answer its own host will not
-send — the silence that once read as "did not answer". If a device answers small reads but not large ones,
-it is dropping what it should answer `tooBig`; event 1107 shows a device that does answer it, and the read
-asking again for less.
+If small reads work but larger ones time out, check the device's size limits and the path MTU.
+The channel aims for 1,472-byte GET messages and honors a smaller advertised USM limit.
+A reply can be much larger than the request. Event 1107 records a split when the channel
+tries fewer bindings. See [Request sizing](compose-a-request.md).
 
 `SnmpProbe.ProbeAsync` asks the two questions in order — does the host answer a ping, does the agent answer
 a GET — and returns both with round trips:

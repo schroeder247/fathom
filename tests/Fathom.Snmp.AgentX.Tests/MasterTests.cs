@@ -132,7 +132,7 @@ public sealed class MasterTests
         var served = new SnmpAgent(Lab.Values(("1.3.6.1.4.1.11111.1.0", SnmpValue.Integer(1))));
         ISnmpAgent agent = lab.Master.Extend(served);
 
-        // The agent's own object is written at TestSet; the subagent's is the wrong type, so the agent's write is taken back.
+        // The subagent rejects its value at TestSet, so the local change must never be published.
         Pdu set = await Lab.AskAsync(agent, PduType.SetRequest,
             [new Varbind(Oid.Parse("1.3.6.1.4.1.11111.1.0"), SnmpValue.Integer(2)), new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.0"), Lab.Text("not a number"))],
             Lab.Writer);
@@ -242,8 +242,10 @@ public sealed class MasterTests
         Assert.Equal(AgentXCloseReason.Timeouts, ((AgentXClose)close).Reason);
     }
 
-    [Fact]
-    public async Task A_commit_that_cannot_be_undone_is_reported_undoFailed()
+    [Theory]
+    [InlineData(SnmpErrorStatus.UndoFailed)]
+    [InlineData(SnmpErrorStatus.GenErr)]
+    public async Task A_commit_that_cannot_be_undone_is_reported_undoFailed(SnmpErrorStatus result)
     {
         await using Lab lab = await Lab.StartAsync();
         RawPeer broken = await lab.PeerAsync();
@@ -259,7 +261,7 @@ public sealed class MasterTests
         AgentXPdu undo = await broken.NextAsync();
         Assert.Equal(AgentXPduType.UndoSet, undo.Header.Type);
         Assert.Equal(test.Header.TransactionId, undo.Header.TransactionId);                // §6.1: one transaction for the request
-        await broken.AnswerAsync(undo, (ushort)SnmpErrorStatus.UndoFailed, 1);
+        await broken.AnswerAsync(undo, (ushort)result, 1);
 
         Pdu answer = await set;
         Assert.Equal((SnmpErrorStatus.UndoFailed, 0), (answer.Status, answer.ErrorIndex));
@@ -537,5 +539,58 @@ public sealed class MasterTests
             await master.StopAsync(CancellationToken.None);
             Directory.Delete(Path.GetDirectoryName(path)!, recursive: true);
         }
+    }
+
+    [Fact]
+    public async Task Notify_echoes_the_original_bindings_and_preserves_context()
+    {
+        await using Lab lab = await Lab.StartAsync();
+        RawPeer peer = await lab.PeerAsync();
+        await using IAsyncEnumerator<SnmpNotification> notifications = lab.Master.ReadNotificationsAsync().GetAsyncEnumerator();
+        ValueTask<bool> next = notifications.MoveNextAsync();
+        Varbind[] bindings = [new(SnmpAgentXMaster.SnmpTrapOid0, SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.4.1.99999.0.1")))];
+        AgentXResponse answer = await peer.AskAsync(new AgentXVarbinds(peer.Header(AgentXPduType.Notify), bindings) { Context = "lab" });
+        Assert.Equal(bindings, answer.Varbinds);
+        Assert.True(await next.AsTask().WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal("lab", notifications.Current.ContextName);
+    }
+
+    [Fact]
+    public async Task Advertised_rows_coexist_with_local_rows_and_last_change_outlives_the_last_advertisement()
+    {
+        await using Lab lab = await Lab.StartAsync();
+        RawPeer peer = await lab.PeerAsync();
+        const string local = "1.3.6.1.2.1.1.9.1.3.1";
+        ISnmpAgent agent = lab.Master.Extend(new SnmpAgent(Lab.Values((local, Lab.Text("local")))));
+        Oid id = Oid.Parse("1.3.6.1.4.1.99999.10");
+        Assert.True((await peer.AskAsync(new AgentXAgentCaps(peer.Header(AgentXPduType.AddAgentCaps), id, "remote"))).Succeeded);
+        List<Varbind> both = await Lab.WalkAsync(agent, "1.3.6.1.2.1.1.8");
+        Assert.Contains(both, item => item.Oid == Oid.Parse(local) && item.Value == Lab.Text("local"));
+        Assert.Contains(both, item => item.Value == Lab.Text("remote"));
+        Assert.True((await peer.AskAsync(new AgentXAgentCaps(peer.Header(AgentXPduType.RemoveAgentCaps), id, null))).Succeeded);
+        List<Varbind> remaining = await Lab.WalkAsync(agent, "1.3.6.1.2.1.1.8");
+        Assert.Equal(Oid.Parse("1.3.6.1.2.1.1.8.0"), remaining[0].Oid);
+        Assert.Contains(remaining, item => item.Oid == Oid.Parse(local));
+        Assert.DoesNotContain(remaining, item => item.Value == Lab.Text("remote"));
+    }
+
+    [Fact]
+    public async Task The_master_refreshes_its_default_timeout_when_the_configuration_changes()
+    {
+        await using Lab lab = await Lab.StartAsync(TimeSpan.FromSeconds(5));
+        ISnmpAgent agent = lab.Master.Extend(Served());
+        Oid timeout = Oid.Parse("1.3.6.1.2.1.74.1.1.1.0");
+        async Task<SnmpValue> ReadAsync()
+        {
+            Pdu reply = await Lab.AskAsync(agent, PduType.GetRequest, [new Varbind(timeout, SnmpValue.Null)], Lab.Writer);
+            return Assert.Single(reply.Varbinds).Value;
+        }
+        Assert.Equal(SnmpValue.Integer(5), await ReadAsync());
+        Assert.True(lab.Master.Follow(new SnmpAgentXMasterOptions
+        {
+            Listen = { "tcp:127.0.0.1:0" },
+            Timeout = TimeSpan.FromSeconds(11),
+        }));
+        Assert.Equal(SnmpValue.Integer(11), await ReadAsync());
     }
 }

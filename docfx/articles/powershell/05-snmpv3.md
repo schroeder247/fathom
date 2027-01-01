@@ -147,8 +147,8 @@ and a write is kept for as long as the agent runs.
 
 ## Supported protocols
 
-`Auth`: `HmacMd5`, `HmacSha1`, `HmacSha256`, `HmacSha384`, `HmacSha512`. `Priv`: `Des`, `Aes128`,
-`Aes192`, `Aes256`. Prefer SHA-2 and AES; MD5 and DES are there for devices that have nothing newer. A user
+`Auth`: `HmacMd5`, `HmacSha1`, `HmacSha224`, `HmacSha256`, `HmacSha384`, `HmacSha512`. `Priv`: `Des`, `Aes128`,
+`Aes192`, `Aes256`, `Aes192Reeder`, `Aes256Reeder`. Prefer SHA-2 and AES; MD5 and DES are there for devices that have nothing newer. A user
 can carry keys instead of passphrases (`AuthKey`, `PrivKey`), so no passphrase is written anywhere:
 [ConvertTo-SnmpUsmKey](../../powershell/ConvertTo-SnmpUsmKey.md). A user is [Add-SnmpUser](../../powershell/Add-SnmpUser.md), and
 [Set-SnmpUser](../../powershell/Set-SnmpUser.md) changes one.

@@ -72,6 +72,32 @@ public sealed class EnvironmentsTests
         Assert.Equal("via-own-door", sample.Value.As<string>());
     }
 
+    // The host exchange refuses every request. The selected environment has its own sockets.
+    // Two distinct answers distinguish a lost override from a lost environment.
+    [Trait("Regression", "Standards")]
+    [Trait("Category", "Integration")]
+    [Fact]
+    public async Task A_per_call_override_uses_the_nodes_exchange_and_leaves_the_original_target_live()
+    {
+        await using ISnmpListener original = Serve("original");
+        await using ISnmpListener alternate = Serve("alternate");
+        await using FathomHost host = FathomHost.From(new FathomConfig()
+            .Environment("own", own => own.WithExchange(x => x.Bind = IPAddress.Loopback.ToString())
+                .Scope("site", site => site.Target("core", original.EndPoint.ToString()))),
+            services => services.AddSingleton<ISnmpExchange>(new Handed()));
+        IFathomTargetNode node = host.Environments.Targets["core"];
+        CancellationToken stop = TestContext.Current.CancellationToken;
+
+        await using (ISnmpChannel changed = host.Channels.Create(node, node.Target with { EndPoint = alternate.EndPoint }))
+        {
+            SnmpVariableSet reply = await changed.GetVariablesAsync(["sysName.0"], cancellationToken: stop);
+            Assert.Equal("alternate", reply["sysName.0"].As<string>());
+        }
+
+        await using ISnmpChannel current = host.Channels.Create(node);
+        Assert.Equal("original", (await current.GetVariablesAsync(["sysName.0"], cancellationToken: stop))["sysName.0"].As<string>());
+    }
+
     /// <summary>
     /// <b>An environment's own sockets close with the container.</b> The channel factory mints them the first time
     /// a channel names the environment, so the factory owns them, and the container closes them when it disposes

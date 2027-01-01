@@ -94,11 +94,12 @@ internal static class SnmpResponseBudget
     /// <summary>What the bindings of the response to a v1 or v2c <paramref name="request"/> may spend.</summary>
     /// <param name="request">The request, whose version, community and request-id the response carries back.</param>
     /// <param name="maxMessageSize">The largest message the requester accepts.</param>
-    public static int Bindings(SnmpMessage request, int maxMessageSize)
+    /// <param name="codec">The effective community codec, defaulting to BER.</param>
+    public static int Bindings(SnmpMessage request, int maxMessageSize, ISnmpCodec? codec = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var empty = new ArrayBufferWriter<byte>();
-        Codec.Encode(request with { Pdu = Empty(request.Pdu) }, empty);
+        (codec ?? Codec).Encode(request with { Pdu = Empty(request.Pdu) }, empty);
         return Math.Min(maxMessageSize, Sendable.Value) - empty.WrittenCount - CommunityGrowth;
     }
 
@@ -138,6 +139,26 @@ internal static class SnmpResponseBudget
         if (request.SecurityLevel == SnmpSecurityLevel.AuthPriv) envelope += Privacy;
         return Math.Min(maxMessageSize, Sendable.Value) - envelope - UsmGrowth;
     }
+
+    // The context engine ID and name are variable length, including when answering over DTLS.
+    internal static int TsmBindings(V3Message response, ScopedPdu scoped, int limit)
+    {
+        int envelope = TsmCodec.Encode(response with { ScopedPdu = scoped with { Pdu = Empty(scoped.Pdu) } }).Length;
+        return limit - envelope - 4 * LengthGrowth;
+    }
+
+    // RFC 3416 §4.2.7. Processing stops before the notification is presented to the application.
+    internal static SnmpMessage? InformResponse(SnmpMessage request, int budget)
+    {
+        if (request.Pdu.Type != PduType.InformRequest) return null;
+        var echoed = new SnmpAnswerBuilder(budget);
+        foreach (Varbind binding in request.Pdu.Varbinds)
+            if (!echoed.TryAdd(binding)) return TooBig(request);
+        return request with { Pdu = request.Pdu with { Type = PduType.Response, ErrorStatus = 0, ErrorIndex = 0 } };
+    }
+
+    internal static SnmpMessage TooBig(SnmpMessage message)
+        => message with { Pdu = message.Pdu with { Type = PduType.Response, Status = SnmpErrorStatus.TooBig, ErrorIndex = 0, Varbinds = [] } };
 
     /// <summary>The response to <paramref name="request"/> before its first binding, its error-index as wide as one gets.</summary>
     private static Pdu Empty(Pdu request) => new()

@@ -11,7 +11,7 @@ this lab, so leave it running.
 
 ## Prerequisites
 
-- PowerShell 7.6 or later (the first release on .NET 10, which the module is built for) and the .NET 11 SDK.
+- PowerShell 7.6 or later (the first release on .NET 10, which the module is built for) and the .NET 11 SDK with the .NET 10 runtime beside it.
 - The repository cloned — see [Install](../get-started/install.md).
 - Two terminals, both at the repository root: one for the lab, one for PowerShell.
 
@@ -160,7 +160,7 @@ core-1             sysName.0                    core-1
 
 Zero hardware, one round trip: a real GET over UDP, answered by the lab. `sysName` is the object's name; a
 scalar has one instance, `.0`, so the name reads it and the row names what was read. The row is the SDK's own
-**sample** (`SnmpVariableSample`); its `Value` is a typed `SnmpValue`, not text to parse.
+**sample** (`SnmpVariableSample`); its `Value` is already typed (a string, number, `TimeSpan` or enum label, with the wire `SnmpValue` on `Raw`), not text to parse.
 
 ## Is it there?
 
@@ -177,8 +177,9 @@ SysName   : core-2
 UpTime    : 3.04:05:06
 ```
 
-A ping, then one read: the **probe** says the host is reachable, the agent answers, what it calls itself
-and how long it has been up.
+`Reachable` reports whether the host replied to an ICMP ping. `Answers` reports whether the agent
+answered SNMP. A container or network can block ping while SNMP still works. `UpTime` comes from
+`sysUpTime`, the time since the device's management subsystem was last initialized.
 
 ## When you are done with the whole path
 

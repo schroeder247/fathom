@@ -389,11 +389,7 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     /// Grant a group its read, write and/or notify views by name — RFC 3415's <c>vacmAccessReadViewName</c>,
     /// <c>vacmAccessWriteViewName</c> and <c>vacmAccessNotifyViewName</c> (§2.5); an unset view denies that
     /// access. The read and write views are enforced by <see cref="VacmAgent"/>. The notify view is the one a
-    /// notification originator applies to each varbind of a trap or inform it sends (RFC 3413 §3.3.1, via
-    /// <c>isAccessAllowed</c> with viewType <c>notify</c>): Fathom's sender does not consult a <see cref="Vacm"/>
-    /// today, so the notify view is declared and inspectable (<see cref="AccessFor(string)"/>, <see cref="InView"/>) but
-    /// not yet enforced on the sending path — the place it will be is a sender decorator, the mirror of
-    /// <see cref="VacmAgent"/>.
+    /// notification originator applies through the VACM sender decorator (RFC 3413 §3.3).
     /// </summary>
     /// <param name="group">The group (RFC 3415 §2.1) the grant applies to.</param>
     /// <param name="readView">The view a GET/GETNEXT/GETBULK may reach, or null to deny reads.</param>
@@ -404,7 +400,7 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
     /// An exact context is known to the agent from here on; a prefix's contexts are declared with <see cref="AddContext"/>.
     /// </param>
     /// <param name="contextMatch">Whether <paramref name="context"/> is the whole contextName or a prefix of it.</param>
-    /// <param name="securityModel">The security model it applies to (1 v1, 2 v2c, 3 USM); 0, the default, is any.</param>
+    /// <param name="securityModel">The security model it applies to (1 v1, 2 v2c, 3 USM, 4 TSM); 0, the default, is any.</param>
     /// <param name="securityLevel">The least level a request must arrive at: <c>AuthPriv</c> keeps a write view from a request that was not encrypted.</param>
     /// <remarks>
     /// A group may hold several grants that differ in those four, and a request is served by the one that fits
@@ -480,7 +476,7 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
         return grants
             .Where(grant => grant.Applies(context, securityModel, securityLevel))
             .OrderByDescending(grant => grant.SecurityModel != 0)
-            .ThenByDescending(grant => grant.ContextMatch is VacmContextMatch.Exact)
+            .ThenByDescending(grant => grant.Context == context)
             .ThenByDescending(grant => grant.Context.Length)
             .ThenByDescending(grant => grant.SecurityLevel)
             .FirstOrDefault();
@@ -580,8 +576,10 @@ public sealed class Vacm : IReadOnlyDictionary<string, VacmView>
 /// on the request context's (securityModel, securityName) — communities for v1/v2c, the USM user name for v3
 /// (map it with <see cref="Vacm.AddUser"/>).
 /// </summary>
-public sealed class VacmAgent : ISnmpAgent
+public sealed class VacmAgent : ISnmpStagingAgent
 {
+    bool ISnmpStagingAgent.CanStage => _inner is ISnmpStagingAgent { CanStage: true };
+
     // snmpUnknownContexts.0 (SNMP-TARGET-MIB, RFC 3413): what a Report for noSuchContext names.
     private static readonly Oid SnmpUnknownContexts = Oid.Parse("1.3.6.1.6.3.12.1.5.0");
 
@@ -600,24 +598,14 @@ public sealed class VacmAgent : ISnmpAgent
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(context);
-        // Key access on the real (securityModel, securityName) pair — for v3 that is (3, the USM user name).
-        string? group = _vacm.GroupFor(context.SecurityModel, context.SecurityName);
-        if (group is null) return null; // no group for this security name → drop, like a wrong community
-
-        // The principal is now vetted: this Vacm's com2sec mapping accepted it. Say so downstream, or a
-        // responder's own single-community gate would discard every community but one and make the
-        // many-communities-to-groups mapping (the point of RFC 3415) unreachable. Only mapped principals
-        // get here — an unmapped one was dropped above — so this grants nothing the operator did not declare.
-        context = context with { PrincipalVetted = true };
-
         // RFC 3415 §3.2 step 1: a context this agent does not serve is noSuchContext, before any group or view
         // is asked about. RFC 3413 §3.2(5) counts it in snmpUnknownContexts and reports it, to a request at v3,
         // the only version that names a context; anything else is dropped.
         Pdu pdu = request.Pdu;
-        if (!_vacm.Contexts.Contains(context.ContextName))
+        if (request.Version == SnmpVersion.V3 && !_vacm.Contexts.Contains(context.ContextName))
         {
             long unknown = _vacm.CountUnknownContext();
-            return request.Version is SnmpVersion.V3 && pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
+            return pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest or PduType.SetRequest
                 ? request with
                 {
                     Pdu = new Pdu
@@ -629,6 +617,17 @@ public sealed class VacmAgent : ISnmpAgent
                 }
                 : null;
         }
+
+        // Authorize the security model together with the principal supplied by USM, TSM or the community mapping.
+        string? group = _vacm.GroupFor(context.SecurityModel, context.SecurityName);
+        if (group is null) return null; // no group for this security name → drop, like a wrong community
+
+        // The principal is now vetted: this Vacm's com2sec mapping accepted it. Say so downstream, or a
+        // responder's own single-community gate would discard every community but one and make the
+        // many-communities-to-groups mapping (the point of RFC 3415) unreachable. Only mapped principals
+        // get here — an unmapped one was dropped above — so this grants nothing the operator did not declare.
+        context = context with { PrincipalVetted = true };
+        if (request.Version != SnmpVersion.V3 && !_vacm.Contexts.Contains(context.ContextName)) return null;
 
         // The grant that fits this request: its context, its model, the level it arrived at (RFC 3415 §4).
         // None fits, and the group holds no view of any kind here -- authorizationError below, as for a group granted nothing.

@@ -54,12 +54,18 @@ internal static class ConfigureFromAFile
     public static async Task<int> BindItAsync()
     {
         #region tutorial-configure-from-a-file-bind-it
-        IConfiguration file = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory).AddYamlFile("fathom.yaml", optional: false, reloadOnChange: true).Build();
+        using var file = new ConfigurationManager();
+        file.AddYamlFile(Path.GetFullPath("fathom.yaml"), optional: false, reloadOnChange: true);
 
         await using FathomHost fathom = FathomHost.From(file);   // a host over its Fathom section
         // or, in a container:
         await using ServiceProvider provider = new ServiceCollection().AddFathom(file).BuildServiceProvider();
         FathomEnvironment environment = provider.GetRequiredService<FathomEnvironments>()["lab"];
+
+        Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
+        Console.WriteLine("Save the new address in fathom.yaml, wait for reload, then press Enter.");
+        await System.Console.In.ReadLineAsync();
+        Console.WriteLine(fathom.Environments["lab"].Targets["core-1"].Target.EndPoint);
         #endregion
         return environment.Targets.Count;
     }

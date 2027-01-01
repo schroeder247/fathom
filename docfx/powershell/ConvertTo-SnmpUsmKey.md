@@ -137,7 +137,7 @@ The authentication protocol whose hash expands the passphrase, by net-snmp's nam
 Type: AuthProtocol
 Parameter Sets: (All)
 Aliases:
-Accepted values: None, HmacMd5, HmacSha1, HmacSha256, HmacSha384, HmacSha512
+Accepted values: None, HmacMd5, HmacSha1, HmacSha224, HmacSha256, HmacSha384, HmacSha512
 
 Required: False
 Position: 1
@@ -182,8 +182,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### System.String
-The passphrase.
+### System.Security.SecureString
+The authentication passphrase.
 
 ### System.Management.Automation.PSObject
 A row with a Passphrase property, and optionally Auth, Priv and PrivPassphrase.
