@@ -250,7 +250,7 @@ int devices = await root.ExploreAsync(hops: 2);                                 
 ```
 
 No node holds the topology and nothing manages it: `LinksAsync` is LLDP-MIB's remote table joined to the
-chassis ids the scope's own devices claim, and `ExploreAsync` is `Discover: lldp://seed` fed by the same read.
+chassis ids the scope's own devices claim, and `ExploreAsync` is `Discover: lldp://seed` fed by the same read, or `arp://seed` fed by the seed's ARP table.
 
 ## Variables add up
 

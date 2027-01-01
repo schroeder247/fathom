@@ -90,7 +90,7 @@ flowchart LR
 ## What is built
 
 - **Discovery.** A scope may `Discover` a service instead of listing targets: the `Services:` section of
-  config, a host name, or a network in CIDR notation, followed as the source changes.
+  config, a host name, or a network in CIDR notation, followed as the source changes; or a device's LLDP neighbours or ARP table.
 - **Resilience.** Retransmit, circuit breaker, deadline and per-target limits, shared by every channel to a
   device; the breaker's state readable per target.
 - **Telemetry.** `fathom.Status` merges every poll; a meter and an `ActivitySource`

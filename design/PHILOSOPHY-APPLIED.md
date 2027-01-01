@@ -1417,6 +1417,8 @@ for a table should give a table unless specified otherwise"; and of `fathom find
   read is still read, by the ordinary commands: the interface, bridge and ARP tables are tables. The same day, of what else goes
   beyond SNMP: "Get rid of the shortcuts." So `neighbors`, `links`, their cmdlets and `Get-SnmpArpEntry` went too. The neighbour
   reads stay in C#, because `lldp://` discovery stands on them.
+  Later that day: "adding targets from lldp and arp are fine". So `Discover: arp://core-1` is one more scheme of the config (built
+  2027-01-01), with no command of its own. It must name its `Networks`, as `lldp://` must.
 - **The object decides the shape.** A table's name, its row's name and either's OID give rows from every command that reads;
   `--list` and `-AsList` ask for the objects one by one. The shape is not the format: `--output` says how the rows are written.
 - **What `ports` joined, the MIB joins.** A table takes the columns of the tables that AUGMENT it, so names from `ifXTable` stand

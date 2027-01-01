@@ -212,7 +212,7 @@ Accept wildcard characters: False
 ```
 
 ### -Discover
-A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.
+A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1` for what is cabled to core-1, `arp://core-1` for every machine in its ARP table), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too. The machines an ARP table names are asked the same way, whether or not they speak SNMP.
 
 ```yaml
 Type: String

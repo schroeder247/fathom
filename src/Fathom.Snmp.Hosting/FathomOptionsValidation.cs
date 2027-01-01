@@ -266,7 +266,7 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
         // Any other source is a name, bare or after a scheme. A name with white space in it is one no resolver has, so
         // it is refused here rather than logged at every resolution (beta PSB-012).
         if (level.Discover is { Service: { Length: > 0 } source } && !string.IsNullOrWhiteSpace(source) && source.Any(char.IsWhiteSpace))
-            problems.Add($"{here}:Discover:Service: '{source}' is not a source; name a network in CIDR notation (10.40.0.0/22), a seed (lldp://core-1), a service or a hostname");
+            problems.Add($"{here}:Discover:Service: '{source}' is not a source; name a network in CIDR notation (10.40.0.0/22), a seed (lldp://core-1, arp://core-1), a service or a hostname");
 
         // A network named here is checked the way Agents:Communities' are: IPNetwork parses it, or the deployment
         // stops with the path to the typo -- rather than an exploration silently refusing every neighbour it
@@ -277,13 +277,13 @@ internal sealed class FathomEnvironmentGraphValidator(FathomSecretReader secrets
 
         // A neighbour source is the one source with no extent of its own: a sweep is a prefix, the Services:
         // section is a list somebody wrote, a hostname is one device, but lldp:// follows whatever the devices
-        // advertise. So it must say where it may discover into, and saying nothing is refused here rather than at
+        // advertise and arp:// whatever they have talked to. So it must say where it may discover into, and saying nothing is refused here rather than at
         // the first pass -- a config whose reach nobody can predict should not start. Asking for every
         // address there is stays available, as something a config asks for out loud.
         if (level.Discover is { Service: { Length: > 0 } neighbours } discovery
-            && neighbours.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)
+            && FathomDiscoverOptions.IsNeighborSource(neighbours)
             && discovery.Networks.Count == 0)
-            problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that advertises only IPv6");
+            problems.Add($"{here}:Discover:Networks: a neighbour source ('{neighbours}') must name the networks it may discover into, in CIDR notation; '0.0.0.0/0' and '::/0' together ask for every address there is, and '0.0.0.0/0' alone leaves out a neighbour that has only IPv6");
         Breaker(here, level.Breaker, level.Deadline, level.Timeout, problems);
         if (level.Discover is { } discover) Leaf($"{here}:Discover", new FathomDiscoverOptionsValidator().Validate(null, discover), problems);
         Assigned(here, level.Policies, level.Exempt, configuration, problems);

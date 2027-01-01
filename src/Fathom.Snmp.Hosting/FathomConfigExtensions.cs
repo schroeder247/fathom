@@ -229,12 +229,12 @@ public static class FathomConfigExtensions
         => Set(configuration, o => configure(o.Telemetry ??= new FathomTelemetryOptions()));
 
     /// <summary>
-    /// Ask every device what it is when the host starts, follow each <c>lldp://</c> seed <paramref name="hops"/>
-    /// cables out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
+    /// Ask every device what it is when the host starts, follow each <c>lldp://</c> or <c>arp://</c> seed
+    /// <paramref name="hops"/> hops out, and ask again <paramref name="every"/> so often — writes <c>Identify</c>.
     /// </summary>
     /// <param name="configuration">The config.</param>
     /// <param name="every">How often to ask again; once, at start, when <see langword="null"/>.</param>
-    /// <param name="hops">How many cables out to explore from each seed.</param>
+    /// <param name="hops">How many hops out to explore from each seed.</param>
     public static FathomConfig WithIdentify(this FathomConfig configuration, TimeSpan? every = null, int hops = 1)
         => Set(configuration, o => o.Identify = new SnmpIdentifyOptions { Every = every, Hops = hops });
 
@@ -395,7 +395,7 @@ public static class FathomConfigExtensions
 
     /// <summary>
     /// The networks this source may discover into — <c>"10.0.0.0/8"</c>, or <c>"0.0.0.0/0"</c> for every address
-    /// there is. A neighbour source (<c>lldp://</c>) must name at least one: it is the one source with no extent
+    /// there is. A neighbour source (<c>lldp://</c>, <c>arp://</c>) must name at least one: it is the one source with no extent
     /// of its own, so the config states its reach rather than the estate deciding it.
     /// </summary>
     public static FathomDiscoverOptions WithNetworks(this FathomDiscoverOptions discover, params IEnumerable<string> networks)
