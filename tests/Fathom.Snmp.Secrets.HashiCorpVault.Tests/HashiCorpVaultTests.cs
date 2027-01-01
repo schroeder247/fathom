@@ -16,7 +16,7 @@ namespace Fathom.Secrets.Tests;
 public sealed class HashiCorpVaultTests : IDisposable
 {
     private readonly HttpListener _vault = new();
-    private readonly string _address = $"http://localhost:{FreePort.Next()}/";
+    private readonly string _address = $"http://127.0.0.1:{FreePort.Next()}/";
     private readonly ConcurrentQueue<string> _asked = [];
 
     public HashiCorpVaultTests()
@@ -44,6 +44,13 @@ public sealed class HashiCorpVaultTests : IDisposable
             string token = request.Headers["X-Vault-Token"] ?? request.Headers["Authorization"]?.Replace("Bearer ", "", StringComparison.Ordinal) ?? "";
             string path = request.Url!.AbsolutePath;
             _asked.Enqueue($"{request.Headers["X-Vault-Namespace"]}{path}");
+            if (path == "/v1/secret/data/redirect")
+            {
+                context.Response.StatusCode = (int)HttpStatusCode.Redirect;
+                context.Response.RedirectLocation = $"{_address}v1/secret/data/lab";
+                context.Response.Close();
+                continue;
+            }
             (int status, object body) = (path, token) switch
             {
                 ("/v1/auth/approle/login", _) => (200, new { auth = new { client_token = "a-token", lease_duration = 60, renewable = true } }),
@@ -68,6 +75,7 @@ public sealed class HashiCorpVaultTests : IDisposable
             {
                 ["Secrets:ops:Kind"] = "hashicorp-vault",
                 ["Secrets:ops:Settings:Address"] = _address,
+                ["Secrets:ops:Settings:AllowInsecureHttp"] = "true",
                 ["Security:Users:0:Name"] = "ops",
                 ["Security:Users:0:Auth"] = "HmacSha256",
                 ["Security:Users:0:AuthPassword"] = "secret://ops/core-routers/auth",
@@ -114,6 +122,37 @@ public sealed class HashiCorpVaultTests : IDisposable
 
         Assert.Equal("community-from-the-vault", fathom.Environments.Targets["core-1"].Target.Community.Reveal());
         Assert.Contains("/v1/auth/approle/login", _asked);
+    }
+
+    [Fact]
+    public void Https_reaches_the_selected_sign_in()
+    {
+        Environment.SetEnvironmentVariable("VAULT_TOKEN", null);
+
+        Assert.Contains("VAULT_SECRET_ID, which is not set", Refused("secret://ops/lab", ("Address", "https://vault.example.net:8200"), ("RoleId", "fathom")), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("http://10.99.7.30:8200", "true")]
+    [InlineData("http://localhost:8200", "true")]
+    [InlineData("http://127.0.0.1:8200", "false")]
+    [InlineData("http://127.0.0.1:8200", "not-a-boolean")]
+    public void Plaintext_is_refused_before_reading_credentials_unless_opted_in_on_literal_loopback(string address, string allowed)
+    {
+        Environment.SetEnvironmentVariable("VAULT_TOKEN", null);
+
+        string refused = Refused("secret://ops/lab", ("Address", address), ("AllowInsecureHttp", allowed), ("RoleId", "fathom"));
+
+        Assert.Contains("must use HTTPS", refused, StringComparison.Ordinal);
+        Assert.DoesNotContain("VAULT_SECRET_ID", refused, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_redirect_is_not_followed()
+    {
+        Assert.Contains("cannot be read", Refused("secret://ops/redirect"), StringComparison.Ordinal);
+        Assert.Contains("/v1/secret/data/redirect", _asked);
+        Assert.DoesNotContain("/v1/secret/data/lab", _asked);                      // where it pointed
     }
 
     [Theory]

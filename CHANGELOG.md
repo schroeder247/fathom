@@ -766,6 +766,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
+- **`fathom config add --community` keeps the config to its owner.** A community written as text makes the file readable by its
+  owner alone (`0600`), as `fathom config init` does, and says so when others could read it. A `secret://` reference leaves the
+  file's permissions as they are.
+
 - **`lldp://` discovery where several scopes or environments use it.** Two that named the same seed shared one answer, so a scope could get
   devices outside its own `Networks`, and an environment those of another, with its own community sent to them. A device of the same name or
   address in another environment hid a neighbour. And a named seed that did not answer emptied its scope: what it gave before now stands.
@@ -781,6 +785,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   ordered response prefix when a request exceeds the binding cap. Multi-root walks honor cancellation between items.
 - BER supports the full first packed OID subidentifier and leading zeroes in definite lengths. DateAndTime
   conversion returns false outside the CLR range. Built-in v3 retries refresh the message ID.
+
+- **A user without administrator rights could choose the key the machine's MIB cache signs with**, by making the cache folder
+  in ProgramData before an administrator did. Fathom now makes the folder writable by administrators alone, and refuses to
+  read a key from one that was there with other permissions.
 
 - **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
   tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
@@ -1678,7 +1686,15 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **HashiCorp Vault is read over HTTPS only.** An `http://` address is refused before a credential is read, and a redirect is
+  not followed. For a development vault on the same machine, set `AllowInsecureHttp: true` in the store's `Settings` and give
+  the address as a number, `http://127.0.0.1:8200`.
+
 - **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
+- **The compiled MIB cache trusts its key only when nobody else could have replaced it.** The key and every folder above it
+  are checked. A machine cache made on Windows by an earlier version let every user write in it, so it is refused, as is one
+  on Linux or macOS that a group may write: remove the folder `fathom mib verify` names, as an administrator, and compile again.
 
 - **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
   port now times out.

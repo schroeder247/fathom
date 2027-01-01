@@ -2,8 +2,8 @@
   <PropertyGroup>
     <TargetFramework>$(FathomLts)</TargetFramework>
     <TargetFrameworks />
-    <!-- Windows skips two permission checks, two signal cases and three Unix stream cases. -->
-    <MinimumTests>331</MinimumTests>
+    <!-- Windows skips four permission checks, two signal cases and three Unix stream cases. -->
+    <MinimumTests>333</MinimumTests>
     <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">324</MinimumTests>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
     <!-- SystemStore calls setenv. -->

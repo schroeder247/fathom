@@ -72,6 +72,49 @@ public sealed class ConfigBuildingTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Adding_a_plaintext_community_restricts_a_readable_config_to_its_owner()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes are the boundary this test exercises");
+        if (OperatingSystem.IsWindows()) return;
+        await StartAsync();
+        System.IO.File.SetUnixFileMode(File, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+
+        (int code, _, string error) = await AddAsync("127.0.0.1", "--name", "core-1", "--no-probe", "--community", "s3cret");
+
+        Assert.Equal(0, code);
+        Assert.Contains("adding a plaintext community restricts this readable config", error, StringComparison.Ordinal);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, System.IO.File.GetUnixFileMode(File));
+        Assert.Contains("Community: s3cret", await System.IO.File.ReadAllTextAsync(File, TestContext.Current.CancellationToken), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Adding_a_secret_reference_preserves_a_shared_mode_and_the_reference()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes are the boundary this test exercises");
+        if (OperatingSystem.IsWindows()) return;
+        string secrets = Directory.CreateDirectory(Path.Combine(_folder, "secrets")).FullName;
+        await System.IO.File.WriteAllTextAsync(Path.Combine(secrets, "campus"), "s3cret", TestContext.Current.CancellationToken);
+        await System.IO.File.WriteAllTextAsync(File, $$"""
+            Fathom:
+              Secrets:
+                ops: { Kind: files, Settings: { Path: '{{secrets}}' } }
+              Environments:
+                campus:
+                  Community: secret://ops/campus
+            """, TestContext.Current.CancellationToken);
+        UnixFileMode shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+        System.IO.File.SetUnixFileMode(File, shared);
+
+        (int code, _, _) = await AddAsync("127.0.0.1", "--name", "core-1", "--no-probe", "--community", "secret://ops/campus");
+
+        Assert.Equal(0, code);
+        Assert.Equal(shared, System.IO.File.GetUnixFileMode(File));
+        string written = await System.IO.File.ReadAllTextAsync(File, TestContext.Current.CancellationToken);
+        Assert.Contains("secret://ops/campus", written, StringComparison.Ordinal);
+        Assert.DoesNotContain("s3cret", written, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task A_device_the_config_has_is_said_and_not_added_twice()
     {
         await StartAsync();

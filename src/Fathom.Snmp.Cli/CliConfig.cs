@@ -98,7 +98,8 @@ internal sealed partial class CliApp
 
         // Only what the command line said and the scope does not is the target's own word.
         List<KeyValuePair<string, string>> own = [];
-        if (parse.GetValue(_syntax.Community) is { } community) own.Add(new("Community", community));
+        string? community = parse.GetValue(_syntax.Community);
+        if (community is not null) own.Add(new("Community", community));
         if (parse.GetValue(_syntax.SnmpVersion) is { } version) own.Add(new("Version", version.ToString()));
         if (parse.GetValue(_syntax.User) is { } declared) own.Add(new("User", declared));
         bool dry = parse.GetValue(_syntax.AddedWhatIf);
@@ -109,7 +110,16 @@ internal sealed partial class CliApp
             // As the config would then stand: what a start would refuse is refused here, and the file is as it was.
             string at = $"Environments:{string.Join(":Scopes:", scope.Split('/'))}:Targets";
             reach.Fathom.Set(found.SelectMany(device => own.Prepend(new("Address", device.Address)).Select(word => new KeyValuePair<string, object?>($"{at}:{device.Name}:{word.Key}", word.Value))).ToDictionary());
-            if (!dry) FathomConfigFile.Write(path, text, secret: false);
+            if (!dry)
+            {
+                bool plaintextCommunity = community is not null
+                    && !FathomSecretReference.Is(community)
+                    && !FathomSecretProtector.IsProtected(community);
+                if (plaintextCommunity && !OperatingSystem.IsWindows()
+                    && (File.GetUnixFileMode(path) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) != 0)
+                    await NoteAsync(parse, $"{path}: adding a plaintext community restricts this readable config to its owner (mode 0600)").ConfigureAwait(false);
+                FathomConfigFile.Write(path, text, secret: plaintextCommunity);
+            }
         }
 
         rows.AddRange(found.Select(device => new CliRecord(null, device.Name, device.Address, device.SysName, dry ? "would be added" : "added")));
