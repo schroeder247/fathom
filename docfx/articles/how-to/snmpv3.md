@@ -337,9 +337,13 @@ end, and the clients its map named no one. `Statistics.ToVarbinds()` is the grou
 The certificate map serves itself the same way: `map.ToVarbinds()` is `snmpTlstmCertToTSNTable`, a row per rule in
 the order they are tried, read-only. `map.ServeOn(agent)` serves it writable instead: the rules become the agent's rows,
 and the map reads them from then on, so a manager's SET of the table decides who the next session is. A fingerprint
-may use SHA-256, SHA-384 or SHA-512. The implementation also accepts legacy SHA-1 fingerprints.
-[The current transport rules](https://www.rfc-editor.org/rfc/rfc9456.html#section-2) exclude SHA-1
-and require TLS or DTLS 1.2 or later. Configure the host's TLS policy accordingly.
+must use SHA-256, SHA-384 or SHA-512. Replace SHA-1 pins before upgrading.
+[The current transport rules](https://www.rfc-editor.org/rfc/rfc9456.html#section-2) require TLS or DTLS 1.2 or later.
+For client certificates validated through a CA, set `SnmpTlsCertificateMap.RevocationMode` to match your deployment.
+It defaults to `NoCheck`. A direct leaf pin compares the certificate fingerprint.
+
+When applying a VACM notify view to a TLS or DTLS sender, grant the configured target name access under
+security model 4 at `authPriv`. The incoming certificate map controls the identity of a connecting client.
 
 ## 9. Change a user's keys over SNMP
 

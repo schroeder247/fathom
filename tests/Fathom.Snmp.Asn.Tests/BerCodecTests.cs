@@ -233,4 +233,16 @@ public class BerCodecTests
         copy[0] = newTag;
         return copy;
     }
+
+    [Fact]
+    public void Sign_octets_must_be_minimal_except_for_full_width_unsigned_interoperability()
+    {
+        Assert.Throws<BerException>(() => BerReader.DecodeSignedInteger([0, 127]));
+        Assert.Throws<BerException>(() => BerReader.DecodeSignedInteger([255, 128]));
+        Assert.Throws<BerException>(() => BerReader.DecodeUnsignedInteger([0, 1]));
+        Assert.Throws<BerException>(() => BerReader.DecodeUnsignedInteger([255]));
+        Assert.Equal(128UL, BerReader.DecodeUnsignedInteger([0, 128]));
+        Assert.Equal((ulong)uint.MaxValue, BerReader.DecodeUnsignedInteger([255, 255, 255, 255]));
+        Assert.Throws<BerException>(() => BerLength.OidContent(new uint[129]));
+    }
 }

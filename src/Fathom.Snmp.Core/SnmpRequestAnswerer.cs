@@ -12,7 +12,7 @@ namespace Fathom;
 /// v2c one through the codec, to the same agent. The UDP listener answers each datagram with it, the TCP listener
 /// each framed message (RFC 3430), so the two transports answer alike.
 /// </summary>
-internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger, SnmpServerTelemetry telemetry, TimeProvider? clock = null)
+internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, UsmEngine? usm, ILogger? logger, SnmpServerTelemetry telemetry, TimeProvider? clock = null, int? streamLimit = null)
 {
     private readonly ISnmpAgent _agent = telemetry.Observe(agent);
 
@@ -38,7 +38,7 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
 
             // v3: the engine owns the envelope end to end -- it verifies, decrypts, hands the inner
             // PDU to the same agent, and re-encodes under the same credentials.
-            UsmEngine.UsmOutcome outcome = await usm.ReceiveAsync(message, _agent, sendersEngines: false, token).ConfigureAwait(false);
+            UsmEngine.UsmOutcome outcome = await usm.ReceiveAsync(message, _agent, sendersEngines: false, streamLimit ?? SnmpEngineGroup.UdpMaxMessageSize, token).ConfigureAwait(false);
 
             // Counted in the engine's usmStats AND said here, as the notification receiver says its own
             // (1506): a v3 scan, a wrong passphrase or a skewed clock is otherwise invisible to anyone not
@@ -77,12 +77,12 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
 
         var buffer = new ArrayBufferWriter<byte>();
         codec.Encode(reply, buffer);
-        if (buffer.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize)
+        if (buffer.WrittenCount > (streamLimit ?? SnmpRequestContext.RecommendedMaxResponseSize))
         {
             buffer.Clear();
             reply = SnmpResponseBudget.TooBig(reply);
             codec.Encode(reply, buffer);
-            if (buffer.WrittenCount > SnmpRequestContext.RecommendedMaxResponseSize) return null;
+            if (buffer.WrittenCount > (streamLimit ?? SnmpRequestContext.RecommendedMaxResponseSize)) return null;
         }
         logger?.RequestAnswered(request.Pdu.Type, from, request.Pdu.Varbinds.Count, request.Pdu.RequestId, reply.Pdu.Status);
         return buffer.WrittenMemory;
@@ -103,6 +103,6 @@ internal sealed class SnmpRequestAnswerer(ISnmpAgent agent, ISnmpCodec codec, Us
         // v1/v2c carry no msgMaxSize, so the budget is RFC 3417 §3's recommended UDP payload. Stated rather
         // than left to the property's default: a responder that silently inherits a bound it never mentions
         // is how A3 came to be -- the value existed and nothing read or wrote it.
-        MaxResponseSize = SnmpResponseBudget.Bindings(request, SnmpRequestContext.RecommendedMaxResponseSize, codec),
+        MaxResponseSize = SnmpResponseBudget.Bindings(request, streamLimit ?? SnmpRequestContext.RecommendedMaxResponseSize, codec),
     };
 }

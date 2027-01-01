@@ -76,7 +76,10 @@ public static class SmiImporter
                     // First definition of a name wins, as for objects: a corpus with two DisplayStrings has
                     // one of them, deterministically, rather than whichever module was read last.
                     foreach (SmiTextualConvention convention in module.TextualConventions)
+                    {
                         conventions.TryAdd(convention.Name, convention);
+                        conventions.TryAdd($"{module.Name}::{convention.Name}", convention);
+                    }
                 }
             }
             catch (Exception ex)
@@ -144,11 +147,13 @@ public static class SmiImporter
                 {
                     // The module's own anchor, once it resolves: never another module's of the same name meanwhile.
                     Oid anchor;
-                    if (defined.Contains((d.Module, d.Anchor)))
+                    if (defined.Contains((d.AnchorModule ?? d.Module, d.Anchor)))
                     {
-                        if (!resolved.TryGetValue((d.Module, d.Anchor), out var own)) continue;
+                        if (!resolved.TryGetValue((d.AnchorModule ?? d.Module, d.Anchor), out var own)) continue;
                         anchor = own.Oid;
                     }
+                    else if (d.AnchorModule is { } source && baseProvider?.Find($"{source}::{d.Anchor}") is { } imported)
+                        anchor = imported.Oid;
                     else if (!TryAnchor(d.Anchor, resolvedOid, baseProvider, out anchor)) continue;
                     oid = [.. anchor.Arcs, .. d.SubIds];   // one allocation via the CollectionBuilder (vs O(k²) Append)
                 }
@@ -170,7 +175,7 @@ public static class SmiImporter
             Oid oid = mine.Oid;
             MibNodeKind kind = d.Kind;
             // A scalar whose parent is a row is really a column: the parent its own module defines, else the first.
-            MibNodeKind? parentKind = resolved.TryGetValue((d.Module, d.Anchor), out var parent) ? parent.Kind
+            MibNodeKind? parentKind = resolved.TryGetValue((d.AnchorModule ?? d.Module, d.Anchor), out var parent) ? parent.Kind
                 : resolvedKind.TryGetValue(d.Anchor, out MibNodeKind other) ? other : null;
             if (kind == MibNodeKind.Scalar && parentKind == MibNodeKind.Row)
                 kind = MibNodeKind.Column;
@@ -178,7 +183,7 @@ public static class SmiImporter
             // fact worth saying out loud: it means the module names a convention nothing in this import (or
             // the base corpus) defines, and every consumer downstream -- a SET's encoding, a template's
             // value type, a display hint -- silently loses its type. That used to be silent.
-            (SmiType? syntax, int fixedLength, string? hint, IReadOnlyList<SmiNamedNumber> labels) = Reduce(d.Syntax ?? d.SyntaxTypeName, conventions, baseProvider, out string? constraint);
+            (SmiType? syntax, int fixedLength, string? hint, IReadOnlyList<SmiNamedNumber> labels) = Reduce(d.Syntax ?? d.SyntaxTypeName, d.SyntaxModule ?? d.Module, conventions, baseProvider, out string? constraint);
             if (syntax is null && kind is MibNodeKind.Scalar or MibNodeKind.Column && d.SyntaxTypeName is { Length: > 0 } named)
                 diagnostics?.Add(new SmiDiagnostic(SmiSeverity.Warning, d.Module,
                     $"SYNTAX '{named}' is neither a base type of RFC 2578 §7.1 nor a TEXTUAL-CONVENTION this "
@@ -198,10 +203,12 @@ public static class SmiImporter
                 DisplayHint = hint,
                 Units = d.Units,
                 Description = d.Description,
+                DefaultValue = d.DefaultValue,
                 Enumeration = labels,
                 Index = MibIndexCells.Index(d.Index),
                 Augments = d.Augments,
                 Members = MibIndexCells.Names(d.Members ?? d.MandatoryGroups),
+                ConditionalGroups = MibIndexCells.Names(d.ConditionalGroups),
                 Refinements = d.Refinements ?? [],
             });
         }
@@ -230,7 +237,7 @@ public static class SmiImporter
     /// malformed corpus in which two conventions define each other.
     /// </remarks>
     private static (SmiType? Syntax, int FixedLength, string? DisplayHint, IReadOnlyList<SmiNamedNumber> Labels) Reduce(
-        string? syntax, IReadOnlyDictionary<string, SmiTextualConvention> conventions, SnmpMib? baseProvider, out string? constraint)
+        string? syntax, string module, IReadOnlyDictionary<string, SmiTextualConvention> conventions, SnmpMib? baseProvider, out string? constraint)
     {
         constraint = null;
         string? hint = null;
@@ -243,12 +250,13 @@ public static class SmiImporter
             if (labels.Count == 0 && SmiParser.NamedNumbers(syntax) is { Count: > 0 } named) labels = named;
             constraint ??= MibIndexCells.Constraint(syntax);
             if (fixedLength == 0) fixedLength = MibIndexCells.FixedLength(syntax);
-            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, baseType is SmiType.OctetString ? fixedLength : 0, hint, labels);
+            if (MibIndex.ParseSyntax(syntax) is { } baseType) return (baseType, syntax == "NetworkAddress" ? 5 : baseType is SmiType.OctetString ? fixedLength : 0, hint, labels);
 
             // The declared type name is the clause's head token: `DisplayString (SIZE (0..255))` is a
             // DisplayString, constrained. Constraints narrow a type; they never change which type it is.
             string head = Head(syntax);
-            if (!conventions.TryGetValue(head, out SmiTextualConvention? convention))
+            if (!conventions.TryGetValue($"{module}::{head}", out SmiTextualConvention? convention)
+                && !conventions.TryGetValue(head, out convention))
             {
                 // A convention the import names and does not define -- a vendor's `SYNTAX TruthValue`, imported
                 // from SNMPv2-TC -- is the base corpus's: its objects carry what the convention reduces to.

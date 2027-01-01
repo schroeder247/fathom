@@ -53,10 +53,17 @@ public sealed partial class SnmpAgent
 
     // RFC 3413 §4, SNMP-TARGET-MIB. Readiness and active-row restrictions are properties of each
     // table, independent of the shared RFC 2579 state machine. A column with a DEFVAL is not required.
-    private sealed record RowRules(uint[] Required, uint[] Locked);
+    private sealed record RowRules(uint[] Required, uint[] Locked, Oid? Changed = null);
 
+    private static readonly Oid TlsCertificates = Oid.Parse("1.3.6.1.2.1.198.2.2.1.3.1");
+
+    private static readonly Oid TlsAddress = Oid.Parse("1.3.6.1.2.1.198.2.2.1.9.1");
+    private static readonly Oid TlsParameters = Oid.Parse("1.3.6.1.2.1.198.2.2.1.6.1");
     private static readonly FrozenDictionary<Oid, RowRules> TargetRows = new Dictionary<Oid, RowRules>
     {
+        [TlsCertificates] = new([2, 3, 4], [2, 3, 4], SnmpServedTables.CertificatesChanged),
+        [TlsAddress] = new([], [1], SnmpServedTables.AddressesChanged),
+        [TlsParameters] = new([1], [1], SnmpServedTables.ParametersChanged),
         [Oid.Parse("1.3.6.1.6.3.12.1.2.1")] = new([2, 3, 7], [2, 3]),
         [Oid.Parse("1.3.6.1.6.3.12.1.3.1")] = new([2, 3, 4, 5], [2, 3, 4, 5]),
     }.ToFrozenDictionary();
@@ -77,6 +84,7 @@ public sealed partial class SnmpAgent
         private bool _ready = true;
 
         public bool BecameReady { get; private set; }
+        private int _duplicate = -1;
         private int _statusAt = -1;
         private long _status;
         private int _storageAt = -1;
@@ -95,7 +103,11 @@ public sealed partial class SnmpAgent
         public void Add(int at, Varbind write, MibNode column)
         {
             _writes.Add(at);
-            _columns.TryAdd(column.Oid[^1], at);
+            if (!_columns.TryAdd(column.Oid[^1], at) && (column.Oid == Status.Oid || column.Oid == Storage?.Oid))
+            {
+                if (_duplicate < 0) _duplicate = at;
+                return;
+            }
             if (column.Oid == Status.Oid) (_statusAt, _status) = (at, write.Value.As<long>());
             else if (column.Oid == Storage?.Oid) (_storageAt, _storage) = (at, write.Value.As<long>());
         }
@@ -104,7 +116,7 @@ public sealed partial class SnmpAgent
         /// The refusal the row's writes earn, as a status and the zero-based index of the binding it names, or
         /// <see langword="null"/> when they may be committed.
         /// </summary>
-        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin.Revision twin)
+        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin.Revision twin, IReadOnlyList<Varbind> bindings)
         {
             bool exists = twin.TryGet(Status.Oid.Concat(Index), out SnmpVariableSample? previous);
             long? storage = Storage is not null && twin.TryGet(Storage.Oid.Concat(Index), out SnmpVariableSample? kept)
@@ -121,7 +133,9 @@ public sealed partial class SnmpAgent
                     case CreateAndGo or CreateAndWait when exists:
                     case Active or NotInService when !exists:
                         return (SnmpErrorStatus.InconsistentValue, _statusAt);
-                    case Destroy when storage is Permanent or ReadOnly:
+                    case Destroy when storage is ReadOnly:
+                        return (SnmpErrorStatus.NotWritable, _statusAt);
+                    case Destroy when storage is Permanent:
                         return (SnmpErrorStatus.InconsistentValue, _statusAt);
                 }
             }
@@ -135,10 +149,12 @@ public sealed partial class SnmpAgent
             if (_storageAt >= 0 && (storage is Permanent or ReadOnly || _storage is Permanent or ReadOnly))
                 return (SnmpErrorStatus.WrongValue, _storageAt);
             if (storage is ReadOnly) return (SnmpErrorStatus.NotWritable, _writes[0]);
+            if (_duplicate >= 0) return (SnmpErrorStatus.InconsistentValue, _duplicate);
             if (!Destroys && TargetRows.TryGetValue(Entry, out RowRules? rules))
             {
-                // Both indexes are IMPLIED SnmpAdminString (SIZE (1..32)).
-                if (Index.Length is < 1 or > 32 || Index.Any(arc => arc > byte.MaxValue))
+                // CertToTSN uses a positive integer. The named target tables use an IMPLIED SnmpAdminString.
+                if (Entry == TlsCertificates ? Index.Length != 1 || Index[0] == 0
+                    : Index.Length is < 1 or > 32 || Index.Any(arc => arc > byte.MaxValue))
                     return (SnmpErrorStatus.NoCreation, _writes[0]);
                 long? before = previous?.Value.AsInt64();
                 if (before == Active && (_statusAt < 0 || _status == Active))
@@ -147,6 +163,23 @@ public sealed partial class SnmpAgent
                     foreach (uint locked in rules.Locked)
                         if (_columns.TryGetValue(locked, out int at)) first = Math.Min(first, at);
                     if (first != int.MaxValue) return (SnmpErrorStatus.InconsistentValue, first);
+                }
+
+                if (Entry == TlsCertificates && _columns.TryGetValue(2, out int fingerprintAt)
+                    && SnmpTlsFingerprint.HashOf(bindings[fingerprintAt].Value.AsBytes()) is null)
+                    return (SnmpErrorStatus.WrongValue, fingerprintAt);
+
+                if (Entry == TlsAddress || Entry == TlsParameters)
+                {
+                    // Check the proposed row as a whole, independent of varbind order.
+                    SnmpValue Cell(uint column) => _columns.TryGetValue(column, out int position) ? bindings[position].Value
+                        : twin.TryGet(Entry.Append(column).Concat(Index), out SnmpVariableSample? held) ? held.Value : SnmpValue.OctetString([]);
+                    ReadOnlySpan<byte> fingerprint = Cell(1).AsBytes();
+                    if (!fingerprint.IsEmpty && SnmpTlsFingerprint.HashOf(fingerprint) is null)
+                        return (SnmpErrorStatus.WrongValue, _columns.GetValueOrDefault(1u, _writes[0]));
+                    if (Entry == TlsAddress && (_status is Active or CreateAndGo || (_statusAt < 0 && before == Active))
+                        && fingerprint.IsEmpty && Cell(2).AsBytes().SequenceEqual("*"u8))
+                        return (SnmpErrorStatus.InconsistentValue, _statusAt >= 0 ? _statusAt : _columns.GetValueOrDefault(2u, _writes[0]));
                 }
 
                 _ready = rules.Required.All(column => _columns.ContainsKey(column) || twin.TryGet(Entry.Append(column).Concat(Index), out _));

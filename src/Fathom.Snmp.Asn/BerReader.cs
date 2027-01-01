@@ -107,6 +107,8 @@ public ref struct BerReader
     {
         if (content.IsEmpty) throw new BerException("empty INTEGER");
         if (content.Length > 8) throw new BerException("INTEGER exceeds Int64");
+        if (content.Length > 1 && ((content[0] == 0 && content[1] < 128) || (content[0] == 255 && content[1] >= 128)))
+            throw new BerException("redundant INTEGER sign octet (X.690 §8.3.2)");
         long value = (sbyte)content[0];             // sign-extend from the top byte
         for (int i = 1; i < content.Length; i++) value = (value << 8) | content[i];
         return value;
@@ -119,6 +121,11 @@ public ref struct BerReader
         if (content.IsEmpty) throw new BerException("empty unsigned integer");
         if (content.Length > 9 || (content.Length == 9 && content[0] != 0x00))
             throw new BerException("unsigned integer exceeds UInt64");
+        if (content.Length > 1 && content[0] == 0 && content[1] < 128)
+            throw new BerException("redundant unsigned sign octet");
+        // Some agents omit the sign pad on full-width counters. Keep that narrow interoperability exception.
+        if (content[0] >= 128 && content.Length is not (4 or 8))
+            throw new BerException("negative unsigned INTEGER");
         ulong value = 0;
         foreach (byte b in content) value = (value << 8) | b;
         return value;

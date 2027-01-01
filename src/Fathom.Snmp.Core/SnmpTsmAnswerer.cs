@@ -21,7 +21,7 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
     private readonly ISnmpAgent _agent = telemetry.Observe(agent);
 
     /// <summary>The encoded answer to <paramref name="message"/> from <paramref name="from"/>, known as <paramref name="name"/>; null to send none.</summary>
-    public async ValueTask<ReadOnlyMemory<byte>?> AnswerAsync(ReadOnlyMemory<byte> message, IPEndPoint from, string name, CancellationToken token)
+    public async ValueTask<ReadOnlyMemory<byte>?> AnswerAsync(ReadOnlyMemory<byte> message, IPEndPoint from, string name, int transportLimit, CancellationToken token)
     {
         V3Message request;
         try
@@ -38,13 +38,13 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
         ScopedPdu scoped = request.ScopedPdu!;
         try
         {
-            int limit = Math.Min(request.MaxSize, SnmpStreamFraming.MaxMessage);
+            int limit = Math.Min(request.MaxSize, transportLimit);
             var envelope = new V3Message
             {
                 MessageId = request.MessageId,
                 Reportable = false,
                 SecurityLevel = request.SecurityLevel,
-                MaxSize = SnmpStreamFraming.MaxMessage,
+                MaxSize = transportLimit,
                 ScopedPdu = scoped,
             };
             int budget = SnmpResponseBudget.TsmBindings(envelope, scoped, limit);
@@ -58,6 +58,7 @@ internal sealed partial class SnmpTsmAnswerer(ISnmpAgent agent, string transport
                     // RFC 5591 §5.2: the level the message asks for, never more than the session gives -- and a
                     // TLS session gives authPriv, so every level a message can ask for is met.
                     SecurityLevel = request.SecurityLevel,
+                    ContextEngineId = scoped.ContextEngineId,
                     ContextName = scoped.ContextName,
                     MaxResponseSize = budget,
                     PrincipalVetted = true,

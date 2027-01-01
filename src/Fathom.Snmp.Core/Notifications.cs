@@ -266,6 +266,8 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
     /// <inheritdoc/>
     public SnmpTarget Target { get; }
 
+    internal TsmCodec? TransportSecurity => _codec as TsmCodec;
+
     // Trap/Inform are the interface's extension members (SnmpNotificationSenderExtensions), for this sender and every other.
 
     /// <inheritdoc/>
@@ -311,7 +313,13 @@ public sealed class SnmpNotificationSender : ISnmpNotificationSender
                     ReadOnlyMemory<byte> reply = await _transport
                         .ExchangeAsync(bytes, messageId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
                         .ConfigureAwait(false);
-                    return _codec.Parse(reply).Pdu.ErrorStatus == 0; // acknowledged
+                    SnmpMessage ack = _codec is TsmCodec transport ? transport.ParseResponse(reply, messageId) : _codec.Parse(reply);
+                    return ack.Pdu is { Type: PduType.Response, ErrorStatus: 0 } && ack.Pdu.RequestId == id
+                        && (_codec is TsmCodec || (ack.Version == stamped.Version && ack.Community == stamped.Community));
+                }
+                catch (Exception malformed) when (malformed is Fathom.Asn.BerException or FormatException or SnmpProtocolException)
+                {
+                    return false;
                 }
                 // The exchange says "did not answer" in the SDK's vocabulary, SnmpUnreachableException, never as a
                 // raw TimeoutException -- a loop catching the latter never retransmitted, and let the failure
@@ -513,6 +521,9 @@ public sealed record SnmpNotification(
     [Secret]
     public ProtectedSecret Community { get; init; }
 
+    /// <summary>The context of the originating scoped PDU or AgentX Notify.</summary>
+    public string ContextName { get; init; } = string.Empty;
+
     /// <summary>
     /// <b>The receive span's context</b>, captured when the datagram was decoded — <c>default</c> when nothing
     /// was listening. A consumer links its own processing span to this rather than parenting to it, because
@@ -574,6 +585,7 @@ public sealed record SnmpNotification(
         => other is not null
            && Equals(Source, other.Source)
            && Version == other.Version
+           && ContextName == other.ContextName
            && Community.Equals(other.Community)
            && ReceivedAt == other.ReceivedAt
            && Kind == other.Kind
@@ -587,6 +599,7 @@ public sealed record SnmpNotification(
         var hash = new HashCode();
         hash.Add(Source);
         hash.Add(Version);
+        hash.Add(ContextName, StringComparer.Ordinal);
         hash.Add(Community);
         hash.Add(ReceivedAt);
         hash.Add(Kind);
@@ -615,10 +628,12 @@ public sealed record SnmpNotification(
         // RFC 3416 §4.2.6: the preamble is the FIRST binding (sysUpTime.0) and the SECOND (snmpTrapOID.0), by
         // position. The same names later in the list are the sender's payload -- a notification reporting
         // another device's uptime -- and stay there.
-        int at = 0;
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SysUpTime0)) uptime = UptimeOf(all[at++].Value);
-        if (at < all.Count && all[at].Oid.Equals(SnmpNotifications.SnmpTrapOid0)) trapOid = all[at++].Value.AsOid();
-        for (; at < all.Count; at++) payload.Add(all[at]);
+        if (all.Count < 2 || all[0].Oid != SnmpNotifications.SysUpTime0 || all[1].Oid != SnmpNotifications.SnmpTrapOid0
+            || all[1].Value.Type != SmiType.ObjectIdentifier)
+            throw new SnmpProtocolException("a notification must begin with sysUpTime.0 and snmpTrapOID.0 (RFC 3416 §4.2.6)");
+        uptime = UptimeOf(all[0].Value);
+        trapOid = all[1].Value.AsOid();
+        for (int at = 2; at < all.Count; at++) payload.Add(all[at]);
         return new SnmpNotification(source, message.Version, message.Pdu.Type, trapOid, uptime, payload)
         {
             Community = message.Version == SnmpVersion.V3 ? ProtectedSecret.None : message.Community,   // v3 carries no community

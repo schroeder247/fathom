@@ -39,7 +39,7 @@ For a worked example covering BER, table indexes, row creation and SNMPv3 discov
 | 5343 | Context engine discovery | a TSM message's context engine defaults to `localEngineID` (`0x8000000006`), which the agent reads as its own (`TsmCodec.LocalEngineId`); `ContextEngineIdAsync` reads `snmpEngineID.0` under it, and the snmpEngine group (RFC 3411 §5) is answered by `UsmEngine` and by `WithEngine(identity)` |
 | 5590 / 5591 | Transport Subsystem / TSM | `TsmCodec`: security model 4, an empty `msgSecurityParameters`, the plaintext scoped PDU inside the protected transport; the agent hands the request's level to access control, and the response carries it back (`TlsTransportTests`). *Not implemented:* the `snmpTsmConfigurationUsePrefix` prefixes, and the TSM MIB's counters |
 | 6347 / 6353 | TLS and DTLS | TLS uses `SslStream`. The optional `Fathom.Snmp.Dtls` package uses DTLS 1.2. Both support commands, notifications, certificate mapping and session statistics. See [TLS, DTLS and certificate tables](https://schroeder247.github.io/fathom/articles/how-to/snmpv3.html). |
-| [9456](https://www.rfc-editor.org/rfc/rfc9456.html#section-2) | Updates to TLS transport | Partial support. TLS negotiation follows the host's `SslStream` policy. Use TLS 1.2 or later and SHA-256 or stronger certificate fingerprints. The map still accepts SHA-1, which RFC 9456 excludes. |
+| [9456](https://www.rfc-editor.org/rfc/rfc9456.html#section-2) | Updates to TLS transport | Partial support. TLS sessions require TLS 1.2 or 1.3. Fingerprints use SHA-256, SHA-384 or SHA-512. A wildcard identity requires a server pin. DTLS supports 1.2 only. |
 
 ---
 

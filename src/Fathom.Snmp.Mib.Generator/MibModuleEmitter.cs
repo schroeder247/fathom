@@ -31,7 +31,7 @@ internal static class MibModuleEmitter
 
     internal readonly record struct Entry(
         string Name, string Oid, string Modules, string Kind, string Syntax, string Tc, string Enums, string Access, string Units, string Hint, string Index, string Augments, string Objects = "",
-        bool Text = false, string? Constraint = null)
+        bool Text = false, string? Constraint = null, string? Conditional = null, IReadOnlyList<SmiRefinement>? Refinements = null, string? DefaultValue = null)
     {
         public bool IsScalar => Kind == "scalar";
         public bool IsColumn => Kind == "column";
@@ -72,7 +72,7 @@ internal static class MibModuleEmitter
             if (line.Length == 0 || line[0] == '#') continue;
             string[] f = line.Split('\t');
             if (f.Length < 5 || f[0].Length == 0) continue;
-            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11), At(f, 12), Constraint: MibIndexCells.Constraint(f[4])));
+            entries.Add(new Entry(f[0], f[1], f[2], f[3], f[4], At(f, 5), At(f, 6), At(f, 7), At(f, 8), At(f, 9), At(f, 10), At(f, 11), At(f, 12), Constraint: MibIndexCells.Constraint(f[4]), DefaultValue: At(f, 13)));
         }
 
         return entries.ToImmutable();
@@ -104,6 +104,8 @@ internal static class MibModuleEmitter
             known.TryAdd(name, oid);
 
         List<SmiRawDefinition> pending = [.. parsed];
+        var declared = new HashSet<(string, string)>(pending.Select(raw => (raw.Module, raw.Name)));
+        var qualified = new Dictionary<(string, string), string>();
         // Fixed point: each pass places what is anchored on something already placed. Each pass builds the
         // list of what is still pending rather than removing from it: RemoveAt on a corpus of hundreds of
         // thousands shifts the tail on every placement, which made placing a large directory quadratic.
@@ -114,8 +116,14 @@ internal static class MibModuleEmitter
             for (int i = pending.Count - 1; i >= 0; i--)
             {
                 SmiRawDefinition raw = pending[i];
-                if (!known.TryGetValue(raw.Anchor, out string? anchor)) { still.Add(raw); continue; }
+                var parent = (raw.AnchorModule ?? raw.Module, raw.Anchor);
+                if (!(declared.Contains(parent) ? qualified.TryGetValue(parent, out string? anchor) : known.TryGetValue(raw.Anchor, out anchor)))
+                {
+                    still.Add(raw);
+                    continue;
+                }
                 string oid = raw.SubIds.Count == 0 ? anchor : anchor + "." + string.Join(".", raw.SubIds.Select(s => s.ToString(CultureInfo.InvariantCulture)));
+                qualified[(raw.Module, raw.Name)] = oid;
                 known[raw.Name] = oid;
                 placed.Add((raw, oid));
             }
@@ -169,7 +177,7 @@ internal static class MibModuleEmitter
 
             if (enums.Length == 0) enums = string.Join(",", numbers.Select(n => $"{n.Value.ToString(CultureInfo.InvariantCulture)}={n.Name}"));
             yield return new Entry(raw.Name, oid, raw.Module, kind, syntax, tc, enums, Access(raw.Access), raw.Units ?? string.Empty, hint, raw.Index ?? string.Empty, raw.Augments ?? string.Empty,
-                raw.Members ?? raw.MandatoryGroups ?? string.Empty, text, constraint);
+                raw.Members ?? raw.MandatoryGroups ?? string.Empty, text, constraint, raw.ConditionalGroups, raw.Refinements, raw.DefaultValue);
         }
 
         static string Access(SmiAccess access) => access switch
@@ -243,7 +251,7 @@ internal static class MibModuleEmitter
 
     private static bool IsBaseSyntax(string name)
         => name is "INTEGER" or "Integer32" or "OCTET" or "OBJECT" or "BITS" or "Counter32" or "Counter64" or "Counter" or "Gauge32" or "Gauge"
-            or "Unsigned32" or "TimeTicks" or "IpAddress" or "Opaque" or "NULL";
+            or "Unsigned32" or "TimeTicks" or "IpAddress" or "NetworkAddress" or "Opaque" or "NULL";
 
     // ── emission ───────────────────────────────────────────────────────────────────────────────────
 
@@ -793,6 +801,7 @@ internal static class MibModuleEmitter
         if (access != SmiAccess.NotAccessible) text.Append(CultureInfo.InvariantCulture, $", Access = global::Fathom.SmiAccess.{access}");
         if (e.Units.Length > 0) text.Append(CultureInfo.InvariantCulture, $", Units = {Lit(e.Units)}");
         if (e.Hint.Length > 0) text.Append(CultureInfo.InvariantCulture, $", DisplayHint = {Lit(e.Hint)}");
+        if (e.DefaultValue is { Length: > 0 } initial) text.Append(CultureInfo.InvariantCulture, $", DefaultValue = {Lit(initial)}");
         if (FixedLength(e) is var octets and > 0) text.Append(CultureInfo.InvariantCulture, $", FixedLength = {octets}");
         if (MibIndexCells.Enumeration(e.Enums) is { Count: > 0 } named)
             text.Append(CultureInfo.InvariantCulture, $", Enumeration = [{string.Join(", ", named.Select(n => $"new({Lit(n.Name)}, {n.Value.ToString(CultureInfo.InvariantCulture)})"))}]");
@@ -801,8 +810,20 @@ internal static class MibModuleEmitter
         if (e.Augments.Length > 0) text.Append(CultureInfo.InvariantCulture, $", Augments = {Lit(e.Augments)}");
         // A group's objects, a compliance's mandatory groups (beta MIB-004/005): the module's own nodes then say what a device
         // implements, without the context's MIB having been given the module.
-        if (e.IsConformance && e.Objects.Split(',').Select(name => name.Trim()).Where(name => name.Length > 0).ToArray() is { Length: > 0 } members)
+        if (e.Objects.Split(',').Select(name => name.Trim()).Where(name => name.Length > 0).ToArray() is { Length: > 0 } members)
             text.Append(CultureInfo.InvariantCulture, $", Members = [{string.Join(", ", members.Select(Lit))}]");
+        if (MibIndexCells.Names(e.Conditional) is { Count: > 0 } conditional)
+            text.Append(CultureInfo.InvariantCulture, $", ConditionalGroups = [{string.Join(", ", conditional.Select(Lit))}]");
+        if (e.Refinements is { Count: > 0 } refinements)
+        {
+            static string Optional(string? value) => value is null ? "null" : Lit(value);
+            static string Clause(SmiRefinement clause)
+            {
+                string access = clause.Access is { } mode ? $"global::Fathom.SmiAccess.{mode}" : "null";
+                return $"new({Lit(clause.Object)}, {Optional(clause.Syntax)}, {Optional(clause.WriteSyntax)}, {access}, {(clause.NotImplemented ? "true" : "false")})";
+            }
+            text.Append(CultureInfo.InvariantCulture, $", Refinements = [{string.Join(", ", refinements.Select(Clause))}]");
+        }
         return text.Append(" }").ToString();
     }
 
@@ -835,10 +856,10 @@ internal static class MibModuleEmitter
         return Starts(e.Syntax, "OCTET STRING") && !IsText(e.Syntax, e.Tc, e.Hint, e.Text) ? "byte[]" : BaseType(e.Syntax);
     }
 
-    // An INDEX part's type. Octets the module does not call text stay a string here: a byte[] compares by reference, so
-    // the table would be a list and no longer a dictionary by its INDEX.
+    // Binary OCTET STRING keys need structural equality without converting the bytes to display text.
     private static string KeyTypeOf(Entry e, Dictionary<string, string> enumOf)
-        => ClrOf(e) ?? (enumOf.TryGetValue(e.Name, out string? named) ? named : BaseType(e.Syntax));
+        => TypeOf(e, enumOf) == "byte[]" && Starts(e.Syntax, "OCTET STRING") && ClrOf(e) is null
+            ? "global::Fathom.Snmp.SnmpValue" : TypeOf(e, enumOf);
 
     private static string BaseType(string syntax) => syntax switch
     {
@@ -846,7 +867,7 @@ internal static class MibModuleEmitter
         _ when Starts(syntax, "Counter") => "global::Fathom.Snmp.Counter32",
         _ when Starts(syntax, "TimeTicks") => "global::System.TimeSpan",
         _ when Starts(syntax, "Gauge") || Starts(syntax, "Unsigned") => "uint",
-        _ when Starts(syntax, "IpAddress") => "global::System.Net.IPAddress",
+        _ when Starts(syntax, "IpAddress") || syntax == "NetworkAddress" => "global::System.Net.IPAddress",
         _ when Starts(syntax, "OBJECT IDENTIFIER") => "global::Fathom.Snmp.Oid",
         _ when Starts(syntax, "Opaque") => "byte[]",
         _ when Starts(syntax, "BITS") => "byte[]",
@@ -862,7 +883,7 @@ internal static class MibModuleEmitter
         _ when Starts(e.Syntax, "Counter") => "global::Fathom.Snmp.SmiType.Counter32",
         _ when Starts(e.Syntax, "TimeTicks") => "global::Fathom.Snmp.SmiType.TimeTicks",
         _ when Starts(e.Syntax, "Gauge") || Starts(e.Syntax, "Unsigned") => "global::Fathom.Snmp.SmiType.Gauge32",
-        _ when Starts(e.Syntax, "IpAddress") => "global::Fathom.Snmp.SmiType.IpAddress",
+        _ when Starts(e.Syntax, "IpAddress") || e.Syntax == "NetworkAddress" => "global::Fathom.Snmp.SmiType.IpAddress",
         _ when Starts(e.Syntax, "OBJECT IDENTIFIER") => "global::Fathom.Snmp.SmiType.ObjectIdentifier",
         _ when Starts(e.Syntax, "Opaque") => "global::Fathom.Snmp.SmiType.Opaque",
         _ when Starts(e.Syntax, "OCTET STRING") || Starts(e.Syntax, "BITS") || Starts(e.Syntax, "DisplayString") => "global::Fathom.Snmp.SmiType.OctetString",
@@ -994,7 +1015,7 @@ internal static class MibModuleEmitter
 
     /// <summary>A fixed-size <c>OCTET STRING</c>'s octet count, as the run time reads it (<see cref="MibIndexCells.FixedLength"/>).</summary>
     private static int FixedLength(Entry e)
-        => Starts(e.Syntax, "OCTET") && int.TryParse(e.Constraint, NumberStyles.None, CultureInfo.InvariantCulture, out int octets) ? octets : 0;
+        => e.Syntax == "NetworkAddress" ? 5 : Starts(e.Syntax, "OCTET") ? MibIndexCells.FixedLength(e.Constraint is { } size ? $"({size})" : e.Tc) : 0;
 
     private static string EnumMember(string name)
     {

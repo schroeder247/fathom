@@ -175,7 +175,8 @@ public sealed class TlsTransportTests
         Varbind[] served = [.. map.ToVarbinds()];
         SnmpValue At(string oid) => served.Single(binding => binding.Oid == Oid.Parse(oid)).Value;
 
-        Assert.Equal(11, served.Length);
+        Assert.Equal(12, served.Length);
+        Assert.Equal(SnmpValue.TimeTicks(0), At("1.3.6.1.2.1.198.2.2.1.2.0"));
         Assert.Equal(served.OrderBy(binding => binding.Oid), served);
         Assert.Equal(2u, (uint)At("1.3.6.1.2.1.198.2.2.1.1.0"));
         Assert.Equal([0x04, .. Convert.FromHexString(fingerprint)], At("1.3.6.1.2.1.198.2.2.1.3.1.2.1").AsBytes().ToArray());
@@ -439,5 +440,33 @@ public sealed class TlsTransportTests
         Assert.True(await Eventually.AdvanceUntilAsync(clock, TimeSpan.FromSeconds(1), () => closed.IsCompleted));
         Assert.True(await closed);
         Assert.Contains(log.Collector.GetSnapshot(), record => record.Id.Id == 1618);
+    }
+
+    [Fact]
+    public void Certificate_mappings_respect_san_order_domain_case_and_principal_size()
+    {
+        using X509Certificate2 mixed = Certificate("CN=agent", names =>
+        {
+            names.AddDnsName("Router.LAB");
+            names.AddEmailAddress("Ops@Example.NET");
+        });
+        string pin = SnmpTlsCertificateMap.FingerprintOf(mixed);
+        Assert.Equal("router.lab", new SnmpTlsCertificateMap().Add(pin, SnmpTlsMapping.SanAny).NameOf(mixed));
+        Assert.Equal("Ops@example.net", new SnmpTlsCertificateMap().Add(pin, SnmpTlsMapping.SanRfc822Name).NameOf(mixed));
+        Assert.Equal("ok", new SnmpTlsCertificateMap().Add(pin, SnmpTlsMapping.Specified, new string('é', 17))
+            .Add(pin, SnmpTlsMapping.Specified, "ok").NameOf(mixed));
+    }
+
+    [Fact]
+    public void Fingerprints_select_their_hash_and_a_wildcard_requires_a_pin()
+    {
+        using X509Certificate2 server = Certificate("CN=agent");
+        Assert.Throws<ArgumentException>(() => new SnmpTlsTargetMap([]).Add("agent", new SnmpTlsTarget(ServerIdentity: "*")));
+        Assert.Throws<ArgumentException>(() => SnmpTls.Expect(new string('0', 40)));
+        foreach (HashAlgorithmName algorithm in new[] { HashAlgorithmName.SHA256, HashAlgorithmName.SHA384, HashAlgorithmName.SHA512 })
+        {
+            string pin = Convert.ToHexString(server.GetCertHash(algorithm));
+            Assert.True(SnmpTls.Expect(pin)(this, server, null, System.Net.Security.SslPolicyErrors.None));
+        }
     }
 }

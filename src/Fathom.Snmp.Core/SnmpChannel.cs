@@ -418,6 +418,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         IPEndPoint destination = Target.ResolvedEndPoint;
         SnmpRequestBudget.RequireSendable(bindings, Envelope, destination);
         int requestId;
+        int messageId;
         ReadOnlyMemory<byte> reply;
         SnmpMessage response;
         // Pooled, and given back (cleared: it holds the community) once the reply is parsed, not when the caller
@@ -426,7 +427,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         {
             while (true)
             {
-                requestId = _ids.NextId();
+                messageId = requestId = _ids.NextId();
                 var message = new SnmpMessage
                 {
                     Version = Target.Version,
@@ -449,7 +450,7 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
 
                         (ReadOnlyMemory<byte>, int) Renew()
                         {
-                            int next = _ids.NextId();
+                            int next = messageId = _ids.NextId();
                             return (secure.Encode(message, next), next);
                         }
                     }
@@ -477,7 +478,10 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
             // (a peer that reflects it, a double), and the parse materialises what it keeps.
             try
             {
-                response = _codec.Parse(reply);
+                response = _codec is TsmCodec transport ? transport.ParseResponse(reply, messageId) : _codec.Parse(reply);
+                if (response.Pdu.RequestId != requestId || (_codec is not TsmCodec
+                    && (response.Version != Target.Version || response.Community != Target.Community.Reveal())))
+                    throw new SnmpProtocolException($"{destination} returned a reply for a different request, version or community");
             }
             catch (Exception malformed) when (malformed is BerException or FormatException)
             {

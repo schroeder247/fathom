@@ -184,8 +184,10 @@ internal sealed class AgentXAgentResponder(ISnmpAgent agent) : IAgentXResponder
         int r = ranges.Count - n;
         var found = new Varbind?[ranges.Count];
 
-        // The non-repeaters are a GETNEXT each (§7.2.3.3), and so is the first repetition of every column.
-        (bool declined, AgentXAnswer? failed) = await FirstAsync(request, ranges, [.. Enumerable.Range(0, ranges.Count)], found, cancellationToken).ConfigureAwait(false);
+        // No repeater is evaluated when the caller asked for zero repetitions.
+        int count = maxRepetitions <= 0 ? n : ranges.Count;
+        if (count == 0) return AgentXAnswer.Of([]);
+        (bool declined, AgentXAnswer? failed) = await FirstAsync(request, ranges, [.. Enumerable.Range(0, count)], found, cancellationToken).ConfigureAwait(false);
         if (declined) return null;
         if (failed is not null) return failed;
         var answer = new List<Varbind>(n + (r * Math.Max(maxRepetitions, 0)));
@@ -240,8 +242,8 @@ internal sealed class AgentXAgentResponder(ISnmpAgent agent) : IAgentXResponder
                     return AgentXAnswer.Of(answer);                                          // the agent stopped short: a constraint, not an end
                 }
             }
-            if (!any) break;
             answer.AddRange(row);
+            if (!any) break;
         }
         return AgentXAnswer.Of(answer);
     }

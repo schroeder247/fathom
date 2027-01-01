@@ -114,6 +114,7 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
         }
 
         // Sender-authoritative: our identity, our clock, our keys — unconfirmed and not reportable.
+        var clock = _identity.ReadClock();
         var v3 = new V3Message
         {
             MessageId = _ids.NextId(),
@@ -121,8 +122,8 @@ public sealed class V3SnmpNotificationSender : ISnmpNotificationSender, IAsyncDi
             Security = new UsmSecurityParameters
             {
                 EngineId = _identity.EngineId,
-                EngineBoots = _identity.Boots,
-                EngineTime = _identity.Time,
+                EngineBoots = clock.Boots,
+                EngineTime = clock.Time,
                 UserName = _user.UserName,
             },
             ScopedPdu = new ScopedPdu

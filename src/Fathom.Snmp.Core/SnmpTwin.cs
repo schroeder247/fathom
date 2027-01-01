@@ -107,6 +107,8 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         => ReferenceEquals(Interlocked.CompareExchange(ref _state, next, expected), expected);
 
     private readonly TimeProvider _clock;
+    private readonly long _started;
+    internal uint UptimeTicks => unchecked((uint)(_clock.GetElapsedTime(_started).Ticks / (TimeSpan.TicksPerSecond / 100)));
 
     /// <summary>A twin of <paramref name="target"/>, empty until it is fed.</summary>
     /// <param name="target">Whose twin it is: the name it answers as, and where it is reached.</param>
@@ -117,6 +119,7 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         Target = target ?? throw new ArgumentNullException(nameof(target));
         Mib = mib ?? SnmpMib.Default;
         _clock = clock ?? TimeProvider.System;
+        _started = _clock.GetTimestamp();
     }
 
     /// <summary>A twin seeded from a value set — a captured device, ready to serve.</summary>

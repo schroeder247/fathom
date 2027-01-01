@@ -283,4 +283,36 @@ public sealed class AgentRowStatusTests
         Assert.Equal(SnmpErrorStatus.InconsistentValue, reply.Status);
         Assert.Equal(SnmpValue.OctetString([10, 0, 0, 1, 0, 162]), agent.Values[Address]);
     }
+
+    [Fact]
+    public async Task Duplicate_control_columns_do_not_replace_the_first_validation_or_commit_other_writes()
+    {
+        SnmpAgent agent = WithLab();
+        Pdu status = await SetAsync(agent, Write(Retries, 5), Write(Status, 3), Write(Status, 1));
+        Assert.Equal((SnmpErrorStatus.WrongValue, 2), (status.Status, status.ErrorIndex));
+        Pdu storage = await SetAsync(agent, Write(Retries, 5), Write(Storage, 2), Write(Storage, 3));
+        Assert.Equal((SnmpErrorStatus.InconsistentValue, 3), (storage.Status, storage.ErrorIndex));
+        Assert.Equal(3, agent.Values[Retries].As<int>());
+        Assert.Equal(2, agent.Values[Storage].As<int>());
+    }
+
+    [Fact]
+    public async Task Read_only_rows_cannot_be_destroyed()
+    {
+        SnmpAgent agent = WithLab(storage: 5);
+        Pdu reply = await SetAsync(agent, Write(Status, 6));
+        Assert.Equal((SnmpErrorStatus.NotWritable, 1), (reply.Status, reply.ErrorIndex));
+        Assert.True(agent.Values.ContainsKey(Status));
+    }
+
+    [Fact]
+    public async Task A_wildcard_tls_row_requires_a_pin_regardless_of_column_order()
+    {
+        SnmpAgent agent = Agent();
+        Oid entry = Oid.Parse("1.3.6.1.2.1.198.2.2.1.9.1");
+        Oid status = entry.Append(4).Concat(Lab);
+        Pdu reply = await SetAsync(agent, Write(status, 4), new Varbind(entry.Append(2).Concat(Lab), SnmpValue.OctetString("*")));
+        Assert.Equal((SnmpErrorStatus.InconsistentValue, 1), (reply.Status, reply.ErrorIndex));
+        Assert.False(agent.Values.ContainsKey(status));
+    }
 }

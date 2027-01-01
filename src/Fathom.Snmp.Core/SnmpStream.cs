@@ -55,8 +55,9 @@ internal static class SnmpStreamFraming
     private static async ValueTask<byte[]?> ReadAsync(Stream stream, int maxMessage, Action? began, CancellationToken cancellationToken)
     {
         byte[] head = new byte[128];
-        if (await stream.ReadAtLeastAsync(head.AsMemory(0, 2), 2, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false) < 2)
-            return null;
+        int headerBytes = await stream.ReadAtLeastAsync(head.AsMemory(0, 2), 2, throwOnEndOfStream: false, cancellationToken).ConfigureAwait(false);
+        if (headerBytes == 0) return null;
+        if (headerBytes < 2) throw new EndOfStreamException("truncated BER header");
         began?.Invoke();
         if (head[0] != Fathom.Asn.AsnIdentifiers.Sequence) throw new InvalidDataException($"a stream message begins with a SEQUENCE, not 0x{head[0]:x2}");
 
@@ -528,19 +529,28 @@ internal sealed partial class SnmpStreamListener : IAsyncDisposable
             await using (stream.ConfigureAwait(false))
             {
                 Log.Accepted(_logger, _transport, from, name);
-                _statistics?.Count(SnmpTlstmStatistics.SessionAccepts);
                 try
                 {
                     // The first message is the admission deadline's; each one after it has the idle deadline to begin
                     // and the message deadline to arrive whole. Once admitted, a connection held its slot for as long
                     // as it cared to say nothing (design review DOS-01).
                     byte[]? message = await SnmpStreamFraming.ReadAsync(stream, _limits.MaxMessageSize, admitting.Token).ConfigureAwait(false);
+                    if (message is not null) _statistics?.Count(SnmpTlstmStatistics.SessionAccepts);
                     while (message is not null)
                     {
                         if (await _answer(message, from, name, token).ConfigureAwait(false) is { } answer)
                         {
-                            await stream.WriteAsync(answer, token).ConfigureAwait(false);
-                            await stream.FlushAsync(token).ConfigureAwait(false);
+                            using var deadline = new CancellationTokenSource(_limits.MessageTimeout, _clock);
+                            using var writing = CancellationTokenSource.CreateLinkedTokenSource(token, deadline.Token);
+                            try
+                            {
+                                await stream.WriteAsync(answer, writing.Token).ConfigureAwait(false);
+                                await stream.FlushAsync(writing.Token).ConfigureAwait(false);
+                            }
+                            catch (OperationCanceledException) when (deadline.IsCancellationRequested && !token.IsCancellationRequested)
+                            {
+                                throw new TimeoutException("SNMP response write timed out");
+                            }
                         }
 
                         message = await SnmpStreamFraming.ReadAsync(stream, _limits.IdleTimeout, _limits.MessageTimeout, _limits.MaxMessageSize, _clock, token).ConfigureAwait(false);

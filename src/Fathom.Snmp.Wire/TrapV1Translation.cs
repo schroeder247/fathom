@@ -39,32 +39,31 @@ internal static class TrapV1Translation
     /// </exception>
     internal static V1Fields ToV1(Pdu trap)
     {
-        uint timestamp = 0;
-        Oid trapOid = default;
+        if (trap.Varbinds.Count < 2 || trap.Varbinds[0].Oid != SnmpNotificationPreamble.SysUpTime0
+            || trap.Varbinds[0].Value.Type != SmiType.TimeTicks || trap.Varbinds[1].Oid != SnmpNotificationPreamble.SnmpTrapOid0
+            || trap.Varbinds[1].Value.Type != SmiType.ObjectIdentifier)
+            throw new Asn.BerException("a v1 trap requires the TimeTicks and OBJECT IDENTIFIER preamble");
+        uint timestamp = (uint)trap.Varbinds[0].Value.AsUInt64();
+        Oid trapOid = trap.Varbinds[1].Value.AsOid();
         Oid? enterpriseOverride = null;
         IPAddress agentAddr = IPAddress.Any;
         var payload = new List<Varbind>();
-        foreach (Varbind v in trap.Varbinds)
+        for (int i = 2; i < trap.Varbinds.Count; i++)
         {
+            Varbind v = trap.Varbinds[i];
             // §3.2 (6): "the translation to SNMPv1 notification parameters cannot be performed". Leaving the
             // binding out would send a different notification than was raised, and sending it would put tag
             // 0x46 in a version 1 message, which its receiver cannot decode; the sender is told instead.
             if (v.Value.Type == SmiType.Counter64)
                 throw new SnmpProtocolException(
                     $"{v.Oid} is a Counter64, which SNMPv1 has no type for: a notification carrying one cannot be sent as a v1 trap (RFC 3584 §3.2 (6)). Send it at v2c or v3.");
-            if (v.Oid.Equals(SnmpNotificationPreamble.SysUpTime0)) { timestamp = (uint)v.Value.AsUInt64(); continue; }
-            if (v.Oid.Equals(SnmpNotificationPreamble.SnmpTrapOid0)) { trapOid = v.Value.AsOid(); continue; }
-            if (v.Oid.Equals(SnmpTrapEnterprise0)) { enterpriseOverride = v.Value.AsOid(); continue; }   // §3.2(1): consumed, not forwarded
-            // §3.2 (2): agent-addr is the address of the entity the notification began in. The v2 shape
-            // carries that as snmpTrapAddress.0 -- put there by §3.1 (4) when a v1 trap was received, by a
-            // forwarder that knows the origin, or by the originator naming itself (see Originating) -- and
-            // it moves to the header, as the enterprise does. Anything else under that name is only a binding.
-            if (v.Oid.Equals(SnmpTrapAddress0) && v.Value is { Type: SmiType.IpAddress } named && named.AsBytes().Length == 4)
+            if (v.Oid == SnmpTrapEnterprise0)
             {
-                agentAddr = new IPAddress(named.AsBytes());
-                continue;
+                if (v.Value.Type != SmiType.ObjectIdentifier) throw new Asn.BerException("snmpTrapEnterprise.0 must be an OID");
+                enterpriseOverride ??= v.Value.AsOid();
             }
-
+            if (v.Oid == SnmpTrapAddress0 && v.Value.Type == SmiType.IpAddress && v.Value.AsBytes().Length == 4)
+                agentAddr = new IPAddress(v.Value.AsBytes());
             payload.Add(v);
         }
         if (trapOid.Length == 0) throw new Asn.BerException("a v1 trap needs snmpTrapOID.0 in the notification preamble");
@@ -77,7 +76,8 @@ internal static class TrapV1Translation
         // §3.2(2): enterprise-specific — specific-trap is the last sub-id; the next-to-last 0, when present,
         // was the padding §3.1 inserted and comes back off.
         Oid enterprise = trapOid.Length >= 2 && trapOid[^2] == 0 ? trapOid[..^2] : trapOid[..^1];
-        return new V1Fields(enterpriseOverride ?? enterprise, agentAddr, 6, (int)trapOid[^1], timestamp, payload);
+        if (enterprise.Length < 2 || trapOid[^1] > int.MaxValue) throw new Asn.BerException("trap OID cannot be represented by an enterprise and specific-trap INTEGER");
+        return new V1Fields(enterprise, agentAddr, 6, (int)trapOid[^1], timestamp, payload);
     }
 
     /// <summary>
@@ -118,10 +118,14 @@ internal static class TrapV1Translation
             new(SnmpNotificationPreamble.SysUpTime0, SnmpValue.TimeTicks(fields.Timestamp)),
             new(SnmpNotificationPreamble.SnmpTrapOid0, SnmpValue.ObjectIdentifier(trapOid)),
         };
-        vars.AddRange(fields.Varbinds);
-        vars.Add(new Varbind(SnmpTrapAddress0, SnmpValue.IpAddress(fields.AgentAddr)));    // §3.1(4)
-        vars.Add(new Varbind(SnmpTrapCommunity0, RedactedCommunity));                         // §3.1(4), redacted: see below
-        vars.Add(new Varbind(SnmpTrapEnterprise0, SnmpValue.ObjectIdentifier(fields.Enterprise)));
+        // Keep the sender's payload in order and add only absent, correctly typed translation fields.
+        foreach (Varbind binding in fields.Varbinds)
+            vars.Add(binding.Oid == SnmpTrapCommunity0 ? new Varbind(binding.Oid, RedactedCommunity) : binding);
+        if (!vars.Exists(v => v.Oid == SnmpTrapAddress0 && v.Value.Type == SmiType.IpAddress))
+            vars.Add(new Varbind(SnmpTrapAddress0, SnmpValue.IpAddress(fields.AgentAddr)));
+        if (!vars.Exists(v => v.Oid == SnmpTrapCommunity0)) vars.Add(new Varbind(SnmpTrapCommunity0, RedactedCommunity));
+        if (!vars.Exists(v => v.Oid == SnmpTrapEnterprise0))
+            vars.Add(new Varbind(SnmpTrapEnterprise0, SnmpValue.ObjectIdentifier(fields.Enterprise)));
         return new Pdu { Type = PduType.TrapV2, RequestId = 0, Varbinds = vars };
     }
 }

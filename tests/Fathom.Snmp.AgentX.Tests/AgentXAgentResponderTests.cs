@@ -225,4 +225,19 @@ public sealed class AgentXAgentResponderTests
         Assert.Equal(6, agent.Values[Serial].As<int>());
         Assert.Equal("second", agent.Values[Name].As<string>());
     }
+
+    [Fact]
+    public async Task Bulk_past_the_last_object_returns_one_terminal_row_unless_zero_were_requestedAsync()
+    {
+        var responder = new AgentXAgentResponder(Agent());
+        SnmpMessage message = Set();
+        var request = new AgentXRequest(11, "", message with { Pdu = message.Pdu with { Type = PduType.GetBulkRequest } }, Writer, TimeSpan.FromSeconds(5));
+        AgentXSearchRange[] ranges = [new(Oid.Parse("2.99"), false, default)];
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        AgentXAnswer? none = await responder.GetBulkAsync(request, 0, 0, ranges, stop);
+        AgentXAnswer? terminal = await responder.GetBulkAsync(request, 0, 3, ranges, stop);
+        Assert.Empty(none!.Value.Varbinds);
+        Varbind last = Assert.Single(terminal!.Value.Varbinds);
+        Assert.Equal((ranges[0].Start, SmiType.EndOfMibView), (last.Oid, last.Value.Type));
+    }
 }

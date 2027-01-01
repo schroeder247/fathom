@@ -61,6 +61,7 @@ public static class DateAndTime
     public static byte[] Format(DateTimeOffset value)
     {
         TimeSpan offset = value.Offset;
+        if (Math.Abs(offset.Hours) > 13) throw new ArgumentOutOfRangeException(nameof(value), "DateAndTime offset hours cannot exceed 13");
         return new[]
         {
             (byte)(value.Year >> 8), (byte)(value.Year & 0xFF),

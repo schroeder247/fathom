@@ -389,7 +389,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
         UsmEngine.UsmOutcome outcome;
         try
         {
-            outcome = await usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, token).ConfigureAwait(false);
+            outcome = await usm.ReceiveAsync(received.Datagram, notified, sendersEngines: true, cancellationToken: token).ConfigureAwait(false);
         }
         catch (Exception failure) when (failure is SnmpException or Fathom.Asn.BerException)
         {
@@ -440,7 +440,7 @@ public sealed class UdpSnmpNotificationReceiver : ISnmpNotificationReceiver
 
             SnmpMessage? response = SnmpResponseBudget.InformResponse(request, context.MaxResponseSize);
             if (response?.Pdu.Status != SnmpErrorStatus.TooBig)
-                Notification = telemetry.Receive(request, source, time);
+                Notification = telemetry.Receive(request, source, time) with { ContextName = context.ContextName };
             RequestId = request.Pdu.RequestId;
             return ValueTask.FromResult(response);
         }

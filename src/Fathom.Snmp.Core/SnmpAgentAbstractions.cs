@@ -22,7 +22,13 @@ public sealed record SnmpRequestContext
     /// </summary>
     public Action<ISnmpSetTransaction>? PrepareSet { get; init; }
 
-    /// <summary>The security model: 1 = v1 community, 2 = v2c community, 3 = USM.</summary>
+    /// <summary>The scoped PDU's context engine ID, empty for a community request.</summary>
+    public ReadOnlyMemory<byte> ContextEngineId { get; init; }
+
+    internal SnmpEngineIdentity? LocalEngine { get; init; }
+    internal int EngineMaxSize { get; init; } = SnmpEngineGroup.UdpMaxMessageSize;
+
+    /// <summary>The security model: 1 = v1 community, 2 = v2c community, 3 = USM, 4 = TSM.</summary>
     public required int SecurityModel { get; init; }
     /// <summary>The principal: the community string (v1/v2c) or the USM user name (v3).</summary>
     public required string SecurityName { get; init; }

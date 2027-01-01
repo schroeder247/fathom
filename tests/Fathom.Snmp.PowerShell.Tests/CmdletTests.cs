@@ -891,7 +891,8 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript($"Set-SnmpValue {Address} sysName.0 ('x' * 70000) -Confirm:$false; 'carried on'");
+        // A constrained DisplayString such as sysName would fail SIZE validation before encoding.
+        shell.AddScript($"Set-SnmpValue -Target {Address} -Object 1.3.6.1.4.1.99999.7.1.0 -Value ('x' * 70000) -Type OctetString -Confirm:$false; 'carried on'");
 
         Collection<PSObject> output = shell.Invoke();
 

@@ -770,6 +770,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         return syntax switch
         {
             // Integer32 (RFC 2578 §7.1.1): held to its range here, as the 32-bit unsigned syntaxes below are.
+            SmiType.Integer when value is bool truth => Integer(truth ? 1 : 2),
             SmiType.Integer => Integer(System.Convert.ToInt32(value, ic)),
             SmiType.Counter32 => Counter32(System.Convert.ToUInt32(value, ic)),
             SmiType.Gauge32 => Gauge32(System.Convert.ToUInt32(value, ic)),
@@ -841,7 +842,8 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         if (!type.IsDefined(typeof(FlagsAttribute), inherit: false)) throw CannotConvert(type);
         ReadOnlySpan<byte> octets = AsBytes();
         ulong set = 0;
-        for (int bit = 0; bit < Math.Min(octets.Length * 8, 64); bit++)
+        if (octets.Length > 8 && octets[8..].ContainsAnyExcept((byte)0)) throw CannotConvert(type);
+        for (int bit = 0; bit < Math.Min(octets.Length, 8) * 8; bit++)
             if ((octets[bit >> 3] & (0x80 >> (bit & 7))) != 0) set |= 1UL << bit;
         return Enum.ToObject(type, set);
     }
@@ -850,8 +852,17 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
     // definition's named bits), so a value with no bit set is still the object's width, not empty.
     private static byte[] Bits(Enum flags)
     {
-        ulong set = Convert.ToUInt64(flags, CultureInfo.InvariantCulture), named = set;
-        foreach (object member in Enum.GetValuesAsUnderlyingType(flags.GetType())) named |= Convert.ToUInt64(member, CultureInfo.InvariantCulture);
+        // Reinterpret signed flags at their declared width, without sign-extending to 64 bits.
+        static ulong Mask(object value) => Convert.GetTypeCode(value) switch
+        {
+            TypeCode.SByte => unchecked((byte)Convert.ToSByte(value, CultureInfo.InvariantCulture)),
+            TypeCode.Int16 => unchecked((ushort)Convert.ToInt16(value, CultureInfo.InvariantCulture)),
+            TypeCode.Int32 => unchecked((uint)Convert.ToInt32(value, CultureInfo.InvariantCulture)),
+            TypeCode.Int64 => unchecked((ulong)Convert.ToInt64(value, CultureInfo.InvariantCulture)),
+            _ => Convert.ToUInt64(value, CultureInfo.InvariantCulture),
+        };
+        ulong set = Mask(flags), named = set;
+        foreach (object member in Enum.GetValuesAsUnderlyingType(flags.GetType())) named |= Mask(member);
         int width = 64 - BitOperations.LeadingZeroCount(named);
         byte[] octets = new byte[Math.Max(1, (width + 7) / 8)];
         for (int bit = 0; bit < width; bit++) if ((set & (1UL << bit)) != 0) octets[bit >> 3] |= (byte)(0x80 >> (bit & 7));
@@ -939,7 +950,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         // ... and SnmpInetAddress is all of them: the octets, whatever their type, with the address, zone or name as views.
         if (typeof(T) == typeof(SnmpInetAddress)) return (T)(object)SnmpInetAddress.FromSnmpValue(this);
         // textual conventions mapped to their natural BCL types (RFC 2579 + friends)
-        if (typeof(T) == typeof(bool)) return (T)(object)((long)this == 1);   // TruthValue: 1 = true, 2 = false
+        if (typeof(T) == typeof(bool)) return (T)(object)(Type == SmiType.Integer ? AsInt64() switch { 1 => true, 2 => false, _ => throw CannotConvert(typeof(bool)) } : throw CannotConvert(typeof(bool)));
         if (typeof(T) == typeof(PhysicalAddress)) return (T)(object)new PhysicalAddress((byte[])this);
         if (typeof(T) == typeof(DateTimeOffset)) return (T)(object)DateAndTime.Parse(AsBytes());
         // BITS (RFC 3417 §8(3)): bit 0 is the high-order bit of the first octet, where BitArray(byte[]) starts at the low.
@@ -955,7 +966,7 @@ public readonly struct SnmpValue : IEquatable<SnmpValue>, IFormattable, ISpanFor
         if (typeof(T) == typeof(Counter32)) return (T)(object)Read<Counter32>();
         if (typeof(T) == typeof(Counter64)) return (T)(object)Read<Counter64>();
         if (typeof(T) == typeof(TimeTicks)) return (T)(object)Read<TimeTicks>();
-        if (typeof(T) == typeof(IpAddress)) return (T)(object)(IpAddress)this;
+        if (typeof(T) == typeof(IpAddress)) return (T)(object)Read<IpAddress>();
         // Last, because Type.IsEnum is a real call the JIT cannot fold away: every branch above returns
         // before paying for it, and an enumerated INTEGER boxes through Enum.ToObject regardless.
         if (typeof(T).IsEnum) return (T)AsEnum(typeof(T));

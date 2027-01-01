@@ -249,7 +249,7 @@ public sealed record EngineEntry(ReadOnlyMemory<byte> EngineId, int Boots, int T
     public int CurrentTime(TimeProvider time)
     {
         ArgumentNullException.ThrowIfNull(time);
-        return Time + (int)time.GetElapsedTime(DiscoveredTimestamp).TotalSeconds;
+        return (int)Math.Clamp(Time + (long)time.GetElapsedTime(DiscoveredTimestamp).TotalSeconds, 0, int.MaxValue);
     }
 }
 
@@ -1025,7 +1025,7 @@ public sealed class V3SnmpChannel : ISnmpChannel, IFathomCircuit
     private EngineEntry AdoptClock(EngineEntry current, UsmSecurityParameters authoritative, bool signed)
     {
         bool ahead = authoritative.EngineBoots > current.Boots
-                     || (authoritative.EngineBoots == current.Boots && authoritative.EngineTime > current.CurrentTime(_time));
+                     || (authoritative.EngineBoots == current.Boots && authoritative.EngineTime > current.Time);
         signed |= current.IsAuthenticated;
         if (!ahead && signed == current.IsAuthenticated) return current;
         EngineEntry updated = ahead

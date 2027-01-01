@@ -38,6 +38,7 @@ public static class BerLength
     public static int OidContent(ReadOnlySpan<uint> arcs)
     {
         if (arcs.Length < 2) throw new BerException("OID requires at least two arcs");
+        if (arcs.Length > BerReader.MaxOidArcs) throw new BerException("OID exceeds 128 arcs");
         int length = Base128(PackRoot(arcs[0], arcs[1]));
         for (int i = 2; i < arcs.Length; i++) length += Base128(arcs[i]);
         return length;

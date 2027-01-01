@@ -226,9 +226,9 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
     {
         try
         {
-            await session.Connection.SendAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), cancellationToken).ConfigureAwait(false);
+            await session.Connection.RequestAsync(new AgentXClose(Header(session, AgentXPduType.Close), AgentXCloseReason.Shutdown), TimeSpan.FromSeconds(1), TimeProvider.System, cancellationToken).ConfigureAwait(false);
         }
-        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException or TimeoutException)
         {
             // A master that cannot be told is gone already.
         }
@@ -307,8 +307,9 @@ public sealed class SnmpAgentXSubagent : BackgroundService, ISnmpNotificationSen
             {
                 uint session = Volatile.Read(ref assigned.Value);
                 AgentXHeader header = pdu.Header;
-                if (pdu is AgentXClose close)
+                if (pdu is AgentXClose close && header.SessionId == session && session != 0)
                 {
+                    await connection.SendAsync(AgentXResponse.Done(header, 0), cancellationToken).ConfigureAwait(false);
                     if (_logger.IsEnabled(LogLevel.Information)) _logger.SubagentClosedByMaster(Name, header.SessionId, SnmpAgentXMaster.Describe(close.Reason));
                     return;
                 }

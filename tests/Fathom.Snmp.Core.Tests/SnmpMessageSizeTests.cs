@@ -36,14 +36,14 @@ public sealed class SnmpMessageSizeTests
         using X509Certificate2 server = Certificate("CN=agent");
         var agent = new SnmpAgent(SnmpVariableSet.From(
             [Text(Name, new string('n', 190)), Text(Location, new string('z', 190))], SnmpMib.Default));
-        await using var listener = new TlsSnmpListener(
-            agent, new IPEndPoint(IPAddress.Loopback, 0), server,
-            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
-        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
         byte[] engine = new byte[engineLength];
         engine[0] = 0x80;
         engine[3] = 1;
         engine[4] = 5;
+        await using var listener = new TlsSnmpListener(
+            agent.WithEngine(new SnmpEngineIdentity(engine, 1)), new IPEndPoint(IPAddress.Loopback, 0), server,
+            new SnmpTlsCertificateMap().Add(SnmpTlsCertificateMap.FingerprintOf(client), SnmpTlsMapping.Specified, "ops"));
+        await using var exchange = new TlsSnmpExchange(_ => SnmpTls.Client(client, SnmpTls.Expect(SnmpTlsCertificateMap.FingerprintOf(server))));
         var request = new V3Message
         {
             MessageId = 42,

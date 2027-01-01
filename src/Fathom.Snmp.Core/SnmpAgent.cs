@@ -103,10 +103,14 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
 
         // Silence, not an error. See the remarks: an error would confirm what a scanner is guessing at.
         if (!Accepts(context)) return ValueTask.FromResult<SnmpMessage?>(null);
+        if (context.SecurityModel == TsmCodec.SecurityModel && !context.ContextEngineId.IsEmpty
+            && !context.ContextEngineId.Span.SequenceEqual(TsmCodec.LocalEngineId.Span)
+            && (context.LocalEngine is null || !context.ContextEngineId.Span.SequenceEqual(context.LocalEngine.EngineId.Span)))
+            return ValueTask.FromResult<SnmpMessage?>(null);
 
         // One read view, composed once, honoured by every verb. See InView: the version is a property of
         // what the requester can see, not a parameter three verbs have to remember to take.
-        SnmpTwin.Revision snapshot = _twin.Current;
+        SnmpTwin.Revision snapshot = SnmpEngineAgent.Include(_twin.Current, request.Pdu, context);
         SnmpRequestContext seen = context with { ReadView = InView(request.Version, context.ReadView, snapshot) };
 
         Pdu answer = request.Pdu.Type switch
@@ -165,7 +169,7 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
     /// <see cref="SnmpRequestContext.PrincipalVetted"/> is deliberately absent: it says a principal may be
     /// answered, which the configuration's read <c>Community</c> also sets, and reading is not writing (H1).
     /// </summary>
-    private Func<Oid, bool>? WritableFor(SnmpRequestContext context)
+    internal Func<Oid, bool>? WritableFor(SnmpRequestContext context)
         => context.WriteView
         ?? (IsWriteUser(context) || IsWriteCommunity(context) ? static _ => true : null);
 
@@ -249,7 +253,7 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
     /// <param name="snapshot">The values serving this request.</param>
     private Func<Oid, bool> InView(SnmpVersion version, Func<Oid, bool>? vacm, SnmpTwin.Revision snapshot) => oid =>
         (vacm?.Invoke(oid) ?? true)
-        && _twin.Mib.Find(oid) is not { IsObjectType: true, Access: SmiAccess.NotAccessible }
+        && _twin.Mib.Find(oid) is not { IsObjectType: true, Access: SmiAccess.NotAccessible or SmiAccess.AccessibleForNotify }
         && (version != SnmpVersion.V1 || !IsCounter64(oid, snapshot));
 
     /// <summary>Whether the instance held at <paramref name="oid"/> is a Counter64 — invisible to v1 (RFC 3584 §4.2.2.1).</summary>
@@ -276,15 +280,11 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
             if (version == SnmpVersion.V1)
                 return request with { Status = SnmpErrorStatus.NoSuchName, ErrorIndex = i + 1, Varbinds = request.Varbinds };
 
-            // RFC 3416 §4.2.1 distinguishes the two and the MIB is what tells them apart: an object the MIB
-            // defines, for which the twin holds no instance, is `noSuchInstance`; anything else is
-            // `noSuchObject`. Answering the latter for both told a manager that a supported table was absent.
-            //
-            // Invisibility resolves to `noSuchObject` rather than `noSuchInstance`, and deliberately: an
-            // object outside the view must be indistinguishable from one that does not exist, or the reply
-            // confirms the existence of what access control is there to conceal.
+            // The shared catalog describes many objects this responder does not implement.
+            // Only a visible instance under the same object establishes support (RFC 3416 §4.2.1).
             if (!answers.TryAdd(new Varbind(asked, SnmpValue.Exception(
-                Visible(asked, context) && _twin.Mib.Find(asked) is { IsObjectType: true }
+                Visible(asked, context) && _twin.Mib.Find(asked) is { IsObjectType: true } node
+                    && snapshot.Successor(node.Oid, context.ReadView) is { } instance && instance.Object.Oid.StartsWith(node.Oid)
                     ? SmiType.NoSuchInstance
                     : SmiType.NoSuchObject))))
                 return TooBig(request);
@@ -449,6 +449,13 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
                 ? RowOf(rows, definition, write.Oid)
                 : null;
 
+            if (definition is { Access: SmiAccess.ReadCreate or SmiAccess.ReadWrite })
+            {
+                if (definition.Syntax is { } declared && declared != write.Value.Type)
+                    return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
+                if (definition.Validate(write.Value) is { } violation && violation != SnmpErrorStatus.NoError)
+                    return request with { Status = violation, ErrorIndex = i + 1 };
+            }
             if (snapshot.TryGet(write.Oid, out SnmpVariableSample? current))
             {
                 if (definition is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
@@ -456,22 +463,13 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
                 if (write.Value.Type != current.Value.Type)
                     return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
             }
-            else if (row is not null && definition is { Access: SmiAccess.ReadCreate })
+            else if (row is null || definition is not { Access: SmiAccess.ReadCreate })
             {
-                // A new instance of a row RowStatus may create: held to the type its column declares.
-                if (definition.Syntax is { } syntax && write.Value.Type != syntax)
-                    return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
-            }
-            else
-            {
-                return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // not an object here
+                return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };
             }
 
-            // RFC 3416 §4.2.5(6): a value the object could under no circumstances hold is wrongValue, and it
-            // is refused in phase 1 so that nothing is written. The MIB carries the named numbers; asking it
-            // is what stops an ifAdminStatus of 99 being committed and then served back forever.
-            if (definition?.Validate(write.Value) is { } violation && violation != SnmpErrorStatus.NoError)
-                return request with { Status = violation, ErrorIndex = i + 1 };
+            if (write.Value.Type is SmiType.Null or SmiType.NoSuchObject or SmiType.NoSuchInstance or SmiType.EndOfMibView)
+                return request with { Status = SnmpErrorStatus.WrongType, ErrorIndex = i + 1 };
 
             // A TestAndIncr is a lock: the SET names the value the manager last read, and any other is stale.
             if (definition?.SyntaxName == TestAndIncrConvention && current is not null && write.Value != current.Value)
@@ -482,10 +480,19 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
         }
 
         foreach (SnmpRowWrite row in rows.Values)
-            if (row.Judge(snapshot) is var (status, refused))
+            if (row.Judge(snapshot, request.Varbinds) is var (status, refused))
                 return request with { Status = status, ErrorIndex = refused + 1 };
 
         DateTimeOffset at = TimeProvider.System.GetUtcNow();
+        // Stage the table time with the row so rollback restores both. Respect an explicitly served sysUpTime.
+        foreach (SnmpRowWrite row in rows.Values)
+        {
+            if (TargetRows.GetValueOrDefault(row.Entry)?.Changed is not { } stamp || !snapshot.TryGet(stamp, out _)
+                || (row.Destroys && !snapshot.TryGet(row.Status.Oid.Concat(row.Index), out _))) continue;
+            SnmpValue uptime = snapshot.TryGet(SnmpNotificationPreamble.SysUpTime0, out SnmpVariableSample? sample) && sample.Value.Type == SmiType.TimeTicks
+                ? sample.Value : SnmpValue.TimeTicks(_twin.UptimeTicks);
+            change.Put(stamp, new SnmpVariableSample(stamp, uptime, at) { Target = _twin.Target.Name });
+        }
         foreach (SnmpRowWrite row in rows.Values.Where(row => row.BecameReady))
         {
             Oid status = row.Status.Oid.Concat(row.Index);

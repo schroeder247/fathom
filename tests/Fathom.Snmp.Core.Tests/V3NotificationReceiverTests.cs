@@ -261,7 +261,7 @@ public sealed class V3NotificationReceiverTests
     /// delivered. Found by the interop run, pinned here without it.
     /// </summary>
     [Fact]
-    public async Task A_response_echoes_the_requests_context_engine()
+    public async Task Only_an_inform_may_use_the_senders_context_engine_for_an_acknowledgement()
     {
         byte[] engineId = Convert.FromHexString("80001F8880AABBCCDD01020304");
         byte[] senders = Convert.FromHexString("80001F8880597CD91E858F036B");
@@ -279,7 +279,10 @@ public sealed class V3NotificationReceiverTests
             },
         };
 
-        byte[]? answer = await usm.ProcessAsync(V3Codec.Encode(request, credentials, default), new SnmpAgent(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.1.5.0"), SnmpValue.OctetString("core-1"u8.ToArray()))], SnmpMib.Default)));
+        var agent = new Acknowledge();
+        Assert.Null(await usm.ProcessAsync(V3Codec.Encode(request, credentials, default), agent));
+        ScopedPdu inform = request.ScopedPdu with { Pdu = request.ScopedPdu.Pdu with { Type = PduType.InformRequest } };
+        byte[]? answer = await usm.ProcessAsync(V3Codec.Encode(request with { ScopedPdu = inform }, credentials, default), agent);
         V3Message response = V3Codec.Decode(answer!, _ => credentials, out bool authenticated, out _);
 
         Assert.True(authenticated);
@@ -327,6 +330,12 @@ public sealed class V3NotificationReceiverTests
 
         Assert.Equal(7, (await FirstAsync(receiver))[0].Value.As<int>());
         Assert.Contains(logger.Collector.GetSnapshot(), r => r.Id.Id == 1045 && r.Exception is InvalidOperationException);
+    }
+
+    private sealed class Acknowledge : ISnmpAgent
+    {
+        public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken = default)
+            => ValueTask.FromResult<SnmpMessage?>(request with { Pdu = request.Pdu with { Type = PduType.Response } });
     }
 
     /// <summary>A user store that faults on the next read once armed, and serves the store beneath it otherwise.</summary>

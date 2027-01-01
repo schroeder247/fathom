@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <!-- The corpus and benchmark are opt-in. Windows omits the TLS chain supplied through client options. -->
-    <MinimumTests>1893</MinimumTests>
-    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">1892</MinimumTests>
+    <MinimumTests>1909</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">1908</MinimumTests>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <PropertyGroup>

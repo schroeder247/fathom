@@ -33,7 +33,14 @@ internal static class MibIndexCells
         "TestAndIncr" or "TimeInterval" => "0..2147483647",
         "TAddress" => "1..255",
         "DateAndTime" => "8 | 11",
-        "MacAddress" => "6",
+        "MacAddress" or "TransportAddressIPv4" => "6",
+        "InetAddressIPv4" => "4",
+        "InetAddressIPv4z" => "8",
+        "InetAddressIPv6" => "16",
+        "InetAddressIPv6z" => "20",
+        "TransportAddressIPv6" => "18",
+        "TransportAddressIPv4z" => "10",
+        "TransportAddressIPv6z" => "22",
         _ => null,
     };
 
@@ -94,11 +101,16 @@ internal static class MibIndexCells
     /// <param name="syntax">The clause, whose type is an octet string or a convention that reduces to one.</param>
     public static int FixedLength(string syntax)
     {
-        int open = syntax.IndexOf('(', StringComparison.Ordinal);
-        int close = open < 0 ? -1 : syntax.AsSpan(open).IndexOf(')') is int after and >= 0 ? open + after : -1;
-        if (close < 0) return 0;
-        string size = syntax[(open + 1)..close].Replace("SIZE", string.Empty, StringComparison.Ordinal).Replace("(", string.Empty, StringComparison.Ordinal).Trim();
-        return int.TryParse(size, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int octets) ? octets : 0;
+        string? range = Constraint(syntax) ?? ConventionConstraint(syntax);
+        if (range is null) return 0;
+        int dots = range.IndexOf("..", StringComparison.Ordinal);
+        if (dots >= 0)
+        {
+            string bound = range[..dots].Trim();
+            if (bound != range[(dots + 2)..].Trim()) return 0;
+            range = bound;
+        }
+        return int.TryParse(range, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int octets) ? octets : 0;
     }
 
     /// <summary>

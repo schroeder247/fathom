@@ -469,10 +469,16 @@ public static class UsmCrypto
         aes.SetKey(key);   // from the span: no copy of the key left behind for the GC (.NET 9); Dispose zeroes the algorithm's own
         byte[] block = new byte[(input.Length + 15) / 16 * 16];
         input.CopyTo(block);
-        byte[] output = encrypting
-            ? aes.EncryptCfb(block, iv16, PaddingMode.None, feedbackSizeInBits: 128)
-            : aes.DecryptCfb(block, iv16, PaddingMode.None, feedbackSizeInBits: 128);
-        return output.Length == input.Length ? output : output.AsSpan(0, input.Length).ToArray();
+        try
+        {
+            byte[] output = encrypting
+                ? aes.EncryptCfb(block, iv16, PaddingMode.None, feedbackSizeInBits: 128)
+                : aes.DecryptCfb(block, iv16, PaddingMode.None, feedbackSizeInBits: 128);
+            if (output.Length == input.Length) return output;
+            try { return output.AsSpan(0, input.Length).ToArray(); }
+            finally { CryptographicOperations.ZeroMemory(output); }
+        }
+        finally { CryptographicOperations.ZeroMemory(block); }
     }
 
     /// <summary>
@@ -488,10 +494,15 @@ public static class UsmCrypto
         BuildDesIv(privLocalizedKey, salt8, iv);
         int padded = (scopedPdu.Length + 7) & ~7;
         Span<byte> buffer = padded <= 512 ? stackalloc byte[padded] : new byte[padded];
+        buffer.Clear();
         scopedPdu.CopyTo(buffer);
-        using var des = DES.Create();
-        des.SetKey(privLocalizedKey[..8]);   // from the span, as the AES path: no unzeroed copy of the key
-        return des.EncryptCbc(buffer, iv, PaddingMode.None);
+        try
+        {
+            using var des = DES.Create();
+            des.SetKey(privLocalizedKey[..8]);
+            return des.EncryptCbc(buffer, iv, PaddingMode.None);
+        }
+        finally { CryptographicOperations.ZeroMemory(buffer); }
     }
 
     /// <summary>Decrypt a CBC-DES scopedPDU (RFC 3414).</summary>
