@@ -21,7 +21,10 @@ docfx docfx/docfx.json --serve                        # the same, then http://lo
 
 The Release build comes first because `docfx.json` reads the API reference from
 `src/*/bin/Release/net10.0`: the built assemblies hold the types the MIB source generator writes, which docfx's
-own compilation never runs. `.github/workflows/docs.yml` does exactly this on every push and pull request
+own compilation never runs. The PowerShell module expects the host to supply `System.Management.Automation`.
+DocFX resolves that reference from the PowerShell test project's Release output, which already includes the
+matching assembly for Linux. Keep the full solution build before the site build.
+`.github/workflows/docs.yml` follows these steps on pull requests and pushes to `main`
 (restore, Release build, `docfx docfx/docfx.json`) and publishes the site to GitHub Pages from `main`. It passes
 DocFX no `--warningsAsErrors`, so it proves the docset renders, not that every link resolves.
 

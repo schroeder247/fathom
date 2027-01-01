@@ -14,9 +14,13 @@ Values as they are read, live, until stopped: a device's objects at an interval 
 
 ## SYNTAX
 
+### Plane (Default)
 ```
 Watch-SnmpValue [[-Where] <String>] [-Watch <String>] [-First <Int32>] [-Config <FathomHost>] [<CommonParameters>]
+```
 
+### Target
+```
 Watch-SnmpValue -Target <String> [-Object] <String[]> [-Interval <TimeSpan>] [-Community <String>] [-Where <String>]
  [-First <Int32>] [-Config <FathomHost>] [<CommonParameters>]
 ```

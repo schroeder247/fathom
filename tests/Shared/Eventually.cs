@@ -2,6 +2,7 @@
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Diagnostics;
 using Microsoft.Extensions.Time.Testing;
+using Xunit;
 
 namespace Fathom;
 
@@ -17,9 +18,8 @@ namespace Fathom;
 /// a test failed on the machine where it meant least. Here the budget is a duration on the stopwatch.
 /// </para>
 /// <para>
-/// A fixed sleep followed by "it happened" is the other flake this replaces: it asserts that the machine was
-/// fast enough. A fixed sleep followed by "it did not happen" is left alone where it is: under load it can only
-/// pass, never fail spuriously.
+/// Prefer a completion signal when one exists. For polling, observe the condition once per attempt,
+/// including one immediate check for a zero budget. Runner cancellation interrupts either wait.
 /// </para>
 /// </remarks>
 internal static class Eventually
@@ -28,38 +28,34 @@ internal static class Eventually
     public static TimeSpan Patience { get; } = TimeSpan.FromSeconds(30);
 
     /// <summary>Whether <paramref name="condition"/> came true within <paramref name="within"/> (<see cref="Patience"/> by default).</summary>
-    public static async Task<bool> TrueAsync(Func<bool> condition, TimeSpan? within = null)
-    {
-        ArgumentNullException.ThrowIfNull(condition);
-        long started = Stopwatch.GetTimestamp();
-        TimeSpan budget = within ?? Patience;
-        while (!condition())
-        {
-            if (Stopwatch.GetElapsedTime(started) >= budget) return condition();
-            await Task.Delay(10);
-        }
-
-        return true;
-    }
+    public static Task<bool> TrueAsync(Func<bool> condition, TimeSpan? within = null)
+        => WaitAsync(condition, within, TimeSpan.FromMilliseconds(10));
 
     /// <summary>
     /// Advance a fake clock by <paramref name="step"/> at a time, letting the real continuations it releases run
     /// in between, until <paramref name="condition"/> holds -- the clock moves only as fast as the code keeps up,
     /// rather than a fixed number of steps that a slow machine falls behind.
     /// </summary>
-    public static async Task<bool> AdvanceUntilAsync(FakeTimeProvider clock, TimeSpan step, Func<bool> condition, TimeSpan? within = null)
+    public static Task<bool> AdvanceUntilAsync(FakeTimeProvider clock, TimeSpan step, Func<bool> condition, TimeSpan? within = null)
     {
         ArgumentNullException.ThrowIfNull(clock);
+        return WaitAsync(condition, within, TimeSpan.FromMilliseconds(50), () => clock.Advance(step));
+    }
+
+    private static async Task<bool> WaitAsync(Func<bool> condition, TimeSpan? within, TimeSpan interval, Action? advance = null)
+    {
         ArgumentNullException.ThrowIfNull(condition);
+        CancellationToken stop = TestContext.Current.CancellationToken;
         long started = Stopwatch.GetTimestamp();
         TimeSpan budget = within ?? Patience;
-        while (!condition())
+        while (true)
         {
-            if (Stopwatch.GetElapsedTime(started) >= budget) return condition();
-            clock.Advance(step);
-            await Task.Delay(50);
+            stop.ThrowIfCancellationRequested();
+            if (condition()) return true;
+            TimeSpan remaining = budget - Stopwatch.GetElapsedTime(started);
+            if (remaining <= TimeSpan.Zero) return false;
+            advance?.Invoke();
+            await Task.Delay(remaining < interval ? remaining : interval, stop);
         }
-
-        return true;
     }
 }

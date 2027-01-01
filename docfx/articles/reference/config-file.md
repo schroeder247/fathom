@@ -79,8 +79,8 @@ await using FathomHost fathom = FathomHost.From(config);
 
 `configuration` there is any `IConfiguration`, built as in [Configure from a file](../tutorial/06-configure-from-a-file.md).
 
-Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`) or as `TimeSpan` text (`00:00:05`), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. A list is a sequence; a named thing
-(environments, scopes, watches, policies, channels, receivers, agents) is a map whose key is the name, so a
+Keys are case-insensitive. A duration is written with its unit (`500ms`, `5s`, `2m`, `1h`, `1d`) or as `TimeSpan` text (`00:00:05`), from a file, an environment variable or any other source alike; a number with no unit is refused where it is read, naming the key, because the framework would take `5` as five days. A list is a sequence; `Resilience` follows the same pattern (`Resilience:` at root, assigned by name on the tree), and a named thing
+(environments, scopes, watches, policies, resilience pipelines, targets, receivers, agents, sinks, secret stores) is a map whose key is the name, so a
 name declared twice is one entry by construction. The validator walks the whole graph at start: a bad address, a breaker ratio outside 0..1,
 a deadline shorter than one attempt's timeout, a sweep wider than /16, a `Discover` without a `Service` are
 each a failure naming the key.
@@ -399,11 +399,11 @@ FathomConfig config = new FathomConfig()
 | Key | Type | Meaning |
 | --- | --- | --- |
 | `Users[].Name` | string | the USM user name a target's `User` refers to |
-| `Users[].Auth` | net-snmp's `MD5` · `SHA` · `SHA-256` · `SHA-384` · `SHA-512`, or `HmacMd5` · `HmacSha1` · `HmacSha256` · `HmacSha384` · `HmacSha512`; `None` | the authentication protocol, in any case |
+| `Users[].Auth` | net-snmp's `MD5` · `SHA` · `SHA-224` · `SHA-256` · `SHA-384` · `SHA-512`, or `HmacMd5` · `HmacSha1` · `HmacSha224` · `HmacSha256` · `HmacSha384` · `HmacSha512`; `None` | the authentication protocol, in any case |
 | `Users[].AuthPassword` | string, `[Secret]` | the authentication passphrase, at least 8 octets (RFC 3414 §11.2; a shorter one is refused, naming the row); a key-per-file secret or an environment variable is where it belongs. With no `Auth` to use it, it is refused |
 | `Users[].Priv` | net-snmp's `DES` · `AES` · `AES-192` · `AES-256` · `AES-192C` · `AES-256C`, or `Des` · `Aes128` · `Aes192` · `Aes256` · `Aes192Reeder` · `Aes256Reeder`; `None` | the privacy protocol, in any case |
 | `Users[].PrivPassword` | string, `[Secret]` | the privacy passphrase, at least 8 octets. With no `Priv` to use it, it is refused |
-| `Users[].AuthKey` | hex, `[Secret]` | the authentication key instead of the passphrase (RFC 3414 §2.6's Ku, from `ConvertTo-SnmpUsmKey` or `UsmCrypto.Ku`); a store that holds this holds no passphrase. It is exactly the authentication hash's digest long — 16 octets (32 hex digits) for MD5, 20 for SHA, 32/48/64 for SHA-256/384/512 — and any other length is refused |
+| `Users[].AuthKey` | hex, `[Secret]` | the authentication key instead of the passphrase (RFC 3414 §2.6's Ku, from `ConvertTo-SnmpUsmKey` or `UsmCrypto.Ku`); a store that holds this holds no passphrase. It is exactly the authentication hash's digest long — 16 octets (32 hex digits) for MD5, 20 for SHA, 28 (56 hex digits) for SHA-224, 32/48/64 for SHA-256/384/512 — and any other length is refused |
 | `Users[].PrivKey` | hex, `[Secret]` | the privacy key instead of the passphrase |
 
 Composed first (its section's `Order` is 10), so a target may name a user declared below it in the file.
@@ -570,7 +570,7 @@ FathomConfig config = new FathomConfig()
 | `Holds` | duration | how long an observed policy stays in force after its last matching sample — hysteresis, so a device flapping across a line is not re-paced every tick. Zero when unset; an observed `Deny` must state it |
 | `Effect` | `Modify` · `Append` · `Deny` · `Audit` | what happens to a device the condition selects; `Modify` by default |
 | `Set` | section | what `Modify` states: `Community`, `Version`, `User`, `Timeout`, `Retries`, `MaxRepetitions`, `Breaker`, `Deadline`, `InFlight`, `Rate`, `Resilience`, `Interval`, `Stagger` |
-| `Add` | section | what `Append` adds: `Tags` (map), `Watches` (names), `Variables` (branches) |
+| `Add` | section | what `Append` adds: `Tags` (map), `Variables` (branches) |
 | `Log` | section | what `Audit` says: `Level`, `Message` |
 
 **Order.** The tree settles a device first, nearest winning. The policies in force at it then apply, root
@@ -581,7 +581,7 @@ node removes a policy for that node and everything beneath, whatever assigned it
 
 **Observed.** A policy with `Observed` is *armed* at the devices its `When` selects and applied by the data
 plane, sample by sample: a sample that matches puts it in force at the device that reported it — that
-device is routed again at the policy's cadence, with its watches, or off every route for a `Deny` — and a
+device is routed again at the policy's cadence, with its variables, or off every route for a `Deny` — and a
 later sample of the same object that does not match releases it once `Holds` has passed since the last
 match. A denied device is not polled, so nothing polled can lift the denial; its `Holds` does. What the plane
 can apply live is the cadence, a watch, a denial and an audit: a credential or a wire word is settled when
@@ -608,7 +608,7 @@ environment named.
 | `Retry` | Polly `RetryStrategyOptions` | ask again when the device does not answer: `MaxRetryAttempts`, `Delay`, `BackoffType`, `UseJitter`, `MaxDelay` |
 | `Timeout` | Polly `TimeoutStrategyOptions` | the most a whole exchange may take, retries included: `Timeout` |
 | `CircuitBreaker` | Polly `CircuitBreakerStrategyOptions` | leave a device alone once it stops answering: `FailureRatio`, `MinimumThroughput`, `SamplingDuration`, `BreakDuration` |
-| `RateLimiter` | Polly `RateLimiterStrategyOptions` | how many exchanges may be outstanding: `DefaultRateLimiterOptions: { PermitLimit, QueueLimit }` |
+| `RateLimiter` | Polly `RateLimiterStrategyOptions` | how many exchanges may be outstanding: `DefaultRateLimiterOptions: { PermitLimit, QueueLimit, QueueProcessingOrder }` |
 
 The keys are Polly's own options types, spelled as Polly's documentation spells them, so nothing is mapped in between.
 A strategy a pipeline states takes the place of the wire word of the same kind: `Retry` replaces `Retries`, `Timeout`
@@ -676,9 +676,9 @@ its credential. Every word here cascades to the devices beneath, nearest wins.
 | `Logging` | section | levels for everything beneath |
 | `Variables` | list | branches every device beneath watches |
 | `Scopes` | map | scopes beneath, below |
-| `Targets` | list | devices at the top of the environment |
+| `Targets` | map | devices at the top of the environment |
 | `Discover` | section | devices from a service, below |
-| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force beneath this node |
+| `Policies`, `Exempt` | lists of names | assignments in force beneath this node |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -735,9 +735,9 @@ reaches a target wherever it sits.
 | `Name` | string | what to call it; the map key when unset |
 | `Community`, `Version`, `User`, `Interval`, `Timeout`, `Retries`, `MaxRepetitions`, `Stagger`, `Deadline`, `InFlight`, `Rate`, `Breaker`, `Resilience`, `Logging` | as an environment's | the scope's words, for everything beneath |
 | `Variables` | list | branches every target beneath watches, added to what the levels above watch, below |
-| `Targets` | list | the scope's targets |
+| `Targets` | map | the scope's targets |
 | `Discover` | section | targets from a service, below |
-| `Policies`, `Watches`, `Exempt` | lists of names | assignments in force beneath this node |
+| `Policies`, `Exempt` | lists of names | assignments in force beneath this node |
 
 # [fathom.yaml](#tab/yaml)
 
@@ -999,6 +999,9 @@ service (`ISnmpNotificationReceiver`). An inform is acknowledged from the socket
 | `Bind` | string, required | | `host`, `host:port`, `[::]:162`; port 162 by default; an unspecified address is one socket per address the host has |
 | `Buffer` | int | 1024 | how many notifications may wait for the reader; always bounded, because a trap needs no credentials and its source can be forged |
 | `WhenFull` | `Wait` · `DropOldest` · `DropNewest` · `DropWrite` | `Wait` | what to do when the buffer is full; waiting is lossless and still acknowledges informs; `DropNewest` and `DropWrite` both discard the arriving notification; every drop is counted and logged (event 1505) |
+| `EngineId` | hex | | this receiver's engine identity for v3 informs (RFC 3414 §2.2), stable across restarts |
+| `EngineIdFile` | path | | where a receiver engine identity and boot count are kept across restarts |
+| `Enterprise` | number | 99999 | the IANA Private Enterprise Number used when minting a receiver engine identity |
 
 ## `Agents`
 
@@ -1014,7 +1017,8 @@ neither is refused when it binds, naming both ways.
 | `WriteCommunity` | string, `[Secret]` | who may write it, and read it (net-snmp's `rwcommunity`); no community writes when unset, and the read `Community` never does. Like `Community`, it is the word for a request from no listed network: it never writes from a network `Communities` restricts |
 | `WriteCommunities` | map CIDR → community, `[Secret]` | a write community per source network (`rwcommunity ops-rw 10.0.0.0/8`); a request from a network `Communities` or this map lists — the longest prefix across both — writes only with that network's entry here |
 | `WriteUsers` | list of user names | the USM users whose SET it applies (net-snmp's `rwuser`); every other user it serves reads and is refused a write. A name `Security: Users` does not declare is refused |
-| `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (below); relative to the working directory; a path that is not there is refused at startup |
+| `Serves` | path | what it answers from: a file `SnmpVariableSet.ToJson()` wrote (`.json`) or a `.snmprec` recording; relative to the working directory; a path that is not there is refused at startup |
+| `SecurityLevel` | `NoAuthNoPriv` · `AuthNoPriv` · `AuthPriv` | minimum accepted security level. `AuthNoPriv` or `AuthPriv` also excludes v1 and v2c |
 | `Concurrency` | 1..4096 | how many requests it handles at once |
 | `Communities` | map CIDR → community | a community per source network, longest prefix first; a request from a listed network must carry that network's community |
 | `EngineId` | hex | this engine's identity, which a v3 client discovers and localises every credential against. It must be stable across restarts. Its starts are counted (`snmpEngineBoots`, RFC 3414 §2.2, which replay protection rests on): in `EngineIdFile` when that is given too, otherwise in `fathom-snmp/engines/<EngineId>.state` under the process's state directory — systemd's `STATE_DIRECTORY`, or the account's local application data. An agent that cannot keep the count is refused when it binds, naming `EngineIdFile`; one with USM users and neither key serves v1 and v2c only, and says so (event 1602) |
@@ -1260,6 +1264,7 @@ Fathom:
 | Section | Claimed by | Keys |
 | --- | --- | --- |
 | `Store` | `AddFathomStore` (`Fathom.Snmp.Store`) | `BatchSize` (samples per write, 100), `FlushInterval` (the longest a sample waits, `00:00:10`), `Retention` (unset: keep everything) |
+| `AgentX` | `AddSnmpAgentX` (`Fathom.Snmp.AgentX`) | `Master` (listener endpoint, timeout, notification targets) and `Subagents` (a map of names to `Master`, `Priority` and `Subtrees` settings) — see [Extend an agent with AgentX](../how-to/agentx.md) |
 
 A claimed section is as strict as the core's: a key its owner does not have is refused naming it. A section no part of
 the process claims is refused too, as the typo it may be, naming it; it is not ignored. A part's own options delegate

@@ -15,8 +15,9 @@ namespace Fathom;
 public interface ISnmpWritable
 {
     /// <summary>
-    /// Write values, and stream back what the agent says it now holds. A SET is a read of the result, which is why it
-    /// yields like everything else, and why nothing is sent until the answer is enumerated.
+    /// Send one SET when enumeration begins and stream its response bindings. Enumerating again may send another SET.
+    /// A success echoes the submitted values. For example, TestAndIncr echoes 5 even when the agent stores 6.
+    /// Issue a separate GET for a later observation of the device.
     /// </summary>
     /// <remarks>
     /// One SET per device, which RFC 3416 §4.2.5 makes atomic: every binding is applied there, or none is. One device's

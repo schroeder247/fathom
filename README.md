@@ -29,7 +29,7 @@ engine, so every example runs on loopback with no hardware.
 | To run the SDK | .NET 10 (the LTS) or .NET 11; Windows, macOS or Linux, x64 or arm64. No .NET Framework |
 | To build from source | the .NET 11 SDK, with the .NET 10 runtime beside it |
 | PowerShell module | PowerShell 7.6 or later |
-| The `fathom` command line | nothing: it is self-contained |
+| The `fathom` command line | the self-contained bundle includes its runtime. Building from source requires the SDK. |
 
 Fathom is an alpha and is not on nuget.org or the PowerShell Gallery yet: today you build it from this repository.
 New to SNMP? [SNMP in five minutes](https://schroeder247.github.io/fathom/articles/get-started/snmp-primer.html) has the words.
@@ -64,13 +64,31 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-**C#**, from the file, in a project that references `Fathom.Snmp.Environment` and `Fathom.Snmp.Configuration`
-(`using Fathom;`, `using Fathom.Mibs;` and `using Microsoft.Extensions.Configuration;`; the
-[C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html) creates one from nothing):
+**C#**. In a second terminal at the repository root, create a sibling project. For the commands
+below the checkout directory is named `fathom`.
+
+```bash
+cd ..
+dotnet new console -n FirstRead
+cd FirstRead
+dotnet add reference ../fathom/src/Fathom.Snmp.Environment/Fathom.Snmp.Environment.csproj
+dotnet add reference ../fathom/src/Fathom.Snmp.Configuration/Fathom.Snmp.Configuration.csproj
+```
+
+Replace `Program.cs` with both blocks below and run `dotnet run` from `FirstRead`. The
+[C# quickstart](https://schroeder247.github.io/fathom/articles/get-started/quickstart.html)
+also shows how to serve the device inside your program.
+
+<!-- snippet: readme-usings -->
+```csharp
+using Fathom;
+using Fathom.Mibs;
+using Microsoft.Extensions.Configuration;
+```
 
 <!-- snippet: readme-from-the-file -->
 ```csharp
-IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
+IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("../fathom/samples/Lab/lab.yaml")).Build();
 await using FathomHost fathom = FathomHost.From(file);
 
 IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];
@@ -99,11 +117,13 @@ FathomConfig config = new FathomConfig()
             .Target("core-2", "127.0.0.1:1162")));
 ```
 
-**PowerShell** (7.6+):
+**PowerShell 7.6 or later**. From the repository root, build the module and import the manifest.
+If the module is already installed, use `Import-Module -Name Fathom.Snmp` instead.
 
 <!-- not run: the build already imported the module into the runspace the examples run in -->
 ```powershell
-Import-Module -Name Fathom.Snmp
+dotnet build ./src/Fathom.Snmp.PowerShell
+Import-Module -Name ./src/Fathom.Snmp.PowerShell/bin/Debug/net10.0/Fathom.Snmp.psd1
 ```
 
 ```powershell
@@ -118,7 +138,7 @@ core-1             sysName.0                    core-1
 core-1             sysUpTimeInstance            3.04:05:06.00
 ```
 
-**CLI**, by name from the file, or by address with no file:
+**CLI**. From the repository root, read by name from the file or by address without a file. For a source build, replace `fathom` with `dotnet run --project src/Fathom.Snmp.Cli --`.
 
 ```bash
 fathom get core-1 sysName sysUpTime --config samples/Lab/lab.yaml
@@ -129,10 +149,8 @@ The [docs](https://schroeder247.github.io/fathom/) take it from here: a quicksta
 
 ## Install
 
-From the next alpha on, every [release](https://github.com/schroeder247/fathom/releases) ships an MSI (Windows), a `.pkg` (macOS), deb, rpm
-and Arch packages (Linux), a bundle with an install script, a .NET tool, and Homebrew, Scoop and winget manifests.
-Each installs the `fathom` command, the PowerShell module and, if you ask, the SDK's NuGet packages as a local source.
-Fathom is not on nuget.org or the PowerShell Gallery yet.
+For the current development version, build from source. The [releases page](https://github.com/schroeder247/fathom/releases)
+lists the files available for each tagged version. Alpha 6 predates the platform installers.
 
 [Install](https://schroeder247.github.io/fathom/articles/get-started/install.html) has the steps for each platform
 and for building from source; the wiki's [Releases](https://github.com/schroeder247/fathom/wiki/Releases) page lists
@@ -148,15 +166,14 @@ what each alpha ships.
 | **PowerShell module** (`Fathom.Snmp.PowerShell`) | the cmdlets: one config per runspace, `Get-SnmpValue`, `Invoke-SnmpWalk`, `Get-SnmpTable`, `Test-SnmpTarget` and the rest |
 | **CLI** (`Fathom.Snmp.Cli`) | `fathom get`, `walk`, `table`, `set`, `probe`, `describe`, `watch` and more, each mirroring a cmdlet |
 | **Config** (`Fathom.Snmp.Configuration`) | `AddYamlFile`: `fathom.yaml` as a .NET configuration source |
-| **MIBs as types** (`Fathom.Snmp.Mib.Generator`, `Fathom.Mibs`) | MIB modules compiled into C# types; the standard modules ship typed |
+| **MIBs as types** (`Fathom.Snmp.Mib.Generator`, generating `Fathom.Mibs` inside `Fathom.Snmp.Core`) | MIB modules compiled into C# types; the standard modules ship typed |
 | **Add-ons** | `Templates` (Zabbix, Prometheus), `Store` (EF Core history), `AspNetCore` (HTTP endpoints), `AgentX`, `Dtls`, `Analysis` (ML.NET) |
 
 ## Learn more
 
 - **[Docs](https://schroeder247.github.io/fathom/)**: the learning path. Quickstarts, the tutorial, concepts, how-to
-  guides, the PowerShell path, the cookbook and the API and cmdlet reference.
-- **[Wiki](https://github.com/schroeder247/fathom/wiki)**: the project around the code. FAQ, glossary, coming from
-  Net-SNMP, releases, architecture, roadmap and how to contribute.
+  guides, the PowerShell path, the cookbook, the glossary, coming from Net-SNMP, and the API and cmdlet reference.
+- **[Wiki](https://github.com/schroeder247/fathom/wiki)**: the project around the code. FAQ, releases, architecture, roadmap and how to contribute.
 - **[CONTRIBUTING.md](CONTRIBUTING.md)** to build and send a change, **[SECURITY.md](SECURITY.md)** to report a
   vulnerability privately, **[CHANGELOG.md](CHANGELOG.md)** for what changed.
 

@@ -18,6 +18,9 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
     /// <summary>How long a handshake may take before it is given up, in milliseconds.</summary>
     public const int HandshakeTimeout = 10_000;
 
+    protected override int[] GetSupportedCipherSuites()
+        => TlsUtilities.GetSupportedCipherSuites(Crypto, [.. SnmpDtlsServer.EcdsaSuites, .. SnmpDtlsServer.RsaSuites]);
+
     protected override ProtocolVersion[] GetSupportedVersions() => ProtocolVersion.DTLSv12.Only();
 
     public override int GetHandshakeTimeoutMillis() => HandshakeTimeout;
@@ -28,7 +31,7 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
     {
         public void NotifyServerCertificate(TlsServerCertificate serverCertificate)
         {
-            (X509Certificate2 leaf, X509Chain chain, SslPolicyErrors errors) = DtlsCertificates.Judge(serverCertificate.Certificate);
+            (X509Certificate2 leaf, X509Chain chain, SslPolicyErrors errors) = DtlsCertificates.Judge(serverCertificate.Certificate, owner.Options.CertificateRevocationCheckMode);
             using (leaf)
             using (chain)
             {
@@ -44,9 +47,9 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
         // The context, when the options carry one, is the certificate with the chain it is sent with (beta PROTO-003).
         public TlsCredentials? GetClientCredentials(CertificateRequest certificateRequest)
             => owner.Options.ClientCertificateContext is { } context
-                ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, context.TargetCertificate, context.IntermediateCertificates)
+                ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, context.TargetCertificate, certificateRequest.SupportedSignatureAlgorithms, context.IntermediateCertificates)
                 : owner.Options.ClientCertificates is { Count: > 0 } presented && presented[0] is X509Certificate2 certificate
-                    ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, certificate)
+                    ? DtlsCertificates.Signer(owner.m_context, owner.Crypto, certificate, certificateRequest.SupportedSignatureAlgorithms)
                     : null;
     }
 
@@ -64,18 +67,18 @@ internal sealed class SnmpDtlsClient(TlsCrypto crypto, SslClientAuthenticationOp
 /// </summary>
 internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certificate, SnmpTlsCertificateMap clients, SnmpTlstmStatistics statistics) : DefaultTlsServer(crypto)
 {
-    private static readonly int[] EcdsaSuites =
+    internal static readonly int[] EcdsaSuites =
     [
         CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256,
         CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384,
-        CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256,
+        CipherSuite.TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256,
     ];
 
-    private static readonly int[] RsaSuites =
+    internal static readonly int[] RsaSuites =
     [
         CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256,
         CipherSuite.TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384,
-        CipherSuite.TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256,
+        CipherSuite.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
     ];
 
     /// <summary>The client's <c>tmSecurityName</c>, once its certificate has been named.</summary>
@@ -94,7 +97,7 @@ internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certific
 
     public override void NotifyClientCertificate(Certificate clientCertificate)
     {
-        (X509Certificate2 leaf, X509Chain chain, SslPolicyErrors errors) = DtlsCertificates.Judge(clientCertificate);
+        (X509Certificate2 leaf, X509Chain chain, SslPolicyErrors errors) = DtlsCertificates.Judge(clientCertificate, clients.RevocationMode);
         using (leaf)
         using (chain)
         {
@@ -105,7 +108,7 @@ internal sealed class SnmpDtlsServer(TlsCrypto crypto, X509Certificate2 certific
         }
     }
 
-    protected override TlsCredentialedSigner GetECDsaSignerCredentials() => DtlsCertificates.Signer(m_context, Crypto, certificate);
+    protected override TlsCredentialedSigner GetECDsaSignerCredentials() => DtlsCertificates.Signer(m_context, Crypto, certificate, m_context.SecurityParameters.ClientSigAlgs);
 
-    protected override TlsCredentialedSigner GetRsaSignerCredentials() => DtlsCertificates.Signer(m_context, Crypto, certificate);
+    protected override TlsCredentialedSigner GetRsaSignerCredentials() => DtlsCertificates.Signer(m_context, Crypto, certificate, m_context.SecurityParameters.ClientSigAlgs);
 }

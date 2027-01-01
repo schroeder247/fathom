@@ -139,6 +139,12 @@ Fathom.ISnmpChannelFactory
 Fathom.ISnmpChannelFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path = null, Fathom.FathomTargetResilience? resilience = null) -> Fathom.ISnmpChannel!
 Fathom.ISnmpChannelFactory.Create(string! name) -> Fathom.ISnmpChannel!
 Fathom.ISnmpExchange
+Fathom.ISnmpSecureExchange
+Fathom.ISnmpSetTransaction
+Fathom.ISnmpSetTransaction.CommitAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Fathom.ISnmpSetTransaction.UndoAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<bool>
+Fathom.ISnmpStagingAgent
+Fathom.ISnmpStagingAgent.CanStage.get -> bool
 Fathom.ISnmpExchange.ExchangeAsync(System.ReadOnlyMemory<byte> request, int requestId, System.Net.IPEndPoint! target, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.ReadOnlyMemory<byte>>
 Fathom.ISnmpExchange.SendAsync(System.ReadOnlyMemory<byte> datagram, System.Net.IPEndPoint! target, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask
 Fathom.ISnmpListener
@@ -153,6 +159,7 @@ Fathom.ISnmpNotificationSender.SendAsync(Fathom.SnmpNotification! notification, 
 Fathom.ISnmpNotificationSender.Target.get -> Fathom.Snmp.SnmpTarget!
 Fathom.ISnmpNotificationSenderFactory
 Fathom.ISnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target) -> Fathom.ISnmpNotificationSender!
+Fathom.ISnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path) -> Fathom.ISnmpNotificationSender!
 Fathom.ISnmpNotificationSenderFactory.CreateSenders(System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>! targets) -> Fathom.SnmpNotificationSenderCollection!
 Fathom.ISnmpQueryable
 Fathom.ISnmpQueryable.GetAsync(System.Collections.Generic.IReadOnlyList<Fathom.SnmpObjectReference>! objects, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpVariableSample!>!
@@ -331,6 +338,8 @@ Fathom.MibNode.Aliases.init -> void
 Fathom.MibNode.Augments.get -> string?
 Fathom.MibNode.Augments.init -> void
 Fathom.MibNode.CompareTo(Fathom.MibNode? other) -> int
+Fathom.MibNode.DefaultValue.get -> string?
+Fathom.MibNode.DefaultValue.init -> void
 Fathom.MibNode.Description.get -> string?
 Fathom.MibNode.Description.init -> void
 Fathom.MibNode.DisplayHint.get -> string?
@@ -338,6 +347,10 @@ Fathom.MibNode.DisplayHint.init -> void
 Fathom.MibNode.Enumeration.get -> System.Collections.Generic.IReadOnlyList<Fathom.SmiNamedNumber!>!
 Fathom.MibNode.Enumeration.init -> void
 Fathom.MibNode.Equals(Fathom.MibNode? other) -> bool
+Fathom.MibNode.ConditionalGroups.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Fathom.MibNode.ConditionalGroups.init -> void
+Fathom.MibNode.Constraint.get -> string?
+Fathom.MibNode.Constraint.init -> void
 Fathom.MibNode.FixedLength.get -> int
 Fathom.MibNode.FixedLength.init -> void
 Fathom.MibNode.Index.get -> System.Collections.Generic.IReadOnlyList<Fathom.SmiIndex!>!
@@ -2929,8 +2942,8 @@ Fathom.Mibs.LldpMib.Client.GetLldpReinitDelayAsync(System.Threading.Cancellation
 Fathom.Mibs.LldpMib.Client.GetLldpRemEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemEntry!>
 Fathom.Mibs.LldpMib.Client.GetLldpRemManAddrEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, Fathom.Mibs.LldpMib.AddressFamilyNumbers lldpRemManAddrSubtype, byte[]! lldpRemManAddr, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>
 Fathom.Mibs.LldpMib.Client.GetLldpRemManAddrTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>!>
-Fathom.Mibs.LldpMib.Client.GetLldpRemOrgDefInfoEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, string! lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
-Fathom.Mibs.LldpMib.Client.GetLldpRemOrgDefInfoTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, string!, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!>
+Fathom.Mibs.LldpMib.Client.GetLldpRemOrgDefInfoEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, Fathom.Snmp.SnmpValue lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
+Fathom.Mibs.LldpMib.Client.GetLldpRemOrgDefInfoTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, Fathom.Snmp.SnmpValue, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!>
 Fathom.Mibs.LldpMib.Client.GetLldpRemTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int), Fathom.Mibs.LldpMib.LldpRemEntry!>!>
 Fathom.Mibs.LldpMib.Client.GetLldpRemUnknownTLVEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, int lldpRemUnknownTLVType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemUnknownTLVEntry!>
 Fathom.Mibs.LldpMib.Client.GetLldpRemUnknownTLVTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, int), Fathom.Mibs.LldpMib.LldpRemUnknownTLVEntry!>!>
@@ -2979,8 +2992,8 @@ Fathom.Mibs.LldpMib.ILldpRemSysGroup
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemEntry!>
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemManAddrEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, Fathom.Mibs.LldpMib.AddressFamilyNumbers lldpRemManAddrSubtype, byte[]! lldpRemManAddr, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemManAddrTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyList<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>!>
-Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemOrgDefInfoEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, string! lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
-Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemOrgDefInfoTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, string!, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!>
+Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemOrgDefInfoEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, Fathom.Snmp.SnmpValue lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
+Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemOrgDefInfoTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, Fathom.Snmp.SnmpValue, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!>
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int), Fathom.Mibs.LldpMib.LldpRemEntry!>!>
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemUnknownTLVEntryAsync(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, int lldpRemUnknownTLVType, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<Fathom.Mibs.LldpMib.LldpRemUnknownTLVEntry!>
 Fathom.Mibs.LldpMib.ILldpRemSysGroup.GetLldpRemUnknownTLVTableAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.ValueTask<System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, int), Fathom.Mibs.LldpMib.LldpRemUnknownTLVEntry!>!>
@@ -3143,7 +3156,7 @@ Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfo.init -> void
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoEntry() -> void
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoIndex.get -> int
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoIndex.init -> void
-Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoOUI.get -> string?
+Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoOUI.get -> Fathom.Snmp.SnmpValue
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoOUI.init -> void
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoSubtype.get -> int
 Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.LldpRemOrgDefInfoSubtype.init -> void
@@ -3244,7 +3257,7 @@ Fathom.Mibs.LldpMib.Snapshot.LldpReinitDelay.get -> int?
 Fathom.Mibs.LldpMib.Snapshot.LldpReinitDelay.init -> void
 Fathom.Mibs.LldpMib.Snapshot.LldpRemManAddrTable.get -> System.Collections.Generic.IReadOnlyList<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>!
 Fathom.Mibs.LldpMib.Snapshot.LldpRemManAddrTable.init -> void
-Fathom.Mibs.LldpMib.Snapshot.LldpRemOrgDefInfoTable.get -> System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, string!, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!
+Fathom.Mibs.LldpMib.Snapshot.LldpRemOrgDefInfoTable.get -> System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int, Fathom.Snmp.SnmpValue, int, int), Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!
 Fathom.Mibs.LldpMib.Snapshot.LldpRemOrgDefInfoTable.init -> void
 Fathom.Mibs.LldpMib.Snapshot.LldpRemTable.get -> System.Collections.Generic.IReadOnlyDictionary<(System.TimeSpan, int, int), Fathom.Mibs.LldpMib.LldpRemEntry!>!
 Fathom.Mibs.LldpMib.Snapshot.LldpRemTable.init -> void
@@ -3656,6 +3669,8 @@ Fathom.SmiRawDefinition.Augments.init -> void
 Fathom.SmiRawDefinition.ConditionalGroups.get -> string?
 Fathom.SmiRawDefinition.ConditionalGroups.init -> void
 Fathom.SmiRawDefinition.Deconstruct(out string! Name, out string! Module, out string! Anchor, out System.Collections.Generic.IReadOnlyList<uint>! SubIds, out Fathom.MibNodeKind Kind, out string? Syntax, out Fathom.SmiAccess Access, out string? SyntaxTypeName, out string? Units, out string? Index, out string? Augments, out string? Description, out string? Members, out string? MandatoryGroups, out string? ConditionalGroups, out System.Collections.Generic.IReadOnlyList<Fathom.SmiRefinement!>? Refinements) -> void
+Fathom.SmiRawDefinition.DefaultValue.get -> string?
+Fathom.SmiRawDefinition.DefaultValue.init -> void
 Fathom.SmiRawDefinition.Description.get -> string?
 Fathom.SmiRawDefinition.Description.init -> void
 Fathom.SmiRawDefinition.Equals(Fathom.SmiRawDefinition? other) -> bool
@@ -3867,6 +3882,8 @@ Fathom.SnmpNotification
 Fathom.SnmpNotification.<Clone>$() -> Fathom.SnmpNotification!
 Fathom.SnmpNotification.Community.get -> Fathom.Snmp.ProtectedSecret
 Fathom.SnmpNotification.Community.init -> void
+Fathom.SnmpNotification.ContextName.get -> string!
+Fathom.SnmpNotification.ContextName.init -> void
 Fathom.SnmpNotification.Count.get -> int
 Fathom.SnmpNotification.Deconstruct(out System.Net.IPEndPoint? Source, out Fathom.Snmp.SnmpVersion? Version, out Fathom.Snmp.PduType Kind, out Fathom.Snmp.Oid TrapOid, out System.TimeSpan Uptime, out System.Collections.Generic.IReadOnlyList<Fathom.Snmp.Varbind>! Varbinds) -> void
 Fathom.SnmpNotification.Equals(Fathom.SnmpNotification? other) -> bool
@@ -3929,6 +3946,7 @@ Fathom.SnmpNotificationSenderExtensions.extension(Fathom.ISnmpNotificationSender
 Fathom.SnmpNotificationSenderExtensions.extension(Fathom.ISnmpNotificationSender!).Trap<TNotification>(TNotification notification) -> Fathom.SnmpNotificationBuilder!
 Fathom.SnmpNotificationSenderFactory
 Fathom.SnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target) -> Fathom.ISnmpNotificationSender!
+Fathom.SnmpNotificationSenderFactory.Create(Fathom.Snmp.SnmpTarget! target, string? path) -> Fathom.ISnmpNotificationSender!
 Fathom.SnmpNotificationSenderFactory.CreateSenders(System.Collections.Generic.IEnumerable<Fathom.Snmp.SnmpTarget!>! targets) -> Fathom.SnmpNotificationSenderCollection!
 Fathom.SnmpNotificationSenderFactory.SnmpNotificationSenderFactory(Fathom.ISnmpExchange! transport, Fathom.Snmp.ISnmpCodec! codec, Fathom.Snmp.IRequestIdSource! ids, Microsoft.Extensions.Logging.ILoggerFactory? loggerFactory = null) -> void
 Fathom.SnmpNotifications
@@ -3997,11 +4015,15 @@ Fathom.SnmpRefusedException.SnmpRefusedException(string! message) -> void
 Fathom.SnmpRefusedException.SnmpRefusedException(string! message, System.Exception! innerException) -> void
 Fathom.SnmpRequestContext
 Fathom.SnmpRequestContext.<Clone>$() -> Fathom.SnmpRequestContext!
+Fathom.SnmpRequestContext.ContextEngineId.get -> System.ReadOnlyMemory<byte>
+Fathom.SnmpRequestContext.ContextEngineId.init -> void
 Fathom.SnmpRequestContext.ContextName.get -> string!
 Fathom.SnmpRequestContext.ContextName.init -> void
 Fathom.SnmpRequestContext.Equals(Fathom.SnmpRequestContext? other) -> bool
 Fathom.SnmpRequestContext.MaxResponseSize.get -> int
 Fathom.SnmpRequestContext.MaxResponseSize.init -> void
+Fathom.SnmpRequestContext.PrepareSet.get -> System.Action<Fathom.ISnmpSetTransaction!>?
+Fathom.SnmpRequestContext.PrepareSet.init -> void
 Fathom.SnmpRequestContext.PrincipalVetted.get -> bool
 Fathom.SnmpRequestContext.PrincipalVetted.init -> void
 Fathom.SnmpRequestContext.ReadView.get -> System.Func<Fathom.Snmp.Oid, bool>?
@@ -4123,6 +4145,8 @@ Fathom.SnmpTlsCertificateMap.Anchors.get -> System.Security.Cryptography.X509Cer
 Fathom.SnmpTlsCertificateMap.Count.get -> int
 Fathom.SnmpTlsCertificateMap.GetEnumerator() -> System.Collections.Generic.IEnumerator<Fathom.SnmpTlsCertificateRule!>!
 Fathom.SnmpTlsCertificateMap.IsReadOnly.get -> bool
+Fathom.SnmpTlsCertificateMap.RevocationMode.get -> System.Security.Cryptography.X509Certificates.X509RevocationMode
+Fathom.SnmpTlsCertificateMap.RevocationMode.init -> void
 Fathom.SnmpTlsCertificateMap.NameOf(System.Security.Cryptography.X509Certificates.X509Certificate2! presented, System.Security.Cryptography.X509Certificates.X509Chain? chain = null, bool chainValid = false) -> string?
 Fathom.SnmpTlsCertificateMap.ServeOn(Fathom.SnmpAgent! agent, Fathom.SnmpStorageType storage = Fathom.SnmpStorageType.NonVolatile) -> Fathom.SnmpTlsCertificateMap!
 Fathom.SnmpTlsCertificateMap.SnmpTlsCertificateMap() -> void
@@ -6117,13 +6141,13 @@ static Fathom.Mibs.LldpMib.LldpRemManAddrSubtype.get -> Fathom.MibColumn<Fathom.
 static Fathom.Mibs.LldpMib.LldpRemManAddrTable.get -> Fathom.MibTable<Fathom.Mibs.LldpMib.LldpRemManAddrEntry!>!
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfo.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, byte[]!>!
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.Definition.get -> Fathom.MibTable<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>!
-static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.Key(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, string! lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex) -> Fathom.MibRowKey<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
+static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.Key(System.TimeSpan lldpRemTimeMark, int lldpRemLocalPortNum, int lldpRemIndex, Fathom.Snmp.SnmpValue lldpRemOrgDefInfoOUI, int lldpRemOrgDefInfoSubtype, int lldpRemOrgDefInfoIndex) -> Fathom.MibRowKey<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!>
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.operator !=(Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry? left, Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry? right) -> bool
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry.operator ==(Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry? left, Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry? right) -> bool
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoIndex.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, int>!
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoOUI.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, byte[]!>!
 static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoSubtype.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, int>!
-static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoTable.get -> Fathom.MibTable<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, (System.TimeSpan, int, int, string!, int, int)>!
+static Fathom.Mibs.LldpMib.LldpRemOrgDefInfoTable.get -> Fathom.MibTable<Fathom.Mibs.LldpMib.LldpRemOrgDefInfoEntry!, (System.TimeSpan, int, int, Fathom.Snmp.SnmpValue, int, int)>!
 static Fathom.Mibs.LldpMib.LldpRemPortDesc.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemEntry!, string!>!
 static Fathom.Mibs.LldpMib.LldpRemPortId.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemEntry!, byte[]!>!
 static Fathom.Mibs.LldpMib.LldpRemPortIdSubtype.get -> Fathom.MibColumn<Fathom.Mibs.LldpMib.LldpRemEntry!, Fathom.Mibs.LldpMib.LldpPortIdSubtype>!
@@ -6335,6 +6359,7 @@ static Fathom.SnmpObjectReference.implicit operator Fathom.SnmpObjectReference(F
 static Fathom.SnmpObjectReference.implicit operator Fathom.SnmpObjectReference(string! name) -> Fathom.SnmpObjectReference
 static Fathom.SnmpObjectReference.operator !=(Fathom.SnmpObjectReference left, Fathom.SnmpObjectReference right) -> bool
 static Fathom.SnmpObjectReference.operator ==(Fathom.SnmpObjectReference left, Fathom.SnmpObjectReference right) -> bool
+static Fathom.SnmpProbe.ProbeAsync(this Fathom.ISnmpChannel! channel, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpTargetProbe!>!
 static Fathom.SnmpProbe.ProbeAsync(Fathom.Snmp.SnmpTarget! target, Fathom.ISnmpChannelFactory! channels, System.TimeProvider? clock = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Fathom.SnmpTargetProbe!>!
 static Fathom.SnmpReadProgress.operator !=(Fathom.SnmpReadProgress? left, Fathom.SnmpReadProgress? right) -> bool
 static Fathom.SnmpReadProgress.operator ==(Fathom.SnmpReadProgress? left, Fathom.SnmpReadProgress? right) -> bool

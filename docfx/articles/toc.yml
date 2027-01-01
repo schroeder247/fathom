@@ -72,6 +72,8 @@
       href: concepts/composition.md
     - name: Security
       href: concepts/security.md
+    - name: SNMP on the wire
+      href: concepts/wire-and-protocol.md
     - name: Components, used alone
       href: concepts/components.md
     - name: Reliability

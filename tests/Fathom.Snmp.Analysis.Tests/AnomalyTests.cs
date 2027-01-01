@@ -39,10 +39,10 @@ public sealed class AnomalyTests
         var clock = new FakeTimeProvider();
         var status = new System.Collections.Concurrent.ConcurrentDictionary<string, long>();
         status["core-1"] = 100;
-        await using ISnmpListener agent = new SnmpTwinAgent(status).Serve();
+        await using ISnmpListener agent = SnmpServe.Serve(new SnmpTwinSet(status));
         await using FathomHost fathom = FathomHost.From(
             new FathomConfig()
-                .Environment("lab", lab => lab.Target("core-1", agent.EndPoint.ToString()))
+                .Environment("lab", lab => lab.Scope("dc-a", dc => dc.Target("core-1", agent.EndPoint.ToString())))
                 .Environment("lab", e => e.Variable("hrStorageUsed.1", v => v.WithInterval(TimeSpan.FromSeconds(10))))
                 .Watch("storage", w => w.WithSinks("odd"))
                 .Sink("odd", s => s.WithKind("spikes").WithSetting("Confidence", "99").WithSetting("History", "20")),
@@ -54,33 +54,34 @@ public sealed class AnomalyTests
             });
         await fathom.StartAsync();
         FakeLogCollector log = fathom.Services.GetRequiredService<FakeLogCollector>();
-        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        FathomDataPlane plane = Assert.IsType<FathomDataPlane>(fathom.Plane);
+        Assert.True(await Eventually.TrueAsync(() => plane.Readers > 0), "The spike sink never subscribed.");
 
-        for (int tick = 0; tick < 30; tick++)
+        // The timer and the request deadline share this clock. Advancing it during an in-flight
+        // loopback exchange would manufacture a timeout instead of another completed sample.
+        async Task PollAsync()
         {
+            long previous = plane.Status.Ticks;
             clock.Advance(TimeSpan.FromSeconds(10));
-            await Task.Delay(20);
+            Assert.True(await Eventually.TrueAsync(() => plane.Status.Ticks > previous),
+                $"The poll did not finish. {plane.Status}");
+            Assert.Equal(0, plane.Status.Failures);
         }
-        status["core-1"] = 9000;                                                               // the spike
-        clock.Advance(TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 500 && !log.GetSnapshot().Any(r => r.Id.Id == 1400); i++) await Task.Delay(10);
+
+        for (int i = 0; i < 20; i++) await PollAsync();
+        status["core-1"] = 9000;
+        await PollAsync();
+        Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(r => r.Id.Id == 1400)),
+            $"The spike sink did not report the change. {plane.Status}");
 
         FakeLogRecord spike = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1400);
-        Assert.Contains("lab/dc-a/core-1/hrStorageUsed.1 = 9000", spike.Message.Replace("lab//core-1", "lab/dc-a/core-1", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("lab/dc-a/core-1/hrStorageUsed.1 = 9000", spike.Message, StringComparison.Ordinal);
     }
 
-    // A device whose one value the test moves.
-    private sealed class SnmpTwinAgent(System.Collections.Concurrent.ConcurrentDictionary<string, long> status)
-    {
-        public ISnmpListener Serve()
-            => new SnmpTwinSet(status).Serve();
-    }
-
+    // A target whose one value the test moves.
     private sealed class SnmpTwinSet(System.Collections.Concurrent.ConcurrentDictionary<string, long> status) : ISnmpAgent
     {
         private readonly Oid _used = HostResourcesMib.HrStorageUsed.Instance(1).ToOid();
-
-        public ISnmpListener Serve() => SnmpServe.Serve(this);
 
         public ValueTask<SnmpMessage?> HandleAsync(SnmpMessage request, SnmpRequestContext context, CancellationToken cancellationToken)
             => new SnmpAgent(SnmpVariableSet.From([new Varbind(_used, SnmpValue.Integer(status["core-1"]))])).HandleAsync(request, context, cancellationToken);

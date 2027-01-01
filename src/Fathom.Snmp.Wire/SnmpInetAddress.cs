@@ -23,9 +23,9 @@ namespace Fathom.Snmp;
 /// <see cref="Host"/>.
 /// </para>
 /// <para>
-/// RFC 4001 fixes the length of each address type, so the length says which the octets are. A DNS name of exactly
+/// Without an explicit discriminator the address type is inferred from the length. A DNS name of exactly
 /// 4, 8, 16 or 20 characters reads as an address: the octets alone cannot tell them apart, and the row's
-/// <c>InetAddressType</c> column can — <see cref="Octets"/> are there whatever the type.
+/// <c>InetAddressType</c> column can. Supply it to <see cref="FromSnmpValue(SnmpValue, int)"/> when available.
 /// </para>
 /// <para>
 /// An <see cref="IPAddress"/> converts implicitly, since every IP address is an InetAddress, so a table keyed on one is
@@ -82,7 +82,7 @@ public readonly struct SnmpInetAddress :
     /// The IP address the octets are — an IPv6 zone as its <see cref="IPAddress.ScopeId"/>, an IPv4 one in
     /// <see cref="Zone"/> — or <see langword="null"/> for a name or the empty address.
     /// </summary>
-    public IPAddress? Address => Octets.Length switch
+    public IPAddress? Address => _dns ? null : Octets.Length switch
     {
         4 or 8 => new IPAddress(Octets[..4]),
         16 => new IPAddress(Octets),
@@ -91,7 +91,7 @@ public readonly struct SnmpInetAddress :
     };
 
     /// <summary>The zone index of an <c>ipv4z</c> or <c>ipv6z</c> address; <see langword="null"/> for any other.</summary>
-    public uint? Zone => Octets.Length switch
+    public uint? Zone => _dns ? null : Octets.Length switch
     {
         8 => BinaryPrimitives.ReadUInt32BigEndian(Octets[4..]),
         20 => BinaryPrimitives.ReadUInt32BigEndian(Octets[16..]),
@@ -99,7 +99,32 @@ public readonly struct SnmpInetAddress :
     };
 
     /// <summary>The DNS name (<c>dns(16)</c>), or <see langword="null"/> when the octets are an address or not a name's characters.</summary>
-    public string? Host => Octets.Length is 0 or 4 or 8 or 16 or 20 || !IsName(Octets) ? null : System.Text.Encoding.ASCII.GetString(Octets);
+    public string? Host => !_dns && Octets.Length is 0 or 4 or 8 or 16 or 20 || !IsName(Octets) ? null : System.Text.Encoding.ASCII.GetString(Octets);
+
+    private readonly bool _dns;
+
+    private SnmpInetAddress(ReadOnlySpan<byte> octets, bool dns) : this(octets) => _dns = dns;
+
+    /// <summary>Decode an InetAddress together with its sibling InetAddressType value (RFC 4001 §4).</summary>
+    /// <param name="value">The address octets.</param>
+    /// <param name="addressType">The row's discriminator, including dns(16).</param>
+    public static SnmpInetAddress FromSnmpValue(SnmpValue value, int addressType)
+    {
+        if (value.Type != SmiType.OctetString) throw new InvalidCastException("InetAddress requires OCTET STRING");
+        ReadOnlySpan<byte> bytes = value.AsBytes();
+        bool valid = addressType switch
+        {
+            0 => bytes.IsEmpty,
+            1 => bytes.Length == 4,
+            2 => bytes.Length == 16,
+            3 => bytes.Length == 8,
+            4 => bytes.Length == 20,
+            16 => IsName(bytes),
+            _ => false,
+        };
+        if (!valid) throw new FormatException($"InetAddressType {addressType} does not match the address octets");
+        return new SnmpInetAddress(bytes, addressType == 16);
+    }
 
     /// <summary>From an IP address (the named form of the conversion).</summary>
     /// <param name="address">The address.</param>
@@ -203,7 +228,7 @@ public readonly struct SnmpInetAddress :
     {
         ReadOnlySpan<byte> octets = Octets;
         charsWritten = 0;
-        switch (octets.Length)
+        switch (_dns ? -1 : octets.Length)
         {
             case 0:
                 return true;
@@ -287,7 +312,7 @@ public readonly struct SnmpInetAddress :
         if (s.Length > MaxLength || s.ContainsAnyExcept(NameCharacters)) return false;
         Span<byte> octets = stackalloc byte[s.Length];
         for (int i = 0; i < s.Length; i++) octets[i] = (byte)s[i];
-        result = new SnmpInetAddress(octets);
+        result = new SnmpInetAddress(octets, dns: true);
         return true;
     }
 

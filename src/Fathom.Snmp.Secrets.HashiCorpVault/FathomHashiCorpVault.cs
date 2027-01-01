@@ -61,7 +61,7 @@ public static class FathomHashiCorpVaultServiceCollectionExtensions
     private static VaultClient Client(FathomSecretStore store)
     {
         string said = Said(store, "Address", "VAULT_ADDR") ?? store.Required("Address");
-        if (!Uri.TryCreate(said, UriKind.Absolute, out Uri? address) || address.Scheme is not (Uri.UriSchemeHttps or Uri.UriSchemeHttp))
+        if (!Uri.TryCreate(said, UriKind.Absolute, out Uri? address) || address.Scheme is not ("https" or "http"))
             throw new InvalidOperationException($"Settings:Address '{said}' is not a vault's address (https://vault.example.net:8200)");
         bool insecureLoopback = address.Scheme == Uri.UriSchemeHttp
             && address.HostNameType is UriHostNameType.IPv4 or UriHostNameType.IPv6

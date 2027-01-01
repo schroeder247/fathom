@@ -1,7 +1,6 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using System.Net;
 using System.Runtime.CompilerServices;
@@ -24,13 +23,111 @@ namespace Fathom;
 /// </remarks>
 public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollection<SnmpVariableSample>
 {
-    private readonly ConcurrentDictionary<Oid, SnmpVariableSample> _latest = new();
+    // Readers pin one revision for the entire PDU. Structural sharing keeps an ordinary poll logarithmic
+    // and only changing membership copies the sorted index. No user predicate runs under a lock.
+    internal sealed record Revision(ImmutableDictionary<Oid, SnmpVariableSample> Latest, ImmutableArray<Oid> Ordered)
+    {
+        internal Revision Put(Oid oid, SnmpVariableSample? sample)
+        {
+            if (sample is null)
+            {
+                int index = Ordered.BinarySearch(oid);
+                return index < 0 ? this : new(Latest.Remove(oid), Ordered.RemoveAt(index));
+            }
 
-    // The same keys, sorted, so what a device is asked for is a search rather than a scan: GETNEXT binary
-    // searches this, and enumeration walks it. Rebuilt only when the key SET changes, which for a twin is a
-    // handful of times at the start and never again -- a poll rewriting the same objects does not touch it.
-    private ImmutableArray<Oid> _ordered = [];
+            ImmutableArray<Oid> keys = Latest.ContainsKey(oid) ? Ordered : Ordered.Insert(~Ordered.BinarySearch(oid), oid);
+            return new(Latest.SetItem(oid, sample), keys);
+        }
+
+        internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
+            => Latest.TryGetValue(oid, out sample);
+
+        internal SnmpVariableSample? Successor(Oid after, Func<Oid, bool>? visible)
+        {
+            int at = Ordered.BinarySearch(after);
+            for (int i = at >= 0 ? at + 1 : ~at; i < Ordered.Length; i++)
+                if (visible is null || visible(Ordered[i])) return Latest[Ordered[i]];
+            return null;
+        }
+    }
+
+    private Revision _state = new(ImmutableDictionary.Create<Oid, SnmpVariableSample>(null, ReferenceEqualityComparer.Instance), []);
+    internal Revision Current => Volatile.Read(ref _state);
+
+    // A prepared SET is private until it is published. AgentX may keep it across PDUs while polls go on publishing,
+    // so it conflicts only with a change to something it was judged by, not with every later revision.
+    internal sealed class Change(SnmpTwin twin, Revision before) : ISnmpSetTransaction
+    {
+        private readonly HashSet<Oid> _changed = [], _judged = [];
+        private Revision _before = before;
+        private Revision _after = before;
+        private bool _committed;
+
+        /// <summary>Read an instance the SET's outcome depends on: one whose value or presence must still hold at commit.</summary>
+        internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
+        {
+            _judged.Add(oid);
+            return _before.TryGet(oid, out sample);
+        }
+
+        internal void Put(Oid oid, SnmpVariableSample? sample)
+        {
+            _changed.Add(oid);
+            _after = _after.Put(oid, sample?.Deserialized(twin.Mib));
+        }
+
+        internal bool Commit()
+        {
+            if (_committed) return false;
+            while (!twin.Publish(_before, _after))
+            {
+                // Carry the writes over to the later revision. Undo then restores what that revision held.
+                Revision current = twin.Current;
+                foreach (Oid oid in _judged)
+                    if (current.Latest.GetValueOrDefault(oid)?.Value != _before.Latest.GetValueOrDefault(oid)?.Value) return false;
+                Revision next = current;
+                foreach (Oid oid in _changed) next = next.Put(oid, _after.Latest.GetValueOrDefault(oid));
+                (_before, _after) = (current, next);
+            }
+
+            _committed = true;
+            if (_changed.Count != 0) twin.Applied();
+            return true;
+        }
+
+        ValueTask<bool> ISnmpSetTransaction.CommitAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Commit());
+
+        ValueTask<bool> ISnmpSetTransaction.UndoAsync(CancellationToken cancellationToken) => ValueTask.FromResult(Undo());
+
+        ValueTask IAsyncDisposable.DisposeAsync() => ValueTask.CompletedTask;
+
+        // Restore absent cells as well as values. Preserve unrelated samples received since commit.
+        private bool Undo()
+        {
+            if (!_committed) return true;
+            while (true)
+            {
+                Revision current = twin.Current;
+                Revision restored = current;
+                foreach (Oid oid in _changed)
+                {
+                    if (!ReferenceEquals(current.Latest.GetValueOrDefault(oid), _after.Latest.GetValueOrDefault(oid))) return false;
+                    restored = restored.Put(oid, _before.Latest.GetValueOrDefault(oid));
+                }
+                if (!twin.Publish(current, restored)) continue;
+                _committed = false;
+                if (_changed.Count != 0) twin.Applied();
+                return true;
+            }
+        }
+    }
+
+    private bool Publish(Revision expected, Revision next)
+        => ReferenceEquals(Interlocked.CompareExchange(ref _state, next, expected), expected);
+
     private readonly TimeProvider _clock;
+    private readonly long _started;
+    internal uint UptimeTicks => unchecked((uint)(_clock.GetElapsedTime(_started).Ticks / (TimeSpan.TicksPerSecond / 100)));
 
     /// <summary>A twin of <paramref name="target"/>, empty until it is fed.</summary>
     /// <param name="target">Whose twin it is: the name it answers as, and where it is reached.</param>
@@ -41,6 +138,7 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         Target = target ?? throw new ArgumentNullException(nameof(target));
         Mib = mib ?? SnmpMib.Default;
         _clock = clock ?? TimeProvider.System;
+        _started = _clock.GetTimestamp();
     }
 
     /// <summary>A twin seeded from a value set — a captured device, ready to serve.</summary>
@@ -55,7 +153,11 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
             values.Mib,
             clock);
         DateTimeOffset at = twin._clock.GetUtcNow();
-        foreach (KeyValuePair<Oid, SnmpValue> entry in values) twin.Write(new SnmpVariableSample(entry.Key, entry.Value, at));
+        // Build the initial sorted index once, even for a full device capture.
+        var samples = twin.Current.Latest.ToBuilder();
+        foreach (KeyValuePair<Oid, SnmpValue> entry in values)
+            samples[entry.Key] = new SnmpVariableSample(entry.Key, entry.Value, at).Deserialized(twin.Mib);
+        twin._state = new Revision(samples.ToImmutable(), [.. samples.Keys.Order()]);
         return twin;
     }
 
@@ -66,7 +168,7 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     public SnmpMib Mib { get; }
 
     /// <summary>How many objects it holds.</summary>
-    public int Count => _latest.Count;
+    public int Count => Current.Latest.Count;
 
     /// <summary>What it holds, as a value set — a snapshot, frozen at the call.</summary>
     public SnmpVariableSet Values => SnmpVariableSet.From(this, Mib, Target);
@@ -84,43 +186,16 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         ArgumentNullException.ThrowIfNull(sample);
         if (sample.Failure is not null) return;                                   // a twin serves what its device said: a failed read leaves the last value standing
         SnmpVariableSample kept = sample.Deserialized(Mib);
-        Oid oid = kept.Object.Oid;
-        // A new object changes the shape of the twin; a new value for one it already holds does not.
-        if (_latest.TryAdd(oid, kept)) Order(oid);
-        else _latest[oid] = kept;
+        Revision current;
+        do { current = Current; }
+        while (!Publish(current, current.Put(kept.Object.Oid, kept)));
     }
 
-    // The key set grew. Splice the new key into the sorted array where it belongs -- O(n) on a copy, paid
-    // once per object ever seen, against O(log n) on every read for the rest of the twin's life.
-    private void Order(Oid oid)
-    {
-        ImmutableArray<Oid> ordered, updated;
-        do
-        {
-            ordered = _ordered;
-            int at = ordered.BinarySearch(oid);
-            if (at >= 0) return;                                                   // another writer got there first
-            updated = ordered.Insert(~at, oid);
-        }
-        while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
-    }
-
-    /// <summary>
-    /// Stop holding that object — what a row's <c>destroy(6)</c> does to each of its instances (RFC 2579 §2.6).
-    /// The sorted keys lose it the way they gained it, by a compare-and-swap on a copy.
-    /// </summary>
     internal void Remove(Oid oid)
     {
-        if (!_latest.TryRemove(oid, out _)) return;
-        ImmutableArray<Oid> ordered, updated;
-        do
-        {
-            ordered = _ordered;
-            int at = ordered.BinarySearch(oid);
-            if (at < 0) return;                                                    // another remover got there first
-            updated = ordered.RemoveAt(at);
-        }
-        while (!ImmutableInterlocked.InterlockedCompareExchange(ref _ordered, updated, ordered).Equals(ordered));
+        Revision current;
+        do { current = Current; }
+        while (!Publish(current, current.Put(oid, null)));
     }
 
     /// <summary>
@@ -129,10 +204,11 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     /// </summary>
     internal IEnumerable<SnmpVariableSample> Under(Oid subtree)
     {
-        ImmutableArray<Oid> ordered = _ordered;
+        Revision snapshot = Current;
+        ImmutableArray<Oid> ordered = snapshot.Ordered;
         int at = ordered.BinarySearch(subtree);
         for (int i = at >= 0 ? at : ~at; i < ordered.Length && ordered[i].StartsWith(subtree); i++)
-            if (_latest.TryGetValue(ordered[i], out SnmpVariableSample? sample)) yield return sample;
+            yield return snapshot.Latest[ordered[i]];
     }
 
     /// <summary>
@@ -146,34 +222,7 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
 
     /// <summary>The latest sample of that object, if it holds one.</summary>
     internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
-        => _latest.TryGetValue(oid, out sample);
-
-    /// <summary>
-    /// The object after <paramref name="after"/> in OID order that <paramref name="visible"/> admits, or
-    /// <see langword="null"/> when the walk has run off the end of the twin.
-    /// </summary>
-    /// <remarks>
-    /// Absence is <see langword="null"/>, never a varbind carrying <c>endOfMibView</c>. The exception value is
-    /// a <em>protocol</em> answer and only the verb knows where one belongs — GETNEXT mints one for the
-    /// binding asked; GETBULK mints one in a finished repeater's place and ends its repetitions once every
-    /// repeater has one (RFC 3416 §4.2.3, <see cref="Successors"/>). Returning it from here made "ended" and
-    /// "found" indistinguishable to both.
-    /// </remarks>
-    internal Varbind? Successor(Oid after, Func<Oid, bool>? visible)
-    {
-        // Where `after` sits, or would sit: either way the next object is the one at that index onwards. A
-        // walk of n objects therefore costs n binary searches, not n scans of the whole twin.
-        ImmutableArray<Oid> ordered = _ordered;
-        int at = ordered.BinarySearch(after);
-        for (int i = at >= 0 ? at + 1 : ~at; i < ordered.Length; i++)
-        {
-            Oid candidate = ordered[i];
-            if (visible is not null && !visible(candidate)) continue;              // out of view: step over it, RFC 3415 §3.2
-            if (_latest.TryGetValue(candidate, out SnmpVariableSample? sample)) return new Varbind(candidate, sample.Value);
-        }
-
-        return null;
-    }
+        => Current.TryGet(oid, out sample);
 
     /// <inheritdoc/>
     /// <remarks>A name means every instance it names, as it does on any channel that knows its MIB: <c>sysName</c> answers
@@ -189,11 +238,12 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     private async IAsyncEnumerable<SnmpVariableSample> HeldAsync(
         IReadOnlyList<SnmpObjectReference> objects, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
+        Revision snapshot = Current;
         foreach (SnmpObjectReference asked in objects)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.CompletedTask.ConfigureAwait(false);
-            yield return _latest.TryGetValue(asked.Oid, out SnmpVariableSample? held)
+            yield return snapshot.TryGet(asked.Oid, out SnmpVariableSample? held)
                 ? held
                 : new SnmpVariableSample(asked, SnmpValue.Exception(SmiType.NoSuchObject), _clock.GetUtcNow());
         }
@@ -217,13 +267,24 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
         IReadOnlyList<Varbind> values, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(values);
+        cancellationToken.ThrowIfCancellationRequested();
         DateTimeOffset at = _clock.GetUtcNow();
-        foreach (Varbind write in values)
+        SnmpVariableSample[] samples = [.. values.Select(write =>
+            new SnmpVariableSample(write.Oid, write.Value, at) { Target = Target.Name }.Deserialized(Mib))];
+        Revision current, next;
+        do
+        {
+            current = next = Current;
+            foreach (SnmpVariableSample sample in samples) next = next.Put(sample.Object.Oid, sample);
+            cancellationToken.ThrowIfCancellationRequested();
+        } while (!Publish(current, next));
+        if (samples.Length != 0) Applied();
+
+        foreach (SnmpVariableSample sample in samples)
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.CompletedTask.ConfigureAwait(false);
-            await WriteAsync(new SnmpVariableSample(write.Oid, write.Value, at) { Target = Target.Name }, cancellationToken).ConfigureAwait(false);
-            yield return _latest[write.Oid];
+            yield return sample;
         }
     }
 
@@ -248,7 +309,7 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     private async IAsyncEnumerable<SnmpVariableSample> SuccessorsAsync(
         Oid[] asked, int nonRepeaters, int maxRepetitions, [EnumeratorCancellation] CancellationToken cancellationToken)
     {
-        foreach (SnmpVariableSample next in Successors(asked, nonRepeaters, maxRepetitions, visible: null))
+        foreach (SnmpVariableSample next in Successors(Current, asked, nonRepeaters, maxRepetitions, visible: null))
         {
             cancellationToken.ThrowIfCancellationRequested();
             await Task.CompletedTask.ConfigureAwait(false);
@@ -277,21 +338,22 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     /// early leaves bindings off the end, which is the only place the RFC lets them be left off.
     /// </para>
     /// </remarks>
+    /// <param name="snapshot">One revision shared by all columns.</param>
     /// <param name="asked">The request's objects, in its order.</param>
     /// <param name="nonRepeaters">How many of them, from the first, are answered once.</param>
     /// <param name="maxRepetitions">The most repetitions of the rest.</param>
     /// <param name="visible">The requester's view, or <see langword="null"/> for everything.</param>
     internal IEnumerable<SnmpVariableSample> Successors(
-        IReadOnlyList<Oid> asked, int nonRepeaters, int maxRepetitions, Func<Oid, bool>? visible)
+        Revision snapshot, IReadOnlyList<Oid> asked, int nonRepeaters, int maxRepetitions, Func<Oid, bool>? visible)
     {
         DateTimeOffset at = _clock.GetUtcNow();
         Oid[] cursors = [.. asked];
         SnmpVariableSample Next(int position)
         {
-            if (Successor(cursors[position], visible) is { } found)
+            if (snapshot.Successor(cursors[position], visible) is { } found)
             {
-                cursors[position] = found.Oid;
-                return _latest[found.Oid];
+                cursors[position] = found.Object.Oid;
+                return found;
             }
 
             return new SnmpVariableSample(cursors[position], SnmpValue.Exception(SmiType.EndOfMibView), at) { Target = Target.Name };
@@ -320,8 +382,8 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     /// </summary>
     public IEnumerator<SnmpVariableSample> GetEnumerator()
     {
-        foreach (Oid oid in _ordered)
-            if (_latest.TryGetValue(oid, out SnmpVariableSample? sample)) yield return sample;
+        Revision snapshot = Current;
+        foreach (Oid oid in snapshot.Ordered) yield return snapshot.Latest[oid];
     }
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();

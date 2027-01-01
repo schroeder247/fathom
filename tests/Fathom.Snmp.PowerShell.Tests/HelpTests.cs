@@ -3,6 +3,7 @@
 using System.Management.Automation;
 using System.Management.Automation.Runspaces;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Xunit;
 
 namespace Fathom.PowerShell.Tests;
@@ -102,5 +103,42 @@ public sealed partial class HelpTests
         var here = new DirectoryInfo(AppContext.BaseDirectory);
         while (here is not null && !Directory.Exists(Path.Combine(here.FullName, "docfx"))) here = here.Parent;
         return here?.FullName ?? throw new InvalidOperationException("no repository root above " + AppContext.BaseDirectory);
+    }
+
+    [Fact]
+    public void Key_derivation_help_accepts_a_secure_passphrase_and_preserves_pipeline_binding()
+    {
+        string path = Path.Combine(Root(), "src", "Fathom.Snmp.PowerShell", "en-US", "Fathom.Snmp.PowerShell.dll-Help.xml");
+        XDocument help = XDocument.Parse(File.ReadAllText(path));
+        XNamespace command = "http://schemas.microsoft.com/maml/dev/command/2004/10";
+        XNamespace maml = "http://schemas.microsoft.com/maml/2004/10";
+        XElement derive = Assert.Single(help.Descendants(command + "command"),
+            item => item.Element(command + "details")?.Element(command + "name")?.Value == "ConvertTo-SnmpUsmKey");
+        string[] inputs = [.. derive.Descendants(command + "inputType").Descendants(maml + "name").Select(name => name.Value)];
+        Assert.Contains(typeof(System.Security.SecureString).FullName!, inputs);
+        Assert.DoesNotContain(typeof(string).FullName!, inputs);
+        XElement[] passphrases = [.. derive.Descendants(command + "parameter")
+            .Where(parameter => parameter.Element(maml + "name")?.Value == "Passphrase")];
+        Assert.True(passphrases.Length >= 2);
+        Assert.All(passphrases, parameter => Assert.Contains("ByValue", parameter.Attribute("pipelineInput")?.Value, StringComparison.OrdinalIgnoreCase));
+    }
+
+    [Theory]
+    [InlineData("Import-SnmpMib", "Path", "LiteralPath")]
+    [InlineData("Watch-SnmpValue", "Watch", "Target")]
+    [InlineData("Find-SnmpDevice", "Hops", "Network")]
+    public void Help_keeps_distinct_parameter_sets_separate(string name, string first, string second)
+    {
+        string path = Path.Combine(Root(), "src", "Fathom.Snmp.PowerShell", "en-US", "Fathom.Snmp.PowerShell.dll-Help.xml");
+        XDocument help = XDocument.Parse(File.ReadAllText(path));
+        XNamespace command = "http://schemas.microsoft.com/maml/dev/command/2004/10";
+        XNamespace maml = "http://schemas.microsoft.com/maml/2004/10";
+        XElement cmdlet = Assert.Single(help.Descendants(command + "command"),
+            item => item.Element(command + "details")?.Element(command + "name")?.Value == name);
+        var forms = cmdlet.Descendants(command + "syntaxItem").Select(item =>
+            item.Elements(command + "parameter").Select(parameter => parameter.Element(maml + "name")!.Value).ToArray());
+        Assert.Collection(forms,
+            parameters => { Assert.Contains(first, parameters); Assert.DoesNotContain(second, parameters); },
+            parameters => { Assert.Contains(second, parameters); Assert.DoesNotContain(first, parameters); });
     }
 }

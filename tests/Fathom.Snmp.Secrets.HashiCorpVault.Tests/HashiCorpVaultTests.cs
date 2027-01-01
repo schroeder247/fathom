@@ -151,7 +151,8 @@ public sealed class HashiCorpVaultTests : IDisposable
     public void A_redirect_is_not_followed()
     {
         Assert.Contains("cannot be read", Refused("secret://ops/redirect"), StringComparison.Ordinal);
-        Assert.Equal(["/v1/secret/data/redirect"], _asked);
+        Assert.Contains("/v1/secret/data/redirect", _asked);
+        Assert.DoesNotContain("/v1/secret/data/lab", _asked);                      // where it pointed
     }
 
     [Theory]

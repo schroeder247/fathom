@@ -27,6 +27,7 @@ All of these are singletons, built when the host starts and disposed by the cont
 | `ISnmpNotificationReceiverFactory` | `AddSnmp` | `Create(name)` gives a declared receiver |
 | `ISnmpNotificationSenderFactory` | `AddSnmpNotificationSender` | sends traps and informs |
 | `SnmpMib` | `AddSnmp` | the MIB as it is now; resolved fresh each time, so it follows a reload |
+| `MibTypes` / `MibTypesSource` | `AddSnmp` | compiled MIB type registrations (including runtime-compiled modules from `AddSnmpMibCompiler`) |
 | `IOptionsMonitor<FathomConfig>` | `AddSnmp` | the config, followed as it reloads |
 | `FathomMetrics` | `AddSnmp` | the wire's and the agents' instruments: [Monitor Fathom](../how-to/monitor-fathom.md) |
 | `FathomEnvironmentMetrics` | `AddFathom` | the instruments of the polls, the tree, the plane and the sinks |
@@ -61,8 +62,11 @@ What a factory's `Create(name)` returns is yours to dispose instead, and so is t
 | Call | Package | Adds |
 | --- | --- | --- |
 | `AddSnmpAgent(...)` | `Fathom.Snmp.Hosting` | an agent served with the host; returns a builder for `AddVacm`, `AddDecorator`, `AddAgentXMaster` |
+| `AddSnmpTarget(...)` | `Fathom.Snmp.Hosting` | a declared target and its keyed channel |
+| `AddSnmpNotificationReceiver(...)` | `Fathom.Snmp.Hosting` | a keyed notification receiver |
 | `AddSnmpNotificationSender()` | `Fathom.Snmp.Hosting` | `ISnmpNotificationSenderFactory` |
 | `AddSnmpClient<T>()` | `Fathom.Snmp.Hosting` | a module's typed client, keyed by target name |
+| `AddSnmpChannelDecorator(...)` | `Fathom.Snmp.Hosting` | a channel decorator applied to created channels |
 | `AddMibDirectory`, `AddMibModuleFile`, `AddMibModule` | `Fathom.Snmp.Hosting` | MIB sources beside the ones the `Mibs:` section names |
 | `AddSnmpMibCompiler()` | `Fathom.Snmp.Mib.Runtime` | compiling MIB text into types at run time |
 | `AddFathomSink<T>(create)` | `Fathom.Snmp.Hosting` | a sink kind of your own, named by `Kind:` in the `Sinks:` section |

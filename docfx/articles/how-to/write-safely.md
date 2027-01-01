@@ -1,11 +1,12 @@
 # Write safely
 
-A write is one awaited call: `SetAsync(object, value)` sends the value as the MIB types it and answers what the
-agent now holds. It is the same call at every level, and it writes every device beneath the level you call it on.
-`SetAsync(bindings)` is the protocol's own form: bindings in, the Response streamed back like every read, and like
-every stream it sends nothing until it is enumerated. The safety comes from composition — a channel, a site or an
-environment that cannot write, or is confined to a subtree — refused by the SDK before a datagram leaves, never
-filtered silently.
+`SetAsync(object, value)` sends a typed write and returns the value in the response. A successful
+SET echoes the submitted bindings. Use a separate GET to check the resulting state, especially
+for objects that change as a side effect of the SET.
+
+`SetAsync(bindings)` returns a stream. Enumerating it starts the write, and enumerating it again
+can send another SET. Use `AsReadOnly()` or `WithinSubtree(...)` to limit writes before they
+reach the exchange.
 
 ## Prerequisites
 
@@ -53,7 +54,10 @@ catch (SnmpErrorException refused)
 
 ## 3. Put related changes in one PDU
 
-One `SetAsync` call is one PDU, and RFC 3416 §4.2.5 makes a SET atomic: every varbind is applied or none is.
+Put related bindings in one request. Fathom validates them against one twin revision and
+publishes the changes together. A rejected binding leaves the twin unchanged. See
+[SET processing](https://www.rfc-editor.org/rfc/rfc3416.html#section-4.2.5) and
+[AgentX transaction boundaries](agentx.md#write-through-a-subagent).
 
 <!-- snippet: write-safely-one-pdu -->
 ```csharp
@@ -66,8 +70,8 @@ await foreach (SnmpVariableSample _ in channel.SetAsync(
 
 ## 4. Write many devices at once
 
-On a scope or an environment, the same call writes every device beneath it at once, and answers what each now
-holds, by name:
+On a scope or environment, the same call targets each device beneath it and returns the
+response values by device name.
 
 <!-- snippet: write-safely-many -->
 ```csharp
@@ -83,10 +87,10 @@ catch (FathomSetException partly)
 }
 ```
 
-A SET is atomic on one device and never across several, so every device is tried even when one refuses. If any did
-not take the value, the call throws `FathomSetException` after the last one has answered: `Failures` says which
-devices and why, and `Written` which ones now hold the value. A device that did not answer may have applied the write
-and lost the reply, so read it back before trying again.
+Each device receives a separate SET. A failure at one device does not roll back the others.
+After trying the devices, `FathomSetException` reports any `Failures` and lists the devices
+that acknowledged the write in `Written`. A device may have applied a write and lost the reply.
+Read the value back before deciding whether to retry.
 
 A read leaves out a device that failed and a write does not, because a device missing from the answer would read as
 one that was written. To see each outcome as it arrives, or to put several objects in each device's SET, enumerate
@@ -175,6 +179,25 @@ Every channel from `ISnmpChannelFactory` — the tree's and a cmdlet's alike —
 
 At v3, a target with a user whose privacy protocol is set speaks authPriv, and a write travels encrypted.
 See [Use SNMPv3](snmpv3.md).
+
+## 9. Create and delete conceptual table rows (`RowStatus`, `StorageType`, `TestAndIncr`)
+
+Send the row's initial values and its `RowStatus` in one SET. Fathom checks required columns and
+active-row restrictions for both `SNMP-TARGET-MIB` tables. Other tables use the generic
+[RowStatus transitions](https://www.rfc-editor.org/rfc/rfc2579.html#section-2). Read the row back
+with a GET to see its new state. A successful SET echoes the submitted values.
+
+- **`RowStatus`:** send `createAndGo(4)` with all required columns to create an `active(1)` row atomically,
+  `createAndWait(5)` to stage a `notInService(2)` (or `notReady(3)` when incomplete) row, or `destroy(6)` to remove a
+  row. Writing `notReady(3)` directly returns `wrongValue`; creating an existing row or activating a missing one
+  returns `inconsistentValue`.
+- **`StorageType`** protects `permanent(4)` and `readOnly(5)` rows from destruction
+  (`inconsistentValue`). Assigning a protected storage type or changing one gives `wrongValue`.
+  Other writes to a read-only row can return `notWritable`.
+- **`TestAndIncr`:** advisory spin-locks (such as `snmpSetSerialNo.0` if served by the agent) succeed only when the SET carries the current
+  value, advancing it by one (wrapping at `2147483647` to `0`) within the same atomic SET revision.
+
+See [Serve an agent](serve-an-agent.md) and [RFC conformance](../reference/rfc-conformance.md) for the exact rules.
 
 ## Next steps
 

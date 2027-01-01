@@ -131,6 +131,9 @@ internal sealed class FathomDecoratedTargetNode(IFathomTargetNode inner, Func<IF
     public SnmpTarget Target => inner.Target;
 
     /// <inheritdoc/>
+    public string? Path => inner.Path;
+
+    /// <inheritdoc/>
     public FathomTargetResilience Resilience => inner.Resilience;
 
     /// <inheritdoc/>

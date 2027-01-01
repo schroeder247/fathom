@@ -44,7 +44,7 @@ public static class PduExtensions
     {
         ArgumentNullException.ThrowIfNull(response);
         ArgumentNullException.ThrowIfNull(request);
-        if (type is not (PduType.GetRequest or PduType.SetRequest)) return;
+        if (type is not (PduType.GetRequest or PduType.GetNextRequest or PduType.SetRequest)) return;
 
         IReadOnlyList<Varbind> answered = response.Varbinds;
         if (answered.Count != request.Count)
@@ -52,6 +52,7 @@ public static class PduExtensions
                 $"{from} answered a {type} for {request.Count} object(s) with {answered.Count} variable binding(s); " +
                 $"RFC 3416 requires one for each, in order (first asked: {(request.Count > 0 ? request[0].Oid.ToString() : "none")})");
 
+        if (type == PduType.GetNextRequest) return;
         for (int i = 0; i < request.Count; i++)
             if (!answered[i].Oid.Equals(request[i].Oid))
                 throw new SnmpProtocolException(

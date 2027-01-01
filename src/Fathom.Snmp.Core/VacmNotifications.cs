@@ -16,7 +16,7 @@ namespace Fathom;
 /// </summary>
 /// <remarks>
 /// The principal is the target's, as RFC 3413's <c>snmpTargetParams</c> names it: a v1 or v2c target's community
-/// under security model 1 or 2, a v3 target's USM user under model 3, at the level its keys give. Map it with
+/// under security model 1 or 2, a USM user under model 3, or the configured TLS/DTLS target name under model 4 at authPriv. Map it with
 /// <see cref="Vacm.AddCommunity"/> or <see cref="Vacm.AddUser"/> and grant the group a notify view; a principal
 /// no group holds, or a group with no notify view, receives nothing.
 /// </remarks>
@@ -59,9 +59,11 @@ public sealed partial class VacmNotificationSender : ISnmpNotificationSender
     {
         SnmpTarget target = Target;
         SnmpVersion version = notification.Version ?? target.Version;
-        string context = version is SnmpVersion.V3 ? target.User?.ContextName ?? string.Empty : string.Empty;
+        TsmCodec? transport = (_inner as SnmpNotificationSender)?.TransportSecurity;
+        string context = transport?.ContextName ?? (version is SnmpVersion.V3 ? target.User?.ContextName ?? string.Empty : string.Empty);
         (int model, string name, SnmpSecurityLevel level) = version switch
         {
+            _ when transport is not null => (TsmCodec.SecurityModel, target.Name, SnmpSecurityLevel.AuthPriv),
             SnmpVersion.V3 => (3, target.User?.UserName ?? string.Empty, LevelOf(target.User)),
             SnmpVersion.V1 => (1, (notification.Community.IsEmpty ? target.Community : notification.Community).Reveal(), SnmpSecurityLevel.NoAuthNoPriv),
             _ => (2, (notification.Community.IsEmpty ? target.Community : notification.Community).Reveal(), SnmpSecurityLevel.NoAuthNoPriv),

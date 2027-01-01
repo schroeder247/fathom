@@ -66,7 +66,7 @@ Fathom:
 `Where` takes the selection as text, as here, so a file can say it too; `Where(t => t.Tag("role") == "core")` selects
 the same as a lambda, which only code can hold.
 
-| On a named section (`snmp.Environments`, `.Targets`, `.Watches`, `.Policies`, `.Receivers`, `.Agents`) | Returns | Meaning |
+| On a named section (`snmp.Environments`, `.Targets`, `.Watches`, `.Policies`, `.Resilience`, `.Sinks`, `.Secrets`, `.Receivers`, `.Agents`) | Returns | Meaning |
 | --- | --- | --- |
 | `Add(name, configure)` | the section | a row, configured; a second call with the name continues it (the `AddHttpClient` rule) |
 | `Add(name)` | the row | the handle, to descend from later: `var hq = acme.Scopes.Add("hq");` |
@@ -75,6 +75,8 @@ the same as a lambda, which only code can hold.
 | Verb on `FathomConfig` | Writes | Meaning |
 | --- | --- | --- |
 | `Environment(name, configure)` · `Watch(name, configure)` · `Policy(name, configure)` · `Target(name, address, configure)` · `Receiver(name, configure)` · `Agent(name, configure)` | the section's row | the same rows as the properties reach, as verbs that keep the root, so one expression can say a whole config |
+| `Resilience(name, configure)` · `Sink(name, configure)` | `Resilience` · `Sinks` | a named resilience pipeline (with `Strategies(builder => …)` for Polly builder callbacks), or a named sink |
+| `WithApi(configure)` | `Api` | configure the HTTP surface (`MapFathom`) |
 | `SecretStore(name, configure)` | `Secrets` | a store a secret may refer to (`secret://name/path`) — `WithKind`, `WithSetting`, `WithRefresh`, `WithAllowed` |
 | `AddUser(name, auth, authPassword, priv, privPassword)` | `Security:Users` | a USM user a v3 target may name |
 | `WithSecurity(configure)` · `WithMibs(configure)` · `WithExchange(configure)` · `WithLogging(configure)` · `WithTelemetry(configure)` | the section | the root's own sections |
@@ -88,13 +90,14 @@ the same as a lambda, which only code can hold.
 | `Target(name, address, configure)` | `Targets` |
 | `Variable(object, configure)` | `Variables` — what every target beneath pulls, added to what the levels above pull |
 | `Discover(service, configure)` | `Discover` — targets from a service: config's `Services:`, a hostname, a network (which [scans it](network-requirements.md#what-scans-a-network)) |
-| `Assign(names...)` · `Exempt(names...)` | `Policies` · `Exempt` — policies in force beneath, or lifted beneath |
+| `Assign(names...)` · `Exempt(names...)` · `WithResilience(names...)` | `Policies` · `Exempt` · `Resilience` — policies in force beneath or lifted beneath, and named resilience pipelines |
 | `WithExchange(configure)` (an environment) | `Exchange` — its own sockets, `Bind` to the address that reaches it |
 
 | Verb on `SnmpTargetOptions` | Writes |
 | --- | --- |
 | `WithInterval`, `WithStagger`, `WithLogging` | the device's own words |
 | `WithCommunity`, `WithVersion`, `WithUser` | its credential |
+| `WithTimeout`, `WithRetries`, `WithMaxRepetitions`, `WithDeadline`, `WithInFlight`, `WithRate`, `WithBreaker`, `WithResilience` | the device's wire words and named resilience pipelines directly on the target |
 | `WithChannel(configure)` | `Channel` — `WithPort`, `WithTimeout`, `WithRetries`, `WithMaxRepetitions`, `WithBreaker`, `WithDeadline`, `WithInFlight`, `WithRate` |
 | `WithTags("role=core", "poe")` | `Tags` — what the device is, for a condition to select on |
 | `Variable(object, configure)` | `Variables` — added to the levels above; an object named again re-paces it |
@@ -126,8 +129,10 @@ the same as a lambda, which only code can hold.
 | `Deny()` | `Effect: Deny` |
 | `Audit(message, level)` | `Effect: Audit`, `Log` |
 
-| Verb on `SnmpReceiverOptions` · `SnmpAgentOptions` · `FathomLoggingOptions` | Writes |
+| Verb on `SnmpReceiverOptions` · `SnmpAgentOptions` · `FathomLoggingOptions` · `FathomDiscoverOptions` | Writes |
 | --- | --- |
+| `WithNetworkCommunity(network, community)` · `WithNetworkWriteCommunity(network, community)` (`SnmpAgentOptions`) | per-source-network read and write communities (`SnmpNetworkCommunities`) |
+| `WithNetworks(networks...)` (`FathomDiscoverOptions`) | the CIDR networks discovery is allowed to explore or sweep |
 | `WithBind(bind)`, `WithBuffer(capacity, whenFull)` | a receiver's `Bind`, `Buffer` and `WhenFull` |
 | `WithBind(bind)`, `WithCommunity`, `WithWriteCommunity`, `WithWriteUsers`, `WithServes(path)`, `WithEngineId`, `WithConcurrency` | an agent's words |
 | `WithLevel`, `WithKind(kind, level)`, `WithProvider(alias, level)`, `WithBuffer(level)` | `Level`, `Kinds[kind]`, `Providers[alias]`, `Buffer` |

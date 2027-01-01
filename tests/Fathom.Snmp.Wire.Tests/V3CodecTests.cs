@@ -351,4 +351,56 @@ public sealed class V3CodecTests
         }
         return -1;
     }
+
+    [Fact]
+    public void Usm_and_tsm_require_the_minimum_advertised_size_and_a_complete_message()
+    {
+        var credentials = Credentials(AuthProtocol.None, PrivProtocol.None);
+        V3Message small = SampleMessage() with { MaxSize = 483 };
+        Assert.Throws<Fathom.Asn.BerException>(() => V3Codec.Decode(V3Codec.Encode(small, credentials, Salt), _ => credentials, out _, out _));
+        Assert.Throws<Fathom.Asn.BerException>(() => TsmCodec.Decode(TsmCodec.Encode(small)));
+        V3Message minimum = small with { MaxSize = 484 };
+        byte[] usm = V3Codec.Encode(minimum, credentials, Salt);
+        byte[] tsm = TsmCodec.Encode(minimum);
+        Assert.Equal(484, V3Codec.Decode(usm, _ => credentials, out _, out _).MaxSize);
+        Assert.Equal(484, TsmCodec.Decode(tsm).MaxSize);
+        Assert.Throws<Fathom.Asn.BerException>(() => V3Codec.Decode(usm.Append((byte)0).ToArray(), _ => credentials, out _, out _));
+        Assert.Throws<Fathom.Asn.BerException>(() => TsmCodec.Decode(tsm.Append((byte)0).ToArray()));
+    }
+
+    [Fact]
+    public void Tsm_requires_an_octet_string_for_flags_and_empty_security_parameters()
+    {
+        byte[] original = TsmCodec.Encode(SampleMessage() with { SecurityLevel = SnmpSecurityLevel.AuthPriv, Reportable = false });
+        int flags = original.AsSpan().IndexOf(new byte[] { 4, 1, 3, 2, 1, 4, 4, 0 });
+        Assert.True(flags > 0);
+        foreach (int wrongTag in new[] { flags, flags + 6, flags + 8 })
+        {
+            byte[] encoded = (byte[])original.Clone();
+            encoded[wrongTag] = 2;
+            Assert.Throws<Fathom.Asn.BerException>(() => TsmCodec.Decode(encoded));
+        }
+    }
+
+    [Fact]
+    public void TruthValue_and_application_types_have_unambiguous_conversions()
+    {
+        Assert.Equal(2, SnmpValue.From(false, SmiType.Integer).As<int>());
+        Assert.True(SnmpValue.From(true, SmiType.Integer).As<bool>());
+        Assert.False(SnmpValue.Integer(2).As<bool>());
+        Assert.Throws<InvalidCastException>(() => SnmpValue.Integer(0).As<bool>());
+        Assert.Throws<InvalidCastException>(() => SnmpValue.OctetString([1, 2, 3, 4]).As<IpAddress>());
+    }
+
+    [Flags]
+    private enum SignedMask : int { High = int.MinValue }
+
+    [Fact]
+    public void Signed_flags_keep_their_declared_width()
+    {
+        SnmpValue value = SnmpValue.From(SignedMask.High, SmiType.OctetString);
+        Assert.Equal(new byte[] { 0, 0, 0, 1 }, value.As<byte[]>());
+        Assert.Equal(SignedMask.High, value.As<SignedMask>());
+        Assert.Throws<InvalidCastException>(() => SnmpValue.OctetString([0, 0, 0, 0, 0, 0, 0, 0, 1]).As<SignedMask>());
+    }
 }

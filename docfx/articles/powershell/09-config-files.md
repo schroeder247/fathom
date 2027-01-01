@@ -1,7 +1,7 @@
 <!-- examples: run against samples/Lab by DocumentationExampleTests -->
 # 9. Config files
 
-The **config** you have been writing with `Set-FathomConfig` keys is the same config a file holds, and
+The **config** you have been writing with the noun cmdlets and key paths is the same config a file holds, and
 the same one a service runs. `Set-FathomConfig -Path` reads a YAML or JSON file with a `Fathom` root,
 makes it the runspace's **config**, and follows it: save the file, and the tree follows.
 
@@ -71,10 +71,12 @@ Fathom:
               Address: 127.0.0.1:1162
 ```
 
-Every section a file can hold — `Environments`, `Watches`, `Policies`, `Channels`, `Receivers`, `Security`,
-`Mibs`, `Agents`, `Logging`, `Exchange`, `Identify`, `Sinks`, `Api` — and every word in them is on the
-[config file](../reference/config-file.md) page. A service reads the same tree from its
-`appsettings.json` under the same `Fathom` root.
+Every section a file can hold — `Exchange`, `Logging`, `Telemetry`, `Security`, `Mibs`, `Identify`, `Policies`,
+`Resilience`, `Targets`, `Environments`, `Receivers`, `Agents`, `Watches`, `Sinks`, `Secrets`, `Api` — and every word
+in them is on the [config file](../reference/config-file.md) page. A service reads the same tree from its
+`appsettings.json` under the same `Fathom` root. Use [Test-FathomConfig](../../powershell/Test-FathomConfig.md) to
+validate a file before loading it, and `Get-FathomConfig -Effective` (or `-Target <name>`) to inspect where each value
+came from.
 
 ## A file of your own
 
@@ -132,7 +134,7 @@ names
 ```
 
 By key path, by section, or bound and validated as `Options`: the config *is* an `IConfiguration` of the
-config, which is why a file, a hashtable and the keys of `Set-FathomConfig` all make the same thing.
+config, which is why a file, the noun cmdlets and key-path assignments (`$config['…'] = …`) all make the same thing.
 
 ## The file is followed
 

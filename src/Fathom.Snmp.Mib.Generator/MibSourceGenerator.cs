@@ -350,7 +350,7 @@ public sealed class MibSourceGenerator : IIncrementalGenerator
     private static bool IsOctets(SmiRawDefinition raw, Dictionary<string, SmiTextualConvention> conventions)
     {
         string tc = raw.SyntaxTypeName ?? string.Empty;
-        (string syntax, string hint, _, bool text) = MibModuleEmitter.Convention(tc, raw.Syntax ?? string.Empty, conventions, ShippedConventions.Value);
+        (string syntax, string hint, _, bool text, _) = MibModuleEmitter.Convention(tc, raw.Syntax ?? string.Empty, conventions, ShippedConventions.Value);
         return Starts(syntax, "OCTET STRING") && !MibModuleEmitter.IsText(syntax, tc, hint, text);
     }
 

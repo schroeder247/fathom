@@ -8,9 +8,15 @@ sleep, skip to [Install](install.md).
 
 SNMP (the Simple Network Management Protocol) is how a program asks a network device about itself. The device runs an
 **agent**: a small server, almost always on **UDP port 161**, that answers questions about the switch, router, printer
-or server it lives on. The program asking is the **manager**. Fathom is a manager first (it reads and writes devices),
-and it is an agent too, which is how these docs run every example with no hardware: Fathom serves a pretend device on
-your own machine and then reads it.
+or server it lives on. The program asking is the **manager**. Fathom is a manager first (it reads and writes devices), and it is an agent too, which is how these docs run every
+example with no hardware: Fathom serves a pretend device on your own machine and then reads it.
+
+```mermaid
+flowchart LR
+    M["Manager (Fathom)"] -->|"GET · GETBULK · SET (UDP 161)"| A["Agent (switch / router)"]
+    A -->|"Response PDU"| M
+    A -->|"Trap · Inform (UDP 162)"| R["Notification receiver (Fathom)"]
+```
 
 ## What a device holds: objects, named by OID
 
@@ -32,11 +38,23 @@ MIB needs that vendor's file before its names resolve; [Your MIBs](../tutorial/0
 
 An object comes in one of two shapes.
 
-- A **scalar** exists once per device. Its one **instance** is the object's OID with `.0` on the end: `sysName.0`. In
-  Fathom you may write `sysName` and the `.0` is understood.
+- A **scalar** exists once per device. Its one **instance** is the object's OID with `.0` on the end: `sysName.0`
+  (and `sysUpTime.0` carries the MIB name `sysUpTimeInstance`). In Fathom you may write `sysName` and the `.0` is
+  understood.
 - A **table** has a row per thing: `ifTable` has a row per network interface. Each **column** (`ifDescr`, `ifInOctets`)
   is an object, and a row's **index** goes on the end of the OID: `ifInOctets.3` is the bytes-received column for the
   interface whose index is 3.
+
+```mermaid
+flowchart TD
+    MIB2["1.3.6.1.2.1 (mib-2)"] --> SYS["1 (system)"]
+    MIB2 --> IF["2 (interfaces)"]
+    SYS --> SYSN["5 (sysName)"]
+    SYSN --> SCALAR[".0 — scalar instance"]
+    IF --> IFT["2.1 (ifTable / ifEntry)"]
+    IFT --> INOCT["10 (ifInOctets)"]
+    INOCT --> CELL[".3 — row index 3"]
+```
 
 ## The operations
 
@@ -44,7 +62,7 @@ An object comes in one of two shapes.
 | --- | --- | --- |
 | GET | the value of these exact instances | `GetVariablesAsync`, `Get-SnmpValue`, `fathom get` |
 | GETNEXT | whatever instance comes after this OID in the tree | how a walk moves on SNMPv1 |
-| GETBULK | the next *N* instances, in one reply | how a walk and a table read move on v2c and v3 |
+| GETBULK | up to *N* successors per repeating binding (`MaxRepetitions` / `--page-size`) | how a walk and a table read move on v2c and v3 |
 | SET | change this instance to this value | `SetAsync`, `Set-SnmpValue`, `fathom set` |
 
 A **walk** reads everything beneath a point in the tree by asking "what comes next?" until the answers leave it;
@@ -65,7 +83,7 @@ and the MIB can say that the integer `2` on `ifAdminStatus` means `down`.
 | Version | Credential | Protection |
 | --- | --- | --- |
 | **v1**, **v2c** | a **community**: a shared word sent with every request, such as `public` | none: the community and the data cross the network in clear text |
-| **v3** | a **user** with an authentication key and a privacy key (**USM**, the user-based security model) | requests are signed, and encrypted when privacy is on |
+| **v3** | a **user** (**USM**) or mutual TLS/DTLS certificates (**TSM**) | USM allows three levels, from no protection to authentication with privacy. TSM uses transport security |
 
 Use v3 anywhere the network is not yours alone. v2c is still what most devices speak out of the box, and what the lab
 examples use. Under v3 each side also has an **engine ID**, a name for that SNMP entity which the keys are tied to;
@@ -88,9 +106,9 @@ SNMP ends at one device. Fathom's own vocabulary starts where you have many:
 | --- | --- |
 | **target** | one device and how to reach it: address, version, community or user |
 | **scope**, **environment** | a named group of targets, and the settings they share |
-| **variable** | what to pull from the targets beneath a level, and how often |
-| **watch** | a subscription to what the variables pull: a filter, rules, and where the results go |
-| **host** | the running root that holds all of the above, built from one config |
+| **variable branch** (`Variables:`) | what to pull from the targets beneath a level, and how often |
+| **monitor** / `Watches:` | a live observation of polled samples — with filters, rules, and sinks |
+| **Fathom host** (`FathomHost`) | the running root that holds all of the above, built from one config |
 
 Every other word is in the [glossary](../reference/glossary.md).
 
@@ -99,4 +117,5 @@ Every other word is in the [glossary](../reference/glossary.md).
 - [Install](install.md), then a quickstart for [C#](quickstart.md), [PowerShell](quickstart-powershell.md) or
   [the CLI](quickstart-cli.md).
 - [Coming from Net-SNMP](../how-to/coming-from-net-snmp.md), if `snmpget` is already in your hands.
-- [Security](../concepts/security.md), for communities, USM and access control in depth.
+- [Security](../concepts/security.md), for communities, USM, TSM and access control in depth.
+- [SNMP on the wire](../concepts/wire-and-protocol.md), for ASN.1 BER framing, SMIv2 types, and v3 discovery flows.

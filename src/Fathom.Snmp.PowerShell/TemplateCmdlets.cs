@@ -49,15 +49,21 @@ public sealed class ExportSnmpTemplateCommand : SnmpCmdletBase
             return;
         }
 
-        SnmpTarget device = Device;
-        ISnmpChannel channel = Session.Channels.Create(device);
+        Selection selected = Destination;
+        SnmpTarget device = selected.Target;
+        ISnmpChannelFactory channels = Session.Channels;
         string name = TemplateName ?? device.Name;
 
         SnmpMib mib = Mib;                                    // read on the pipeline thread: the runspace is thread-static
         SnmpObjectReference subtree = mib.Resolve(Subtree);
         CancellationToken stopping = StoppingToken;                // Ctrl+C reaches the walk, not just the wait
         IProgress<SnmpReadProgress> progress = Bridge(Reporter, 1, -1, device.Name);
-        bool read = TryRun(async () => await channel.GetSubtreeAsync(subtree, mib, progress, stopping).ConfigureAwait(false), out SnmpVariableSet? walked);
+        bool read = TryRun(async () =>
+        {
+            ISnmpChannel channel = selected.Open(channels);
+            await using (channel.ConfigureAwait(false))
+                return await channel.GetSubtreeAsync(subtree, mib, progress, stopping).ConfigureAwait(false);
+        }, out SnmpVariableSet? walked);
         WriteProgress(new ProgressRecord(1, $"Walking {subtree.Name} on {device.Name}", "done") { RecordType = ProgressRecordType.Completed });
         if (!read || walked is null) return;
 

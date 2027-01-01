@@ -329,18 +329,20 @@ public class HostileManagerTests
     // ── RFC 3416 §4.2.1: the two "not there" answers are different answers ─────────────────────────
 
     /// <summary>
-    /// <b>A7.</b> §4.2.1 distinguishes them. (2) an OID under no object the MIB knows is
-    /// <c>noSuchObject</c>; (3) <b>otherwise</b> — a known object with no instance — is
-    /// <c>noSuchInstance</c>. A management station acts on the difference: the first says stop polling this
-    /// column, the second says this row went away and the column is still good. Answering the first for both
-    /// makes every vanished table row look like an unimplemented MIB.
+    /// RFC 3416 §4.2.1 distinguishes an unimplemented catalog object from a missing instance.
     /// </summary>
     [Fact]
-    public async Task A_known_object_with_no_instance_is_noSuchInstance()
+    public async Task A_catalog_entry_alone_does_not_establish_an_implemented_object()
     {
-        // sysContact is in SnmpMib.Default; the served set holds no instance of it.
         Pdu reply = await AnswerAsync(new SnmpAgent(System()), Ask(PduType.GetRequest, SnmpVersion.V2c, "1.3.6.1.2.1.1.4.0"));
+        Assert.Equal(SmiType.NoSuchObject, Assert.Single(reply.Varbinds).Value.Type);
+    }
 
+    [Fact]
+    public async Task A_missing_row_in_a_served_column_is_noSuchInstance()
+    {
+        var data = SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.2.1.2.2.1.2.1"), SnmpValue.OctetString("eth0"))], SnmpMib.Default);
+        Pdu reply = await AnswerAsync(new SnmpAgent(data), Ask(PduType.GetRequest, SnmpVersion.V2c, "1.3.6.1.2.1.2.2.1.2.2"));
         Assert.Equal(SmiType.NoSuchInstance, Assert.Single(reply.Varbinds).Value.Type);
     }
 

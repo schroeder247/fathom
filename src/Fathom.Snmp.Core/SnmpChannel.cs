@@ -413,10 +413,12 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         PduType type, IReadOnlyList<Varbind> bindings, [EnumeratorCancellation] CancellationToken cancellationToken, int maxRepetitions = 0, int nonRepeaters = 0)
     {
         // Over TLS or DTLS the agent's context engine is learned before the first request names it (RFC 5343 §3.1).
-        if (_codec is TsmCodec { Discovering: true } tsm && !Probe(type, bindings))
+        if (_codec is TsmCodec { Discovering: true } tsm && !IsDiscoveryProbe(type, bindings))
             await Discovery(tsm).WaitAsync(cancellationToken).ConfigureAwait(false);
-        SnmpRequestBudget.RequireSendable(bindings, Envelope, Target.ResolvedEndPoint);
+        IPEndPoint destination = Target.ResolvedEndPoint;
+        SnmpRequestBudget.RequireSendable(bindings, Envelope, destination);
         int requestId;
+        int messageId;
         ReadOnlyMemory<byte> reply;
         SnmpMessage response;
         // Pooled, and given back (cleared: it holds the community) once the reply is parsed, not when the caller
@@ -425,26 +427,38 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
         {
             while (true)
             {
-                requestId = _ids.NextId();
-                _codec.Encode(
-                    new SnmpMessage
-                    {
-                        Version = Target.Version,
-                        Community = Target.Community.Reveal(),
-                        // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
-                        Pdu = type == PduType.GetBulkRequest
-                            ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
-                            : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
-                    },
-                    buffer);
+                messageId = requestId = _ids.NextId();
+                var message = new SnmpMessage
+                {
+                    Version = Target.Version,
+                    Community = Target.Community.Reveal(),
+                    // A GETBULK carries its repetitions where a response carries its error index (RFC 3416 §4.2.3).
+                    Pdu = type == PduType.GetBulkRequest
+                        ? new Pdu { Type = type, RequestId = requestId, Varbinds = bindings, NonRepeaters = nonRepeaters, MaxRepetitions = maxRepetitions }
+                        : new Pdu { Type = type, RequestId = requestId, Varbinds = bindings },
+                };
+                _codec.Encode(message, buffer);
 
-                _logger.OperationStarted(type, Target.ResolvedEndPoint, bindings.Count, requestId);
+                _logger.OperationStarted(type, destination, bindings.Count, requestId);
                 try
                 {
                     using FathomMetrics.ActiveRequest _ = _telemetry.Request();
-                    reply = await _exchange
-                        .ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
-                        .ConfigureAwait(false);
+                    if (_exchange is ResilientSnmpExchange resilient && _codec is TsmCodec secure)
+                    {
+                        reply = await resilient.ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout,
+                            null, Renew, cancellationToken).ConfigureAwait(false);
+
+                        (ReadOnlyMemory<byte>, int) Renew()
+                        {
+                            int next = messageId = _ids.NextId();
+                            return (secure.Encode(message, next), next);
+                        }
+                    }
+                    else
+                    {
+                        reply = await _exchange.ExchangeAsync(buffer.WrittenMemory, requestId, Target.ResolvedEndPoint, Target.Timeout, cancellationToken)
+                            .ConfigureAwait(false);
+                    }
                     break;
                 }
                 catch (SnmpRequestIdInUseException)
@@ -464,41 +478,44 @@ public sealed class SnmpChannel : ISnmpChannel, IFathomCircuit
             // (a peer that reflects it, a double), and the parse materialises what it keeps.
             try
             {
-                response = _codec.Parse(reply);
+                response = _codec is TsmCodec transport ? transport.ParseResponse(reply, messageId) : _codec.Parse(reply);
+                if (response.Pdu.RequestId != requestId || (_codec is not TsmCodec
+                    && (response.Version != Target.Version || response.Community != Target.Community.Reveal())))
+                    throw new SnmpProtocolException($"{destination} returned a reply for a different request, version or community");
             }
             catch (Exception malformed) when (malformed is BerException or FormatException)
             {
-                throw Undecodable(Target.ResolvedEndPoint, malformed);
+                throw Undecodable(destination, malformed);
             }
         }
 
-        RequireResponse(response.Pdu, type, Target.ResolvedEndPoint);
+        RequireResponse(response.Pdu, type, destination);
 
         // An error status is the AGENT's answer — it heard the question and refused it — which is a
         // different fact from a timeout and must not arrive as one.
         if (response.Pdu.ErrorStatus != 0)
         {
-            _logger.OperationError(type, Target.ResolvedEndPoint, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
-            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex, bindings) { Target = Target.Name is { Length: > 0 } name ? name : Target.ResolvedEndPoint.ToString() };
+            _logger.OperationError(type, destination, response.Pdu.Status, response.Pdu.ErrorIndex, requestId);
+            throw new SnmpErrorException(response.Pdu.Status, response.Pdu.ErrorIndex, bindings) { Target = Target.Name is { Length: > 0 } name ? name : destination.ToString() };
         }
 
         // RFC 3416 §4.2.1: a GET/SET response carries one binding per requested binding, in order. Checked
         // because the failure is otherwise silent -- nothing downstream can tell that result[0] is not the
         // object the caller asked for -- and because v1/v2c authenticate nothing, so "the peer" is anyone on
         // the path. The v3 channel has always done this; this is the same rule for the common versions.
-        response.Pdu.RequireAnswers(type, bindings, Target.ResolvedEndPoint);
+        response.Pdu.RequireAnswers(type, bindings, destination);
 
-        _logger.OperationCompleted(type, Target.ResolvedEndPoint, response.Pdu.Varbinds.Count, requestId);
+        _logger.OperationCompleted(type, destination, response.Pdu.Varbinds.Count, requestId);
         DateTimeOffset at = _clock.GetUtcNow();
         foreach (Varbind varbind in response.Pdu.Varbinds)
         {
-            if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(Target.ResolvedEndPoint, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
+            if (_logger.IsEnabled(LogLevel.Trace)) _logger.VarbindReceived(destination, varbind.Oid.ToString(), varbind.Value);   // the varbinds, only when asked
             yield return new SnmpVariableSample(varbind.Oid, varbind.Value, at) { Target = Target.Name };
         }
     }
 
     // RFC 5343 §3.1's probe: the one request an agent takes under localEngineID whatever else it would refuse.
-    private static bool Probe(PduType type, IReadOnlyList<Varbind> bindings)
+    private static bool IsDiscoveryProbe(PduType type, IReadOnlyList<Varbind> bindings)
         => type is PduType.GetRequest && bindings is [{ } only] && only.Oid == SnmpEngineGroup.EngineId;
 
     /// <summary>

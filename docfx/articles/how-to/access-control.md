@@ -88,7 +88,7 @@ view holds every column of one interface's row:
 new Vacm().AddView("port3", view => view.Include("1.3.6.1.2.1.2.2.1.0.3", [0xFF, 0xA0]));     // every ifEntry column, interface 3
 ```
 
-## 4. Grant by host, security model and level
+## 4. Grant by context, security model and level
 
 A group can hold several grants, and each request is served by the one that fits it best: a grant for its
 own security model before one for any model, an exact context before a prefix, a longer prefix before a

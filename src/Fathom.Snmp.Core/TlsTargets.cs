@@ -13,11 +13,11 @@ namespace Fathom;
 /// How this engine opens a (D)TLS session to one target (RFC 6353 §5.3.1): the certificate it presents
 /// (<c>snmpTlstmParamsClientFingerprint</c>) and how it knows the target is the one it meant — by the fingerprint of the
 /// certificate the target must present (<c>snmpTlstmAddrServerFingerprint</c>), or by the identity a certificate whose
-/// chain validates must carry (<c>snmpTlstmAddrServerIdentity</c>, <c>*</c> for any).
+/// chain validates must carry (<c>snmpTlstmAddrServerIdentity</c>, <c>*</c> only with a fingerprint).
 /// </summary>
 /// <param name="ClientFingerprint">The hash of the certificate to present, as hex; <see langword="null"/> to present any the map holds.</param>
 /// <param name="ServerFingerprint">The hash of the certificate the target must present, as hex: pinned, chain or no chain.</param>
-/// <param name="ServerIdentity">The DNS name (or the subject's common name) a validated target certificate must carry; <c>*</c> takes any validated one.</param>
+/// <param name="ServerIdentity">The DNS name (or the subject's common name) a validated target certificate must carry; <c>*</c> requires a pinned server certificate.</param>
 public sealed record SnmpTlsTarget(string? ClientFingerprint = null, string? ServerFingerprint = null, string? ServerIdentity = null)
 {
     internal byte[]? ClientHash { get; } = Hex(ClientFingerprint);
@@ -101,7 +101,9 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
         if (_served is not null) throw new InvalidOperationException("this TLS target map is served: a manager changes it with a SET of snmpTlstmParamsTable and snmpTlstmAddrTable");
         foreach (byte[]? hash in (byte[]?[])[tls.ClientHash, tls.ServerHash])
             if (hash is not null && SnmpTlsFingerprint.AlgorithmOf(hash.Length) is null)
-                throw new ArgumentException($"a fingerprint is a SHA-1, SHA-256, SHA-384 or SHA-512 hash: {hash.Length} octets is none of them", nameof(tls));
+                throw new ArgumentException($"a fingerprint is a SHA-256, SHA-384 or SHA-512 hash: {hash.Length} octets is none of them", nameof(tls));
+        if (tls.ServerHash is null && tls.ServerIdentity == "*")
+            throw new ArgumentException("A wildcard server identity requires a pinned server fingerprint (RFC 6353 §7)", nameof(tls));
         _targets[target] = tls;
         return this;
     }
@@ -160,10 +162,13 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
         // The entry names the identity itself, so the platform's check against the name the target was reached by is not the test.
         if ((errors & ~SslPolicyErrors.RemoteCertificateNameMismatch) != SslPolicyErrors.None) return false;
         if (string.IsNullOrEmpty(tls.ServerIdentity)) return errors is SslPolicyErrors.None;
-        if (tls.ServerIdentity == "*") return true;
-        IEnumerable<string> dns = certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(san => san.EnumerateDnsNames());
-        return dns.Append(SnmpTlsNames.CommonName(certificate))
-            .Any(name => string.Equals(name, tls.ServerIdentity, StringComparison.OrdinalIgnoreCase));
+        if (tls.ServerIdentity == "*") return false;
+        try
+        {
+            string host = new System.Globalization.IdnMapping().GetAscii(tls.ServerIdentity);
+            return certificate.MatchesHostname(host, allowWildcards: true, allowCommonName: true);
+        }
+        catch (ArgumentException) { return false; }
     }
 
     private static bool Hashes(X509Certificate2 certificate, byte[] hash)
@@ -203,6 +208,8 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
             }
         }
 
+        bindings.Add(new(SnmpServedTables.ParametersChanged, SnmpServedTables.LastChange(_served, SnmpServedTables.ParametersChanged)));
+        bindings.Add(new(SnmpServedTables.AddressesChanged, SnmpServedTables.LastChange(_served, SnmpServedTables.AddressesChanged)));
         bindings.Add(new(Tlstm.ParamsCount, SnmpValue.Gauge32((uint)parameters)));
         bindings.Add(new(Tlstm.AddrCount, SnmpValue.Gauge32((uint)addresses)));
         bindings.Sort((a, b) => a.Oid.CompareTo(b.Oid));
@@ -255,6 +262,8 @@ public sealed class SnmpTlsTargetMap : IReadOnlyDictionary<string, SnmpTlsTarget
             string parameters = twin.TryGet(Tlstm.TargetAddrParams.Concat(MibValues.JoinIndex([SnmpValue.OctetString(name)], implied: true)), out SnmpVariableSample? named)
                 && named.Value.Type is SmiType.OctetString ? System.Text.Encoding.UTF8.GetString(named.Value.AsBytes()) : name;
             (string? server, string? identity) = addresses.TryGetValue(name, out var address) ? address : (null, null);
+            if (server is null && identity == "*")
+                throw new InvalidOperationException("An active wildcard TLS target needs a server fingerprint");
             targets[name] = new SnmpTlsTarget(clients.GetValueOrDefault(parameters), server, identity is { Length: > 0 } ? identity : null);
         }
 

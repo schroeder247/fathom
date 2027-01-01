@@ -41,6 +41,21 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
     private readonly ReadOnlyMemory<byte> _given = contextEngineId;
     private byte[]? _discovered;
 
+    internal string ContextName => contextName;
+
+    internal SnmpMessage ParseResponse(ReadOnlyMemory<byte> datagram, int expectedId)
+    {
+        V3Message reply = Decode(datagram);
+        ScopedPdu scoped = reply.ScopedPdu!;
+        if (reply.MessageId != expectedId || reply.SecurityLevel != SnmpSecurityLevel.AuthPriv
+            || scoped.ContextName != contextName || !scoped.ContextEngineId.Span.SequenceEqual(ContextEngineId.Span))
+            throw new SnmpProtocolException("TSM reply does not match the requested message, level or context");
+        return new SnmpMessage { Version = SnmpVersion.V3, Community = string.Empty, Pdu = scoped.Pdu };
+    }
+
+    // A factory can share configuration but discovery belongs to one peer.
+    internal TsmCodec ForPeer() => new(contextName, _given);
+
     /// <summary>The context engine the codec names: the one given, else the one discovered, else <see cref="LocalEngineId"/>.</summary>
     public ReadOnlyMemory<byte> ContextEngineId => !_given.IsEmpty ? _given : Volatile.Read(ref _discovered) ?? LocalEngineId;
 
@@ -64,15 +79,18 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
     {
         ArgumentNullException.ThrowIfNull(message);
         ArgumentNullException.ThrowIfNull(writer);
-        writer.Write(Encode(new V3Message
+        writer.Write(Encode(message, message.Pdu.RequestId));
+    }
+
+    internal byte[] Encode(SnmpMessage message, int messageId)
+        => Encode(new V3Message
         {
-            MessageId = message.Pdu.RequestId,
+            MessageId = messageId,
             Reportable = message.Pdu.Type is PduType.GetRequest or PduType.GetNextRequest or PduType.GetBulkRequest
                 or PduType.SetRequest or PduType.InformRequest,
             SecurityLevel = SnmpSecurityLevel.AuthPriv,
             ScopedPdu = new ScopedPdu { ContextEngineId = ContextEngineId, ContextName = contextName, Pdu = message.Pdu },
-        }));
-    }
+        });
 
     /// <inheritdoc/>
     public SnmpMessage Parse(ReadOnlyMemory<byte> datagram)
@@ -143,21 +161,26 @@ public sealed class TsmCodec(string contextName = "", ReadOnlyMemory<byte> conte
     {
         var reader = new BerReader(message.Span);
         BerReader msg = reader.ReadConstructed(Seq);
+        PduCodec.RequireEnd(reader);
         if (PduCodec.ReadInteger(ref msg) != 3) throw new BerException("not an SNMPv3 message");
 
         BerReader header = msg.ReadConstructed(Seq);
         int messageId = V3Codec.Bounded(PduCodec.ReadInteger(ref header), "msgID");
         int maxSize = V3Codec.Bounded(PduCodec.ReadInteger(ref header), "msgMaxSize");
-        header.ReadTlv(out ReadOnlySpan<byte> flagsContent);
-        byte flags = flagsContent.Length > 0 ? flagsContent[0] : (byte)0;
+        if (maxSize < 484) throw new BerException("msgMaxSize is below 484 (RFC 3412 §6.3)");
+        ReadOnlySpan<byte> flagsContent = PduCodec.ReadField(ref header);
+        if (flagsContent.Length != 1) throw new BerException("msgFlags requires exactly one octet");
+        byte flags = flagsContent[0];
         long securityModel = PduCodec.ReadInteger(ref header);
+        PduCodec.RequireEnd(header);
         if (securityModel != SecurityModel)
             throw new FormatException($"msgSecurityModel {securityModel} is not TSM (4) (RFC 3412 §7.2 step 5)");
         bool auth = (flags & 1) != 0, priv = (flags & 2) != 0;
         if (priv && !auth) throw new FormatException("illegal msgFlags: privFlag without authFlag (RFC 3412 §7.2)");
 
-        msg.ReadTlv(out _);                                                    // msgSecurityParameters: TSM carries none
+        if (!PduCodec.ReadField(ref msg).IsEmpty) throw new BerException("TSM requires empty security parameters");
         BerReader scoped = msg.ReadConstructed(Seq);
+        PduCodec.RequireEnd(msg);
         return new V3Message
         {
             MessageId = messageId,

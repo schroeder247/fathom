@@ -166,7 +166,7 @@ $sample.Raw.IsException
 ```Output
 Target             Object                       Value
 ------             ------                       -----
-core-1             snmpInPkts.0                 noSuchInstance
+core-1             snmpInPkts.0                 noSuchObject
 True
 True
 ```

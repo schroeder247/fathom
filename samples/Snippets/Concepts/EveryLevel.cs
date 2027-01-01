@@ -17,7 +17,7 @@ internal static class EveryLevel
         await using ISnmpChannel channel = engine.CreateChannel(new SnmpTarget { Name = "core-1", EndPoint = IPEndPoint.Parse("10.0.0.1:161"), Community = "private" });
 
         string name = await channel.GetAsync(SnmpV2Mib.SysName);                                        // one device answers a value
-        string held = await channel.SetAsync(SnmpV2Mib.SysContact, "noc@example.net");                  // what it holds now
+        string held = await channel.SetAsync(SnmpV2Mib.SysContact, "noc@example.net");                  // SET response. Read separately to check current state.
         await foreach (SnmpRowSample<IfMib.IfEntry> port in channel.Watch(IfMib.IfTable, TimeSpan.FromSeconds(30)))
             Console.WriteLine($"{port.Row.IfDescr} is {port.Row.IfOperStatus}");
         #endregion

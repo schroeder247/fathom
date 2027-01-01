@@ -22,7 +22,7 @@ namespace Fathom;
 /// certificate's own key signs the handshake). A session that fails is dropped with everything waiting on it, and the
 /// next request opens another. DTLS keeps a datagram's loss a loss: a target over it keeps its retransmissions.
 /// </remarks>
-public sealed partial class DtlsSnmpExchange : ISnmpExchange, ISnmpTransport
+public sealed partial class DtlsSnmpExchange : ISnmpSecureExchange, ISnmpTransport
 {
     string ISnmpTransport.Transport => "udp";
 

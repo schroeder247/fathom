@@ -285,9 +285,12 @@ ISnmpChannel named = channel.WithMib(SnmpMib.Default.With(AcmeFanMib.Module));  
 ```
 
 `channel` is any channel, one built by hand included, and `services` an `IServiceCollection`. No `.mib` file is
-needed at run time. Composing is explicit, as registering a generated System.Text.Json host is: a module joins
+needed at run time. Composing is explicit, as registering a generated System.Text.Json serializer context is: a module joins
 the MIB it is given to, and no other. Every channel a container hands out, injected ones included, names with its MIB. Its nodes carry every fact the module states except its DESCRIPTION; the
 config's `Mibs:` is for a module nobody compiled, and adds its descriptions to one that was.
+RFC 2580 compliance `OBJECT` refinements and `AGENT-CAPABILITIES` `VARIATION`s are exposed on `MibNode.Refinements`
+for the built-in index and runtime-imported modules, and objects a device's listed capabilities mark `not-implemented`
+surface in `SnmpDeviceIdentity.NotImplemented` (skipped automatically by polls, event 1037).
 
 ## What a handle is
 
@@ -350,8 +353,8 @@ read are the octets served. (Two records with a `byte[]` column compare that col
 
 A vendor module given as text need not wait for a build. With `Fathom.Snmp.Mib.Runtime` registered
 (`services.AddSnmpMibCompiler()`, and always in the PowerShell module), the MIB text the config's `Mibs:` names
-is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible load
-Fathom host; a host without the compiler loads what is already compiled there and current. A config names MIB
+is compiled by the same emitter into a signed assembly in the user's cache, and loaded into its own collectible assembly load
+context; a host without the compiler loads what is already compiled there and current. A config names MIB
 text, never an assembly: an instance runs only the MIB code it compiled itself. `MibTypes`, in the
 container, is every module the host knows as a type — the built-in ones, then the machine's cache, then the
 user's — by module name, with tables and groups by OID. The cache, its keys and what the loader checks are in the

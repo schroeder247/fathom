@@ -165,7 +165,8 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
     protected override void ProcessTarget()
     {
         SnmpMib mib = Mib;
-        SnmpTarget manager = Device;
+        Selection selected = Destination;
+        SnmpTarget manager = selected.Target;
         if (Inform && manager.Version == SnmpVersion.V1)
             throw FathomRefusals.Refused("SNMPv1 has no inform (RFC 1157): send one with -Version V2c or V3, or a trap without -Inform", "InformNotSupported", ErrorCategory.InvalidArgument, manager.Name);
         Oid identity = Oid.TryParse(Notification, out Oid dotted) ? dotted : mib.Resolve(Notification).Oid;
@@ -199,7 +200,7 @@ public sealed class SendSnmpTrapCommand : SnmpCmdletBase
         if (Payload is not System.Collections.Specialized.IOrderedDictionary) payload.Sort((left, right) => left.Oid.CompareTo(right.Oid));
         if (!ShouldProcess(manager.Name, $"Send {kind} {Notification}")) return;
 
-        ISnmpNotificationSender sender = Session.Senders.Create(manager);
+        ISnmpNotificationSender sender = Session.Senders.Create(manager, selected.Node?.Path);
         SnmpNotificationBuilder built = (Inform ? sender.Inform(identity) : sender.Trap(identity)).Add(payload);
         if (Uptime is { } uptime) built = built.WithUptime(uptime);
         SnmpNotification notification = built.Build();

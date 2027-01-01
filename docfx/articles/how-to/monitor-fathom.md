@@ -37,8 +37,8 @@ up, add its source by name: `AddSource(FathomTracing.SessionsSourceName)`.
 
 ## 2. Know the instruments
 
-Every name below is a constant of `FathomTelemetryNames`, so a view or an alert written in code names it rather than
-retyping it.
+Every name below is a constant of `FathomTelemetryNames` (and `SnmpAgentXTelemetryNames` for the `fathom.agentx.*`
+rows), so a view or an alert written in code names it rather than retyping it.
 
 | Instrument | Kind | Unit | Tags | What it tells you |
 | --- | --- | --- | --- | --- |
@@ -115,8 +115,9 @@ app.MapHealthChecks("/healthz/fathom");                                         
 
 ## 4. Alert on what degrades quietly
 
-These events do not fail a call, so nothing surfaces them unless you look. Each is a `Warning` with a stable ID
-([Diagnostics](../reference/diagnostics.md) lists every one):
+These events do not fail a call, so nothing surfaces them unless you look. Most are `Warning` events with a stable ID;
+**1300** and **1305** are `Debug` wire events (paired with `snmp.client.retransmits` and `Warning` **1006** on a failed
+tick). [Diagnostics](../reference/diagnostics.md) lists every one:
 
 | Signal | Means | Do |
 | --- | --- | --- |
@@ -132,7 +133,7 @@ These events do not fail a call, so nothing surfaces them unless you look. Each 
 
 ## 5. Read the same state in process
 
-`FathomHost.Status` (and the monitor's or plane's `Status`) is the poll state folded up the tree: polls, how many
+`FathomHost.Status` (and the monitor's or plane's `Status`) is the poll state merged up the tree: polls, how many
 are answering, ticks, failures and the last failure. `Get-FathomConfig` shows it from a shell.
 
 ## Next steps

@@ -17,7 +17,7 @@ namespace Fathom.Asn;
 /// Gauge32, TimeTicks, Counter64 — through INTEGER's two's-complement rules, while agents in the field send a large
 /// counter with the 0x00 sign pad or without it, and an interoperable manager reads both
 /// (<see cref="DecodeUnsignedInteger"/>). And its rule sets decide strictness for a whole document, where SNMP needs
-/// to be lenient about that one value encoding and strict everywhere else: definite lengths, no truncation, and an OID
+/// to be lenient about how an integer is padded and strict everywhere else: definite lengths, no truncation, and an OID
 /// in its one minimal encoding (<see cref="DecodeOid"/>), so a name compared as bytes is the name decoded. The BCL's
 /// reader is used where it fits: as the differential oracle the codec's tests decode beside this one
 /// (<c>BerCodecTests</c>).
@@ -56,11 +56,15 @@ public ref struct BerReader
         {
             int lenBytes = first & 0x7F;
             if (lenBytes == 0) throw new BerException("indefinite length is not valid in SNMP");
-            if (lenBytes > 4) throw new BerException("length field too large");
+            if (lenBytes == 127) throw new BerException("reserved length octet");
             if (pos + lenBytes > _data.Length) throw new BerException("truncated long-form length");
             long len = 0;
-            for (int i = 0; i < lenBytes; i++) len = (len << 8) | _data[pos++];
-            if (len > int.MaxValue) throw new BerException("length overflow");
+            // RFC 3417 §8 permits extra leading zeroes. Bound the value on every shift.
+            for (int i = 0; i < lenBytes; i++)
+            {
+                len = (len << 8) | _data[pos++];
+                if (len > int.MaxValue) throw new BerException("length overflow");
+            }
             length = (int)len;
         }
 
@@ -98,7 +102,10 @@ public ref struct BerReader
 
     // ---- value decoders (operate on a content slice) -----------------------------------------
 
-    /// <summary>Decode a BER INTEGER (big-endian minimal two's-complement) to <see cref="long"/>.</summary>
+    /// <summary>
+    /// Decode a BER INTEGER (big-endian two's-complement) to <see cref="long"/>. X.690 §8.3.2 has the sender use the
+    /// fewest octets, as <see cref="BerWriter.WriteSignedInteger"/> does; agents that send a fixed width are read all the same.
+    /// </summary>
     public static long DecodeSignedInteger(ReadOnlySpan<byte> content)
     {
         if (content.IsEmpty) throw new BerException("empty INTEGER");
@@ -109,7 +116,7 @@ public ref struct BerReader
     }
 
     /// <summary>Decode a non-negative SNMP integer (Counter32/Gauge32/TimeTicks/Counter64) to
-    /// <see cref="ulong"/>. Tolerates a single leading 0x00 sign pad.</summary>
+    /// <see cref="ulong"/>. Reads a value with its 0x00 sign pad, without it, or padded to a fixed width.</summary>
     public static ulong DecodeUnsignedInteger(ReadOnlySpan<byte> content)
     {
         if (content.IsEmpty) throw new BerException("empty unsigned integer");
@@ -132,35 +139,35 @@ public ref struct BerReader
         if (content.IsEmpty) throw new BerException("empty OID");
         int pos = 0;
         int n = 0;
-        uint first = ReadBase128(content, ref pos);
+        ulong first = ReadBase128(content, ref pos, uint.MaxValue + 80UL);
         uint a = first < 40 ? 0u : first < 80 ? 1u : 2u;
         if (n + 2 > arcs.Length) throw new BerException("OID has too many arcs for the destination");
         arcs[n++] = a;
-        arcs[n++] = first - a * 40;
+        arcs[n++] = (uint)(first - a * 40);
         while (pos < content.Length)
         {
-            uint sub = ReadBase128(content, ref pos);
+            uint sub = (uint)ReadBase128(content, ref pos, uint.MaxValue);
             if (n >= arcs.Length) throw new BerException("OID has too many arcs for the destination");
             arcs[n++] = sub;
         }
         return n;
     }
 
-    private static uint ReadBase128(ReadOnlySpan<byte> content, ref int pos)
+    private static ulong ReadBase128(ReadOnlySpan<byte> content, ref int pos, ulong limit)
     {
         // X.690 §8.19.2: a sub-identifier is written in the fewest octets possible, so its leading octet is
         // never 0x80 -- a leading zero in base 128. Read leniently, one OID has as many encodings as a sender
         // cares to pad, and whatever compared the bytes saw a different name than the one decoded here.
         if (pos < content.Length && content[pos] == 0x80)
             throw new BerException("OID sub-identifier is not minimally encoded (X.690 §8.19.2)");
-        uint value = 0;
+        ulong value = 0;
         byte b;
         do
         {
             if (pos >= content.Length) throw new BerException("truncated OID sub-identifier");
-            if ((value & 0xFE000000u) != 0) throw new BerException("OID sub-identifier exceeds 32 bits");
             b = content[pos++];
             value = (value << 7) | (uint)(b & 0x7F);
+            if (value > limit) throw new BerException("OID sub-identifier exceeds 32 bits");
         }
         while ((b & 0x80) != 0);
         return value;
