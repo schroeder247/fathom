@@ -1678,6 +1678,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
+- **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
+  port now times out.
+
 - **An AgentX subagent registers with a master on this host alone.** `Master`, and `fathom serve --subagent-of`, take a Unix
   socket or loopback; any other address is refused. It answers for the subtrees and the context it registered and for nothing
   else its agent holds. For a master on another host, end a mutually authenticated tunnel on the subagent's loopback.
@@ -1685,11 +1690,6 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **An AgentX master listens on this host alone.** `Fathom:AgentX:Master:Listen` takes a Unix socket or loopback, and any other
   address is refused at start: AgentX authenticates no one, so whoever could connect could answer for any object. For a
   subagent on another host, end a mutually authenticated tunnel on the master's loopback. Event 1801, which warned of this, is gone.
-
-- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
-
-- **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
-  port now times out.
 
 - **A table asked for is a table.** `fathom get` and `walk`, `Get-SnmpValue` and `Invoke-SnmpWalk` give a table's rows, as
   `fathom table` and `Get-SnmpTable` do, whether it is named by table, by row (`ifEntry`) or by OID. `--list` (`-AsList`) gives
