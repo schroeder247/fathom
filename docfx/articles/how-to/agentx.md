@@ -121,7 +121,7 @@ to accept a SET. An adapter without staging support can still serve reads and re
 `notWritable` for writes.
 
 1. `TestSet` validates and stages the bindings. Readers continue to see the old values.
-2. `CommitSet` publishes the staged change only if the twin revision still matches.
+2. `CommitSet` publishes the staged change only if the values it was checked against are unchanged. A poll that updates other objects does not block it.
 3. If a participant fails, `UndoSet` can restore affected cells. A conflicting later write
    to one of those cells can cause `undoFailed`.
 4. `CleanupSet` releases transaction state.

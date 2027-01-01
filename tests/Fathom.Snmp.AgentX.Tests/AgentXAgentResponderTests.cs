@@ -102,6 +102,48 @@ public sealed class AgentXAgentResponderTests
         Assert.Equal("accepted", agent.Values[Name].As<string>());
     }
 
+    [Fact]
+    public async Task AgentX_commit_survives_updates_to_other_objects_and_undo_keeps_themAsync()
+    {
+        SnmpAgent agent = Agent();
+        var responder = new AgentXAgentResponder(agent);
+        SnmpMessage message = Set(Number(Serial, 5), Text(Name, "new"), Number(Status, 5));
+        var request = new AgentXRequest(5, "", message, Writer, TimeSpan.FromSeconds(5));
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        Assert.True((await responder.TestSetAsync(request, message.Pdu.Varbinds, stop))?.Succeeded);
+        Assert.Equal(SnmpErrorStatus.NoError, (await ReplyAsync(agent, Set(Text(Location, "east")))).Status);
+        Assert.Equal(SnmpErrorStatus.NoError, (await ReplyAsync(agent, Set(Text(Name, "old")))).Status);   // refreshed, not changed
+
+        Assert.True((await responder.CommitSetAsync(request, stop)).Succeeded);
+        Assert.Equal(6, agent.Values[Serial].As<int>());
+        Assert.Equal("new", agent.Values[Name].As<string>());
+        Assert.Equal(3, agent.Values[Status].As<int>());
+        Assert.Equal("east", agent.Values[Location].As<string>());
+
+        Assert.True((await responder.UndoSetAsync(request, stop)).Succeeded);
+        Assert.Equal(5, agent.Values[Serial].As<int>());
+        Assert.Equal("old", agent.Values[Name].As<string>());
+        Assert.False(agent.Values.ContainsKey(Status));
+        Assert.Equal("east", agent.Values[Location].As<string>());
+    }
+
+    [Fact]
+    public async Task AgentX_commit_fails_when_the_row_it_was_judged_by_is_goneAsync()
+    {
+        SnmpAgent agent = Agent();
+        var responder = new AgentXAgentResponder(agent);
+        CancellationToken stop = TestContext.Current.CancellationToken;
+        Assert.Equal(SnmpErrorStatus.NoError, (await ReplyAsync(agent, Set(Number(Status, 5)))).Status);
+        Oid timeout = Entry.Append(4).Concat(Lab);
+        SnmpMessage message = Set(Number(timeout, 100));
+        var request = new AgentXRequest(6, "", message, Writer, TimeSpan.FromSeconds(5));
+        Assert.True((await responder.TestSetAsync(request, message.Pdu.Varbinds, stop))?.Succeeded);
+        Assert.Equal(SnmpErrorStatus.NoError, (await ReplyAsync(agent, Set(Number(Status, 6)))).Status);   // destroy
+
+        Assert.Equal(SnmpErrorStatus.CommitFailed, (await responder.CommitSetAsync(request, stop)).Status);
+        Assert.False(agent.Values.ContainsKey(timeout));
+    }
+
     private sealed class CustomAgent(bool stages) : ISnmpStagingAgent
     {
         public bool CanStage => stages;

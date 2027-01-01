@@ -116,7 +116,7 @@ public sealed partial class SnmpAgent
         /// The refusal the row's writes earn, as a status and the zero-based index of the binding it names, or
         /// <see langword="null"/> when they may be committed.
         /// </summary>
-        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin.Revision twin, IReadOnlyList<Varbind> bindings)
+        public (SnmpErrorStatus Status, int At)? Judge(SnmpTwin.Change twin, IReadOnlyList<Varbind> bindings)
         {
             bool exists = twin.TryGet(Status.Oid.Concat(Index), out SnmpVariableSample? previous);
             long? storage = Storage is not null && twin.TryGet(Storage.Oid.Concat(Index), out SnmpVariableSample? kept)

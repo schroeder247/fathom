@@ -26,7 +26,8 @@ group first. Bit 7 marks each octet that has a successor in the same number. For
 A length from 0 to 127 fits in one octet. In the long form, the first octet has its high bit set.
 Its low seven bits give the number of octets that follow to encode the length in big-endian order.
 For example, `81 80` encodes 128. Leading zeroes in a long length are legal. INTEGER content has a different rule. Use the shortest signed two's-complement
-representation, so positive 128 needs `00 80` to keep its sign. A response to this GET can replace
+representation, so positive 128 needs `00 80` to keep its sign. Fathom writes that form and also reads the padded
+integers some agents send. A response to this GET can replace
 the NULL with an OCTET STRING containing the device's name.
 
 ### SNMP wire tags

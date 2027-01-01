@@ -304,7 +304,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   writable (`SnmpStorageType`, nonVolatile by default), and from then on read the rows the agent holds: a manager's SET
   adds, moves, retypes, filters or retires a destination, and adds or retires a certificate rule, with no restart.
   `notify.Targets` and `notify.Senders(factory)` give the destinations as the tables stand. `ToVarbinds` takes a storage
-  type. A certificate rule's fingerprint may now be SHA-1, SHA-384 or SHA-512 as well as SHA-256.
+  type. A certificate rule's fingerprint may now be SHA-384 or SHA-512 as well as SHA-256.
 
 - **SNMP-TLS-TM-MIB certificate map table.** `SnmpTlsCertificateMap.ToVarbinds()` serves `snmpTlstmCertToTSNCount` and
   `snmpTlstmCertToTSNTable` (RFC 6353 §7) read-only, a row per rule.
@@ -1668,6 +1668,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the repository, so none is given a token that could.
 
 ## Breaking changes
+
+- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
+- **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
+  port now times out.
 
 - **A table asked for is a table.** `fathom get` and `walk`, `Get-SnmpValue` and `Invoke-SnmpWalk` give a table's rows, as
   `fathom table` and `Get-SnmpTable` do, whether it is named by table, by row (`ifEntry`) or by OID. `--list` (`-AsList`) gives

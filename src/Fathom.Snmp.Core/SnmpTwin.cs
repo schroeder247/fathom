@@ -54,13 +54,21 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
     private Revision _state = new(ImmutableDictionary.Create<Oid, SnmpVariableSample>(null, ReferenceEqualityComparer.Instance), []);
     internal Revision Current => Volatile.Read(ref _state);
 
-    // A prepared SET is private until its revision wins publication. AgentX may keep it across PDUs.
+    // A prepared SET is private until it is published. AgentX may keep it across PDUs while polls go on publishing,
+    // so it conflicts only with a change to something it was judged by, not with every later revision.
     internal sealed class Change(SnmpTwin twin, Revision before) : ISnmpSetTransaction
     {
-        private readonly HashSet<Oid> _changed = [];
-        private readonly Revision _before = before;
+        private readonly HashSet<Oid> _changed = [], _judged = [];
+        private Revision _before = before;
         private Revision _after = before;
         private bool _committed;
+
+        /// <summary>Read an instance the SET's outcome depends on: one whose value or presence must still hold at commit.</summary>
+        internal bool TryGet(Oid oid, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out SnmpVariableSample? sample)
+        {
+            _judged.Add(oid);
+            return _before.TryGet(oid, out sample);
+        }
 
         internal void Put(Oid oid, SnmpVariableSample? sample)
         {
@@ -70,7 +78,18 @@ public sealed class SnmpTwin : IFathomSampleSink, ISnmpChannel, IReadOnlyCollect
 
         internal bool Commit()
         {
-            if (_committed || !twin.Publish(_before, _after)) return false;
+            if (_committed) return false;
+            while (!twin.Publish(_before, _after))
+            {
+                // Carry the writes over to the later revision. Undo then restores what that revision held.
+                Revision current = twin.Current;
+                foreach (Oid oid in _judged)
+                    if (current.Latest.GetValueOrDefault(oid)?.Value != _before.Latest.GetValueOrDefault(oid)?.Value) return false;
+                Revision next = current;
+                foreach (Oid oid in _changed) next = next.Put(oid, _after.Latest.GetValueOrDefault(oid));
+                (_before, _after) = (current, next);
+            }
+
             _committed = true;
             if (_changed.Count != 0) twin.Applied();
             return true;

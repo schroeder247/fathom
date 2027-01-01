@@ -428,7 +428,7 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
                 return answer;
             }
 
-            // A concurrent poll or SET won. Recheck the serial, constraints and row against its result.
+            // A concurrent poll or SET changed what this one was judged by. Recheck the serial, constraints and row.
             if (change.Commit()) return answer;
         }
     }
@@ -456,7 +456,7 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
                 if (definition.Validate(write.Value) is { } violation && violation != SnmpErrorStatus.NoError)
                     return request with { Status = violation, ErrorIndex = i + 1 };
             }
-            if (snapshot.TryGet(write.Oid, out SnmpVariableSample? current))
+            if (change.TryGet(write.Oid, out SnmpVariableSample? current))
             {
                 if (definition is { Access: not (SmiAccess.ReadWrite or SmiAccess.ReadCreate) })
                     return request with { Status = SnmpErrorStatus.NotWritable, ErrorIndex = i + 1 };   // the MIB says so
@@ -480,14 +480,15 @@ public sealed partial class SnmpAgent : ISnmpStagingAgent
         }
 
         foreach (SnmpRowWrite row in rows.Values)
-            if (row.Judge(snapshot, request.Varbinds) is var (status, refused))
+            if (row.Judge(change, request.Varbinds) is var (status, refused))
                 return request with { Status = status, ErrorIndex = refused + 1 };
 
         DateTimeOffset at = TimeProvider.System.GetUtcNow();
         // Stage the table time with the row so rollback restores both. Respect an explicitly served sysUpTime.
+        // The time a table last changed never goes back, so a later row change conflicts. sysUpTime moving on does not.
         foreach (SnmpRowWrite row in rows.Values)
         {
-            if (TargetRows.GetValueOrDefault(row.Entry)?.Changed is not { } stamp || !snapshot.TryGet(stamp, out _)
+            if (TargetRows.GetValueOrDefault(row.Entry)?.Changed is not { } stamp || !change.TryGet(stamp, out _)
                 || (row.Destroys && !snapshot.TryGet(row.Status.Oid.Concat(row.Index), out _))) continue;
             SnmpValue uptime = snapshot.TryGet(SnmpNotificationPreamble.SysUpTime0, out SnmpVariableSample? sample) && sample.Value.Type == SmiType.TimeTicks
                 ? sample.Value : SnmpValue.TimeTicks(_twin.UptimeTicks);

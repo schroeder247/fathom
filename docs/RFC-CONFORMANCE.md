@@ -359,7 +359,7 @@ the master answers in the order of the PDU it answers and starts PDUs in the ord
   answered per RFC 3584 (a Counter64 stepped over, an exception value as `noSuchName`, superseding RFC 2741's reference to RFC 2089).
 - *Subagent.* Answers Get, GetNext and GetBulk within each SearchRange's end (§7.2.3), and TestSet, CommitSet,
   UndoSet and CleanupSet (§7.2.4, state transitions in §7.3.1). TestSet stages the twin change through the agent's validation and access checks.
-  CommitSet publishes it only if the revision still matches. UndoSet restores changed instances, preserving unrelated
+  CommitSet publishes it only if the instances it was judged by still hold the same values; other updates do not block it. UndoSet restores changed instances, preserving unrelated
   later writes, and reports `undoFailed` on a conflicting later update. CleanupSet discards pending work. An adapter
   without staging support refuses writes with `notWritable`. A distributed commit can be visible at one participant
   before the others complete. Answers `notOpen` for another session and `parseError` for a payload it cannot read;

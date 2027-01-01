@@ -235,14 +235,18 @@ public class BerCodecTests
     }
 
     [Fact]
-    public void Sign_octets_must_be_minimal_except_for_full_width_unsigned_interoperability()
+    public void Integers_are_read_however_an_agent_pads_them()
     {
-        Assert.Throws<BerException>(() => BerReader.DecodeSignedInteger([0, 127]));
-        Assert.Throws<BerException>(() => BerReader.DecodeSignedInteger([255, 128]));
-        Assert.Throws<BerException>(() => BerReader.DecodeUnsignedInteger([0, 1]));
-        Assert.Throws<BerException>(() => BerReader.DecodeUnsignedInteger([255]));
+        Assert.Equal(127, BerReader.DecodeSignedInteger([0, 127]));
+        Assert.Equal(5, BerReader.DecodeSignedInteger([0, 0, 0, 5]));
+        Assert.Equal(-128, BerReader.DecodeSignedInteger([255, 128]));
+        Assert.Equal(1UL, BerReader.DecodeUnsignedInteger([0, 0, 0, 1]));
+        Assert.Equal(255UL, BerReader.DecodeUnsignedInteger([255]));
         Assert.Equal(128UL, BerReader.DecodeUnsignedInteger([0, 128]));
         Assert.Equal((ulong)uint.MaxValue, BerReader.DecodeUnsignedInteger([255, 255, 255, 255]));
-        Assert.Throws<BerException>(() => BerLength.OidContent(new uint[129]));
     }
+
+    [Fact]
+    public void An_oid_past_128_arcs_has_no_length()
+        => Assert.Throws<BerException>(() => BerLength.OidContent(new uint[129]));
 }

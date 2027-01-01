@@ -17,7 +17,7 @@ namespace Fathom.Asn;
 /// Gauge32, TimeTicks, Counter64 — through INTEGER's two's-complement rules, while agents in the field send a large
 /// counter with the 0x00 sign pad or without it, and an interoperable manager reads both
 /// (<see cref="DecodeUnsignedInteger"/>). And its rule sets decide strictness for a whole document, where SNMP needs
-/// to be lenient about that one value encoding and strict everywhere else: definite lengths, no truncation, and an OID
+/// to be lenient about how an integer is padded and strict everywhere else: definite lengths, no truncation, and an OID
 /// in its one minimal encoding (<see cref="DecodeOid"/>), so a name compared as bytes is the name decoded. The BCL's
 /// reader is used where it fits: as the differential oracle the codec's tests decode beside this one
 /// (<c>BerCodecTests</c>).
@@ -102,30 +102,26 @@ public ref struct BerReader
 
     // ---- value decoders (operate on a content slice) -----------------------------------------
 
-    /// <summary>Decode a BER INTEGER (big-endian minimal two's-complement) to <see cref="long"/>.</summary>
+    /// <summary>
+    /// Decode a BER INTEGER (big-endian two's-complement) to <see cref="long"/>. X.690 §8.3.2 has the sender use the
+    /// fewest octets, as <see cref="BerWriter.WriteSignedInteger"/> does; agents that send a fixed width are read all the same.
+    /// </summary>
     public static long DecodeSignedInteger(ReadOnlySpan<byte> content)
     {
         if (content.IsEmpty) throw new BerException("empty INTEGER");
         if (content.Length > 8) throw new BerException("INTEGER exceeds Int64");
-        if (content.Length > 1 && ((content[0] == 0 && content[1] < 128) || (content[0] == 255 && content[1] >= 128)))
-            throw new BerException("redundant INTEGER sign octet (X.690 §8.3.2)");
         long value = (sbyte)content[0];             // sign-extend from the top byte
         for (int i = 1; i < content.Length; i++) value = (value << 8) | content[i];
         return value;
     }
 
     /// <summary>Decode a non-negative SNMP integer (Counter32/Gauge32/TimeTicks/Counter64) to
-    /// <see cref="ulong"/>. Tolerates a single leading 0x00 sign pad.</summary>
+    /// <see cref="ulong"/>. Reads a value with its 0x00 sign pad, without it, or padded to a fixed width.</summary>
     public static ulong DecodeUnsignedInteger(ReadOnlySpan<byte> content)
     {
         if (content.IsEmpty) throw new BerException("empty unsigned integer");
         if (content.Length > 9 || (content.Length == 9 && content[0] != 0x00))
             throw new BerException("unsigned integer exceeds UInt64");
-        if (content.Length > 1 && content[0] == 0 && content[1] < 128)
-            throw new BerException("redundant unsigned sign octet");
-        // Some agents omit the sign pad on full-width counters. Keep that narrow interoperability exception.
-        if (content[0] >= 128 && content.Length is not (4 or 8))
-            throw new BerException("negative unsigned INTEGER");
         ulong value = 0;
         foreach (byte b in content) value = (value << 8) | b;
         return value;
