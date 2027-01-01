@@ -182,8 +182,8 @@ This cmdlet supports the common parameters: -Debug, -ErrorAction, -ErrorVariable
 
 ## INPUTS
 
-### System.String
-The passphrase.
+### System.Security.SecureString
+The authentication passphrase.
 
 ### System.Management.Automation.PSObject
 A row with a Passphrase property, and optionally Auth, Priv and PrivPassphrase.

@@ -41,6 +41,19 @@ function Format-Example {
     $ns.AddNamespace('maml', $maml)
     $ns.AddNamespace('dev', $dev)
     $ns.AddNamespace('command', 'http://schemas.microsoft.com/maml/dev/command/2004/10')
+    # PlatyPS emits pipeline binding on the parameter details but defaults the syntax copies to false.
+    # Keep both views in Get-Help consistent with the page, including commands with several parameter sets.
+    foreach ($command in $xml.SelectNodes('//command:command', $ns)) {
+        $binding = @{}
+        foreach ($parameter in $command.SelectNodes('command:parameters/command:parameter', $ns)) {
+            $name = $parameter.SelectSingleNode('maml:name', $ns).InnerText
+            $binding[$name] = $parameter.GetAttribute('pipelineInput')
+        }
+        foreach ($parameter in $command.SelectNodes('command:syntax/command:syntaxItem/command:parameter', $ns)) {
+            $name = $parameter.SelectSingleNode('maml:name', $ns).InnerText
+            if ($binding.ContainsKey($name)) { $parameter.SetAttribute('pipelineInput', $binding[$name]) }
+        }
+    }
     foreach ($example in $xml.SelectNodes('//command:example', $ns)) {
         $introduction = $example.SelectSingleNode('maml:introduction', $ns)
         $code = [System.Collections.Generic.List[string]]::new()
@@ -49,7 +62,8 @@ function Format-Example {
         # block is gathered until its closing fence, the placeholder standing for the blank line it was.
         $block = $null
         foreach ($para in @($introduction.SelectNodes('maml:para', $ns))) {
-            $text = $para.InnerText -replace "`r`n", "`n"
+            # An example marker and its opening fence can arrive in the same paragraph.
+            $text = ($para.InnerText -replace "`r`n", "`n") -replace '(?s)^\s*<!--.*?-->\s*', ''
             $null = $introduction.RemoveChild($para)
             $blank = $text -match '^[\p{Cc}\s]*$'
             if ($null -eq $block) {

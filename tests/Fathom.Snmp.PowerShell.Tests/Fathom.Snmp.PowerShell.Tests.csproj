@@ -3,9 +3,9 @@
     <TargetFramework>$(FathomLts)</TargetFramework>
     <TargetFrameworks />
     <!-- Only Linux counts inotify handles. Windows also omits the symlink case. -->
-    <MinimumTests>448</MinimumTests>
-    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">446</MinimumTests>
-    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('OSX'))">447</MinimumTests>
+    <MinimumTests>452</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">450</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('OSX'))">451</MinimumTests>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
     <!-- SystemStore calls setenv. -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
