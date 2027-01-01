@@ -759,7 +759,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Discover</maml:name>
         <maml:description>
-          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.</maml:para>
+          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1` for what is cabled to core-1, `arp://core-1` for every machine in its ARP table), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too. The machines an ARP table names are asked the same way, whether or not they speak SNMP.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -4227,9 +4227,9 @@ Add-FathomWatch -Name ports -Rules $rule | Out-Null
 
 -Network is a network scan: every address is sent a request with the community in it, the empty ones too. Scan only networks you are responsible for. about_Fathom lists everything that scans.
 
-Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. -Hops passes reach that many cables out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
+Without -Network, it explores the config's tree. Each pass identifies every device (as Get-SnmpIdentity does), then, for every scope whose config says `Discover: lldp://core-1` (or `lldp://*`, every device already in that scope), reads the seed's LLDP neighbours and makes the first management address each one reports a discovered target of that scope, and the tree composes again. With `Discover: arp://core-1` it is the seed's ARP table instead: every machine core-1 has talked to becomes a target, whether or not it speaks SNMP, and -Hops above 1 then asks each of them too. -Hops passes reach that many hops out; the exploration stops early when a pass learns nothing new. It emits the SnmpTarget of every device the tree did not hold before, so a second call that finds nothing new emits nothing.
 
-A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, or by the address and port it would be read at. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config whose config names no `lldp://` seed is only identified.
+A discovered target is named by its address and reached on the standard port, 161 (or the Discover's channel port), with the scope's community, version and timeout. A neighbour the tree already holds is recognised and not added again: by the system name LLDP reports, when a target has that name, by the address and port it would be read at, or by the chassis or the addresses the target says are its own. A seed that names no target in its environment explores nothing and says so in a warning naming it. `Networks` keeps an exploration inside the address space it belongs to, and a neighbour source without it is refused when the config binds; a policy's `Deny` over `In(...)` decides what a target may be asked, which is a different question. A config that names no `lldp://` or `arp://` seed is only identified.
 
 The config can follow the cables on its own when the host starts (`Set-SnmpIdentitySchedule -Hops`, `Identify:` in the config); this cmdlet is the same exploration, on demand.
 
@@ -4331,7 +4331,7 @@ Which target a call addresses, and the lab the examples below run against, are w
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="0" aliases="none">
         <maml:name>Hops</maml:name>
         <maml:description>
-          <maml:para>How many cables out to follow from each lldp:// seed: one pass per hop, each identifying every device and then reading the seeds' neighbours. 1 to 16; 1 when not given.</maml:para>
+          <maml:para>How many hops out to follow from each lldp:// or arp:// seed: one pass per hop, each identifying every device and then reading the seeds' neighbours. 1 to 16; 1 when not given.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
         <dev:type>
@@ -12675,7 +12675,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Discover</maml:name>
         <maml:description>
-          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1`), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too.</maml:para>
+          <maml:para>A service to discover targets from: a network (`10.40.0.0/22`), a neighbour source (`lldp://core-1` for what is cabled to core-1, `arp://core-1` for every machine in its ARP table), a hostname. A network is scanned: every address becomes a target, and each read or poll over the scope asks them all, the empty ones too. The machines an ARP table names are asked the same way, whether or not they speak SNMP.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">String</command:parameterValue>
         <dev:type>
@@ -13910,7 +13910,7 @@ sysLocation.0 bench</maml:para>
     <maml:description>
       <maml:para>Set-SnmpIdentitySchedule writes the config's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the config now holds it.
 
-A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does. The pass asks every target, so where a scope discovers from a network (`Discover: 10.0.0.0/24`) it scans that network each time.
+A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets from a device (`Discover: lldp://...`, `Discover: arp://...`), the same pass explores -Hops hops out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does. The pass asks every target, so where a scope discovers from a network (`Discover: 10.0.0.0/24`) it scans that network each time, and where one discovers from an ARP table it asks every machine in it.
 
 Only what is given changes: a -Hops given without -Every keeps the period the config had, and `-Every $null` takes the period out.
 
@@ -13969,7 +13969,7 @@ The lab the examples below run against is described in about_Fathom.</maml:para>
       <command:parameter required="false" variableLength="false" globbing="false" pipelineInput="false" position="Named" aliases="none">
         <maml:name>Hops</maml:name>
         <maml:description>
-          <maml:para>How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start). When not given, what the config says is kept; with nothing there, 1.</maml:para>
+          <maml:para>How many hops out an exploration follows from each `lldp://` or `arp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start). When not given, what the config says is kept; with nothing there, 1.</maml:para>
         </maml:description>
         <command:parameterValue required="true" variableLength="true">Int32</command:parameterValue>
         <dev:type>

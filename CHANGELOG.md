@@ -6,6 +6,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Added
 
+- **Targets from a device's ARP table.** `Discover: { Service: arp://core-1, Networks: [10.40.2.0/24] }` makes every machine core-1 has
+  talked to in those networks a target, where `lldp://core-1` takes the devices cabled to it. `arp://*` asks every device. It reads the IPv6
+  neighbour cache too, and an older device's `ipNetToMediaTable`. Each machine is asked with the scope's community, whether or not it
+  speaks SNMP, so `Networks` is required. In C#: `FathomDiscoverOptions.ArpScheme` and `IsNeighborSource`.
+
 - **One PowerShell SET for several objects.** `Set-SnmpValue core-1 -Bindings ([ordered]@{sysName='core-1'; sysLocation='rack 4'})`
   prompts once per device. Each entry uses the loaded MIB. Each response binding echoes the submitted value.
   Use `Get-SnmpValue` to observe a row transition or an incremented serial.
@@ -761,9 +766,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Fixed
 
-- **A user without administrator rights could choose the key the machine's MIB cache signs with**, by making the cache folder
-  in ProgramData before an administrator did. Fathom now makes the folder writable by administrators alone, and refuses to
-  read a key from one that was there with other permissions.
+- **`lldp://` discovery where several scopes or environments use it.** Two that named the same seed shared one answer, so a scope could get
+  devices outside its own `Networks`, and an environment those of another, with its own community sent to them. A device of the same name or
+  address in another environment hid a neighbour. And a named seed that did not answer emptied its scope: what it gave before now stands.
 
 - The CLI and PowerShell retain environment-specific source addresses across target overrides, one-step reads,
   writes and notifications. PowerShell keeps each read channel open for enumeration and disposes it afterwards.
@@ -776,6 +781,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   ordered response prefix when a request exceeds the binding cap. Multi-root walks honor cancellation between items.
 - BER supports the full first packed OID subidentifier and leading zeroes in definite lengths. DateAndTime
   conversion returns false outside the CLR range. Built-in v3 retries refresh the message ID.
+
+- **A user without administrator rights could choose the key the machine's MIB cache signs with**, by making the cache folder
+  in ProgramData before an administrator did. Fathom now makes the folder writable by administrators alone, and refuses to
+  read a key from one that was there with other permissions.
 
 - **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
   tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
@@ -1673,11 +1682,11 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 ## Breaking changes
 
+- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
 - **The compiled MIB cache trusts its key only when nobody else could have replaced it.** The key and every folder above it
   are checked. A machine cache made on Windows by an earlier version let every user write in it, so it is refused, as is one
   on Linux or macOS that a group may write: remove the folder `fathom mib verify` names, as an administrator, and compile again.
-
-- **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
 
 - **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
   port now times out.

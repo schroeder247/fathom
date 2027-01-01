@@ -39,7 +39,8 @@ Add-FathomScope, Set-FathomScope        -Discover 10.0.0.0/24 makes every addres
                                         poll, probe or identify that covers the scope then asks them all
 Set-SnmpIdentitySchedule                asks every target of the config, so it scans such a scope each time;
 and Find-SnmpDevice without -Network    where a scope discovers from lldp://, they also ask the neighbours'
-                                        addresses, inside the scope's -Networks
+                                        addresses, inside the scope's -Networks; from arp://, every machine
+                                        in the device's ARP table, whether or not it speaks SNMP
 ```
 
 Scan only networks you are responsible for: an intrusion detection system may report it. Every other cmdlet asks the targets you name.
