@@ -6,6 +6,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 
 These are the original findings for `5fe10d2`. See the [fixes and verification](fix-results.md) for the current branch. The regression cases now run with the regular suite.
 
+The [SDK consumer review](consumer/README.md) covers target identity, host lifetime and getting started.
+The [security regression report](controls/README.md) records the selected defensive checks, their
+coverage and the commands to repeat them. Those checks are included in the solution totals.
+
 **Keep the current C# entry points. Fix how operations cross them before stabilizing the API.** A standalone consumer installed the packed SDK, loaded YAML, resolved a device and read a typed `sysName` on both target frameworks. That is the right complexity for the usual case. The significant problems appear when a caller changes one option, writes several values, or relies on a protocol phase having exactly the effect its name promises.
 
 | Priority | Decision | Evidence |
