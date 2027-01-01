@@ -333,11 +333,15 @@ to load, so a correctly signed assembly that reaches for any of them is refused 
 a C# literal by Roslyn's formatter and every name checked by Roslyn as an identifier, so a hostile module at worst
 fails to compile.
 
-The key is trusted only when nobody but you or the machine's administrators could have written it. On Windows its
-owner must be you, Administrators, SYSTEM or TrustedInstaller, and no rule may let Everyone, Users or Authenticated
-Users write it. This matters because any user may create files in ProgramData, where the machine's cache lives.
-Elsewhere neither the key nor its folder may be writable by every user. A key that fails this signs nothing: every
-entry under it is refused (event 2012, and `fathom mib verify` says why), and the compiler writes keys that pass it.
+The key is trusted only when nobody but you or the machine's administrators could have put it there. That is asked of
+the key and of every folder above it, since whoever can replace a folder replaces the key in it; under
+`FATHOM_MIBS_HOME`, up to that root. On Windows each must be owned by Administrators, SYSTEM or TrustedInstaller, and by
+you for your own cache, and nobody else may write or replace it. This matters because any user may create files in
+ProgramData, where the machine's cache lives. Elsewhere none may be writable by every user, and for the machine's cache
+not by a group either, nor be a link. A key that fails this signs nothing: every entry under it is refused (event 2012,
+and `fathom mib verify` says why), and the compiler neither reads it nor makes one beside it. Correct the permissions it
+names, or remove the cache and compile again. A manifest also belongs to the one MIB file whose entry it is in, so an
+entry copied over another's is refused.
 
 This protects against a planted, swapped or tampered DLL, against a planted key, and against anyone who can write the
 cache without the scope's private key. The machine's cache trusts what its administrators wrote: that is the line,

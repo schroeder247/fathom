@@ -275,6 +275,23 @@ public sealed class MibAssemblyCompilerTests
     }
 
     [Fact]
+    public void A_signed_manifest_copied_to_another_sources_entry_is_refused()
+    {
+        string source = Write();
+        new MibAssemblyCompiler().Compile(source);
+        string entry = MibAssemblyStore.Entry(MibAssemblyScope.CurrentUser, source);
+        string another = Path.Combine(MibAssemblyStore.Directory(MibAssemblyScope.CurrentUser),
+            Path.GetFileName(entry) == "0000000000000000" ? "1111111111111111" : "0000000000000000");
+        Directory.CreateDirectory(another);
+        foreach (string file in Directory.EnumerateFiles(entry)) File.Copy(file, Path.Combine(another, Path.GetFileName(file)));
+
+        MibAssemblyState state = MibAssemblyStore.Check(another, MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser), out _, out _, out string reason);
+
+        Assert.Equal(MibAssemblyState.Refused, state);
+        Assert.Contains("another source's cache entry", reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void A_compiled_module_loads_without_a_compiler_from_the_text_the_configuration_names()
     {
         string source = Write();
@@ -350,6 +367,107 @@ public sealed class MibAssemblyCompilerTests
             Assert.Empty(MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers));
             Assert.Equal(MibAssemblyState.Refused, MibAssemblyStore.Check(entry, MibAssemblyStore.PublicKeys(MibAssemblyScope.AllUsers), out _, out _, out _));
         }
+    }
+
+    [Fact]
+    public void A_preseeded_private_key_with_untrusted_permissions_is_never_imported_or_published()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", TestFolder.Create("mibs-preseeded"));
+        try
+        {
+            string cache = MibAssemblyStore.Directory(MibAssemblyScope.AllUsers);
+            Directory.CreateDirectory(cache);
+            string privateKey = Path.Combine(cache, MibAssemblyStore.PrivateKeyFile);
+            using var planted = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            File.WriteAllBytes(privateKey, planted.ExportPkcs8PrivateKey());
+            if (OperatingSystem.IsWindows())
+            {
+                var file = new FileInfo(privateKey);
+                System.Security.AccessControl.FileSecurity opened = file.GetAccessControl();
+                opened.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                    System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+                file.SetAccessControl(opened);
+            }
+            else File.SetUnixFileMode(privateKey, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupWrite);
+
+            MibCompileException refused = Assert.Throws<MibCompileException>(() => new MibAssemblyCompiler().Compile(Write(), MibAssemblyScope.AllUsers));
+
+            Assert.Contains(MibAssemblyStore.PrivateKeyFile, refused.Message, StringComparison.Ordinal);
+            Assert.False(File.Exists(Path.Combine(cache, MibAssemblyStore.PublicKeyFile)));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
+        }
+    }
+
+    [Fact]
+    public void A_writable_cache_ancestor_distrusts_every_entry_beneath_it()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        string root = TestFolder.Create("mibs-writable-ancestor");
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", root);
+        try
+        {
+            new MibAssemblyCompiler().Compile(Write(), MibAssemblyScope.CurrentUser);
+            if (OperatingSystem.IsWindows())
+            {
+                var directory = new DirectoryInfo(root);
+                System.Security.AccessControl.DirectorySecurity opened = directory.GetAccessControl();
+                opened.AddAccessRule(new System.Security.AccessControl.FileSystemAccessRule(
+                    new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null),
+                    System.Security.AccessControl.FileSystemRights.Modify, System.Security.AccessControl.AccessControlType.Allow));
+                directory.SetAccessControl(opened);
+            }
+            else File.SetUnixFileMode(root, File.GetUnixFileMode(root) | UnixFileMode.OtherWrite);
+
+            string? refused = MibAssemblyStore.Distrusted(MibAssemblyScope.CurrentUser);
+
+            Assert.Contains(root, refused!, StringComparison.Ordinal);
+            Assert.Empty(MibAssemblyStore.PublicKeys(MibAssemblyScope.CurrentUser));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home);
+        }
+    }
+
+    /// <summary>The machine's folder as the system ships it is trusted: on Windows any user may create a folder in ProgramData, which is no reason to refuse the one Fathom made there.</summary>
+    [Fact]
+    public void The_platforms_own_folder_for_the_machines_cache_is_trusted()
+    {
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", null);
+        try { Assert.Null(MibAssemblyStore.DistrustedFolders(MibAssemblyScope.AllUsers, MibAssemblyStore.CacheRoot(MibAssemblyScope.AllUsers), ceiling: null)); }
+        finally { Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home); }
+    }
+
+    /// <summary>A user's cache may be reached through a link, and is held to the folder it leads to; the machine's may not.</summary>
+    [Fact]
+    public void A_linked_cache_is_trusted_for_its_user_as_far_as_where_it_leads()
+    {
+        Assert.SkipWhen(OperatingSystem.IsWindows(), "a link needs elevation there");
+        if (OperatingSystem.IsWindows()) return;
+        string home = Environment.GetEnvironmentVariable("FATHOM_MIBS_HOME")!;
+        string root = TestFolder.Create("mibs-linked"), elsewhere = TestFolder.Create("mibs-elsewhere");
+        Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", root);
+        try
+        {
+            foreach (string scope in (string[])["current-user", "all-users"]) Directory.CreateSymbolicLink(Path.Combine(root, scope), elsewhere);
+
+            // The folder a test writes in is beneath the system's temporary one, which every user writes: where the link leads.
+            string? user = MibAssemblyStore.DistrustedCache(MibAssemblyScope.CurrentUser);
+            string? machine = MibAssemblyStore.DistrustedCache(MibAssemblyScope.AllUsers);
+
+            Assert.DoesNotContain("symbolic link", user ?? "", StringComparison.Ordinal);
+            Assert.Contains("symbolic link", machine!, StringComparison.Ordinal);
+
+            File.SetUnixFileMode(elsewhere, File.GetUnixFileMode(elsewhere) | UnixFileMode.OtherWrite);
+            Assert.StartsWith($"{elsewhere} is writable by every user", MibAssemblyStore.DistrustedCache(MibAssemblyScope.CurrentUser), StringComparison.Ordinal);
+        }
+        finally { Environment.SetEnvironmentVariable("FATHOM_MIBS_HOME", home); }
     }
 
     /// <summary>
@@ -578,6 +696,17 @@ public sealed class MibAssemblyCompilerTests
         MibAssemblyAudit.Check(plain, "PLAIN-MIB");
         Assert.Null(MibAssemblyRules.Refusal(plain));
         Assert.Contains("not a managed assembly", MibAssemblyRules.Refusal([1, 2, 3])!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void The_audit_refuses_the_cache_control_api()
+    {
+        byte[] deletion = Emitted("public static class ByCache { public static void Go() => Fathom.MibAssemblyStore.Remove(\"x\"); }");
+
+        string? refused = MibAssemblyRules.Refusal(deletion);
+
+        Assert.Contains(nameof(MibAssemblyStore), refused!, StringComparison.Ordinal);
+        Assert.Throws<MibCompileException>(() => MibAssemblyAudit.Check(deletion, "CACHE-MIB"));
     }
 
     private static byte[] Emitted(string code)

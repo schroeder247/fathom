@@ -786,6 +786,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - BER supports the full first packed OID subidentifier and leading zeroes in definite lengths. DateAndTime
   conversion returns false outside the CLR range. Built-in v3 retries refresh the message ID.
 
+- **A user without administrator rights could choose the key the machine's MIB cache signs with**, by making the cache folder
+  in ProgramData before an administrator did. Fathom now makes the folder writable by administrators alone, and refuses to
+  read a key from one that was there with other permissions.
+
 - **An IP address reads as one in every table.** An `InetAddress` (the address column of `ipNetToPhysicalTable`, and of many newer
   tables) was printed as hex at the command line; it is `10.0.0.9`, `fe80::1%4` or a DNS name now, and `fathom set` takes it so.
 
@@ -1687,6 +1691,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
   the address as a number, `http://127.0.0.1:8200`.
 
 - **A SHA-1 certificate fingerprint is refused.** Replace SHA-1 pins with SHA-256, SHA-384 or SHA-512 before upgrading.
+
+- **The compiled MIB cache trusts its key only when nobody else could have replaced it.** The key and every folder above it
+  are checked. A machine cache made on Windows by an earlier version let every user write in it, so it is refused, as is one
+  on Linux or macOS that a group may write: remove the folder `fathom mib verify` names, as an administrator, and compile again.
 
 - **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
   port now times out.
