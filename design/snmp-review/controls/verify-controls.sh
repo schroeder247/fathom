@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # This Source Code Form is subject to the terms of the Mozilla Public
 # License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
-# Fathom d3aac01. Run from a Release checkout with the Linux CI prerequisites.
+# Fathom 3a66ad5. Run from a Release checkout with the Linux CI prerequisites.
 # Use an isolated, unprivileged Podman container with no external network.
 # Supply an empty output directory. Tests and coverage use disposable build files.
 set -euo pipefail

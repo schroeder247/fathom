@@ -4,7 +4,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Standards and implementation map
 
-This is a review of the Fathom source at `5fe10d2`, the existing tests, and selected protocol requirements. The [findings](README.md) separate failures observed on both runtimes from recommendations based on code inspection. The [execution record](results.md) gives the test coverage. No row certifies every clause, every transport combination or every managed object.
+This is a review of the Fathom source at `43322da`, the existing tests, and selected protocol requirements. The [findings](README.md) separate failures observed on both runtimes from recommendations based on code inspection. The [execution record](results.md) gives the test coverage. No row certifies every clause, every transport combination or every managed object.
 
 ## How the references were selected
 

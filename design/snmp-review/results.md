@@ -4,7 +4,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Baseline test record
 
-Reviewed `5fe10d22619627ddef2efdd37d99b0e3b4b8f724` on 29 December 2026 UTC. The [findings](README.md) and [standards map](standards.md) explain what each type of test covers.
+Reviewed `43322da7ff130e3ff5758909ef6d8242fa1b773f` on 29 December 2026 UTC. The [findings](README.md) and [standards map](standards.md) explain what each type of test covers.
 
 **6,208 of 6,236 existing framework-specific test cases passed across the Linux runs.** There were no outstanding failures in that suite. The remaining 28 are platform-specific skips. Separately, the review assertions exposed behavior that the current suite allows.
 

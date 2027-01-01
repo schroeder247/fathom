@@ -4,13 +4,13 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Security regression report for the Fathom SDK
 
-**Commit [d3aac01](https://github.com/schroeder247/fathom/commit/d3aac014fcf4842800b1569de7e6d0bff36b3c5c)** on `codex/snmp-standards-review`. The build used a Git archive of this commit.
+**Commit [3a66ad5](https://github.com/schroeder247/fathom/commit/3a66ad58047d8b1f0395e5769a6a064d0148592a)** on `codex/snmp-standards-review`. The build used a Git archive of this commit.
 
 ## What the results establish
 
 **1,454 passed, 0 failed and 0 skipped** across all 20 test projects and 38 framework-specific test modules. There were 767 passes on .NET 10 and 687 on .NET 11. Of the passes, 992 came from control-related groups and 462 from supporting behavior. All 70 selected classes and 11 additional methods ran on the frameworks that each project targets.
 
-The selection draws from the regular .NET suite and includes [secret handling, access rules and SNMP transport behavior](https://github.com/schroeder247/fathom/blob/d3aac014fcf4842800b1569de7e6d0bff36b3c5c/docfx/articles/concepts/security.md). These counts overlap the [full solution run](https://github.com/schroeder247/fathom/pull/125). They do not establish that every path is secure. The run did not include a Daybreak scan, penetration testing or a dependency advisory review.
+The selection draws from the regular .NET suite and includes [secret handling, access rules and SNMP transport behavior](https://github.com/schroeder247/fathom/blob/3a66ad58047d8b1f0395e5769a6a064d0148592a/docfx/articles/concepts/security.md). These counts overlap the [full solution run](https://github.com/schroeder247/fathom/pull/125). They do not establish that every path is secure. The run did not include a Daybreak scan, penetration testing or a dependency advisory review.
 
 ## Results by behavior
 
@@ -51,7 +51,7 @@ Each passed test case counts once per target framework. The first table covers c
 
 ## Execution evidence across product projects
 
-The 41 Cobertura reports recorded execution in **260 of 332 tracked product C# files** across **22 of 22 source projects**. They reported 27,356 distinct executed source lines. The counts combine tracked source paths and line numbers with positive hits across all the reports. Each path and line pair counts once. Files without line records, other languages and generated sources outside the tracked file set do not contribute to the executed-line count.
+The 41 Cobertura reports recorded execution in **260 of 332 tracked product C# files** across **22 of 22 source projects**. Of 27,356 distinct product source lines with coverage records, **16,762 had at least one hit**. The counts combine tracked source paths and line numbers with positive hits across all the reports. Each path and line pair counts once. Files without line records, other languages and generated sources outside the tracked file set do not contribute to the executed-line count.
 
 A file counts as reached if the runtime reported at least one executed line. A file may contain declarations only, generated code or code for another operating system. A project can also execute at build time outside the test process. Counts describe which code ran, without implying that a particular behavior was asserted on every line.
 
@@ -79,7 +79,20 @@ A file counts as reached if the runtime reported at least one executed line. A f
 | Store | 3 | 3 | 3 | 107 |
 | Templates | 5 | 5 | 5 | 720 |
 | Wire | 33 | 31 | 27 | 1681 |
-| **All projects** | 332 | 316 | 260 | 27356 |
+| **All projects** | 332 | 316 | 260 | 16762 |
+
+### Repeating the checks with the committed scripts
+
+On [745848e](https://github.com/schroeder247/fathom/commit/745848ed4ed8754129de6d422b63c2f2b0424950),
+both framework runs passed on the first attempt with the analyzer fixture staged. All 148
+class or method selections across the two runtimes matched the baseline, with **1,454 passes,
+zero failures and zero skips**. The checker also rejected missing and duplicate reports,
+reduced counts, a failed case and a skipped case in separate control runs.
+
+The rerun reached the same 260 files and 16,769 of the 27,356 lines with records. Compared
+with the table above, AgentX reached four fewer lines and Core reached eleven more. The table
+preserves the original measurement. The test counts are the regression baseline. Coverage
+describes what executed during each run.
 
 ## Limits and reproduction
 

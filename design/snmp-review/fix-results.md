@@ -4,7 +4,7 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 -->
 # Corrections after the standards review
 
-The [original review](README.md) and [baseline runs](results.md) describe `5fe10d2`. The changes on
+The [original review](README.md) and [baseline runs](results.md) describe `43322da`. The changes on
 `codex/snmp-standards-review` retain the SDK, typed handles, channel interfaces and protocol layers.
 
 ## Which entry point to use
@@ -51,7 +51,7 @@ The [original review](README.md) and [baseline runs](results.md) describe `5fe10
 
 ## Verification
 
-The [original regression class](https://github.com/schroeder247/fathom/blob/405dc39e4e7e420a82ea7834026aea2d6df1d521/tests/Fathom.Snmp.AgentX.Tests/StandardsReviewTests.cs) now lives in the ASN.1, wire, Core and AgentX projects.
+The [original regression class](https://github.com/schroeder247/fathom/blob/bd69815f1a0fb763e88ceaf8cdd3fbb951a19105/tests/Fathom.Snmp.AgentX.Tests/StandardsReviewTests.cs) now lives in the ASN.1, wire, Core and AgentX projects.
 [check.sh](check.sh) selects the cases by trait on both frameworks. See the [testing review](testing.md). [shell-bind.sh](shell-bind.sh)
 uses a loopback-only Net-SNMP process and its source-address log. The configured write community is restricted
 to `127.0.0.2` in that disposable fixture. Run the commands in the [test record](results.md) from the repo root.

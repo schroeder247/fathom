@@ -30,9 +30,9 @@ projects when it exits.
 | [TargetContract](TargetContract.cs) | Stable endpoint and tag semantics, including a read from a different loopback agent | 9 |
 | [Edge](Edge.cs) | Missing values, timeouts, sparse tables, cancellation, independent watch readers and a YAML-backed poll | 16 |
 
-At [ed4f27d](https://github.com/schroeder247/fathom/commit/ed4f27d7caa41895eca8814f07bc7c89abb6da37),
+At [73b3743](https://github.com/schroeder247/fathom/commit/73b3743c1ad8a4c46b9cedd9b01da90245b212ad),
 11 of 39 observations failed per runtime. The failures traced to six defects.
-After [d3aac01](https://github.com/schroeder247/fathom/commit/d3aac014fcf4842800b1569de7e6d0bff36b3c5c),
+After [3a66ad5](https://github.com/schroeder247/fathom/commit/3a66ad58047d8b1f0395e5769a6a064d0148592a),
 all **78 observations passed** across both runtimes in Linux Podman. The solution includes
 the [target](../../../tests/Fathom.Snmp.Wire.Tests/SnmpTargetTests.cs),
 [two-agent](../../../tests/Fathom.Snmp.Core.Tests/SnmpEngineTargetTests.cs) and
