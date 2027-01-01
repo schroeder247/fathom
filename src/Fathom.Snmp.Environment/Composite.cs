@@ -126,6 +126,9 @@ public interface IFathomScope : IFathomNode, IReadOnlyList<IFathomTargetNode>
 /// </summary>
 public interface IFathomTargetNode : IFathomScope
 {
+    /// <summary>The qualified device path for environment-specific settings, or null for a standalone node.</summary>
+    string? Path => null;
+
     /// <summary>Where and how to reach the device.</summary>
     SnmpTarget Target { get; }
 

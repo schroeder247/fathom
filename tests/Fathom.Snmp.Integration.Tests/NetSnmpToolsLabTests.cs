@@ -152,8 +152,9 @@ public sealed class NetSnmpToolsLabTests(ITestOutputHelper output) : IAsyncLifet
         Assert.Equal(Interfaces, await Walked("snmpwalk", $"-v2c -c public {At} .1.3.6.1.2.1.2.2.1.2"));   // one column, and no further
         // One non-repeater and two repeaters three times over: 1 + 2 x 3 bindings, in the positions RFC 3416 4.2.3 gives them.
         Assert.Equal(7, await Walked("snmpbulkget", $"-Cn1 -Cr3 -v2c -c public {At} .1.3.6.1.2.1.1.4 .1.3.6.1.2.1.2.2.1.1 .1.3.6.1.2.1.2.2.1.2"));
-        Assert.Equal(_served, await Walked("snmpwalk", $"{V3("sha256aes", "SHA-256", "AES")} {At} .1.3"));
-        Assert.Equal(_served, await Walked("snmpbulkwalk", $"-Cr50 {V3("sha512aes256", "SHA-512", "AES-256")} {At} .1.3"));
+        const int engineScalars = 4; // RFC 3411 snmpEngine group supplied by the authoritative USM engine.
+        Assert.Equal(_served + engineScalars, await Walked("snmpwalk", $"{V3("sha256aes", "SHA-256", "AES")} {At} .1.3"));
+        Assert.Equal(_served + engineScalars, await Walked("snmpbulkwalk", $"-Cr50 {V3("sha512aes256", "SHA-512", "AES-256")} {At} .1.3"));
     }
 
     [LabFact]

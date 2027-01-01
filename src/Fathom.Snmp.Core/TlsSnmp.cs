@@ -29,7 +29,7 @@ public enum SnmpTlsMapping
     /// <summary>The certificate's first iPAddress subjectAltName: dotted for IPv4, 32 lower-case hex digits for IPv6 (<c>snmpTlstmCertSANIpAddress</c>).</summary>
     SanIpAddress,
 
-    /// <summary>The first of the three above the certificate carries, in that order (<c>snmpTlstmCertSANAny</c>).</summary>
+    /// <summary>The first supported name in certificate order (<c>snmpTlstmCertSANAny</c>).</summary>
     SanAny,
 
     /// <summary>The subject's CommonName (<c>snmpTlstmCertCommonName</c>).</summary>
@@ -42,7 +42,7 @@ public enum SnmpTlsMapping
 /// </summary>
 /// <param name="Fingerprint">
 /// The certificate's hash, as hex (colons or spaces between octets are ignored): SHA-256 as <see cref="SnmpTlsCertificateMap.FingerprintOf"/>
-/// gives it, or SHA-1, SHA-384 or SHA-512, which a fingerprint's length tells apart (RFC 6353 <c>SnmpTLSFingerprint</c>).
+/// gives it, or SHA-384 or SHA-512, which a fingerprint's length tells apart (RFC 6353 <c>SnmpTLSFingerprint</c>).
 /// </param>
 /// <param name="Mapping">How the presented certificate is named.</param>
 /// <param name="Name">The name, for <see cref="SnmpTlsMapping.Specified"/>.</param>
@@ -73,15 +73,14 @@ internal static class SnmpTlsFingerprint
     /// <summary>The algorithm a hash of <paramref name="length"/> octets was made with, as a certificate's hash is taken.</summary>
     public static HashAlgorithmName? AlgorithmOf(int length) => length switch
     {
-        20 => HashAlgorithmName.SHA1,
         32 => HashAlgorithmName.SHA256,
         48 => HashAlgorithmName.SHA384,
         64 => HashAlgorithmName.SHA512,
         _ => null,
     };
 
-    /// <summary>The registry's octet for a hash of <paramref name="length"/> octets: sha1(2), sha256(4), sha384(5), sha512(6).</summary>
-    public static byte Code(int length) => length switch { 20 => 2, 48 => 5, 64 => 6, _ => 4 };
+    /// <summary>The registry's octet for a hash of <paramref name="length"/> octets: sha256(4), sha384(5), sha512(6).</summary>
+    public static byte Code(int length) => length switch { 48 => 5, 64 => 6, _ => 4 };
 
     /// <summary>The hash a fingerprint carries, once its algorithm octet agrees with its length; <see langword="null"/> otherwise.</summary>
     public static byte[]? HashOf(ReadOnlySpan<byte> fingerprint)
@@ -108,6 +107,9 @@ internal static class SnmpTlsFingerprint
 /// </remarks>
 public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule>
 {
+    /// <summary>Revocation checking for platform and custom CA chains. Defaults to the offline lab's NoCheck policy. Direct leaf pins do not build a chain.</summary>
+    public X509RevocationMode RevocationMode { get; init; } = X509RevocationMode.NoCheck;
+
     private readonly List<SnmpTlsCertificateRule> _rules = [];
     private SnmpTwin? _served;
 
@@ -140,7 +142,7 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     }
 
     /// <summary>Add a rule, after those already held.</summary>
-    /// <param name="fingerprint">The fingerprint of the certificate or its CA, as hex: SHA-256, or SHA-1, SHA-384 or SHA-512.</param>
+    /// <param name="fingerprint">The fingerprint of the certificate or its CA, as hex: SHA-256, or SHA-384 or SHA-512.</param>
     /// <param name="mapping">How the presented certificate is named.</param>
     /// <param name="name">The name, for <see cref="SnmpTlsMapping.Specified"/>.</param>
     /// <exception cref="InvalidOperationException">The map is served.</exception>
@@ -151,7 +153,7 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
             throw new ArgumentException("a Specified mapping names the security name it gives", nameof(name));
         var rule = new SnmpTlsCertificateRule(fingerprint, mapping, name);
         if (rule.Algorithm is null)
-            throw new ArgumentException($"a fingerprint is a SHA-1, SHA-256, SHA-384 or SHA-512 hash: {rule.Hash.Length} octets is none of them", nameof(fingerprint));
+            throw new ArgumentException($"a fingerprint is a SHA-256, SHA-384 or SHA-512 hash: {rule.Hash.Length} octets is none of them", nameof(fingerprint));
         return Add(rule);
     }
 
@@ -189,7 +191,7 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
                 || validated.Any(Names)
                 || (candidates.FirstOrDefault(Names) is { } ca && !ca.RawDataMemory.Span.SequenceEqual(presented.RawDataMemory.Span) && Anchored(presented, ca, candidates));
             if (!admitted) continue;
-            if (Named(presented, rule) is { Length: > 0 } name) return name;
+            if (Named(presented, rule) is { Length: > 0 } name && System.Text.Encoding.UTF8.GetByteCount(name) <= 32) return name;
         }
 
         return null;
@@ -200,13 +202,13 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     /// CA constraints checked as for any chain. A CA that is not a root ends the chain where it stands, which the platform
     /// calls a partial chain; that is the pin, and is accepted once the CA is in the chain built.
     /// </summary>
-    private static bool Anchored(X509Certificate2 leaf, X509Certificate2 ca, X509Certificate2[] material)
+    private bool Anchored(X509Certificate2 leaf, X509Certificate2 ca, X509Certificate2[] material)
     {
         using var chain = new X509Chain();
         chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
         chain.ChainPolicy.CustomTrustStore.Add(ca);
         chain.ChainPolicy.ExtraStore.AddRange(material);
-        chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+        chain.ChainPolicy.RevocationMode = RevocationMode;
         if (chain.Build(leaf)) return true;
         return chain.ChainStatus.All(status => status.Status is X509ChainStatusFlags.PartialChain or X509ChainStatusFlags.UntrustedRoot)
             && chain.ChainElements.Skip(1).Any(element => element.Certificate.RawDataMemory.Span.SequenceEqual(ca.RawDataMemory.Span));
@@ -227,7 +229,11 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
     public IEnumerable<Varbind> ToVarbinds(SnmpStorageType storage)
     {
         IReadOnlyList<SnmpTlsCertificateRule> rules = Rules;
-        var bindings = new List<Varbind>(1 + (rules.Count * 5)) { new(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)rules.Count)) };
+        var bindings = new List<Varbind>(2 + (rules.Count * 5))
+        {
+            new(Tlstm.CertToTsnCount, SnmpValue.Gauge32((uint)rules.Count)),
+            new(SnmpServedTables.CertificatesChanged, SnmpServedTables.LastChange(_served, SnmpServedTables.CertificatesChanged)),
+        };
         for (uint column = Tlstm.Fingerprint; column <= Tlstm.Status; column++)
         {
             for (int i = 0; i < rules.Count; i++)
@@ -331,7 +337,13 @@ public sealed class SnmpTlsCertificateMap : IReadOnlyList<SnmpTlsCertificateRule
             SnmpTlsMapping.SanRfc822Name => Email(),
             SnmpTlsMapping.SanDnsName => Dns(),
             SnmpTlsMapping.SanIpAddress => Ip(),
-            SnmpTlsMapping.SanAny => Email() ?? Dns() ?? Ip(),
+            SnmpTlsMapping.SanAny => san is null ? null : SnmpTlsNames.FirstKind(san) switch
+            {
+                1 => Email(),
+                2 => Dns(),
+                7 => Ip(),
+                _ => null,
+            },
             SnmpTlsMapping.CommonName => SnmpTlsNames.CommonName(certificate),
             _ => null,
         };
@@ -349,6 +361,22 @@ internal static class SnmpTlsNames
 {
     private static readonly System.Formats.Asn1.Asn1Tag Rfc822 = new(System.Formats.Asn1.TagClass.ContextSpecific, 1);
 
+    internal static int FirstKind(X509SubjectAlternativeNameExtension san)
+    {
+        try
+        {
+            var names = new System.Formats.Asn1.AsnReader(san.RawData, System.Formats.Asn1.AsnEncodingRules.DER).ReadSequence();
+            while (names.HasData)
+            {
+                if (names.PeekTag() is { TagClass: System.Formats.Asn1.TagClass.ContextSpecific, TagValue: 1 or 2 or 7 } tag)
+                    return tag.TagValue;
+                names.ReadEncodedValue();
+            }
+        }
+        catch (System.Formats.Asn1.AsnContentException) { }
+        return 0;
+    }
+
     /// <summary>The first rfc822Name the subjectAltName carries (RFC 5280 §4.2.1.6, GeneralName [1]), or <see langword="null"/>.</summary>
     public static string? Rfc822Name(X509SubjectAlternativeNameExtension san)
     {
@@ -358,7 +386,13 @@ internal static class SnmpTlsNames
             while (names.HasData)
             {
                 if (names.PeekTag().HasSameClassAndValue(Rfc822))
-                    return names.ReadCharacterString(System.Formats.Asn1.UniversalTagNumber.IA5String, Rfc822) is { Length: > 0 } name ? name : null;
+                {
+                    string name = names.ReadCharacterString(System.Formats.Asn1.UniversalTagNumber.IA5String, Rfc822);
+                    int domain = name.AsSpan().LastIndexOf('@') + 1;
+#pragma warning disable CA1308 // RFC 6353 lowercases the domain only.
+                    return domain > 1 && domain < name.Length ? name[..domain] + name[domain..].ToLowerInvariant() : null;
+#pragma warning restore CA1308
+                }
                 names.ReadEncodedValue();
             }
         }
@@ -392,7 +426,7 @@ internal static class SnmpTlsNames
 /// <see cref="SnmpTls.Expect(string)"/> pins an agent by fingerprint, as RFC 6353's <c>snmpTlstmAddrServerFingerprint</c>
 /// does). A session that fails is dropped with everything waiting on it, and the next request opens another.
 /// </remarks>
-public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
+public sealed class TlsSnmpExchange : ISnmpSecureExchange, ISnmpTransport
 {
     string ISnmpTransport.Transport => "tcp";
 
@@ -419,6 +453,7 @@ public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
             try
             {
                 await tls.AuthenticateAsClientAsync(client, token).ConfigureAwait(false);
+                SnmpTls.RequirePrivacy(tls);
                 return (tls, tls.SslProtocol.ToString());
             }
             catch
@@ -448,6 +483,13 @@ public sealed class TlsSnmpExchange : ISnmpExchange, ISnmpTransport
 /// <summary>Helpers that shape the BCL's TLS options to RFC 6353.</summary>
 public static class SnmpTls
 {
+    [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5398", Justification = "The OS negotiates the version. RFC 9456 sets a minimum for the resulting session.")]
+    internal static void RequirePrivacy(SslStream session)
+    {
+        if (!session.IsAuthenticated || !session.IsEncrypted || !session.IsSigned || session.SslProtocol < System.Security.Authentication.SslProtocols.Tls12)
+            throw new System.Security.Authentication.AuthenticationException("TSM requires an authenticated and encrypted TLS 1.2 or 1.3 session");
+    }
+
     /// <summary>The IANA port for SNMP over TLS: commands to an agent (RFC 6353 §10).</summary>
     public const int AgentPort = 10161;
 
@@ -455,19 +497,20 @@ public static class SnmpTls
     public const int NotificationPort = 10162;
 
     /// <summary>
-    /// A validation callback that trusts the peer whose certificate has this SHA-256 fingerprint, chain or no
+    /// A validation callback that trusts the peer whose certificate has this SHA-2 fingerprint, chain or no
     /// chain — RFC 6353's <c>snmpTlstmAddrServerFingerprint</c>, and how a self-signed agent is pinned. The certificate
     /// must still be inside its validity period.
     /// </summary>
-    /// <param name="fingerprint">The peer certificate's SHA-256 fingerprint, as hex.</param>
+    /// <param name="fingerprint">The peer certificate's SHA-2 fingerprint, as hex.</param>
     public static RemoteCertificateValidationCallback Expect(string fingerprint)
     {
         var rule = new SnmpTlsCertificateRule(fingerprint, SnmpTlsMapping.Specified, "peer");
+        if (rule.Algorithm is not { } algorithm) throw new ArgumentException("Expected a SHA-256, SHA-384 or SHA-512 fingerprint", nameof(fingerprint));
         return (_, certificate, _, _) =>
         {
             if (certificate is null) return false;
             using X509Certificate2 presented = X509CertificateLoader.LoadCertificate(certificate.GetRawCertData());
-            return SnmpTlsFingerprint.Current(presented) && presented.GetCertHash(HashAlgorithmName.SHA256).AsSpan().SequenceEqual(rule.Hash);
+            return SnmpTlsFingerprint.Current(presented) && presented.GetCertHash(algorithm).AsSpan().SequenceEqual(rule.Hash);
         };
     }
 
@@ -539,7 +582,8 @@ public sealed class TlsSnmpListener : ISnmpListener
         var telemetry = new SnmpServerTelemetry(metrics, "tcp", timeProvider);
         var answerer = new SnmpTsmAnswerer(agent, "TLS", log, telemetry);
         _connections = new SnmpStreamListener(
-            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token), answerer.AnswerAsync, log, Statistics, timeProvider, limits, metrics);
+            bind, "TLS", (network, _, token) => AdmitAsync(network, certificate, clients, Statistics, token),
+            (message, from, name, token) => answerer.AnswerAsync(message, from, name, limits?.MaxMessageSize ?? SnmpStreamFraming.MaxMessage, token), log, Statistics, timeProvider, limits, metrics);
         telemetry.EndPoint = EndPoint = _connections.EndPoint;
     }
 
@@ -561,6 +605,7 @@ public sealed class TlsSnmpListener : ISnmpListener
                 {
                     ServerCertificate = certificate,
                     ClientCertificateRequired = true,
+                    CertificateRevocationCheckMode = clients.RevocationMode,
                     // RFC 6353 §5.3.2: the client is whoever the map says its certificate is, and no one otherwise.
                     RemoteCertificateValidationCallback = (_, presented, chain, errors) =>
                     {
@@ -575,6 +620,7 @@ public sealed class TlsSnmpListener : ISnmpListener
                     },
                 },
                 token).ConfigureAwait(false);
+            SnmpTls.RequirePrivacy(tls);
             return (tls, name!);
         }
         catch

@@ -62,7 +62,7 @@ policy (`FathomStreamPolicy`, lossless by default).
 ## Naming
 
 Honour the RFC's name for anything the RFCs name (`Varbind`, `Pdu`, `Community`, `Usm`, `Vacm`, `Counter32`,
-`TimeTicks`), then C# conventions on top. An instance with host is an `SnmpVariable*`
+`TimeTicks`), then C# conventions on top. An instance with context is an `SnmpVariable*`
 (`SnmpVariableSample`, `SnmpVariableSet`, `SnmpVariableScope`); the wire pair is `Varbind`. What ships is named
 `Fathom.Snmp` (the projects, assemblies and NuGet IDs `Fathom.Snmp.*`, the module `Fathom.Snmp`, the OS packages
 `fathom-snmp`), because "fathom" alone is other projects' name in those registries; the namespace you write is

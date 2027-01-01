@@ -22,7 +22,7 @@ namespace Fathom;
 /// </remarks>
 public static class FathomScopeTypedWrites
 {
-    /// <summary>Write a scalar on every device in the scope, and answer what each now holds, by the device's name.</summary>
+    /// <summary>Write a scalar on every device in the scope, and answer each SET response value, by the device's name.</summary>
     /// <typeparam name="T">The scalar's type.</typeparam>
     /// <param name="scope">The scope: an environment, a site, the root.</param>
     /// <param name="scalar">The scalar.</param>
@@ -36,7 +36,7 @@ public static class FathomScopeTypedWrites
         return WriteAsync(scope, $"{scalar.Name}.0", scalar.Instance.ToOid(), scalar.Syntax, value, cancellationToken);
     }
 
-    /// <summary>Write one cell of a table on every device in the scope, and answer what each now holds, by the device's name.</summary>
+    /// <summary>Write one cell of a table on every device in the scope, and answer each SET response value, by the device's name.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="scope">The scope.</param>
@@ -69,7 +69,7 @@ public static class FathomScopeTypedWrites
 
     // ── a target is a scope of one, and keeps its single answer ─────────────────────────────────────
 
-    /// <summary>Write a scalar on this target, and answer what it now holds.</summary>
+    /// <summary>Write a scalar on this target, and answer the value in its SET response.</summary>
     /// <typeparam name="T">The scalar's type.</typeparam>
     /// <param name="target">The target.</param>
     /// <param name="scalar">The scalar.</param>
@@ -79,7 +79,7 @@ public static class FathomScopeTypedWrites
     public static ValueTask<T> SetAsync<T>(this IFathomTargetNode target, MibScalar<T> scalar, T value, CancellationToken cancellationToken = default)
         => ((ISnmpWritable)target).SetAsync(scalar, value, cancellationToken);
 
-    /// <summary>Write one cell of a table on this target, and answer what it now holds.</summary>
+    /// <summary>Write one cell of a table on this target, and answer the value in its SET response.</summary>
     /// <typeparam name="TRow">The row type.</typeparam>
     /// <typeparam name="T">The column's type.</typeparam>
     /// <param name="target">The target.</param>

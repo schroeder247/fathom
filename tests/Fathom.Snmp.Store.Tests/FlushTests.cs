@@ -53,7 +53,7 @@ public sealed class FlushTests : IAsyncLifetime
 
         await plane.Writer.WriteAsync(Sample(1));
         await plane.Writer.WriteAsync(Sample(2));
-        await Task.Delay(100);
+        Assert.True(await Eventually.TrueAsync(() => plane.Reader.Count == 0), "The store did not take both samples.");
         Assert.Equal(0, store.Written);                                   // a partial batch, before the interval
 
         clock.Advance(TimeSpan.FromSeconds(10));

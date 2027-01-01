@@ -36,7 +36,6 @@ internal sealed class AgentXConnection : IAsyncDisposable
     private readonly ConcurrentDictionary<uint, (AgentXHeader Request, TaskCompletionSource<AgentXResponse> Answer)> _waiting = new();
     private int _packets;
     private int _disposed;
-    private uint? _opening;
 
     public AgentXConnection(Stream stream, string remote)
     {
@@ -65,7 +64,7 @@ internal sealed class AgentXConnection : IAsyncDisposable
             {
                 foreach (AgentXPdu pdu in arrived)
                 {
-                    if (pdu is AgentXResponse response) Route(response);
+                    if (pdu is AgentXResponse response) Answer(response);
                     else yield return pdu;
                 }
                 arrived.Clear();
@@ -158,22 +157,12 @@ internal sealed class AgentXConnection : IAsyncDisposable
         // An answer to nothing this side asked -- late, after its request timed out, or for another session -- is
         // dropped (§7.2.5.1 step 2), as an unmatched SNMP response is.
         if (_waiting.TryGetValue(response.Header.PacketId, out var waiting)
-            && waiting.Request.SessionId == response.Header.SessionId
+            && (waiting.Request.Type == AgentXPduType.Open || waiting.Request.SessionId == response.Header.SessionId)
             && waiting.Request.TransactionId == response.Header.TransactionId
             && _waiting.TryRemove(response.Header.PacketId, out _))
             waiting.Answer.TrySetResult(response);
     }
 
-    /// <summary>
-    /// The Response an Open gets carries the session the master assigned, which the Open could not know, so it is
-    /// matched by packetID alone.
-    /// </summary>
-    private void AnswerOpen(AgentXResponse response)
-    {
-        if (_waiting.TryRemove(response.Header.PacketId, out var waiting)) waiting.Answer.TrySetResult(response);
-    }
-
-    /// <summary>Send one PDU, whole.</summary>
     public async ValueTask SendAsync(AgentXPdu pdu, CancellationToken cancellationToken)
     {
         byte[] encoded = AgentXCodec.Encode(pdu);
@@ -197,7 +186,8 @@ internal sealed class AgentXConnection : IAsyncDisposable
     {
         var answer = new TaskCompletionSource<AgentXResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         uint packet = pdu.Header.PacketId;
-        _waiting[packet] = (pdu.Header, answer);
+        if (!_waiting.TryAdd(packet, (pdu.Header, answer)))
+            throw new InvalidOperationException("An AgentX request with this packet ID is already pending");
         try
         {
             if (_lifetime.IsCancellationRequested) throw Closed();
@@ -211,29 +201,8 @@ internal sealed class AgentXConnection : IAsyncDisposable
     }
 
     /// <summary>Open a session (§7.1.1): the request whose Response names a session the request could not.</summary>
-    public async Task<AgentXResponse> OpenAsync(AgentXOpen open, TimeSpan timeout, TimeProvider time, CancellationToken cancellationToken)
-    {
-        var answer = new TaskCompletionSource<AgentXResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _waiting[open.Header.PacketId] = (open.Header, answer);
-        _opening = open.Header.PacketId;
-        try
-        {
-            await SendAsync(open, cancellationToken).ConfigureAwait(false);
-            return await answer.Task.WaitAsync(timeout, time, cancellationToken).ConfigureAwait(false);
-        }
-        finally
-        {
-            _waiting.TryRemove(open.Header.PacketId, out _);
-            _opening = null;
-        }
-    }
-
-    // Responses route through here: the one to an Open in flight by packetID alone, every other by all three ids.
-    private void Route(AgentXResponse response)
-    {
-        if (_opening == response.Header.PacketId) AnswerOpen(response);
-        else Answer(response);
-    }
+    public Task<AgentXResponse> OpenAsync(AgentXOpen open, TimeSpan timeout, TimeProvider time, CancellationToken cancellationToken)
+        => RequestAsync(open, timeout, time, cancellationToken);
 
     // Everything waiting on this connection learns it has ended, now, rather than at its timeout.
     private void Abandon()

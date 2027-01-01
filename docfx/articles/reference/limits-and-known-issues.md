@@ -24,7 +24,8 @@ design to it. What it does do against each RFC is [RFC conformance](rfc-conforma
 | `usmUserTable` | key change works; cloning a user, creating a row and reading the table do not |
 | The VACM MIB | access control is enforced, but the `vacm*` tables are not served to managers |
 | Community-to-context mapping (RFC 3584) | v1 and v2c requests are always in the default context |
-| Traps from the command line | `fathom` has no verb to send or receive notifications; PowerShell and C# do |
+| DTLS 1.3 (RFC 9147) | `Fathom.Snmp.Dtls` currently supports DTLS 1.2 (RFC 6347) |
+| SSH Transport Model (RFC 5592) | `SNMP-SSH-TM-MIB` and SNMP over SSH subsystem `snmp` (ports 5161/5162) are not implemented |
 | FIPS | no FIPS 140 claim; `HmacSha224` is computed in managed code |
 
 ## Limits by design
@@ -33,8 +34,8 @@ design to it. What it does do against each RFC is [RFC conformance](rfc-conforma
 | --- | --- |
 | Tens of thousands of target *rows* bind slowly | the framework's configuration providers are quadratic in rows; name the estate as a discovered service ([Scale an environment](../how-to/scale-an-environment.md)) |
 | A reader slower than the polls loses its oldest samples | polls never wait for a reader; size the buffer or speed the reader up ([Scale, buffer and back-pressure](../how-to/scale-and-buffering.md)) |
-| A request is at most one unfragmented datagram (1,472 bytes) | larger reads are split into several PDUs for you |
-| An unauthenticated reply is capped at one MTU | so a served agent cannot be used to amplify a spoofed request |
+| GET batching uses a 1,472-byte target | large reads can span multiple PDUs. A single binding can exceed that target. SET stays in one PDU per device. |
+| Community and unauthenticated USM replies are capped at 1,472 bytes | this limits reply size. A response can still be larger than the request. |
 | A device answering from another address than it was asked on is ignored | replies are matched by request ID and source address (event 1302); target the address it answers from |
 | A listener on the unspecified address does not serve a loopback alias that is not an interface address | its sockets are one per interface address |
 | AgentX has no authentication | that is the protocol (RFC 2741); keep it on a Unix socket or loopback |

@@ -75,6 +75,7 @@ public sealed class ConfigBuildingTests : IAsyncLifetime
     public async Task Adding_a_plaintext_community_restricts_a_readable_config_to_its_owner()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes are the boundary this test exercises");
+        if (OperatingSystem.IsWindows()) return;
         await StartAsync();
         System.IO.File.SetUnixFileMode(File, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
 
@@ -90,6 +91,7 @@ public sealed class ConfigBuildingTests : IAsyncLifetime
     public async Task Adding_a_secret_reference_preserves_a_shared_mode_and_the_reference()
     {
         Assert.SkipWhen(OperatingSystem.IsWindows(), "Unix modes are the boundary this test exercises");
+        if (OperatingSystem.IsWindows()) return;
         string secrets = Directory.CreateDirectory(Path.Combine(_folder, "secrets")).FullName;
         await System.IO.File.WriteAllTextAsync(Path.Combine(secrets, "campus"), "s3cret", TestContext.Current.CancellationToken);
         await System.IO.File.WriteAllTextAsync(File, $$"""

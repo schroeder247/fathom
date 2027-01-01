@@ -80,6 +80,8 @@ public class TableTests
         SnmpRow more = Assert.Single(SnmpTable.Shape(mib, "acmeMoreTable", [Cell(mib, "acmeMoreRate", 0, 26, 43, 1, 2, 3, 104, 105)]));
         SnmpRow cut = Assert.Single(SnmpTable.Shape(mib, "acmeClientTable", [Cell(mib, "acmeClientSignal", 0, 26, 43, 1, 2, 3)]));
 
+        Assert.Equal(6, mib["acmeClientMac"].FixedLength);
+        Assert.Equal(2, mib["acmeClientTag"].FixedLength);
         Assert.Equal(["acmeClientMac", "acmeClientTag", "acmeClientSignal"], client.Keys);
         Assert.Equal("00:1A:2B:01:02:03", mib.Format(client["acmeClientMac"], mib.Find("acmeClientMac")));
         Assert.Equal("hi"u8, client["acmeClientTag"].AsBytes());
@@ -277,6 +279,23 @@ public class TableTests
         IReadOnlyList<IfRow> interfaces = await new Agent().GetTableAsync<IfRow>(Mib);
 
         Assert.Equal(["eth1"], interfaces.Where(i => !i.Up).Select(i => i.Description));
+    }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public async Task Cancellation_stops_a_walk_of_multiple_roots_between_itemsAsync()
+    {
+        Oid name = Oid.Parse("1.3.6.1.2.1.1.5.0");
+        Oid location = Oid.Parse("1.3.6.1.2.1.1.6.0");
+        await using SnmpTwin twin = SnmpTwin.From(SnmpVariableSet.From(
+            [new Varbind(name, SnmpValue.OctetString("old")), new Varbind(location, SnmpValue.OctetString("west"))], SnmpMib.Default));
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        MibNode[] roots = [SnmpMib.Default["sysName"], SnmpMib.Default["sysLocation"]];
+        await using IAsyncEnumerator<SnmpVariableSample> reading = twin.WalkAsync(roots, stop.Token).GetAsyncEnumerator(stop.Token);
+        Assert.True(await reading.MoveNextAsync());
+        Assert.Equal(name, reading.Current.Object.Oid);
+        await stop.CancelAsync();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () => await reading.MoveNextAsync());
     }
 }
 

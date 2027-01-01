@@ -392,6 +392,8 @@ public static class MibValues
             {
                 case SmiType.IpAddress:
                     {
+                        // RFC 1212 §4.1.6: a NetworkAddress INDEX includes the internet(1) choice.
+                        if (i < fixedLengths.Length && fixedLengths[i] == 5 && (at == arcs.Length || arcs[at++] != 1)) return values;
                         if (arcs.Length - at < 4 || !Octets(arcs.Slice(at, 4), out byte[]? address)) return values;
                         values[i] = SnmpValue.IpAddress(address);
                         at += 4;
@@ -419,13 +421,24 @@ public static class MibValues
                         break;
                     }
 
-                default:
-                    // Integer32, enumerations, Unsigned32, TimeTicks and the rest: one arc, one value.
-                    values[i] = SnmpValue.Integer((long)arcs[at++]);
+                case SmiType.Integer when arcs[at] <= int.MaxValue:
+                    values[i] = SnmpValue.Integer(arcs[at++]);
                     break;
+                case SmiType.Counter32:
+                    values[i] = SnmpValue.Counter32(arcs[at++]);
+                    break;
+                case SmiType.Gauge32:
+                    values[i] = SnmpValue.Gauge32(arcs[at++]);
+                    break;
+                case SmiType.TimeTicks:
+                    values[i] = SnmpValue.TimeTicks(arcs[at++]);
+                    break;
+                default:
+                    return values;
             }
         }
 
+        if (at != arcs.Length) Array.Clear(values);
         return values;
 
         // Each arc an octet, as §7.7 writes one; an arc above 255 is not one.
@@ -445,7 +458,7 @@ public static class MibValues
     /// </summary>
     /// <param name="values">The INDEX values, in the clause's order, as their wire values.</param>
     /// <param name="implied">Whether the clause marked its last entry <c>IMPLIED</c>.</param>
-    /// <param name="fixedLengths">Per entry, a fixed-size <c>OCTET STRING</c>'s octet count; zero for a variable one.</param>
+    /// <param name="fixedLengths">Per entry, a fixed-size octet count, five for NetworkAddress, or zero for a variable length.</param>
     /// <exception cref="ArgumentException">A value is absent, or does not fit where §7.7 puts it.</exception>
     public static Oid JoinIndex(ReadOnlySpan<SnmpValue?> values, bool implied = false, ReadOnlySpan<int> fixedLengths = default)
     {
@@ -458,12 +471,15 @@ public static class MibValues
             switch (value.Type)
             {
                 case SmiType.IpAddress:
+                    if (fixedLength == 5) arcs.Add(1); // SMIv1 NetworkAddress, internet(1)
+                    if (value.AsBytes().Length != 4) throw new ArgumentException("IpAddress index requires four octets", nameof(values));
                     foreach (byte octet in value.AsBytes()) arcs.Add(octet);
                     break;
 
                 case SmiType.OctetString or SmiType.Opaque:
                     {
                         ReadOnlySpan<byte> octets = value.AsBytes();
+                        if (implied && last && octets.IsEmpty) throw new ArgumentException("an IMPLIED index cannot be empty", nameof(values));
                         if (fixedLength > 0 && octets.Length != fixedLength)
                             throw new ArgumentException($"INDEX entry {i} is a fixed {fixedLength}-octet string; {octets.Length} octet(s) were given", nameof(values));
                         if (fixedLength == 0 && !(last && implied)) arcs.Add((uint)octets.Length);
@@ -482,15 +498,17 @@ public static class MibValues
                 case SmiType.Integer:
                     {
                         long number = value.AsInt64();
-                        if (number is < 0 or > uint.MaxValue)
+                        if (number is < 0 or > int.MaxValue)
                             throw new ArgumentException($"INDEX entry {i} is {number}; an index integer is one non-negative arc", nameof(values));
                         arcs.Add((uint)number);
                         break;
                     }
 
-                default:
-                    arcs.Add((uint)value.AsUInt64());                                         // Unsigned32, Gauge32, TimeTicks: one arc
+                case SmiType.Gauge32 or SmiType.TimeTicks or SmiType.Counter32 when value.AsUInt64() <= uint.MaxValue:
+                    arcs.Add((uint)value.AsUInt64());
                     break;
+                default:
+                    throw new ArgumentException($"invalid INDEX entry {i} of type {value.Type}", nameof(values));
             }
         }
 
@@ -529,6 +547,8 @@ public static class MibValues
     public static SnmpValue? Write(object? value, SmiType? syntax) => value switch
     {
         null => null,
+        SnmpValue raw when raw.Type == syntax || !syntax.HasValue => raw,
+        SnmpValue => throw new ArgumentException($"The key requires {syntax}", nameof(value)),
         bool truth => SnmpValue.Integer(truth ? 1 : 2),                                   // TruthValue (RFC 2579 §2)
         Enum named when syntax is not SmiType.OctetString => SnmpValue.Integer(Convert.ToInt64(named, System.Globalization.CultureInfo.InvariantCulture)),
         PhysicalAddress mac => SnmpValue.OctetString(mac.GetAddressBytes()),
@@ -549,14 +569,5 @@ public static class MibValues
 
     /// <summary>A <see cref="DateTimeOffset"/> as the eleven octets of an SNMPv2-TC <c>DateAndTime</c>.</summary>
     /// <param name="when">The moment.</param>
-    public static byte[] EncodeDateAndTime(DateTimeOffset when)
-    {
-        TimeSpan offset = when.Offset;
-        return
-        [
-            (byte)(when.Year >> 8), (byte)(when.Year & 0xFF),
-            (byte)when.Month, (byte)when.Day, (byte)when.Hour, (byte)when.Minute, (byte)when.Second, (byte)(when.Millisecond / 100),
-            (byte)(offset < TimeSpan.Zero ? '-' : '+'), (byte)Math.Abs(offset.Hours), (byte)Math.Abs(offset.Minutes),
-        ];
-    }
+    public static byte[] EncodeDateAndTime(DateTimeOffset when) => Fathom.Snmp.DateAndTime.Format(when);
 }

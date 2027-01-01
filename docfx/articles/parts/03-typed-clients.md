@@ -6,8 +6,9 @@ and is not disposable, so make as many as you like, and dispose the channel when
 
 ## Prerequisites
 
-The `named` channel from [step 2](02-engine-and-channel.md#read-by-name) (any channel works). The code needs
-`using Fathom;` and `using Fathom.Mibs;`: the standard modules ship compiled in `Fathom.Snmp.Core`.
+The `channel` from [step 2](02-engine-and-channel.md#read-by-name) (any channel works; `WithMib` is not required for
+compiled methods, though it names the untyped walk below). The code needs `using Fathom;` and `using Fathom.Mibs;`: the
+standard modules ship compiled in `Fathom.Snmp.Core`.
 
 ## A module as methods
 

@@ -137,12 +137,11 @@ anything but the next tick.
 
 ## Too big is not unreachable
 
-A read too large for one message is the request's fault, not the target's, and none of the words above
-touch it. The client packs a GET into PDUs that fit — RFC 3417's 1472 bytes, or the engine's `msgMaxSize`
-at v3 when that is smaller — and answers an agent's `tooBig` by asking again for half as much, remembering
-the size for the rest of the read. What cannot be made smaller (one binding, or a SET, which is one
-transaction) and will not fit a datagram is `SnmpMessageSizeException`: never retransmitted, never counted by
-the breaker, because the same bytes would only be refused again.
+The channel packs GET requests using a target of 1,472 bytes, reduced for a smaller USM peer
+limit. On `tooBig` it can ask for half as many bindings and keep the smaller batch size for
+the rest of the read. A single binding or an atomic SET cannot be split. If the local datagram
+limit prevents sending it, the caller gets `SnmpMessageSizeException`. Retrying the same bytes
+cannot help. See [SNMP on the wire](../concepts/wire-and-protocol.md#4-choose-an-exchange).
 
 ## Next steps
 

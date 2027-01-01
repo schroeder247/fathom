@@ -1,8 +1,10 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
+#region readme-usings
 using Fathom;
 using Fathom.Mibs;
 using Microsoft.Extensions.Configuration;
+#endregion
 
 namespace Snippets;
 
@@ -12,7 +14,7 @@ internal static class Readme
     public static async Task FromTheFileAsync()
     {
         #region readme-from-the-file
-        IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("samples/Lab/lab.yaml")).Build();
+        IConfiguration file = new ConfigurationBuilder().AddYamlFile(Path.GetFullPath("../fathom/samples/Lab/lab.yaml")).Build();
         await using FathomHost fathom = FathomHost.From(file);
 
         IFathomTargetNode core1 = fathom.Environments.Targets["core-1"];

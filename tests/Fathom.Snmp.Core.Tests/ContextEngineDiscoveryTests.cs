@@ -52,9 +52,9 @@ public sealed class ContextEngineDiscoveryTests
         Assert.True(bindings[5].Value.IsException);   // past the group: the agent's own answer
     }
 
-    /// <summary>Only a GET is answered: a walk is the agent's, and an object the agent serves keeps its own value.</summary>
+    /// <summary>Walks include the engine group. Explicit agent data has priority.</summary>
     [Fact]
-    public async Task Only_a_get_the_agent_cannot_answer_is_filled()
+    public async Task The_engine_group_is_walkable_and_respects_explicit_values()
     {
         var identity = new SnmpEngineIdentity(EngineId, 1, TimeProvider.System);
         var mine = new SnmpAgent(SnmpVariableSet.From([new Varbind(SnmpEngineGroup.EngineBoots, SnmpValue.Integer(99))], SnmpMib.Default));
@@ -63,7 +63,7 @@ public sealed class ContextEngineDiscoveryTests
         SnmpMessage? next = await Data().WithEngine(identity).HandleAsync(Get(PduType.GetNextRequest, Oid.Parse("1.3.6.1.6.3.10.2.1")), Context(), TestContext.Current.CancellationToken);
 
         Assert.Equal(99, (int)Assert.Single(kept!.Pdu.Varbinds).Value);
-        Assert.NotEqual(SnmpEngineGroup.EngineId, Assert.Single(next!.Pdu.Varbinds).Oid);
+        Assert.Equal(SnmpEngineGroup.EngineId, Assert.Single(next!.Pdu.Varbinds).Oid);
         Assert.Throws<ArgumentOutOfRangeException>(() => Data().WithEngine(identity, maxMessageSize: 100));
     }
 
@@ -81,13 +81,15 @@ public sealed class ContextEngineDiscoveryTests
     }
 
     /// <summary>Over USM the engine answers the group itself, under VACM too: the ID it discovers is the one its messages carry.</summary>
-    [Fact]
-    public async Task A_v3_manager_discovers_the_context_engine()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Engine_discovery_obeys_the_read_view(bool granted)
     {
         UsmUser ops = UsmUsers.Define("ops", u => u.WithAuth(AuthProtocol.HmacSha256, "auth-pass-1234").WithPriv(PrivProtocol.Aes128, "priv-pass-1234"));
         ISnmpAgent gated = Data().WithVacm(new Vacm()
             .AddPrincipal(3, "ops", "ops")
-            .AddView("system", "1.3.6.1.2.1.1")
+            .AddView("system", granted ? "1.3.6.1.6.3.10.2.1" : "1.3.6.1.2.1.1")
             .Grant("ops", readView: "system", securityLevel: SnmpSecurityLevel.AuthPriv));
         await using var channel = new V3SnmpChannel(
             new Engine(new UsmEngine(EngineId, [ops]), gated), RandomRequestIds.Shared, new CounterSaltSource(), new UsmEngineCache(),
@@ -95,7 +97,8 @@ public sealed class ContextEngineDiscoveryTests
 
         byte[]? discovered = await channel.ContextEngineIdAsync(TestContext.Current.CancellationToken);
 
-        Assert.Equal(EngineId, discovered);
+        if (granted) Assert.Equal(EngineId, discovered);
+        else Assert.Null(discovered);
     }
 
     /// <summary>
@@ -225,5 +228,26 @@ public sealed class ContextEngineDiscoveryTests
         Assert.Equal("a switch", again.Get<string>(SysDescr.ToString()));
         Assert.Equal(TsmCodec.LocalEngineId.ToArray(), codec.ContextEngineId.ToArray());
         Assert.Equal(3, agent.Heard.Count);                                                        // one probe, two reads
+    }
+
+    [Fact]
+    public async Task A_hidden_engine_instance_is_absent_from_get_and_next()
+    {
+        var identity = new SnmpEngineIdentity(EngineId, 1);
+        ISnmpAgent agent = Data().WithEngine(identity);
+        SnmpRequestContext hidden = Context() with { ReadView = oid => oid != SnmpEngineGroup.EngineId };
+        SnmpMessage? get = await agent.HandleAsync(Get(PduType.GetRequest, SnmpEngineGroup.EngineId), hidden, TestContext.Current.CancellationToken);
+        SnmpMessage? next = await agent.HandleAsync(Get(PduType.GetNextRequest, Oid.Parse("1.3.6.1.6.3.10.2.1")), hidden, TestContext.Current.CancellationToken);
+        Assert.Equal(SmiType.NoSuchObject, Assert.Single(get!.Pdu.Varbinds).Value.Type);
+        Assert.Equal(SnmpEngineGroup.EngineBoots, Assert.Single(next!.Pdu.Varbinds).Oid);
+    }
+
+    [Fact]
+    public void A_remote_clock_near_the_limit_does_not_wrap()
+    {
+        var clock = new FakeTimeProvider();
+        var entry = new EngineEntry(EngineId, 7, int.MaxValue - 10, clock.GetTimestamp(), default, default);
+        clock.Advance(TimeSpan.FromSeconds(20));
+        Assert.Equal(int.MaxValue, entry.CurrentTime(clock));
     }
 }

@@ -76,7 +76,7 @@ public sealed class TcpSnmpListener : ISnmpListener
         ArgumentNullException.ThrowIfNull(bind);
         ILogger log = logger ?? NullLogger.Instance;
         var telemetry = new SnmpServerTelemetry(metrics, "tcp", timeProvider);
-        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, telemetry, timeProvider);
+        var answerer = new SnmpRequestAnswerer(agent, codec ?? new BerSnmpCodec(), usm, log, telemetry, timeProvider, Math.Max(484, limits?.MaxMessageSize ?? SnmpStreamFraming.MaxMessage));
         _connections = new SnmpStreamListener(
             bind,
             "TCP",

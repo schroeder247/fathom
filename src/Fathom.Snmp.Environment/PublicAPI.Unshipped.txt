@@ -369,6 +369,7 @@ Fathom.IFathomScope.Where(System.Func<Fathom.Snmp.SnmpTarget!, bool>! predicate)
 Fathom.IFathomTargetNode
 Fathom.IFathomTargetNode.Enforced.get -> Fathom.FathomPollOverrides?
 Fathom.IFathomTargetNode.InForce.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomInForce!>!
+Fathom.IFathomTargetNode.Path.get -> string?
 Fathom.IFathomTargetNode.Pulls.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomPull!>!
 Fathom.IFathomTargetNode.Resilience.get -> Fathom.FathomTargetResilience!
 Fathom.IFathomTargetNode.Target.get -> Fathom.Snmp.SnmpTarget!
@@ -612,6 +613,7 @@ static Fathom.FathomWatches.Watch<TRow, T>(this Fathom.ISnmpQueryable! source, F
 static Fathom.FathomWatches.Watch<TRow>(this Fathom.ISnmpQueryable! source, Fathom.MibTable<TRow>! table, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpRowSample<TRow>!>!
 static Fathom.FathomWatches.Watch<TRow>(this Fathom.ISnmpQueryable! source, Fathom.MibTable<TRow>! table, System.TimeSpan every, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Collections.Generic.IAsyncEnumerable<Fathom.SnmpRowSample<TRow>!>!
 static Fathom.FathomWebhookSink.Kind.get -> string!
+static Fathom.MibClients.Create(this Fathom.ISnmpChannelFactory! factory, Fathom.IFathomTargetNode! node, Fathom.Snmp.SnmpTarget? target = null) -> Fathom.ISnmpChannel!
 static Fathom.MibClients.GetClient<TClient>(this Fathom.IFathomTargetNode! node) -> TClient!
 static Fathom.MibClients.GetClients<TClient>(this Fathom.IFathomScope! scope) -> System.Collections.Generic.IReadOnlyDictionary<string!, TClient!>!
 static Fathom.MibClients.Implements<T>(this Fathom.IFathomTargetNode! node) -> bool

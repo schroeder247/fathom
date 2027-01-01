@@ -15,7 +15,20 @@ namespace Fathom;
 /// </summary>
 public sealed record SnmpRequestContext
 {
-    /// <summary>The security model: 1 = v1 community, 2 = v2c community, 3 = USM.</summary>
+    /// <summary>
+    /// When present, validate a SET without publishing changes. On success pass exactly one prepared transaction
+    /// to this callback before returning the response. The coordinator owns the transaction from that point.
+    /// Ordinary requests leave this unset. Decorators must preserve it when forwarding the context.
+    /// </summary>
+    public Action<ISnmpSetTransaction>? PrepareSet { get; init; }
+
+    /// <summary>The scoped PDU's context engine ID, empty for a community request.</summary>
+    public ReadOnlyMemory<byte> ContextEngineId { get; init; }
+
+    internal SnmpEngineIdentity? LocalEngine { get; init; }
+    internal int EngineMaxSize { get; init; } = SnmpEngineGroup.UdpMaxMessageSize;
+
+    /// <summary>The security model: 1 = v1 community, 2 = v2c community, 3 = USM, 4 = TSM.</summary>
     public required int SecurityModel { get; init; }
     /// <summary>The principal: the community string (v1/v2c) or the USM user name (v3).</summary>
     public required string SecurityName { get; init; }
@@ -143,3 +156,27 @@ public interface ISnmpListener : IDisposable, IAsyncDisposable
     SnmpTarget Target => new() { EndPoint = EndPoint };
 }
 
+/// <summary>
+/// An agent that can prepare SET requests for a coordinator such as an AgentX master. An ordinary
+/// <see cref="ISnmpAgent"/> may publish a write immediately, so the coordinator checks this capability first.
+/// </summary>
+public interface ISnmpStagingAgent : ISnmpAgent
+{
+    /// <summary>Whether this agent and the complete chain it delegates to honor <see cref="SnmpRequestContext.PrepareSet"/>.</summary>
+    bool CanStage { get; }
+}
+
+/// <summary>
+/// One prepared SET. Dispose releases resources and discards any uncommitted changes. After a successful
+/// commit, only an explicit undo reverses it. Each transaction belongs to a single coordinator.
+/// </summary>
+public interface ISnmpSetTransaction : IAsyncDisposable
+{
+    /// <summary>Publish the prepared changes together. Return false on a conflict or other commit failure.</summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    ValueTask<bool> CommitAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Undo the commit, or succeed if nothing was published. Return false if restoration failed.</summary>
+    /// <param name="cancellationToken">Cancels the operation.</param>
+    ValueTask<bool> UndoAsync(CancellationToken cancellationToken = default);
+}

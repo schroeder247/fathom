@@ -7,12 +7,12 @@ What Fathom runs on, how it is versioned, what a release may break and where fix
 
 | | Supported |
 | --- | --- |
-| .NET | .NET 10 (the LTS) and .NET 11; every library targets both, and the tests run on both |
+| .NET | .NET 10 (the LTS) and .NET 11; the SDK libraries target both, and the CLI and PowerShell module target .NET 10 |
 | .NET Framework, .NET Standard | no |
-| Operating systems | Windows, macOS and Linux, x64 and arm64; every change is built and tested on all three |
+| Operating systems | Windows, macOS and Linux, x64 and arm64; CI runs on Linux by default, with Windows and macOS runs available on demand |
 | PowerShell | 7.6 or later; not Windows PowerShell 5.1 |
-| The `fathom` command line | self-contained: it needs no .NET on the machine |
-| Native AOT and trimming | `Asn`, `Wire`, `Core`, `Hosting`, `Environment`, `Configuration`, `AgentX`, `Dtls` and `Compute` are AOT-compatible, and a natively compiled program is built on every change. `Store`, `Analysis`, `Templates`, `AspNetCore`, `Mib.Runtime` and the PowerShell module are not |
+| The `fathom` command line | the self-contained bundle includes its runtime. The .NET tool uses the installed runtime |
+| Native AOT and trimming | `Asn`, `Wire`, `Core`, `Hosting`, `Environment`, `Configuration`, `AgentX`, `Dtls`, `Compute` and `Secrets.System` are AOT-compatible, and a natively compiled program is built on every change. `Store`, `Analysis`, `Templates`, `AspNetCore`, `Mib.Runtime`, `Secrets.Aws`, `Secrets.AzureKeyVault`, `Secrets.HashiCorpVault` and the PowerShell module are not |
 
 ## SNMP
 
@@ -21,9 +21,9 @@ What Fathom runs on, how it is versioned, what a release may break and where fix
 | Versions | SNMPv1, SNMPv2c and SNMPv3, as a manager and as an agent |
 | SNMPv3 security | USM (RFC 3414, with the SHA-2 and AES additions), and the transport security model over TLS and DTLS |
 | Transports | UDP, TCP, TLS; DTLS with the separate `Fathom.Snmp.Dtls` package |
-| Tested against | net-snmp 5.9.4, in the integration suite |
+| Tested against | net-snmp 5.9.x (Debian bookworm's `snmpd` in the lab integration suite) |
 
-The clause-by-clause statement, with the test that proves each, is [RFC conformance](rfc-conformance.md).
+See [RFC conformance](rfc-conformance.md) for implementation details, test evidence and limits.
 
 ## Versions and what may break
 

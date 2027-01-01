@@ -9,12 +9,9 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
          Scenario_expected sentences (CA1707). Everything else the analyzers say about a test is still an
          error — a test is code. -->
     <NoWarn>$(NoWarn);CS1591;CA1707</NoWarn>
-    <!-- The xunit analyzers that catch a test which CANNOT FAIL are errors here, not hidden suggestions.
-         xUnit2001 ships Hidden by default and is the only thing standing between a suite and
-         `Assert.Equals(a, b)`, which xunit's own rule page says "does not assert that two objects are equal";
-         xUnit2020 catches asserting a constant. A mutation audit of this suite found ten production changes
-         that no test noticed, so an assertion that cannot fail is treated as what it is: a broken test.
-         https://xunit.net/xunit.analyzers/rules/xUnit2001 -->
+    <!-- Catch Assert.Equals (xUnit2001), always-failing boolean assertions in place of Assert.Fail
+         (xUnit2020), null theory arguments for non-nullable parameters (xUnit1012) and ignored theory
+         arguments (xUnit1026). A trivially passing assertion still needs review. -->
     <WarningsAsErrors>$(WarningsAsErrors);xUnit2001;xUnit2020;xUnit1012;xUnit1026</WarningsAsErrors>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -28,8 +25,8 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
     <RollForward>Major</RollForward>
     <!-- Microsoft.Testing.Platform (general XII.4): the test project is an executable, and an empty run is a
          failure rather than a green tick. `dotnet test` runs it in MTP mode through global.json. Each project
-         pins the minimum-expected-tests option to its own case count in its csproj, so a deleted test is a deliberate
-         edit, never a silent shrink. -->
+         pins a minimum number of executed cases in its csproj. Skipped tests do not count, so account for
+         platform-specific exclusions and keep opt-in cases in their own runs. -->
     <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --zero-tests-policy strict</TestingPlatformCommandLineArguments>
     <!-- A hang names itself: a project still running after 20 minutes (the slowest takes two) is dumped, with the

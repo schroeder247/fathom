@@ -16,9 +16,12 @@ internal sealed class DtlsSocketTransport(Socket socket) : DatagramTransport
     /// <summary>The largest UDP payload: a DTLS record is never more, and BouncyCastle subtracts its own overhead.</summary>
     public const int Limit = 65507;
 
+    // Leave space for IPv6 and UDP headers within the minimum IPv6 link MTU.
+    internal const int SendLimit = 1232;
+
     public int GetReceiveLimit() => Limit;
 
-    public int GetSendLimit() => Limit;
+    public int GetSendLimit() => SendLimit;
 
     public int Receive(byte[] buf, int off, int len, int waitMillis) => Receive(buf.AsSpan(off, len), waitMillis);
 
@@ -74,7 +77,7 @@ internal sealed class DtlsPeerTransport(Socket socket, IPEndPoint peer) : Datagr
 
     public int GetReceiveLimit() => DtlsSocketTransport.Limit;
 
-    public int GetSendLimit() => DtlsSocketTransport.Limit;
+    public int GetSendLimit() => DtlsSocketTransport.SendLimit;
 
     public int Receive(byte[] buf, int off, int len, int waitMillis) => Receive(buf.AsSpan(off, len), waitMillis);
 
@@ -108,7 +111,7 @@ internal sealed class DtlsPeerTransport(Socket socket, IPEndPoint peer) : Datagr
 /// <summary>Sends a stateless HelloVerifyRequest to a peer that has not yet proved its address (RFC 6347 §4.2.1).</summary>
 internal sealed class DtlsCookieSender(Socket socket, IPEndPoint peer) : DatagramSender
 {
-    public int GetSendLimit() => DtlsSocketTransport.Limit;
+    public int GetSendLimit() => DtlsSocketTransport.SendLimit;
 
     public void Send(byte[] buf, int off, int len) => Send(buf.AsSpan(off, len));
 

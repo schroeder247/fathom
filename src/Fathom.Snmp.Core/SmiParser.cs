@@ -42,6 +42,8 @@ public static partial class SmiParser
     private static partial Regex ImportsClause();
     [GeneratedRegex(@"\bFROM\s+(?<module>[A-Za-z][\w-]*)")]
     private static partial Regex ImportFrom();
+    [GeneratedRegex(@"\bDEFVAL\s*\{(?<value>(?:[^{}]|\{[^{}]*\})*)\}")]
+    private static partial Regex DefaultClause();
     // Not a macro's own definition (SNMPv2-SMI's `OBJECT-IDENTITY MACRO ::= BEGIN … END`): the END closing the
     // macro before it, followed by the macro's name, read as an object named END that swallowed zeroDotZero (M9).
     [GeneratedRegex(@"(?<name>[A-Za-z][\w-]*)\s+(?<macro>OBJECT-TYPE|MODULE-IDENTITY|OBJECT-IDENTITY|OBJECT-GROUP|NOTIFICATION-TYPE|NOTIFICATION-GROUP|MODULE-COMPLIANCE|AGENT-CAPABILITIES)\b(?!\s+MACRO\b)(?<body>(?:[^:]|:(?!:=))*?)::=\s*\{(?<oid>(?:[^}:]|:(?!:=))*)\}", RegexOptions.Singleline)]
@@ -209,10 +211,17 @@ public static partial class SmiParser
     private static SmiParsedModule ParseBody(string moduleName, string body, string raw, int start, int[] breaks, ICollection<SmiDiagnostic>? diagnostics)
     {
         var imports = new List<string>();
-        Match importsClause = ImportsClause().Match(body);
-        if (importsClause.Success)
-            foreach (Match from in ImportFrom().Matches(importsClause.Groups["body"].Value))
-                if (!imports.Contains(from.Groups["module"].Value, StringComparer.Ordinal)) imports.Add(from.Groups["module"].Value);
+        var bindings = new Dictionary<string, string>(StringComparer.Ordinal);
+        string importedText = ImportsClause().Match(body).Groups["body"].Value;
+        int previous = 0;
+        foreach (Match from in ImportFrom().Matches(importedText))
+        {
+            string module = from.Groups["module"].Value;
+            if (!imports.Contains(module, StringComparer.Ordinal)) imports.Add(module);
+            foreach (string symbol in importedText[previous..from.Index].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                bindings.TryAdd(symbol, module);
+            previous = from.Index + from.Length;
+        }
 
         // Both copies blank the clause to the SAME width, so `raw` stays index-aligned with `clean`: the quoted
         // clauses (UNITS, DISPLAY-HINT) are read from `raw` at the offsets found in `clean`. Replacing it with a
@@ -272,6 +281,7 @@ public static partial class SmiParser
             string macroBody = m.Groups["body"].Value;
             (MibNodeKind kind, string? syntax, string? typeName) = Classify(macro, macroBody, sequences);
             SmiAccess access = ParseAccess(macroBody);
+            Group? initial = macro == "OBJECT-TYPE" ? DefaultClause().Match(macroBody).Groups["value"] : null;
             Match units = UnitsClause().Match(raw, m.Index, m.Length);
             Match description = DescriptionClause().Match(raw, m.Index, m.Length);
             // A row's INDEX and AUGMENTS (RFC 2578 §7.7, §7.8): what a table's typed key is built from. Kept in the
@@ -301,7 +311,10 @@ public static partial class SmiParser
                 // The text an operator reads, as one paragraph: a module lays it out over indented lines, and
                 // that layout is the file's, not the meaning's.
                 description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null,
-                members, mandatory, conditional, refinements));
+                members, mandatory, conditional, refinements)
+            {
+                DefaultValue = initial is { Success: true } ? raw.Substring(m.Groups["body"].Index + initial.Index, initial.Length).Trim() : null,
+            });
         }
 
         foreach (Match m in PlainOid().Matches(clean))
@@ -333,11 +346,12 @@ public static partial class SmiParser
                 continue;
             }
 
-            bool generic = enterprise.Groups["enterprise"].Value == "snmp";
+            bool generic = enterprise.Groups["enterprise"].Value == "snmp" && specific <= 5;
             Match description = DescriptionClause().Match(raw, trap.Index, trap.Length);
             defs.Add(new SmiRawDefinition(name, moduleName, generic ? "snmpTraps" : enterprise.Groups["enterprise"].Value,
                 generic ? [specific + 1] : [0, specific], MibNodeKind.Notification, null, SmiAccess.NotAccessible, null,
-                Description: description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null));
+                Description: description.Success ? WhiteSpace().Replace(description.Groups["text"].Value, " ").Trim() : null,
+                Members: Names(MembersClause().Matches(trap.Groups["body"].Value).Select(match => match.Groups["members"].Value))));
         }
 
         // A header no pattern read (beta SEC-012): its assignment is not `::= { parent n }` -- written `::= parent n }`,
@@ -360,6 +374,13 @@ public static partial class SmiParser
             }
         }
 
+        for (int i = 0; i < defs.Count; i++)
+        {
+            SmiRawDefinition d = defs[i];
+            bindings.TryGetValue(d.Anchor, out string? parent);
+            bindings.TryGetValue(d.SyntaxTypeName ?? string.Empty, out string? type);
+            if (parent is not null || type is not null) defs[i] = d with { AnchorModule = parent, SyntaxModule = type };
+        }
         return new SmiParsedModule(moduleName, imports, defs, conventions)
         {
             Macros = [.. MacroName().Matches(clean).Select(match => match.Groups["name"].Value).Distinct(StringComparer.Ordinal)],
@@ -413,7 +434,7 @@ public static partial class SmiParser
         // A row entry's SYNTAX is the (capitalized) row type: a SEQUENCE this module declares, or one named *Entry.
         if (sequences.Contains(syntax) || EntryName().IsMatch(syntax)) return (MibNodeKind.Row, null, syntax);
         // The clause's head token is the declared type name — a TC reference (RowStatus, DisplayString)
-        // or a base type's first word — and semantic behavior (the RFC 2579 §2.6 row lifecycle) keys on it.
+        // or a base type's first word — and semantic behavior (the RFC 2579 §2 row lifecycle) keys on it.
         int head = syntax.AsSpan().IndexOfAny(" ({");
         string? typeName = syntax.Length == 0 ? null : head < 0 ? syntax : syntax[..head];
         return (MibNodeKind.Scalar, syntax, typeName); // Scalar now; promoted to Column in the resolve pass
@@ -624,7 +645,7 @@ public static partial class SmiParser
     private static partial Regex AugmentsClause();
 
     // RFC 2580 §3.1, §4.1: the objects an OBJECT-GROUP collects, the notifications a NOTIFICATION-GROUP does.
-    [GeneratedRegex(@"\b(?:OBJECTS|NOTIFICATIONS)\s*\{(?<members>[^}]*)\}")]
+    [GeneratedRegex(@"\b(?:OBJECTS|NOTIFICATIONS|VARIABLES)\s*\{(?<members>[^}]*)\}")]
     private static partial Regex MembersClause();
 
     // RFC 2580 §6.5.1: the groups an AGENT-CAPABILITIES statement says the agent implements, one clause per SUPPORTS.
@@ -708,7 +729,14 @@ public static partial class SmiParser
 /// <param name="MandatoryGroups">A MODULE-COMPLIANCE's MANDATORY-GROUPS (RFC 2580 §5.4.2), every MODULE clause's, comma-joined.</param>
 /// <param name="ConditionalGroups">A MODULE-COMPLIANCE's GROUP refinements (RFC 2580 §5.4.3): required only where their DESCRIPTION's condition holds.</param>
 /// <param name="Refinements">A MODULE-COMPLIANCE's OBJECT clauses (RFC 2580 §5.4.4) or an AGENT-CAPABILITIES statement's VARIATION clauses (§6.5.2).</param>
-public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null, IReadOnlyList<SmiRefinement>? Refinements = null);
+public sealed record SmiRawDefinition(string Name, string Module, string Anchor, IReadOnlyList<uint> SubIds, MibNodeKind Kind, string? Syntax, SmiAccess Access, string? SyntaxTypeName, string? Units = null, string? Index = null, string? Augments = null, string? Description = null, string? Members = null, string? MandatoryGroups = null, string? ConditionalGroups = null, IReadOnlyList<SmiRefinement>? Refinements = null)
+{
+    internal string? AnchorModule { get; init; }
+    internal string? SyntaxModule { get; init; }
+
+    /// <summary>The raw DEFVAL expression inside its outer braces, or null if absent.</summary>
+    public string? DefaultValue { get; init; }
+}
 
 /// <summary>
 /// <b>One object as a conformance statement refines it</b> (RFC 2580): a MODULE-COMPLIANCE's OBJECT clause (§5.4.4) or an

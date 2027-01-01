@@ -368,7 +368,7 @@ public static class SnmpTables
     }
 
     /// <summary>
-    /// Several subtrees, walked side by side and answered one after the other in the order given: the columns of a table
+    /// Several subtrees, streamed one after the other in the order given: the columns of a table
     /// (<see cref="SnmpTable.Columns"/>), where a walk of all of it would read many times what is wanted.
     /// </summary>
     /// <param name="source">What to read.</param>
@@ -379,9 +379,15 @@ public static class SnmpTables
     {
         ArgumentNullException.ThrowIfNull(source);
         ArgumentNullException.ThrowIfNull(roots);
-        foreach (List<SnmpVariableSample> walked in await Task.WhenAll(roots.Select(root => source.WalkAsync(root, cancellationToken).ToListAsync(cancellationToken).AsTask())).ConfigureAwait(false))
-            foreach (SnmpVariableSample sample in walked)
+        foreach (MibNode root in roots)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            await foreach (SnmpVariableSample sample in source.WalkAsync(root, cancellationToken).ConfigureAwait(false))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
                 yield return sample;
+            }
+        }
     }
 
     /// <summary>Walk the table <typeparamref name="TRow"/> comes from, and bind each row to it.</summary>

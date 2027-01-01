@@ -139,7 +139,7 @@ public ref struct BerWriter
         return pos;
     }
 
-    private static int WriteBase128(uint value, Span<byte> dest)
+    private static int WriteBase128(ulong value, Span<byte> dest)
     {
         Span<byte> le = stackalloc byte[5];
         int n = 0;

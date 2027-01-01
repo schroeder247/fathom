@@ -384,7 +384,7 @@ of them by one wildcard, `Fathom.Snmp.*`: pass it to OpenTelemetry's `AddSource`
   a v3 agent's engine, is a span of its own beneath the first operation that needed it. A walk's duration is the time spent
   waiting on the device, not the time your loop took between rows.
 - **A request an agent answers is a server span**, named as the client's is and a trace of its own: SNMP carries no trace
-  host, so the two sides cannot be joined. It names who asked (`client.address`, `client.port`); the metrics never do. An
+  context, so the two sides cannot be joined. It names who asked (`client.address`, `client.port`); the metrics never do. An
   error-status is an answer, so its span carries `error.type` and is not in error.
 - **What a listener does not take is counted** in `snmp.server.rejected`, and `error.type` says why: `undecodable`,
   `declined` (the agent stayed silent, as it does for a community it does not accept), `below_level`, `no_engine` (a v3

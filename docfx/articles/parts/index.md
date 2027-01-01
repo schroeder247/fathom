@@ -7,12 +7,19 @@ environment on top. Each step uses only the package its layer ships in, so you c
 
 ## The layers
 
+```mermaid
+flowchart BT
+    W["Fathom.Snmp.Wire (Step 1)"] --> C["Fathom.Snmp.Core (Steps 2–4)"]
+    C --> H["Fathom.Snmp.Hosting (Step 5)"]
+    H --> E["Fathom.Snmp.Environment (Step 6)"]
+```
+
 | Package | What it holds | You reach for it when |
 | --- | --- | --- |
 | `Fathom.Snmp.Wire` | values: `Oid`, `SnmpValue`, `Varbind`, `SnmpTarget`, `UsmUser`, the codecs | you handle SNMP data with no socket |
 | `Fathom.Snmp.Core` | the parts: `SnmpEngine`, `ISnmpChannel`, decorators, the MIB and typed module clients, agents and notifications | you talk to devices directly |
 | `Fathom.Snmp.Hosting` | `AddSnmp()`: the config graph, keyed channels and clients, hosted agents and receivers | an application injects devices by name |
-| `Fathom.Snmp.Environment` | `AddFathom()` and `FathomHost`: the tree, monitors, the plane, watches, policies, sinks | you watch an estate as one tree |
+| `Fathom.Snmp.Environment` | `AddFathom()` and `FathomHost`: the tree, monitors, the plane, watches, policies, sinks | you monitor an environment as one tree |
 
 Each layer references only the ones above it in this table, and a test holds it so. `Fathom.Snmp.Environment` brings
 the other three with it, so one package reference is enough for everything.
@@ -30,9 +37,16 @@ the other three with it, so one package reference is enough for everything.
 
 ## Setup
 
-The three devices from the first tutorial's [Setup](../tutorial/index.md#setup), served on `127.0.0.1:17161` to
-`17163`. Every step's code is compiled in `samples/Snippets/Parts`, one file per step, and its output is from a run
-against those devices.
+Step 1 runs without a network. Steps 2–6 use the three devices from the
+[first tutorial's setup](../tutorial/index.md#setup) on `127.0.0.1` ports 17161–17163.
+Run that setup in a separate console project referencing `Fathom.Snmp.Core`. Copy its using
+directives and Setup block, then append `Console.ReadLine();` to keep the listeners running.
+Press Enter when you finish the tutorial.
+
+In the client project, use a console template with implicit usings enabled. Keep the steps 1–4
+statements together, adding the indicated references and using directives as you go. Put any
+class declarations after the last statement in `Program.cs`. Start with a fresh `Program.cs`
+for each of steps 5 and 6. The examples also compile in `samples/Snippets/Parts`.
 
 ## Next
 
