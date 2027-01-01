@@ -362,7 +362,7 @@ internal sealed class CliReach : IAsyncDisposable
     }
 
     private static bool Finds(IFathomScopeWords level)
-        => (level.Discover is { Service: { Length: > 0 } service } && !service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase))
+        => (level.Discover is { Service: { Length: > 0 } service } && !FathomDiscoverOptions.IsNeighborSource(service))
             || level.Scopes.Values.Any(Finds);
 
     // With a config every record says which target it came from, as a list's do: a word may then be many targets.

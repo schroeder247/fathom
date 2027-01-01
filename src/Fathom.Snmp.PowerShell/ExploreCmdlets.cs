@@ -97,7 +97,8 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
 }
 
 /// <summary>
-/// Find devices: follow the cables -- identify every device, and make each <c>lldp://</c> seed's neighbours targets, that many
+/// Find devices: follow the cables -- identify every device, and make each <c>lldp://</c> seed's neighbours and
+/// the machines in each <c>arp://</c> seed's ARP table targets, that many
 /// hops out -- or scan a network, asking every address its name.
 /// </summary>
 [Cmdlet(VerbsCommon.Find, "SnmpDevice", DefaultParameterSetName = "Hops")]
@@ -105,7 +106,7 @@ public sealed class GetSnmpIdentityCommand : FathomCmdlet
 [OutputType(typeof(SnmpFoundDevice), ParameterSetName = ["Network"])]
 public sealed class FindSnmpDeviceCommand : FathomCmdlet
 {
-    /// <summary>How many cables out to follow: 1 to 16.</summary>
+    /// <summary>How many hops out to follow: 1 to 16.</summary>
     [Parameter(Position = 0, ParameterSetName = "Hops")]
     [ValidateRange(1, 16)]
     public int Hops { get; set; } = 1;
@@ -188,7 +189,7 @@ public sealed class FindSnmpDeviceCommand : FathomCmdlet
         int hops = Hops;
         SnmpProgress.Run(this, activity, 1, (progress, stopping) =>
         {
-            progress.Report(new ProgressRecord(1, activity, "reading LLDP neighbours, then identifying what they reach"));
+            progress.Report(new ProgressRecord(1, activity, "reading the seeds' neighbours, then identifying what they reach"));
             fathom.Environments.ExploreAsync(hops, stopping).AsTask().GetAwaiter().GetResult();
             return hops;
         });

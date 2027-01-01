@@ -22,7 +22,7 @@ Set-SnmpIdentitySchedule [-Every <TimeSpan>] [-Hops <Int32>] [-Config <FathomHos
 
 Set-SnmpIdentitySchedule writes the config's `Identify:` section in place, as the noun cmdlets write theirs, and hands the section back as the config now holds it.
 
-A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets over LLDP (`Discover: lldp://...`), the same pass explores -Hops cables out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does. The pass asks every target, so where a scope discovers from a network (`Discover: 10.0.0.0/24`) it scans that network each time.
+A config with an Identify section asks every device what it is when its config starts: one read of `sysObjectID` and `sysORTable` per target, recorded on the target as its Identity (the product, the vendor and the modules the agent says it implements). A policy's `Implements("LLDP-MIB")` selects on what that pass recorded, and the tree is composed again with it. Where a scope discovers its targets from a device (`Discover: lldp://...`, `Discover: arp://...`), the same pass explores -Hops hops out instead. With -Every the pass runs again on that period, so a device whose firmware changed is seen; without it, once. A read never sends these requests itself: only this section does. The pass asks every target, so where a scope discovers from a network (`Discover: 10.0.0.0/24`) it scans that network each time, and where one discovers from an ARP table it asks every machine in it.
 
 Only what is given changes: a -Hops given without -Every keeps the period the config had, and `-Every $null` takes the period out.
 
@@ -134,7 +134,7 @@ Accept wildcard characters: False
 ```
 
 ### -Hops
-How many cables out an exploration follows from each `lldp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start). When not given, what the config says is kept; with nothing there, 1.
+How many hops out an exploration follows from each `lldp://` or `arp://` seed a scope discovers from. 1 to 16, refused at binding otherwise (as the config refuses `Identify:Hops` outside that range at start). When not given, what the config says is kept; with nothing there, 1.
 
 ```yaml
 Type: Int32

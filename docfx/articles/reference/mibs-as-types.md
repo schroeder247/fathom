@@ -374,4 +374,4 @@ and [Get-SnmpModule](../../powershell/Get-SnmpModule.md).
 ## Next
 
 - [Where a fact is said](../concepts/where-a-fact-is-said.md) — a device's identity and its neighbours as facts the tree selects on.
-- [The config file](config-file.md#discover) — `Discover: lldp://seed`.
+- [The config file](config-file.md#discover) — `Discover: lldp://seed` and `arp://seed`.

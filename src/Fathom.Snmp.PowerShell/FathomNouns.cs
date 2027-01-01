@@ -578,14 +578,14 @@ public abstract class FathomScopeCmdlet : FathomLevelCmdlet
     [ArgumentCompleter(typeof(FathomNameCompleter))]
     public string Path { get; set; } = string.Empty;
 
-    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c> (a network, which is scanned), <c>lldp://core-1</c>, a hostname.</summary>
+    /// <summary>A service to discover targets from: <c>10.40.0.0/22</c> (a network, which is scanned), <c>lldp://core-1</c>, <c>arp://core-1</c>, a hostname.</summary>
     [Parameter]
     public string? Discover { get; set; }
 
     /// <summary>
     /// The networks a <c>-Discover</c> source may discover into, in CIDR notation — <c>10.0.0.0/8</c>, or
     /// <c>0.0.0.0/0</c> and <c>::/0</c> together for every address there is — membership is per family. A neighbour source
-    /// (<c>lldp://</c>) must name at least one: it is the one source with no extent of its own.
+    /// (<c>lldp://</c>, <c>arp://</c>) must name at least one: it is the one source with no extent of its own.
     /// </summary>
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1819:Properties should not return arrays", Justification = "a cmdlet parameter: the shell binds an array to it")]
     [Parameter]

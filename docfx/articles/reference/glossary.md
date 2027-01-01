@@ -45,7 +45,7 @@ lookup.
 | **policy** | `Policies:` | a rule that selects targets by name, tag, network or what they implement, wherever the tree put them, and says what must hold |
 | **resilience** | `Resilience:` | a named Polly pipeline (`Retry`, `Timeout`, `CircuitBreaker`, `RateLimiter`) applied to exchanges |
 | **secret store** | `Secrets:` | an external store (Azure Key Vault, HashiCorp Vault, AWS Secrets Manager, OS store) referenced by `secret://name/path` |
-| **discovery** | `Discover:` | where a scope's targets come from when it does not list them: a service, a host name, a network sweep |
+| **discovery** | `Discover:` | where a scope's targets come from when it does not list them: a service, a host name, a network sweep, a device's LLDP neighbours or ARP table |
 | **sweep**, network scan | `SnmpSweep`, `Discover:` | asking every address of a network, the empty ones too; [what does it](network-requirements.md#what-scans-a-network) |
 
 ## The wire

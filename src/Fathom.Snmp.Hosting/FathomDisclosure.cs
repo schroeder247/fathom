@@ -39,7 +39,7 @@ internal sealed record FathomDisclosure(string Where, ProtectedSecret Community)
         // One stand-in per source, told apart by its port, so two sources of one environment are never taken for one device.
         int sources = 0;
         FathomSettlement.Composing context = FathomSettlement.Composing.Of(
-            options, mib, new ConfigurationBuilder().Build(), _ => [new System.Net.IPEndPoint(StandIn, 1 + (sources++ % ushort.MaxValue))], null, null, secrets, identities);
+            options, mib, new ConfigurationBuilder().Build(), (_, _) => [new System.Net.IPEndPoint(StandIn, 1 + (sources++ % ushort.MaxValue))], null, null, secrets, identities);
         List<FathomSettlement.SnmpSettled> devices = [];
         FathomSettlement.Walk<object, object>(options, context, (settled, _) =>
         {
@@ -67,8 +67,7 @@ internal sealed record FathomDisclosure(string Where, ProtectedSecret Community)
     private static string Source(string service, IList<string> networks, IEnumerable<SnmpTarget> declared)
     {
         string named = networks.Count == 0 ? $"what {service} finds" : $"what {service} finds in {string.Join(", ", networks)}";
-        if (!service.StartsWith(FathomDiscoverOptions.NeighborScheme, StringComparison.OrdinalIgnoreCase)) return named;
-        string seed = service[FathomDiscoverOptions.NeighborScheme.Length..];
+        if (FathomDiscoverOptions.Seed(service) is not { } seed) return named;
         IEnumerable<string> seeds = declared.Where(target => seed is "*" || string.Equals(target.Name, seed, StringComparison.OrdinalIgnoreCase)).Select(At);
         return $"{named} from {string.Join(", ", seeds.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))}";
     }
