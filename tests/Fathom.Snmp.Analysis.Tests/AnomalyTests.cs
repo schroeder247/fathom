@@ -57,15 +57,21 @@ public sealed class AnomalyTests
         FathomDataPlane plane = Assert.IsType<FathomDataPlane>(fathom.Plane);
         Assert.True(await Eventually.TrueAsync(() => plane.Readers > 0), "The spike sink never subscribed.");
 
-        // Give the detector a complete flat history before changing the value. An elapsed interval
-        // alone does not mean that an asynchronous poll has finished.
-        TimeSpan interval = TimeSpan.FromSeconds(10);
-        long first = plane.Status.Ticks;
-        Assert.True(await Eventually.AdvanceUntilAsync(clock, interval, () => plane.Status.Ticks >= first + 20),
-            $"The detector never got a full history. {plane.Status}");
-        Assert.Equal(0, plane.Status.Failures);
+        // The timer and the request deadline share this clock. Advancing it during an in-flight
+        // loopback exchange would manufacture a timeout instead of another completed sample.
+        async Task PollAsync()
+        {
+            long previous = plane.Status.Ticks;
+            clock.Advance(TimeSpan.FromSeconds(10));
+            Assert.True(await Eventually.TrueAsync(() => plane.Status.Ticks > previous),
+                $"The poll did not finish. {plane.Status}");
+            Assert.Equal(0, plane.Status.Failures);
+        }
+
+        for (int i = 0; i < 20; i++) await PollAsync();
         status["core-1"] = 9000;
-        Assert.True(await Eventually.AdvanceUntilAsync(clock, interval, () => log.GetSnapshot().Any(r => r.Id.Id == 1400)),
+        await PollAsync();
+        Assert.True(await Eventually.TrueAsync(() => log.GetSnapshot().Any(r => r.Id.Id == 1400)),
             $"The spike sink did not report the change. {plane.Status}");
 
         FakeLogRecord spike = Assert.Single(log.GetSnapshot(), r => r.Id.Id == 1400);
