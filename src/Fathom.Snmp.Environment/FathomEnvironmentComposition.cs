@@ -93,7 +93,7 @@ public static class FathomEnvironmentComposition
         // What the root learned by exploring -- the neighbours of a seed -- answers a Discover before the
         // resolver does; the root does not exist until the first assembly, so the lookup reaches it lazily.
         FathomEnvironments? built = null;
-        IReadOnlyList<System.Net.EndPoint> Lookup(string service) => built?.Learned(service) is { } learned ? learned : given(service);
+        IReadOnlyList<System.Net.EndPoint> Lookup(string here, FathomDiscoverOptions discover) => built?.Learned(here, discover) is { } learned ? learned : given(discover.Service);
         SnmpAssembly first = Assemble(options, mib, channels, clock, loggers, configuration, Lookup, metrics, resolve, previous: null, secrets, identities);
         var root = new FathomEnvironments(first.Environments, mib, configuration)
         {
@@ -126,7 +126,7 @@ public static class FathomEnvironmentComposition
         TimeProvider? clock,
         ILoggerFactory? loggers,
         IConfiguration configuration,
-        Func<string, IReadOnlyList<System.Net.EndPoint>> discovered,
+        Func<string, FathomDiscoverOptions, IReadOnlyList<System.Net.EndPoint>> discovered,
         FathomEnvironmentMetrics metrics,
         Func<SnmpTarget, SnmpTarget>? resolve,
         FathomEnvironments? previous,

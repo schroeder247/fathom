@@ -411,7 +411,7 @@ Composed first (its section's `Order` is 10), so a target may name a user declar
 ## `Identify`
 
 **When the tree asks its devices what they are.** Declared, the host identifies every device when it starts
-— `sysObjectID`, `sysORTable` — follows every `Discover: lldp://…` this many hops out, and asks again on
+— `sysObjectID`, `sysORTable` — follows every `Discover: lldp://…` or `arp://…` this many hops out, and asks again on
 `Every` when one is given. Those are the only times the identifying reads happen: a query never sends them,
 and a policy's `Implements(...)` reads what the last pass recorded on the target. `Implements` takes a module
 (`Implements("LLDP-MIB")`) or one of its groups or compliances (`Implements("ifCompliance3")`). A compliance the
@@ -887,15 +887,16 @@ A scope whose targets come from a service instead of a list.
 
 | Key | Type | Meaning |
 | --- | --- | --- |
-| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of config (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), or a seed device's neighbours (`lldp://core-1`; `lldp://*` for every device already in the scope) |
-| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that advertises only an IPv6 management address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a config that does not say is refused where it is written |
+| `Service` | string | a name the framework's service discovery resolves: the `Services:` section of config (`Services:switches:snmp: [10.0.0.1, ...]`), a hostname, a network in CIDR notation (IPv4, no wider than /16: a target per host address), a seed device's neighbours (`lldp://core-1`), or the machines in its ARP table (`arp://core-1`); `lldp://*` and `arp://*` take every device already in the environment as a seed |
+| `Networks` | list | the networks this source may discover into, in CIDR notation (`[10.0.0.0/8, 192.168.0.0/16]`); `[0.0.0.0/0, ::/0]` is every address there is — both, because membership is per family, so `0.0.0.0/0` alone leaves out a neighbour that has only an IPv6 address. A discovered address in none of them does not become a target. **A neighbour source (`lldp://`, `arp://`) must name at least one** — every other source states its own extent (a sweep is a prefix, `Services:` is a list, a hostname is one device), so this is the only one that has to say what it reaches, and a config that does not say is refused where it is written |
 | `Community`, `User`, `Version` | as a target's | what every discovered target is spoken to with |
 | `Tags` | map | what every discovered target is — `{ source: sweep, site: branch }` — so a swept range is selectable afterwards |
 | `Channel` | section | the wire words for every discovered target |
 
 > [!IMPORTANT]
 > A `Service` that is a network scans it. Every host address is a target, the empty ones too, so each read, poll or
-> identify over the scope asks them all, with the scope's community, and a poll does it at every interval. See
+> identify over the scope asks them all, with the scope's community, and a poll does it at every interval. `arp://` does the
+> same to every machine the seed has talked to, inside `Networks`. See
 > [What scans a network](network-requirements.md#what-scans-a-network).
 
 Discovered targets arrive and leave under a reader that is never restarted: the source's change token
@@ -908,12 +909,39 @@ from the devices that arrived. `Networks` is what keeps an exploration inside th
 and a neighbour source without it is refused when the config binds — `Identify:Hops` says how far out an
 exploration walks and never how wide, so the config states the width. A `Deny` policy over `In(...)` is a
 different question: what a target may be asked, not what becomes one, since a denied device the tree holds is
-still a device it holds. The `Channel` says which port the neighbours answer on when it is not 161. A neighbour the tree
+still a device it holds. The `Channel` says which port the neighbours answer on when it is not 161. A neighbour the environment
 already holds — a target with the system name LLDP reports, one at the address and port the neighbour would be
 read at, or one that claims the chassis id LLDP reports it by (`lldpLocChassisId`, whatever it is named here and
 whichever of its addresses the neighbour advertises) — is that target, not a second one; and a new device two seeds
 hear at two of its addresses is discovered once, as one target per chassis. A seed that names no target in its environment explores nothing,
-and says so (warning 1029, naming the seed and the targets the environment holds).
+and says so (warning 1029, naming the seed and the targets the environment holds). When the seed you named does not answer, what it gave
+before stands.
+
+**ARP tables.** `arp://<seed>` is explored the same way, from the seed's ARP table and its IPv6 neighbour cache
+(`ipNetToPhysicalTable`, and `ipNetToMediaTable` on an older device). Use it where devices do not speak LLDP: a router knows every
+machine it has talked to on its networks.
+
+```yaml
+Fathom:
+  Environments:
+    campus:
+      Community: public
+      Targets:
+        core-1: { Address: 10.40.0.1 }
+      Scopes:
+        floor-2:
+          Discover: { Service: arp://core-1, Networks: [10.40.2.0/24] }
+  Identify: { Every: 01:00:00 }
+```
+
+- **Every machine in `Networks` becomes a target**, a laptop as well as a switch, and one that is no agent is asked and stays silent. Keep
+  `Networks` to where your devices are. Every exploration after the first, and every further `Identify:Hops`, asks each of them what it is.
+- **A machine is one target.** One with IPv4 and IPv6 is reached at its IPv4 address. A device the environment already holds is known by any address
+  it says is its own, so a router is not added again for each network it is on.
+- **What is left out:** the seed's own addresses, entries nobody answered, and broadcast, multicast and IPv6 link-local addresses.
+- **An entry that ages out of the table leaves the scope** at the next exploration. Polling a machine through the router keeps its entry alive.
+
+Several scopes may name one seed, each with its own `Networks`. A device that two sources hear is found by one of them.
 
 ## `Targets`
 

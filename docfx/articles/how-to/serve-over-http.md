@@ -15,7 +15,7 @@ Some routes send SNMP to a device or write the config: `GET /targets/{name}/get`
 `GET /targets/{name}/table/{table}`, `POST /identify`, `POST /explore`, `PUT /config/{key}`. They require
 authorization **by default**: the policy the config's `Api: { AuthorizationPolicy }` names, or the host's
 default policy (an authenticated user) when it names none. An HTTP request that makes a switch answer — or
-makes the host walk LLDP across a network — is an operation, and an anonymous caller should not be able to
+makes the host follow LLDP or an ARP table across a network — is an operation, and an anonymous caller should not be able to
 start one because a host forgot a line. `POST /identify` and `POST /explore` can
 [scan a network](../reference/network-requirements.md#what-scans-a-network), depending on what the config discovers.
 
