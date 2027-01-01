@@ -1699,6 +1699,10 @@ License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier
 - **A UDP reply counts only from the address and port that were asked.** An agent that answers from another
   port now times out.
 
+- **An AgentX master listens on this host alone.** `Fathom:AgentX:Master:Listen` takes a Unix socket or loopback, and any other
+  address is refused at start: AgentX authenticates no one, so whoever could connect could answer for any object. For a
+  subagent on another host, end a mutually authenticated tunnel on the master's loopback. Event 1801, which warned of this, is gone.
+
 - **A table asked for is a table.** `fathom get` and `walk`, `Get-SnmpValue` and `Invoke-SnmpWalk` give a table's rows, as
   `fathom table` and `Get-SnmpTable` do, whether it is named by table, by row (`ifEntry`) or by OID. `--list` (`-AsList`) gives
   its objects one by one, as before. Aligned columns are the default at the command line, folded into parts on a narrow

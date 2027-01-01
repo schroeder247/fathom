@@ -3,7 +3,6 @@
 using System.Net.Sockets;
 using Fathom.Snmp;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Logging.Testing;
 using Xunit;
 
 namespace Fathom.AgentX.Tests;
@@ -497,17 +496,19 @@ public sealed class MasterTests
         Assert.Single(lab.Master.Sessions);
     }
 
-    [Fact]
-    public async Task A_master_listening_beyond_the_host_says_AgentX_authenticates_no_one()
+    [Theory]
+    [InlineData("tcp:0.0.0.0:0")]
+    [InlineData("tcp:[::]:0")]
+    [InlineData("tcp:192.0.2.1:705")]
+    [InlineData("tcp:agentx.example:705")]
+    public async Task A_master_refuses_to_listen_beyond_the_host_before_binding(string address)
     {
-        var provider = new FakeLoggerProvider();
-        using var loggers = LoggerFactory.Create(logging => logging.AddProvider(provider));
-        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { "tcp:0.0.0.0:0" } }, loggerFactory: loggers);
+        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { address } });
 
-        await master.StartAsync(CancellationToken.None);
-        await master.StopAsync(CancellationToken.None);
+        FormatException refused = await Assert.ThrowsAsync<FormatException>(() => master.StartAsync(CancellationToken.None));
 
-        Assert.Contains(provider.Collector.GetSnapshot(), record => record.Id.Id == 1801);
+        Assert.Contains("only on a Unix socket or loopback", refused.Message, StringComparison.Ordinal);
+        Assert.Empty(master.Endpoints);
     }
 
     [Fact]

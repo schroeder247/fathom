@@ -195,7 +195,6 @@ on the subagent.
 | Assembly | Id | Level | Method | Message |
 | --- | --- | --- | --- | --- |
 | Fathom.Snmp.AgentX | 1800 | Information | `AgentXLog.Listening` | `AgentX master for agent '{Agent}' listening on {Endpoint}` |
-| Fathom.Snmp.AgentX | 1801 | Warning | `AgentXLog.ListeningBeyondHost` | `AgentX master listening on {Endpoint}, which other hosts can reach: AgentX authenticates no one (RFC 2741 §9), so anything that connects may register subtrees and answer for them. Listen on a Unix socket or loopback, or put the port behind a firewall` |
 | Fathom.Snmp.AgentX | 1802 | Information | `AgentXLog.SessionOpened` | `AgentX session {Session} opened from {Remote}: '{Description}' ({ObjectId})` |
 | Fathom.Snmp.AgentX | 1803 | Information | `AgentXLog.SessionClosed` | `AgentX session {Session} ('{Description}') closed ({Reason}); its {Registrations} registration(s) are withdrawn` |
 | Fathom.Snmp.AgentX | 1804 | Information | `AgentXLog.Registered` | `AgentX session {Session} registered {Subtree} in context '{Context}' at priority {Priority}` |
@@ -356,8 +355,6 @@ SDK logs is on this list or one of the two after it, and
 - **1607** an agent serves v3 and names no community, so it answers no v1 or v2c request; the event names the key
   to set to answer a community as well.
 - **1611** the host's addresses changed: a listener followed it.
-- **1801** an AgentX master listens where other hosts can reach it: AgentX authenticates no one, so anything that
-  connects may register subtrees and answer for them.
 - **2001** a MIB object whose anchor no module defines is left out, with every definition beneath it: said once per
   missing anchor, with how many were left out. Every other name still resolves, but those will not.
 - **2003**, **2004** a MIB module skipped: every other module still resolves, but a name from that one will not.

@@ -19,10 +19,6 @@ internal static partial class AgentXLog
     [LoggerMessage(EventId = 1800, Level = LogLevel.Information, Message = "AgentX master for agent '{Agent}' listening on {Endpoint}")]
     public static partial void Listening(this ILogger logger, string agent, string endpoint);
 
-    [LoggerMessage(EventId = 1801, Level = LogLevel.Warning,
-        Message = "AgentX master listening on {Endpoint}, which other hosts can reach: AgentX authenticates no one (RFC 2741 §9), so anything that connects may register subtrees and answer for them. Listen on a Unix socket or loopback, or put the port behind a firewall")]
-    public static partial void ListeningBeyondHost(this ILogger logger, string endpoint);
-
     [LoggerMessage(EventId = 1802, Level = LogLevel.Information, Message = "AgentX session {Session} opened from {Remote}: '{Description}' ({ObjectId})")]
     public static partial void SessionOpened(this ILogger logger, uint session, string remote, string description, string objectId);
 

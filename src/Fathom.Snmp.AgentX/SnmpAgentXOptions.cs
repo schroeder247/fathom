@@ -41,7 +41,8 @@ public sealed class SnmpAgentXMasterOptions
     /// Where subagents connect, in net-snmp's <c>agentXSocket</c> words: <c>unix:/var/agentx/master</c> (or the bare
     /// path), <c>tcp:localhost:705</c>, <c>tcp:[::1]:705</c>. Empty, net-snmp's own default: the Unix socket
     /// <c>/var/agentx/master</c>, and loopback TCP port 705 on Windows — so a subagent built for snmpd finds this master
-    /// with no configuration of its own.
+    /// with no configuration of its own. AgentX authenticates no peers, so a master listens only on a Unix socket or
+    /// loopback; remote subagents require a mutually authenticated tunnel terminating locally.
     /// </summary>
     public IList<string> Listen { get; } = [];
 

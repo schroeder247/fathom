@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Fathom.Snmp;
 using Xunit;
@@ -14,6 +15,8 @@ namespace Fathom.Integration.Tests;
 /// writes are the ones the reference implementation reads, in its byte order, with its registrations — net-snmp
 /// registers hundreds of regions, instances and ranges among them — and its AgentCaps.
 /// </summary>
+/// <remarks>Fathom speaks AgentX on this host alone, so the two hosts are joined as the how-to says to: by a tunnel that ends on
+/// loopback (<see cref="Tunnel"/>, which forwards and, the lab being a network of its own, authenticates nobody).</remarks>
 public sealed class AgentXLabTests(ITestOutputHelper output)
 {
     private static string Env(string name, string fallback) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : fallback;
@@ -21,7 +24,7 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
     /// <summary>snmpd as an AgentX master (compose.yaml's agentx-master), its SNMP port and its AgentX port.</summary>
     private static string SnmpdMaster { get; } = Env("FATHOM_LAB_AGENTX_MASTER", "10.99.7.130");
 
-    /// <summary>Where this process's master listens for snmpd's subagent (compose.yaml's agentx-subagent connects there).</summary>
+    /// <summary>Where the tunnel to this process's master listens for snmpd's subagent (compose.yaml's agentx-subagent connects there).</summary>
     private static int MasterPort { get; } = int.Parse(Env("FATHOM_LAB_AGENTX_PORT", "7705"), System.Globalization.CultureInfo.InvariantCulture);
 
     private static SnmpValue Text(string text) => SnmpValue.OctetString(Encoding.UTF8.GetBytes(text));
@@ -73,8 +76,9 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
     [LabFact]
     public async Task Snmpd_serves_its_mib_into_Fathom_as_its_subagent()
     {
-        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { $"tcp:0.0.0.0:{MasterPort}" } });
+        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { "tcp:127.0.0.1:0" } });
         await master.StartAsync(CancellationToken.None);
+        await using var tunnel = Tunnel.Open(new IPEndPoint(IPAddress.Any, MasterPort), Assert.IsType<IPEndPoint>(Assert.Single(master.Endpoints)));
         try
         {
             ISnmpAgent extended = master.Extend(new SnmpAgent(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.4.1.99999.1.0"), Text("the Fathom master"))])));
@@ -111,6 +115,65 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
         finally
         {
             await master.StopAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>Every connection to one endpoint, carried to another.</summary>
+    private sealed class Tunnel : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _accepting;
+
+        private Tunnel(IPEndPoint from, IPEndPoint to)
+        {
+            _listener = new TcpListener(from);
+            _listener.Start();
+            _accepting = AcceptAsync(to);
+        }
+
+        public static Tunnel Open(IPEndPoint from, IPEndPoint to) => new(from, to);
+
+        public IPEndPoint EndPoint => (IPEndPoint)_listener.LocalEndpoint;
+
+        private async Task AcceptAsync(IPEndPoint to)
+        {
+            var carried = new List<Task>();
+            try
+            {
+                while (true) carried.Add(CarryAsync(await _listener.AcceptSocketAsync(_stop.Token), to));
+            }
+            catch (OperationCanceledException)
+            {
+                await Task.WhenAll(carried);
+            }
+        }
+
+        private async Task CarryAsync(Socket near, IPEndPoint to)
+        {
+            using (near)
+            using (var far = new Socket(to.AddressFamily, SocketType.Stream, ProtocolType.Tcp))
+            {
+                try
+                {
+                    await far.ConnectAsync(to, _stop.Token);
+                    await using var here = new NetworkStream(near);
+                    await using var there = new NetworkStream(far);
+                    await Task.WhenAny(here.CopyToAsync(there, _stop.Token), there.CopyToAsync(here, _stop.Token));
+                }
+                catch (Exception ended) when (ended is IOException or SocketException or OperationCanceledException)
+                {
+                    // One end went away, and the other goes with it.
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _accepting;
+            _listener.Dispose();
+            _stop.Dispose();
         }
     }
 }

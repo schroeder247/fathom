@@ -81,7 +81,8 @@ See [Serve the host over HTTP](serve-over-http.md).
 ## 7. Keep AgentX local
 
 AgentX has no authentication: anything that can connect to a master can register subtrees and answer for them. Listen
-on a Unix socket or loopback only. Fathom logs event 1801 when a master listens where other hosts can reach it.
+on a Unix socket or loopback only. Fathom refuses a master listener reachable beyond the host; use a mutually
+authenticated tunnel terminating locally when a subagent must run elsewhere.
 
 ## 8. Run with least privilege
 
