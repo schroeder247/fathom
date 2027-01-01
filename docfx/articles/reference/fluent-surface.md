@@ -89,7 +89,7 @@ the same as a lambda, which only code can hold.
 | `Scope(name, configure)` | `Scopes:{name}` — a scope beneath; the chain stays here, so a sibling follows |
 | `Target(name, address, configure)` | `Targets` |
 | `Variable(object, configure)` | `Variables` — what every target beneath pulls, added to what the levels above pull |
-| `Discover(service, configure)` | `Discover` — targets from a service: config's `Services:`, a hostname, a network (which [scans it](network-requirements.md#what-scans-a-network)) |
+| `Discover(service, configure)` | `Discover` — targets from a service: config's `Services:`, a hostname, a network (which [scans it](network-requirements.md#what-scans-a-network)), a device's neighbours (`lldp://core-1`) or ARP table (`arp://core-1`) |
 | `Assign(names...)` · `Exempt(names...)` · `WithResilience(names...)` | `Policies` · `Exempt` · `Resilience` — policies in force beneath or lifted beneath, and named resilience pipelines |
 | `WithExchange(configure)` (an environment) | `Exchange` — its own sockets, `Bind` to the address that reaches it |
 

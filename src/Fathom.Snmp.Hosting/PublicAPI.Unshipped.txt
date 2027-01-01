@@ -543,6 +543,7 @@ Fathom.SnmpVariableOptions.Stagger.get -> System.TimeSpan?
 Fathom.SnmpVariableOptions.Stagger.set -> void
 const Fathom.FathomConfig.DefaultEnvironment = "default" -> string!
 const Fathom.FathomConfig.Section = "Fathom" -> string!
+const Fathom.FathomDiscoverOptions.ArpScheme = "arp://" -> string!
 const Fathom.FathomDiscoverOptions.NeighborScheme = "lldp://" -> string!
 const Fathom.FathomLogKind.Polls = "Polls" -> string!
 const Fathom.FathomLogKind.Reads = "Reads" -> string!
@@ -698,6 +699,7 @@ static Fathom.FathomConfigJson.Default.get -> Fathom.FathomConfigJson!
 static Fathom.FathomConfigSections.InOrder.get -> System.Collections.Generic.IReadOnlyList<Fathom.FathomConfigSection>!
 static Fathom.FathomConfigSections.Key(Fathom.FathomConfigSection section) -> string!
 static Fathom.FathomConfigSections.OptionsType(Fathom.FathomConfigSection section) -> System.Type!
+static Fathom.FathomDiscoverOptions.IsNeighborSource(string? service) -> bool
 static Fathom.FathomDiscovery.Services(Fathom.FathomConfig! configuration) -> System.Collections.Generic.IEnumerable<string!>!
 static Fathom.FathomInForce.operator !=(Fathom.FathomInForce? left, Fathom.FathomInForce? right) -> bool
 static Fathom.FathomInForce.operator ==(Fathom.FathomInForce? left, Fathom.FathomInForce? right) -> bool
