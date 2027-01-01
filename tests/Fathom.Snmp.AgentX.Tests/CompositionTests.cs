@@ -128,6 +128,7 @@ public sealed class CompositionTests
     [Theory]
     [InlineData("Fathom:AgentX:Master:Agent", "nowhere", "no agent is named 'nowhere'")]
     [InlineData("Fathom:AgentX:Master:Listen:0", "udp:1.2.3.4", "is not an AgentX address")]
+    [InlineData("Fathom:AgentX:Master:Listen:0", "tcp:0.0.0.0:705", "only on a Unix socket or loopback")]
     [InlineData("Fathom:AgentX:Master:Timeout", "00:10:00", "is not 1 to 255 seconds")]
     [InlineData("Fathom:AgentX:Master:SocketPermissions", "rw", "is not octal permissions")]
     [InlineData("Fathom:AgentX:Master:NotificationTargets:0", "nms", "no target is named 'nms'")]

@@ -38,12 +38,39 @@ internal static class AgentXEndpoint
         throw Unreadable(text);
     }
 
+    /// <summary>The local endpoint an AgentX master may listen on.</summary>
+    /// <exception cref="FormatException">
+    /// The text names no endpoint, or names one reachable beyond this host where unauthenticated AgentX is unsafe.
+    /// </exception>
+    public static EndPoint ParseListener(string text)
+    {
+        EndPoint endpoint = Parse(text);
+        RequireLocal(endpoint);
+        return endpoint;
+    }
+
     /// <summary>Whether <paramref name="text"/> names an endpoint; the reason it does not, when it does not.</summary>
     public static bool TryParse(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? error)
     {
         try
         {
             _ = Parse(text ?? string.Empty);
+            error = null;
+            return true;
+        }
+        catch (FormatException unreadable)
+        {
+            error = unreadable.Message;
+            return false;
+        }
+    }
+
+    /// <summary>Whether <paramref name="text"/> names a local master listener; the reason it does not, when it does not.</summary>
+    public static bool TryParseListener(string? text, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? error)
+    {
+        try
+        {
+            _ = ParseListener(text ?? string.Empty);
             error = null;
             return true;
         }
@@ -100,14 +127,24 @@ internal static class AgentXEndpoint
         _ => false,
     };
 
+    private static void RequireLocal(EndPoint endpoint)
+    {
+        if (!Local(endpoint))
+            throw new FormatException($"'{Describe(endpoint)}' is not an allowed AgentX master listener: AgentX masters can listen only on a Unix socket or loopback because AgentX authenticates no peers (RFC 2741 §9); use a mutually authenticated tunnel for remote subagents");
+    }
+
     /// <summary>
     /// A listening socket. A Unix socket's file is created with <paramref name="mode"/> — AgentX authenticates no one, so
     /// who may open the file is who may register with the master — and a stale file a previous master left is replaced,
     /// while one a live master is listening on is not.
     /// </summary>
+    /// <exception cref="FormatException">The endpoint is reachable beyond this host.</exception>
     /// <exception cref="IOException">Another master is listening on that socket.</exception>
     public static Socket Listen(EndPoint endpoint, UnixFileMode mode)
     {
+        // Keep the trust boundary at the bind itself: callers that already hold an EndPoint cannot bypass the
+        // master-address parser, and localhost must still resolve to a loopback address below.
+        RequireLocal(endpoint);
         if (endpoint is UnixDomainSocketEndPoint unix)
         {
             string path = unix.ToString();
@@ -141,6 +178,7 @@ internal static class AgentXEndpoint
         EndPoint bind = endpoint is DnsEndPoint named
             ? new IPEndPoint(Dns.GetHostAddresses(named.Host)[0], named.Port)
             : endpoint;
+        RequireLocal(bind);
         var tcp = new Socket(bind.AddressFamily, SocketType.Stream, ProtocolType.Tcp);
         try
         {

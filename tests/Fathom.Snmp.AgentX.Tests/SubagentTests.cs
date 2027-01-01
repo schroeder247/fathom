@@ -108,13 +108,10 @@ public sealed class SubagentTests
         {
             await subagent.StartAsync(CancellationToken.None);
             await master.OpenAsync(session: 7);
-            AgentXPdu registration = await master.NextAsync();
+            await master.AnswerAsync(await master.NextAsync());                          // Register
             Oid inside = Oid.Parse("1.3.6.1.4.1.99999.2.0");
             Oid outside = Oid.Parse("1.3.6.1.4.1.88888.1.0");
 
-            AgentXResponse premature = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]));
-            Assert.Equal((ushort)AgentXError.NotOpen, premature.Error);                 // no authority until Register succeeds
-            await master.AnswerAsync(registration);
             Assert.True(await Eventually.TrueAsync(() => subagent.Registered.Count == 1));
 
             AgentXResponse wrongContext = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]) { Context = "other" });
@@ -124,7 +121,8 @@ public sealed class SubagentTests
             AgentXResponse untestedCommit = await master.AskAsync(new AgentXBare(master.Header(AgentXPduType.CommitSet, 7, transaction: 102)));
 
             Assert.Equal((ushort)AgentXError.UnsupportedContext, wrongContext.Error);
-            Assert.All(new[] { wrongObject, crossing, wrongWrite, untestedCommit }, refused => Assert.Equal((ushort)AgentXError.RequestDenied, refused.Error));
+            Assert.Equal((ushort)SnmpErrorStatus.CommitFailed, untestedCommit.Error);     // nothing this session tested
+            Assert.All(new[] { wrongObject, crossing, wrongWrite }, refused => Assert.Equal((ushort)AgentXError.RequestDenied, refused.Error));
             Assert.Equal(0, observed.Calls);                                             // none reached the served agent
 
             AgentXResponse read = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(inside, false, default)]));
@@ -239,6 +237,36 @@ public sealed class SubagentTests
         Assert.Contains("noSuchThingAnywhere", unknown.Message, StringComparison.Ordinal);
     }
 
+    /// <summary>A master dispatches as soon as it accepts a Register, and other subtrees may still be waiting for theirs; one it refused is never its to ask for.</summary>
+    [Fact]
+    public async Task A_subtree_is_answered_from_the_moment_the_master_accepts_it_and_never_when_it_refuses()
+    {
+        await using RawMaster master = RawMaster.Start();
+        (SnmpAgentXSubagent subagent, _, ILoggerFactory loggers) = Subagent(master.Address, configure: options =>
+        {
+            options.Subtrees.Clear();
+            options.Subtrees.Add("1.3.6.1.4.1.99999.1");
+            options.Subtrees.Add("1.3.6.1.4.1.99999.2");
+        });
+        using (loggers)
+        using (subagent)
+        {
+            await subagent.StartAsync(CancellationToken.None);
+            await master.OpenAsync(session: 7);
+            await master.AnswerAsync(await master.NextAsync(), (ushort)AgentXError.DuplicateRegistration);
+            AgentXPdu second = await master.NextAsync();
+            await master.AnswerAsync(second);
+
+            // In the same breath as the answer: nothing waits for the subagent to have read it.
+            AgentXResponse accepted = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(Oid.Parse("1.3.6.1.4.1.99999.2.0"), false, default)]));
+            AgentXResponse refused = await master.AskAsync(new AgentXGet(master.Header(AgentXPduType.Get, 7), [new AgentXSearchRange(Oid.Parse("1.3.6.1.4.1.99999.1.0"), false, default)]));
+
+            Assert.Equal(SnmpValue.Integer(1), Assert.Single(accepted.Varbinds).Value);
+            Assert.Equal((ushort)AgentXError.RequestDenied, refused.Error);
+            await subagent.StopAsync(CancellationToken.None);
+        }
+    }
+
     [Fact]
     public void A_subagent_refuses_a_non_local_plain_tcp_master()
     {
@@ -250,8 +278,9 @@ public sealed class SubagentTests
         Assert.Contains("no authenticated remote transport", refused.Message, StringComparison.Ordinal);
     }
 
-    private sealed class ObservedAgent(ISnmpAgent inner) : ISnmpAgent
+    private sealed class ObservedAgent(ISnmpAgent inner) : ISnmpStagingAgent
     {
+        bool ISnmpStagingAgent.CanStage => inner is ISnmpStagingAgent { CanStage: true };
         public int Calls { get; private set; }
         public SnmpRequestContext? LastContext { get; private set; }
 

@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <!-- The Unix-domain socket test runs on Unix. -->
-    <MinimumTests>123</MinimumTests>
-    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">122</MinimumTests>
+    <MinimumTests>130</MinimumTests>
+    <MinimumTests Condition="$([MSBuild]::IsOSPlatform('Windows'))">129</MinimumTests>
     <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --minimum-expected-tests $(MinimumTests)</TestingPlatformCommandLineArguments>
   </PropertyGroup>
   <ItemGroup>

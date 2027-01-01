@@ -72,9 +72,10 @@ agent.AddAgentXMaster(master =>
 ```
 
 AgentX authenticates no one (RFC 2741 §9): anything that can open the socket may register a subtree and answer for it.
-Keep the master on a Unix socket, whose file permissions decide who connects, or on loopback; a master listening where
-other hosts can reach it says so at start (event 1801). A socket file left by a master that died is replaced; one a live
-master — snmpd, say — is listening on is not, and the start fails saying so.
+The master accepts only a Unix socket, whose file permissions decide who connects, or loopback. To serve a subagent on
+another host, terminate a mutually authenticated tunnel beside the master and connect its local end to loopback. A
+socket file left by a master that died is replaced; one a live master — snmpd, say — is listening on is not, and the
+start fails saying so.
 
 ## 3. See the subagents
 

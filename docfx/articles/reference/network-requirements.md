@@ -59,8 +59,8 @@ Before you run one:
   timeout, not an error. See [Troubleshoot](../how-to/troubleshoot.md).
 - **IPv6** addresses are written `[::1]:161`. A `Bind` with an unspecified address listens on every address the host
   has, v4 and v6.
-- **AgentX authenticates no one** (RFC 2741). Keep its listener on a Unix socket or loopback; a master that listens
-  where other hosts can reach it logs event 1801.
+- **AgentX authenticates no one** (RFC 2741). Its master listener accepts only a Unix socket or loopback; use a mutually
+  authenticated tunnel terminating locally for a subagent on another host.
 
 ## Next steps
 
