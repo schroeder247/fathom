@@ -25,7 +25,16 @@
         }
       ],
       "references": [
-        { "src": "../src/Fathom.Snmp.PowerShell/bin/Release/net10.0", "files": [ "*.dll" ] }
+        { "src": "../src/Fathom.Snmp.PowerShell/bin/Release/net10.0", "files": [ "*.dll" ] },
+        {
+          "src": "../tests/Fathom.Snmp.PowerShell.Tests/bin/Release/net10.0",
+          "files": [
+            "runtimes/unix/lib/**/System.Management.Automation.dll",
+            "runtimes/unix/lib/**/Microsoft.Management.Infrastructure.dll",
+            "Microsoft.ApplicationInsights.dll",
+            "Newtonsoft.Json.dll"
+          ]
+        }
       ],
       "dest": "api",
       "outputFormat": "mref",

@@ -18,6 +18,7 @@ namespace Fathom.Core.Tests;
 /// configuration. What is being decided: whether the framework's own binder already is the cascade.
 /// </para>
 /// </summary>
+[Collection("scale")]
 public sealed class CascadeCandidateTests
 {
     /// <summary>The words a level may say about the wire, which is exactly <see cref="SnmpChannelOptions"/>'s shape.</summary>
@@ -142,24 +143,51 @@ public sealed class CascadeCandidateTests
         _ = FathomConfig.Declared(graph).Count();                                        // warm both: JIT is not the cost being compared
         _ = Bound(configuration, 0);
 
-        long incumbentAt = Stopwatch.GetTimestamp();
-        int settled = FathomConfig.Declared(graph).Count();
-        TimeSpan incumbent = Stopwatch.GetElapsedTime(incumbentAt);
+        // A single scheduler pause in the shorter operation can reverse the decision. Compare
+        // paired runs in alternating order, then use their median. The scale collection keeps
+        // other tests in this process out of the measurement.
+        double[] ratios = new double[5];
+        for (int round = 0; round < ratios.Length; round++)
+        {
+            TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+            TimeSpan incumbent, candidate;
+            if (round % 2 == 0)
+            {
+                incumbent = MeasureDeclared();
+                candidate = MeasureBound();
+            }
+            else
+            {
+                candidate = MeasureBound();
+                incumbent = MeasureDeclared();
+            }
 
-        long candidateAt = Stopwatch.GetTimestamp();
-        for (int i = 0; i < Targets; i++) _ = Bound(configuration, i);
-        TimeSpan candidate = Stopwatch.GetElapsedTime(candidateAt);
+            ratios[round] = candidate.TotalMilliseconds / incumbent.TotalMilliseconds;
+            Console.WriteLine($"CASCADE targets={Targets} incumbent={incumbent.TotalMilliseconds:0.0}ms candidate={candidate.TotalMilliseconds:0.0}ms ratio={ratios[round]:0.0}x");
+        }
 
-        Assert.Equal(Targets, settled);
-        double ratio = candidate.TotalMilliseconds / incumbent.TotalMilliseconds;
-        Console.WriteLine($"CASCADE targets={Targets} incumbent={incumbent.TotalMilliseconds:0.0}ms candidate={candidate.TotalMilliseconds:0.0}ms ratio={ratio:0.0}x");
-        Console.WriteLine($"CASCADE per target: incumbent={incumbent.TotalMicroseconds / Targets:0.0}us candidate={candidate.TotalMicroseconds / Targets:0.0}us");
-
-        // Measured 2026-09-08: 22ms against 480ms, 21.8x, at two thousand targets. A generous floor, so this
-        // says "still far too slow" rather than tracking one machine's noise.
+        Array.Sort(ratios);
+        double ratio = ratios[ratios.Length / 2];
+        Console.WriteLine($"CASCADE median ratio={ratio:0.0}x");
         Assert.True(
             ratio > 5,
             $"the binder cascade now costs only {ratio:0.0}x the hand-written one. It was rejected at 21.8x on "
             + "cost alone, and it is the more elegant design: re-run the experiment (design/PHILOSOPHY-APPLIED.md §5.9s).");
+
+        TimeSpan MeasureDeclared()
+        {
+            long start = Stopwatch.GetTimestamp();
+            int settled = FathomConfig.Declared(graph).Count();
+            TimeSpan elapsed = Stopwatch.GetElapsedTime(start);
+            Assert.Equal(Targets, settled);
+            return elapsed;
+        }
+
+        TimeSpan MeasureBound()
+        {
+            long start = Stopwatch.GetTimestamp();
+            for (int i = 0; i < Targets; i++) _ = Bound(configuration, i);
+            return Stopwatch.GetElapsedTime(start);
+        }
     }
 }

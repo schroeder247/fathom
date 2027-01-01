@@ -101,8 +101,19 @@ dc-b: edge-1
 core-1 at 127.0.0.1:17161, branches: system, ifTable
 ```
 
-`environment.Targets["core-1"]` finds a target by name at any depth; `environment.Scopes["dc-a"]["core-1"]` walks
-the path; `environment.Targets` is every target's record.
+```mermaid
+flowchart TD
+    LAB["lab (Interval 10s · Timeout 2s · Retries 1)"] --> DCA["dc-a (Interval 5s · +system · +ifTable @ 2s)"]
+    LAB --> DCB["dc-b (inherits 10s · 2s)"]
+    DCA --> C1["core-1 (system @ 5s · ifTable @ 2s)"]
+    DCA --> C2["core-2 (Timeout 1s override)"]
+    DCB --> E1["edge-1 (+system @ 10s)"]
+```
+
+`environment.Targets["core-1"]` finds a target node by name at any depth; `environment.Scopes["dc-a"]["core-1"]` walks
+the path; `environment.Targets` holds every `IFathomTargetNode` beneath the environment (each node's `.Target` is its
+`SnmpTarget` record). The nearest scalar setting wins. Each level inherits variable branches and
+can add branches for its own descendants. `WithStagger` spreads first ticks across devices.
 
 ## One verb at any depth
 

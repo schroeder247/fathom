@@ -28,7 +28,7 @@ internal static class ServeAndProxy
         SnmpVariableSet snapshot = await core.GetSubtreeAsync("system");
         await using ISnmpListener proxy = snapshot.Serve(new IPEndPoint(IPAddress.Loopback, 17170), community: "public");
 
-        ISnmpChannel viaProxy = factory.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
+        await using ISnmpChannel viaProxy = factory.Create(new SnmpTarget { Name = "proxy", EndPoint = proxy.EndPoint });
         Console.WriteLine((await viaProxy.GetVariablesAsync(["sysName"])).Get<string>("sysName"));
         #endregion
     }
@@ -51,7 +51,7 @@ internal static class ServeAndProxy
         #region tutorial-serve-and-proxy-plane
         await using SnmpServedTwins twins = plane.Serve();                                 // one twin per target, on its own socket
         await Task.WhenAll(twins.WhenServedAsync("core-1"), twins.WhenServedAsync("core-2")); // a twin is bound when its target first reports
-        ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
+        await using ISnmpChannel viaTwin = factory.Create(new SnmpTarget { Name = "core-1 (proxy)", EndPoint = twins.EndPoints["core-1"] });
         SnmpVariableSet read = await viaTwin.GetVariablesAsync(["ifInOctets.1", "sysUpTime"]);
         Console.WriteLine($"{twins.Count} twins; core-1's twin answers ifInOctets.1 = {read["ifInOctets.1"]}");
         #endregion

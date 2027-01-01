@@ -269,4 +269,47 @@ public class RowIndexTests
         Assert.Equal(new System.Net.IPAddress([10, 0, 0, 255]), MibValues.SplitIndex(Oid.Create([10, 0, 0, 255, 7]), [SmiType.IpAddress, SmiType.Integer])[0]!.Value.As<System.Net.IPAddress>());
         Assert.Equal(Oid.Create([1, 3]), MibValues.SplitIndex(Oid.Create([2, 1, 3, 7]), [SmiType.ObjectIdentifier, SmiType.Integer])[0]!.Value.AsOid());
     }
+
+    [Trait("Regression", "Standards")]
+    [Fact]
+    public void A_fixed_index_and_a_final_implied_index_have_no_length_prefix()
+    {
+        SnmpValue?[] values = [SnmpValue.OctetString("abc"), SnmpValue.OctetString("ef")];
+        Oid key = MibValues.JoinIndex(values, implied: true, fixedLengths: [3, 0]);
+        Assert.Equal(Oid.Parse("97.98.99.101.102"), key);
+        Assert.Equal(values, MibValues.SplitIndex(key, [SmiType.OctetString, SmiType.OctetString], implied: true, fixedLengths: [3, 0]));
+    }
+
+    [Fact]
+    public void An_index_preserves_unsigned_syntax_and_rejects_unconsumed_or_out_of_range_arcs()
+    {
+        SnmpValue?[] values = [SnmpValue.Gauge32(uint.MaxValue), SnmpValue.TimeTicks(17), SnmpValue.Counter32(8)];
+        Oid index = MibValues.JoinIndex(values);
+        Assert.Equal(values, MibValues.SplitIndex(index, [SmiType.Gauge32, SmiType.TimeTicks, SmiType.Counter32]));
+        Assert.Null(Assert.Single(MibValues.SplitIndex(index, [SmiType.Gauge32])));
+        Assert.Null(Assert.Single(MibValues.SplitIndex(new Oid([uint.MaxValue]), [SmiType.Integer])));
+        Assert.Throws<ArgumentException>(() => MibValues.JoinIndex([SnmpValue.Integer(uint.MaxValue)]));
+        Assert.Throws<ArgumentException>(() => MibValues.JoinIndex([SnmpValue.OctetString([])], implied: true));
+        Assert.Throws<ArgumentException>(() => MibValues.JoinIndex([SnmpValue.Counter64(8)]));
+    }
+
+    [Fact]
+    public void An_organizational_identifier_stays_binary_in_a_generated_key()
+    {
+        SnmpValue oui = SnmpValue.OctetString([128, 0, 255]);
+        Assert.Equal("0.1.2.128.0.255.3.4", LldpMib.LldpRemOrgDefInfoEntry.Key(TimeSpan.Zero, 1, 2, oui, 3, 4).ToString());
+    }
+
+    [Fact]
+    public void An_smiv1_network_address_index_includes_the_address_family()
+    {
+        MibNode address = SnmpMib.Default["RFC1213-MIB::atNetAddress"];
+        Assert.Equal(SmiType.IpAddress, address.Syntax);
+        Assert.Equal(5, address.FixedLength);
+        SnmpValue ip = SnmpValue.IpAddress(new byte[] { 192, 0, 2, 1 });
+        Oid key = MibValues.JoinIndex([ip], fixedLengths: [address.FixedLength]);
+        Assert.Equal("1.192.0.2.1", key.ToString());
+        Assert.Equal(ip, Assert.Single(MibValues.SplitIndex(key, [SmiType.IpAddress], fixedLengths: [5])));
+        Assert.Null(Assert.Single(MibValues.SplitIndex(new Oid([2, 192, 0, 2, 1]), [SmiType.IpAddress], fixedLengths: [5])));
+    }
 }

@@ -106,7 +106,7 @@ public sealed class DesignConformanceTests
         Assert.Empty(offenders);
     }
 
-    // "Native interfaces implemented all the way down" (CLAUDE.md): a public value that writes or reads text in UTF-16
+    // "Native interfaces implemented all the way down" (AGENTS.md): a public value that writes or reads text in UTF-16
     // does so in UTF-8 too, as the BCL's own numbers do -- the writers its text ends up in (JSON, HTTP, the exporters)
     // are UTF-8. A new value type that implements one pair and not the other is named here.
     [Fact]

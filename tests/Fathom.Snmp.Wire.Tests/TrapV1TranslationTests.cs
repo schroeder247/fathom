@@ -100,4 +100,19 @@ public sealed class TrapV1TranslationTests
         Assert.Contains(mistaken, back);
         Assert.Contains(new Varbind(SnmpTrapAddress0, SnmpValue.IpAddress(IPAddress.Any)), back);
     }
+
+    [Fact]
+    public void Enterprise_specific_traps_derive_the_header_from_the_notification_oid_and_keep_the_payload()
+    {
+        var enterprise = new Varbind(Oid.Parse("1.3.6.1.6.3.1.1.4.3.0"), SnmpValue.ObjectIdentifier(Oid.Parse("1.3.6.1.4.1.111")));
+        SnmpMessage original = Trap(SnmpVersion.V1, enterprise);
+        Oid notification = Oid.Parse("1.3.6.1.4.1.222.0.9");
+        SnmpMessage message = original with
+        {
+            Pdu = original.Pdu with { Varbinds = [original.Pdu.Varbinds[0], new(SnmpNotificationPreamble.SnmpTrapOid0, SnmpValue.ObjectIdentifier(notification)), enterprise] },
+        };
+        Pdu decoded = Codec.Parse(Encode(message)).Pdu;
+        Assert.Equal(notification, decoded.Varbinds[1].Value.AsOid());
+        Assert.Equal(enterprise, Assert.Single(decoded.Varbinds, binding => binding.Oid == enterprise.Oid));
+    }
 }

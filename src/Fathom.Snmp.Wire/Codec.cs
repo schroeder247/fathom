@@ -169,6 +169,12 @@ internal static class VarbindCodec
             // writes nothing the decoder refuses -- five octets a conformant peer drops, sent under Fathom's name.
             case SmiType.Integer when value.AsInt64() is < int.MinValue or > int.MaxValue:
                 throw new BerException($"INTEGER {value.AsInt64()} is outside Integer32 (RFC 3416 §3) and has no encoding");
+            case SmiType.IpAddress when value.AsBytes().Length != 4:
+                throw new BerException("IpAddress requires four octets");
+            case SmiType.OctetString when value.AsBytes().Length > ushort.MaxValue:
+                throw new BerException("OCTET STRING exceeds 65535 octets");
+            case SmiType.Counter32 or SmiType.Gauge32 or SmiType.TimeTicks when value.AsUInt64() > uint.MaxValue:
+                throw new BerException("unsigned value exceeds 32 bits");
             case SmiType.Integer: w.WriteSignedInteger(value.AsInt64()); break;
             case SmiType.OctetString: w.WriteOctetString(value.AsBytes()); break;
             case SmiType.Null: w.WriteNull(); break;
@@ -190,7 +196,9 @@ internal static class VarbindCodec
     public static Varbind Decode(ReadOnlySpan<byte> sequenceTlv)
     {
         var outer = new BerReader(sequenceTlv);
-        return Decode(ref outer);
+        Varbind value = Decode(ref outer);
+        PduCodec.RequireEnd(outer);
+        return value;
     }
 
     /// <summary>Decode one varbind, advancing <paramref name="reader"/> past it.</summary>
@@ -205,6 +213,7 @@ internal static class VarbindCodec
         var oid = Oid.Wrap(arcs[..n].ToArray());
 
         AsnTag valTag = seq.ReadTlv(out ReadOnlySpan<byte> valContent);
+        PduCodec.RequireEnd(seq);
         return new Varbind(oid, DecodeValue(valTag, valContent));
     }
 
@@ -214,6 +223,7 @@ internal static class VarbindCodec
     private static SnmpValue DecodeValue(AsnTag tag, ReadOnlySpan<byte> content) => tag.Value switch
     {
         AsnIdentifiers.Integer => SnmpValue.Integer(DecodeInt32(content)),
+        AsnIdentifiers.OctetString when content.Length > ushort.MaxValue => throw new BerException("OCTET STRING exceeds 65535 octets"),
         AsnIdentifiers.OctetString => SnmpValue.Owned(SmiType.OctetString, content.ToArray()),
         AsnIdentifiers.Null => Empty(content, tag, SnmpValue.Null),
         AsnIdentifiers.ObjectIdentifier => SnmpValue.ObjectIdentifier(DecodeOid(content)),
@@ -347,10 +357,14 @@ public sealed class BerSnmpCodec : ISnmpCodec
         string community = SnmpText.DecodeIdentity(cContent, "community");
 
         if (!msg.TryReadHeader(out AsnTag pduTag, out int pduLen)) throw new BerException("message: missing PDU");
+        PduCodec.RequireEnd(reader);
+        if (version == SnmpVersion.V1 ? pduTag.Value > AsnIdentifiers.TrapV1 : pduTag.Value == AsnIdentifiers.TrapV1)
+            throw new BerException($"unexpected PDU {pduTag} for {version}");
         Pdu pdu = pduTag.Value == AsnIdentifiers.TrapV1
             ? TrapV1Translation.ToV2(PduCodec.ReadTrapV1(msg.ReadContent(pduLen)))
             : PduCodec.ReadPdu(pduTag, msg.ReadContent(pduLen));
 
+        PduCodec.RequireEnd(msg);
         return new SnmpMessage { Version = version, Community = community, Pdu = pdu };
     }
 
@@ -470,10 +484,12 @@ internal static class PduCodec
         var agentAddr = new System.Net.IPAddress(aContent);
         int generic = ReadInt32(ref pdu);
         int specific = ReadInt32(ref pdu);
-        AsnTag tTag = pdu.ReadTlv(out ReadOnlySpan<byte> tContent);
-        var timestamp = (uint)BerReader.DecodeUnsignedInteger(tContent);
-        _ = tTag; // TimeTicks by convention; RFC 1157 senders vary, the value is what matters
+        if (generic is < 0 or > 6 || specific < 0) throw new BerException("invalid trap number");
+        ulong ticks = BerReader.DecodeUnsignedInteger(ReadField(ref pdu, AsnIdentifiers.TimeTicks));
+        if (ticks > uint.MaxValue) throw new BerException("trap timestamp exceeds 32 bits");
+        uint timestamp = (uint)ticks;
         BerReader vbl = pdu.ReadConstructed(AsnIdentifiers.Sequence);
+        RequireEnd(pdu);
         var variables = new List<Varbind>();
         while (!vbl.IsEmpty) variables.Add(VarbindCodec.Decode(ref vbl));
         return new TrapV1Translation.V1Fields(enterprise, agentAddr, generic, specific, timestamp, variables);
@@ -487,6 +503,7 @@ internal static class PduCodec
         int errorStatus = ReadInt32(ref pdu);
         int errorIndex = ReadInt32(ref pdu);
         BerReader vbl = pdu.ReadConstructed(AsnIdentifiers.Sequence);
+        RequireEnd(pdu);
         var variables = new List<Varbind>();
         while (!vbl.IsEmpty) variables.Add(VarbindCodec.Decode(ref vbl));
         return new Pdu
@@ -497,6 +514,18 @@ internal static class PduCodec
             ErrorIndex = errorIndex,
             Varbinds = variables,
         };
+    }
+
+    internal static void RequireEnd(BerReader reader)
+    {
+        if (!reader.IsEmpty) throw new BerException("trailing data after the last field");
+    }
+
+    internal static ReadOnlySpan<byte> ReadField(ref BerReader reader, byte expected = AsnIdentifiers.OctetString)
+    {
+        AsnTag tag = reader.ReadTlv(out ReadOnlySpan<byte> content);
+        if (tag.Value != expected) throw new BerException($"expected tag {expected:X2}, got {tag}");
+        return content;
     }
 
     public static long ReadInteger(ref BerReader r)

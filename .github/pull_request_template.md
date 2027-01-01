@@ -4,6 +4,10 @@
 
 
 
+## What ran, and what did not
+
+<!-- The command, the platform, and the passed, failed and skipped counts. Say "not run" for the rest. -->
+
 ## Conventions checklist (see [docs/CONVENTIONS.md](../docs/CONVENTIONS.md))
 
 - [ ] Used a **built-in framework/primitive** where one exists (IAsyncEnumerable + async LINQ, PeriodicTimer, TimeProvider,

@@ -1,6 +1,7 @@
 // This Source Code Form is subject to the terms of the Mozilla Public
 // License, v. 2.0. Copyright (c) 2026 Fathom contributors. SPDX-License-Identifier: MPL-2.0
 using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using Fathom.Snmp;
 using Xunit;
@@ -8,10 +9,14 @@ using Xunit;
 namespace Fathom.Integration.Tests;
 
 /// <summary>
-/// <b>AgentX against net-snmp.</b> Fathom's subagent registers a subtree with snmpd's master, and a manager reads it
-/// through snmpd. What the in-process tests cannot say: that the PDUs Fathom writes are the ones the reference
-/// implementation reads, in its byte order, and that it accepts the registration and notification.
+/// <b>AgentX against net-snmp, both ways.</b> Fathom's subagent registers a subtree with snmpd's master, and a manager
+/// reads it through snmpd; snmpd, run as a subagent (<c>snmpd -X</c>), registers its whole MIB with Fathom's master,
+/// and a manager reads net-snmp's objects through Fathom. What the in-process tests cannot say: that the PDUs each side
+/// writes are the ones the reference implementation reads, in its byte order, with its registrations — net-snmp
+/// registers hundreds of regions, instances and ranges among them — and its AgentCaps.
 /// </summary>
+/// <remarks>Fathom speaks AgentX on this host alone, so the two hosts are joined as the how-to says to: by a tunnel that ends on
+/// loopback (<see cref="Tunnel"/>, which forwards and, the lab being a network of its own, authenticates nobody).</remarks>
 public sealed class AgentXLabTests(ITestOutputHelper output)
 {
     private static string Env(string name, string fallback) => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : fallback;
@@ -19,7 +24,7 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
     /// <summary>snmpd as an AgentX master (compose.yaml's agentx-master), its SNMP port and its AgentX port.</summary>
     private static string SnmpdMaster { get; } = Env("FATHOM_LAB_AGENTX_MASTER", "10.99.7.130");
 
-    /// <summary>A representative port a remote subagent would try to reach.</summary>
+    /// <summary>Where the tunnel to this process's master listens for snmpd's subagent (compose.yaml's agentx-subagent connects there).</summary>
     private static int MasterPort { get; } = int.Parse(Env("FATHOM_LAB_AGENTX_PORT", "7705"), System.Globalization.CultureInfo.InvariantCulture);
 
     private static SnmpValue Text(string text) => SnmpValue.OctetString(Encoding.UTF8.GetBytes(text));
@@ -68,14 +73,105 @@ public sealed class AgentXLabTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public async Task Fathom_refuses_to_expose_its_master_to_a_remote_snmpd_subagent()
+    [LabFact]
+    public async Task Snmpd_serves_its_mib_into_Fathom_as_its_subagent()
     {
-        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { $"tcp:0.0.0.0:{MasterPort}" } });
+        using var master = new SnmpAgentXMaster(new SnmpAgentXMasterOptions { Listen = { "tcp:127.0.0.1:0" } });
+        await master.StartAsync(CancellationToken.None);
+        await using var tunnel = Tunnel.Open(new IPEndPoint(IPAddress.Any, MasterPort), Assert.IsType<IPEndPoint>(Assert.Single(master.Endpoints)));
+        try
+        {
+            ISnmpAgent extended = master.Extend(new SnmpAgent(SnmpVariableSet.From([new Varbind(Oid.Parse("1.3.6.1.4.1.99999.1.0"), Text("the Fathom master"))])));
+            await using ISnmpListener agent = extended.Serve(new IPEndPoint(IPAddress.Loopback, 0));
 
-        FormatException refused = await Assert.ThrowsAsync<FormatException>(() => master.StartAsync(CancellationToken.None));
+            // net-snmp registers its modules one region at a time; the system group is among the first.
+            Assert.True(await Eventually.TrueAsync(() => master.Registrations.Any(region => region.Subtree.StartsWith(Oid.Parse("1.3.6.1.2.1.1"))), TimeSpan.FromSeconds(60)),
+                "snmpd -X registered the system group");
+            await Task.Delay(TimeSpan.FromSeconds(2));                                        // and the rest of its regions after it
+            SnmpAgentXSession session = Assert.Single(master.Sessions);
+            // The how-to's line (docfx/articles/how-to/agentx.md §3), run against net-snmp.
+            output.WriteLine($"session {session.Id} '{session.Description}' ({session.ObjectId}): "
+                + $"{master.Registrations.Count(region => region.Session == session.Id)} region(s)");
+            output.WriteLine($"{master.Registrations.Count(region => region.Instance)} of them instances, {master.Registrations.Count(region => region.RangeSubid != 0)} ranges");
 
-        Assert.Contains("only on a Unix socket or loopback", refused.Message, StringComparison.Ordinal);
-        Assert.Empty(master.Endpoints);
+            await using var exchange = new UdpSnmpExchange();
+            await using SnmpChannel fathom = Channel(agent.EndPoint, exchange);
+            SnmpVariableSet read = await fathom.GetVariablesAsync([SnmpMib.Default.Reference("sysName.0"), SnmpMib.Default.Reference("sysDescr.0"), SnmpMib.Default.Reference("1.3.6.1.4.1.99999.1.0")]);
+            Assert.Equal("lab-agentx-subagent", read.Get<string>("sysName.0"));             // net-snmp's, through Fathom
+            Assert.StartsWith("Linux", read.Get<string>("sysDescr.0"), StringComparison.Ordinal);
+            Assert.Equal("the Fathom master", read.Get<string>("1.3.6.1.4.1.99999.1.0"));     // the master's own
+
+            // A table across the subagent: ifTable by GETBULK, every row net-snmp has (lo and the lab's interface at least).
+            SnmpTable interfaces = await fathom.GetTableAsync("ifTable", SnmpMib.Default);
+            Assert.True(interfaces.Count >= 2, $"ifTable had {interfaces.Count} row(s)");
+
+            // The whole of mib-2, walked through the master: in order, ending, and net-snmp's capabilities in sysORTable.
+            List<SnmpVariableSample> mib2 = [.. await fathom.WalkAsync(SnmpMib.Default.Reference("1.3.6.1.2.1")).ToListAsync()];
+            output.WriteLine($"mib-2 through Fathom's master: {mib2.Count} object(s)");
+            Assert.True(mib2.Count > 100, $"mib-2 had {mib2.Count} object(s)");
+            Assert.Contains(mib2, sample => sample.Object.Oid.StartsWith(Oid.Parse("1.3.6.1.2.1.1.9.1.2")));
+            Assert.Contains(mib2, sample => sample.Object.Oid.StartsWith(Oid.Parse("1.3.6.1.2.1.74.1.4.2.1.3")));   // the master's own registration table
+        }
+        finally
+        {
+            await master.StopAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>Every connection to one endpoint, carried to another.</summary>
+    private sealed class Tunnel : IAsyncDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _stop = new();
+        private readonly Task _accepting;
+
+        private Tunnel(IPEndPoint from, IPEndPoint to)
+        {
+            _listener = new TcpListener(from);
+            _listener.Start();
+            _accepting = AcceptAsync(to);
+        }
+
+        public static Tunnel Open(IPEndPoint from, IPEndPoint to) => new(from, to);
+
+        public IPEndPoint EndPoint => (IPEndPoint)_listener.LocalEndpoint;
+
+        private async Task AcceptAsync(IPEndPoint to)
+        {
+            var carried = new List<Task>();
+            try
+            {
+                while (true) carried.Add(CarryAsync(await _listener.AcceptTcpClientAsync(_stop.Token), to));
+            }
+            catch (OperationCanceledException)
+            {
+                await Task.WhenAll(carried);
+            }
+        }
+
+        private async Task CarryAsync(TcpClient near, IPEndPoint to)
+        {
+            using (near)
+            using (var far = new TcpClient())
+            {
+                try
+                {
+                    await far.ConnectAsync(to, _stop.Token);
+                    await Task.WhenAny(near.GetStream().CopyToAsync(far.GetStream(), _stop.Token), far.GetStream().CopyToAsync(near.GetStream(), _stop.Token));
+                }
+                catch (Exception ended) when (ended is IOException or SocketException or OperationCanceledException)
+                {
+                    // One end went away, and the other goes with it.
+                }
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await _stop.CancelAsync();
+            await _accepting;
+            _listener.Dispose();
+            _stop.Dispose();
+        }
     }
 }

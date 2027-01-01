@@ -132,27 +132,18 @@ public class NotificationTests
     {
         var clock = new FakeTimeProvider(DateTimeOffset.UnixEpoch);
         await using var receiver = new UdpSnmpNotificationReceiver(
-            new IPEndPoint(IPAddress.Loopback, 0), timeProvider: clock);
+            new IPEndPoint(IPAddress.Loopback, 0), policy: FathomStreamPolicy.DropOldest(1), timeProvider: clock);
 
+        // Overflow of the one-slot buffer proves a notification was enqueued before the clock moves.
         await SendTrapAsync(receiver.EndPoint, "1.3.6.1.6.3.1.1.5.3");
-
-        // Let it arrive and be buffered, then move the clock a long way before anybody reads.
-        for (int i = 0; i < 200 && receiver.DroppedCount == 0; i++)
-        {
-            await Task.Delay(10);
-            if (i > 2) break;
-        }
-
+        await SendTrapAsync(receiver.EndPoint, "1.3.6.1.6.3.1.1.5.3");
+        Assert.True(await Eventually.TrueAsync(() => receiver.DroppedCount == 1), "The second notification never arrived.");
         clock.Advance(TimeSpan.FromHours(1));
 
-        using var give_up = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        await foreach (SnmpNotification trap in receiver.WithCancellation(give_up.Token))
-        {
-            Assert.Equal(DateTimeOffset.UnixEpoch, trap.ReceivedAt);      // not an hour later
-            return;
-        }
-
-        Assert.Fail("no trap arrived");
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        stop.CancelAfter(Eventually.Patience);
+        SnmpNotification trap = await receiver.FirstAsync(stop.Token);
+        Assert.Equal(DateTimeOffset.UnixEpoch, trap.ReceivedAt);
     }
 
     /// <summary>A receiver is a stream, so a query over it is LINQ — there is no rule engine.</summary>

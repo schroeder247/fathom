@@ -51,7 +51,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 - **Every node watches.** `site.Watch(IfMib.IfTable)` is the typed stream of what the
   config polls beneath the site; `Watch(FathomPollPlan)` is the poll itself, a `FathomMonitor`: the plan travels down and every
   level refines it; each branch polls on its own `PeriodicTimer`; the samples travel up. There is no
-  scheduler. `Current` is the latest sample of every object; `Status` is what the polls know about
+  central coordinator. `Current` is the latest sample of every object; `Status` is what the polls know about
   themselves; the stream is `IAsyncEnumerable<SnmpVariableSample>`, so a query over it is LINQ.
 - **The config is the tree.** `FathomConfig` is the one options graph. The fluent verbs write
   it (`WithName`, `WithInterval`, `Scope`, `Target`, `Variable`, `Watch`, `Discover`, …); a YAML or JSON file binds it;
@@ -62,6 +62,23 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
   exchange — one dual-mode socket set shared by every channel.
 
 ## The faces
+
+```mermaid
+flowchart LR
+    W["Fathom.Snmp.Wire (values · codecs)"] --> C["Fathom.Snmp.Core (SnmpEngine · channels · MIBs)"]
+    C --> H["Fathom.Snmp.Hosting (AddSnmp · FathomConfig)"]
+    H --> E["Fathom.Snmp.Environment (AddFathom · FathomHost · plane)"]
+    E --> CS["C# SDK"]
+    E --> PS["PowerShell module"]
+    E --> CLI["fathom CLI"]
+```
+
+| Choose the lowest package you need | When | Learn |
+| --- | --- | --- |
+| `Fathom.Snmp.Wire` | OIDs, values, PDUs, codecs, USM, `SnmpTarget` — no sockets | [Values and targets](parts/01-values-and-targets.md) |
+| `Fathom.Snmp.Core` | `SnmpEngine`, channels, MIBs, agents, notifications — no DI container | [An engine and a channel](parts/02-engine-and-channel.md) |
+| `Fathom.Snmp.Hosting` | `AddSnmp()`, `FathomConfig`, keyed channels and module clients | [AddSnmp and keyed clients](parts/05-add-snmp.md) |
+| `Fathom.Snmp.Environment` | `AddFathom()`, `FathomHost`, environment tree, plane, watches, sinks | [Build a monitored environment](tutorial/index.md) |
 
 | Face | How it reads the tree |
 | --- | --- |
@@ -76,7 +93,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
   config, a host name, or a network in CIDR notation, followed as the source changes.
 - **Resilience.** Retransmit, circuit breaker, deadline and per-target limits, shared by every channel to a
   device; the breaker's state readable per target.
-- **Telemetry.** `fathom.Status` folds every poll; a meter and an `ActivitySource`
+- **Telemetry.** `fathom.Status` merges every poll; a meter and an `ActivitySource`
   per package, all heard as `Fathom.Snmp.*`; the `fathom` health check; the config's `Logging` words as the host's filter rules,
   and `Logging.Buffer` as its log buffer, flushed when a poll fails.
 - **The other side.** `SnmpVariableSet.Serve(...)` is an agent; a plane's `Serve()` is one twin per target;
@@ -92,7 +109,7 @@ FathomEnvironment ("lab")                     Interval: 10s   Stagger: 4s       
 The [wiki](https://github.com/schroeder247/fathom/wiki) holds what is about the project rather than how to use it: the [FAQ](https://github.com/schroeder247/fathom/wiki/FAQ), the
 [releases](https://github.com/schroeder247/fathom/wiki/Releases), the
 [architecture](https://github.com/schroeder247/fathom/wiki/Architecture), the [roadmap](https://github.com/schroeder247/fathom/wiki/Roadmap) and how to [contribute](https://github.com/schroeder247/fathom/wiki/Contributing). What is built,
-each feature with the page that teaches it, is the [feature catalogue](reference/feature-catalog.md).
+each feature with the page that teaches it, is the [feature catalog](reference/feature-catalog.md).
 
 ## Next
 

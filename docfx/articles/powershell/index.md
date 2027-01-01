@@ -31,12 +31,12 @@ two switches served on your own machine — and every later step reads, writes, 
 | [3. Targets and the config](03-targets-and-sessions.md) | look inside the config, read across its tree, and edit it live | `Get-FathomConfig`, `Add-SnmpTarget` |
 | [4. Write safely](04-write-safely.md) | rehearse a write, then do it | `Set-SnmpValue` |
 | [5. SNMPv3](05-snmpv3.md) | read through a v3 user the config declares | `Add-SnmpUser` |
-| [6. Traps and informs](06-traps.md) | bind a receiver from the config; send a trap and an inform; read what arrived | `$config['Receivers:…']`, `Receive-SnmpTrap` |
+| [6. Traps and informs](06-traps.md) | bind a receiver from the config; send a trap and an inform; read what arrived | `$config['Receivers:…']`, `Send-SnmpTrap`, `Receive-SnmpTrap` |
 | [7. Explore the MIB](07-explore-the-mib.md) | translate names, describe objects, list a subtree, load a vendor MIB | `Resolve-SnmpName`, `Get-SnmpMibNode`, `Import-SnmpMib` |
 | [8. Export a template](08-export-a-template.md) | turn what a device implements into a Zabbix or Prometheus template | `Export-SnmpTemplate` |
 | [9. Config files](09-config-files.md) | run the same file a service runs, and follow it as it changes | `Set-FathomConfig -Path` |
 | [10. Watch continuously](10-watch-continuously.md) | poll every target on an interval; read the status and the latest values | `Add-FathomWatch`, `Watch-SnmpValue` |
-| [11. Compare and test](11-compare-and-test.md) | find what changed between two reads; check which devices answer | `Test-SnmpTarget` |
+| [11. Compare and test](11-compare-and-test.md) | find what changed between two reads; check which devices answer | `Compare-SnmpValue`, `Test-SnmpTarget` |
 | [12. Build a config in the shell](12-build-a-config.md) | write the config a noun at a time, and save it | `Add-FathomEnvironment`, `Add-SnmpTarget`, `Set-SnmpTarget`, `Save-FathomConfig` |
 
 For one task at a time, see the [PowerShell cookbook](cookbook.md); for one cmdlet's parameters, the
@@ -61,10 +61,11 @@ and a section with no cmdlet of its own is written by its key path (`$config['Lo
 
 ## Two words that recur
 
-The **config** (`FathomHost`) is a runspace's root: the one config model,
-written as a hashtable, a file or the keys of `Set-FathomConfig` — realised as **environments** of scopes
-and targets, with the plane its `Variables` feed, the watches that subscribe to it, and the MIB names resolve against. A runspace
-has exactly one; the runspace is the session. Nothing a cmdlet does happens outside it.
+The **Fathom host** (`FathomHost`, returned by `Get-FathomConfig`) is a runspace's root: the one config model,
+loaded from a file (`Set-FathomConfig -Path`) or written in place by the noun cmdlets and key paths (`$config['…']`) —
+realised as **environments** of scopes and targets, with the plane its `Variables` feed, the watches that subscribe to
+it, and the MIB names resolve against. A runspace has exactly one; the runspace is the session. Nothing a cmdlet does
+happens outside it.
 
 ## License and warranty
 

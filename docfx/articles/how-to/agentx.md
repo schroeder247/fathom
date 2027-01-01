@@ -113,12 +113,27 @@ await foreach (SnmpNotification trap in master.ReadNotificationsAsync(stopping))
 ```
 
 To send them on to managers as traps, as net-snmp's `trap2sink` does, name targets (`Fathom:Targets`) in
-`NotificationTargets`: `AgentX: { Master: { NotificationTargets: { nms } } }`.
+`NotificationTargets`: `AgentX: { Master: { NotificationTargets: [ nms ] } }`.
+
+### Write through a subagent
+
+The master applies the request's write view. A Fathom subagent needs an `ISnmpStagingAgent`
+to accept a SET. An adapter without staging support can still serve reads and returns
+`notWritable` for writes.
+
+1. `TestSet` validates and stages the bindings. Readers continue to see the old values.
+2. `CommitSet` publishes the staged change only if the values it was checked against are unchanged. A poll that updates other objects does not block it.
+3. If a participant fails, `UndoSet` can restore affected cells. A conflicting later write
+   to one of those cells can cause `undoFailed`.
+4. `CleanupSet` releases transaction state.
+
+A single twin publishes its revision atomically. A reader can see one participant commit before
+another in a distributed SET. See [AgentX processing](https://www.rfc-editor.org/rfc/rfc2741.html#section-7.2.4).
 
 ## 5. Serve an agent into another master
 
 The other way round: Fathom as the subagent of an snmpd that already owns port 161. The subagent registers its subtrees,
-answers what the master dispatches exactly as the agent answers over UDP, reconnects when the master restarts, and
+answers requests within those registrations, reconnects when the master restarts, and
 registers again:
 
 <!-- snippet: agentx-subagent -->

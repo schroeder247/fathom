@@ -137,7 +137,8 @@ public sealed class RegistryTests : IDisposable
         _master.Registry.Remove(session);
 
         Assert.Null(Owner("1.3.6.1.4.1.99999.1"));
-        Assert.Empty(_master.Registry.Capabilities());
+        Assert.Empty(_master.Registry.Capabilities(string.Empty).Rows);
+        Assert.NotNull(_master.Registry.Capabilities(string.Empty).Changed);
         Assert.Equal(AgentXError.NoAgentXError, _master.Registry.Allocate(other, string.Empty, [new Varbind(Oid.Parse("1.3.6.1.4.1.99999.2.1.1"), SnmpValue.Integer(5))], AgentXFlags.None, out _, out _));
     }
 
@@ -212,5 +213,24 @@ public sealed class RegistryTests : IDisposable
         _master.Registry.Allocate(Session(), string.Empty, [new Varbind(IndexName, SnmpValue.OctetString([]))], AgentXFlags.AnyIndex, out Varbind[] allocated, out _);
 
         Assert.Equal("1"u8.ToArray(), allocated[0].Value.AsBytes().ToArray());
+    }
+
+    [Fact]
+    public void A_range_cannot_share_an_expanded_subtree_at_the_same_priority()
+    {
+        Assert.Equal(AgentXError.NoAgentXError, _master.Registry.Register(Session(), Register("1.3.6.1.2.1.4", range: 7, upper: 8), out _));
+        Assert.Equal(AgentXError.DuplicateRegistration, _master.Registry.Register(Session(), Register("1.3.6.1.2.1.7", range: 7, upper: 9), out _));
+        Assert.Equal(AgentXError.RequestDenied, _master.Registry.Register(Session(), Register("1.3.6.1.2.1.9", priority: 0), out _));
+        Assert.Null(Owner("1.3.6.1.2.1.9"));
+    }
+
+    [Fact]
+    public void A_registered_instance_does_not_own_longer_sibling_indexes()
+    {
+        AgentXRegister entry = Register("1.3.6.1.4.1.99999.97");
+        entry = entry with { Header = entry.Header with { Flags = AgentXFlags.InstanceRegistration } };
+        Assert.Equal(AgentXError.NoAgentXError, _master.Registry.Register(Session(), entry, out _));
+        Assert.NotNull(Owner("1.3.6.1.4.1.99999.97"));
+        Assert.Null(Owner("1.3.6.1.4.1.99999.97.98"));
     }
 }

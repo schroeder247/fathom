@@ -411,6 +411,11 @@ public sealed partial class SnmpNotifyConfiguration
             return null;
         ReadOnlySpan<byte> octets = address.AsBytes();
         Oid kind = (Oid)domain;
+        if (kind == TargetObjects.UdpIpv6Zone && octets.Length == 22)
+            return new IPEndPoint(new IPAddress(octets[..16], System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(octets[16..])),
+                System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(octets[20..]));
+        if (kind == TargetObjects.UdpIpv4Zone && octets.Length == 10 && System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(octets[4..]) == 0)
+            return new IPEndPoint(new IPAddress(octets[..4]), System.Buffers.Binary.BinaryPrimitives.ReadUInt16BigEndian(octets[8..]));
         int length = kind == TargetObjects.UdpDomain || kind == TargetObjects.UdpIpv4Domain ? 6 : kind == TargetObjects.UdpIpv6Domain ? 18 : -1;
         return octets.Length == length
             ? new IPEndPoint(new IPAddress(octets[..^2]), (octets[^2] << 8) | octets[^1])
@@ -442,6 +447,8 @@ public sealed partial class SnmpNotifyConfiguration
     private static (Oid Domain, byte[] Address) Address(IPEndPoint endPoint)
     {
         IPAddress ip = endPoint.Address.IsIPv4MappedToIPv6 ? endPoint.Address.MapToIPv4() : endPoint.Address;
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && ip.ScopeId != 0)
+            return (TargetObjects.UdpIpv6Zone, [.. new SnmpInetAddress(ip).Octets, (byte)(endPoint.Port >> 8), (byte)endPoint.Port]);
         byte[] address = [.. ip.GetAddressBytes(), (byte)(endPoint.Port >> 8), (byte)endPoint.Port];
         return (ip.AddressFamily is AddressFamily.InterNetwork ? TargetObjects.UdpDomain : TargetObjects.UdpIpv6Domain, address);
     }
@@ -456,6 +463,8 @@ public sealed partial class SnmpNotifyConfiguration
         public static readonly Oid FilterEntry = Oid.Parse("1.3.6.1.6.3.13.1.3.1");
         public static readonly Oid UdpDomain = Oid.Parse("1.3.6.1.6.1.1");
         public static readonly Oid UdpIpv4Domain = Oid.Parse("1.3.6.1.2.1.100.1.1");
+        public static readonly Oid UdpIpv4Zone = Oid.Parse("1.3.6.1.2.1.100.1.3");
+        public static readonly Oid UdpIpv6Zone = Oid.Parse("1.3.6.1.2.1.100.1.4");
         public static readonly Oid UdpIpv6Domain = Oid.Parse("1.3.6.1.2.1.100.1.2");
     }
 }

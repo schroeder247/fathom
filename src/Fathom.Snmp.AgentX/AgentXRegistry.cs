@@ -130,7 +130,7 @@ internal sealed class AgentXPartition
         var areas = new List<(Oid Start, Oid End, AgentXRegion Region)>();
         foreach (AgentXRegion region in regions)
             foreach (Oid subtree in region.Subtrees)
-                areas.Add((subtree, After(subtree), region));
+                areas.Add((subtree, region.Instance && subtree.Length < AgentXCodec.MaxSubidentifiers ? subtree.Append(0) : After(subtree), region));
         if (areas.Count == 0) return Empty;
 
         ILookup<Oid, (Oid Start, Oid End, AgentXRegion Region)> starting = areas.ToLookup(area => area.Start);
@@ -200,13 +200,12 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     private Dictionary<string, AgentXPartition> _partitions = new(StringComparer.Ordinal);
     private long _order;
     private uint _regionIndex;
-    private uint _capabilityIndex;
+    // Reserve from the high end so ordinary local sysORTable indexes remain available.
+    private uint _capabilityIndex = int.MaxValue;
+    private readonly Dictionary<string, uint> _capabilityChanges = new(StringComparer.Ordinal);
 
     /// <summary>When a registration was last made or removed (<c>agentxRegistrationTableLastChange</c>).</summary>
     public uint RegistrationsChanged { get; private set; }
-
-    /// <summary>When sysORTable last changed (<c>sysORLastChange</c>).</summary>
-    public uint CapabilitiesChanged { get; private set; }
 
     /// <summary>
     /// The regions the master answers for itself, in each context — its own MIB, and sysORTable where a session advertised
@@ -240,33 +239,30 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
         lock (_gate) return [.. _regions];
     }
 
-    /// <summary>The sysORTable rows, as they stand.</summary>
-    public AgentXCapability[] Capabilities()
+    /// <summary>Read the rows and their last change together, including removal of the last row.</summary>
+    public (AgentXCapability[] Rows, uint? Changed) Capabilities(string context)
     {
-        lock (_gate) return [.. _capabilities];
-    }
-
-    /// <summary>Whether any session advertises capabilities in a context: the master owns sysORTable there if so.</summary>
-    public bool Advertises(string context)
-    {
-        lock (_gate) return _capabilities.Exists(capability => capability.Context == context);
+        lock (_gate)
+            return ([.. _capabilities.Where(row => row.Context == context)],
+                _capabilityChanges.TryGetValue(context, out uint changed) ? changed : null);
     }
 
     /// <summary>
-    /// A Register (§7.1.4): refused <c>duplicateRegistration</c> when the subtrees it stands for are exactly those of
+    /// A Register (§7.1.4): refused <c>duplicateRegistration</c> when any expanded subtree duplicates one of
     /// another registration in its context at its priority; overlapping, or the same at another priority, is allowed,
     /// and authority sorts it out (§7.1.4.1).
     /// </summary>
     public AgentXError Register(AgentXMasterSession session, AgentXRegister register, out AgentXRegion? region, int most = int.MaxValue)
     {
         region = null;
+        if (register.Priority == 0) return AgentXError.RequestDenied;
         AgentXError expanded = AgentXRegion.Expand(register.Subtree, register.RangeSubid, register.UpperBound, out Oid[] subtrees);
         if (expanded != AgentXError.NoAgentXError) return expanded;
 
         lock (_gate)
         {
             string context = register.ContextName;
-            if (_regions.Exists(existing => existing.Context == context && existing.Priority == register.Priority && existing.Subtrees.SequenceEqual(subtrees)))
+            if (_regions.Exists(existing => existing.Context == context && existing.Priority == register.Priority && existing.Subtrees.Intersect(subtrees).Any()))
                 return AgentXError.DuplicateRegistration;
 
             // A session holds so many and no more: each is kept, served in the master's MIB and searched on every read.
@@ -327,9 +323,16 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     {
         lock (_gate)
         {
-            _capabilities.RemoveAll(row => ReferenceEquals(row.Session, session) && row.Context == context && row.Id == id);
-            CapabilitiesChanged = sysUpTime();
-            _capabilities.Add(new AgentXCapability(session, context, id, description, ++_capabilityIndex, CapabilitiesChanged));
+            int existing = _capabilities.FindIndex(row => ReferenceEquals(row.Session, session) && row.Context == context && row.Id == id);
+            uint changed = _capabilityChanges[context] = sysUpTime();
+            if (existing >= 0)
+                _capabilities[existing] = _capabilities[existing] with { Description = description, UpTime = changed };
+            else
+            {
+                if (_capabilityIndex == 0) _capabilityIndex = int.MaxValue;
+                while (_capabilities.Exists(row => row.Index == _capabilityIndex)) _capabilityIndex--;
+                _capabilities.Add(new AgentXCapability(session, context, id, description, _capabilityIndex--, changed));
+            }
             Publish();
         }
     }
@@ -341,7 +344,7 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
         {
             if (_capabilities.RemoveAll(row => ReferenceEquals(row.Session, session) && row.Context == context && row.Id == id) == 0)
                 return AgentXError.UnknownAgentCaps;
-            CapabilitiesChanged = sysUpTime();
+            _capabilityChanges[context] = sysUpTime();
             Publish();
             return AgentXError.NoAgentXError;
         }
@@ -356,7 +359,9 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
         lock (_gate)
         {
             if (_regions.RemoveAll(region => ReferenceEquals(region.Session, session)) > 0) RegistrationsChanged = sysUpTime();
-            if (_capabilities.RemoveAll(row => ReferenceEquals(row.Session, session)) > 0) CapabilitiesChanged = sysUpTime();
+            foreach (AgentXCapability row in _capabilities)
+                if (ReferenceEquals(row.Session, session)) _capabilityChanges[row.Context] = sysUpTime();
+            _capabilities.RemoveAll(row => ReferenceEquals(row.Session, session));
             foreach (AllocatedIndex index in _indexes.Values)
                 foreach (SnmpValue value in index.Owners.Where(owner => ReferenceEquals(owner.Value, session)).Select(owner => owner.Key).ToArray())
                     index.Owners.Remove(value);
@@ -368,9 +373,9 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     private void Publish()
     {
         var partitions = new Dictionary<string, AgentXPartition>(StringComparer.Ordinal);
-        foreach (string context in _regions.Select(region => region.Context).Concat(_capabilities.Select(row => row.Context)).Append(string.Empty).Distinct())
+        foreach (string context in _regions.Select(region => region.Context).Concat(_capabilityChanges.Keys).Append(string.Empty).Distinct())
             partitions[context] = AgentXPartition.Build(_regions.Where(region => region.Context == context)
-                .Concat(_own(context, _capabilities.Exists(row => row.Context == context))));
+                .Concat(_own(context, _capabilityChanges.ContainsKey(context))));
         Volatile.Write(ref _partitions, partitions);
     }
 
@@ -455,11 +460,11 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
     }
 
     // The syntaxes an INDEX clause may name (RFC 2578 §7.7): integer-valued, string-valued, OBJECT IDENTIFIER, IpAddress.
-    private static bool Indexable(SmiType type) => type is SmiType.Integer or SmiType.Gauge32 or SmiType.OctetString or SmiType.ObjectIdentifier or SmiType.IpAddress;
+    private static bool Indexable(SmiType type) => type is SmiType.Integer or SmiType.Gauge32 or SmiType.TimeTicks or SmiType.OctetString or SmiType.ObjectIdentifier or SmiType.IpAddress;
 
     /// <summary>
     /// The lowest value of a syntax that <paramref name="taken"/> refuses: 1, 2, 3… for an integer; the same numbers
-    /// spelled as a string, or as a one-arc OID. An IpAddress has no value a master can invent that means anything to
+    /// spelled as a string, or below the joint ISO/ITU-T root. An IpAddress has no value a master can invent that means anything to
     /// the subagent, so it is allocated only by value.
     /// </summary>
     private static SnmpValue? Generate(SmiType type, Func<SnmpValue, bool> taken)
@@ -472,7 +477,8 @@ internal sealed class AgentXRegistry(Func<uint> sysUpTime)
                 SmiType.Integer => SnmpValue.Integer(candidate),
                 SmiType.Gauge32 => SnmpValue.Gauge32((uint)candidate),
                 SmiType.OctetString => SnmpValue.OctetString(Encoding.ASCII.GetBytes(candidate.ToString(System.Globalization.CultureInfo.InvariantCulture))),
-                SmiType.ObjectIdentifier => SnmpValue.ObjectIdentifier(new Oid([(uint)candidate])),
+                SmiType.TimeTicks => SnmpValue.TimeTicks((uint)candidate),
+                SmiType.ObjectIdentifier => SnmpValue.ObjectIdentifier(new Oid([2u, (uint)candidate])),
                 _ => null,
             };
             if (value is null) return null;

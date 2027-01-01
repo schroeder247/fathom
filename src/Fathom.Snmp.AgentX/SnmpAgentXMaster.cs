@@ -278,6 +278,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             }
 
             _options = next;
+            if (next.Timeout != was.Timeout) _own.Changed();
         }
 
         return string.Equals(next.Agent, was.Agent, StringComparison.OrdinalIgnoreCase);
@@ -420,7 +421,7 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         var connection = new AgentXMasterConnection(
             unchecked((uint)Interlocked.Increment(ref _connectionIds)),
             new AgentXConnection(new NetworkStream(socket, ownsSocket: true), remote),
-            AgentXEndpoint.Domain(listening),
+            AgentXEndpoint.Domain(peer is IPEndPoint ? peer : listening),
             AgentXEndpoint.Address(peer is UnixDomainSocketEndPoint ? null : peer),
             SysUpTime);
         _connections[connection.Index] = connection;
@@ -507,6 +508,8 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         {
             switch (pdu)
             {
+                case AgentXClose { Reason: AgentXCloseReason.ByManager }:
+                    return AgentXResponse.Failed(header, up, AgentXError.ParseError);
                 case AgentXClose close:
                     await CloseAsync(session, close.Reason, $"the subagent closed it ({Describe(close.Reason)})", tell: false).ConfigureAwait(false);
                     return AgentXResponse.Done(header, up);
@@ -610,9 +613,9 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
         try
         {
             var close = new AgentXClose(session.Header(AgentXPduType.Close, 0), reason);
-            await session.Connection.Connection.SendAsync(close, CancellationToken.None).ConfigureAwait(false);
+            await session.Connection.Connection.RequestAsync(close, TimeSpan.FromSeconds(1), TimeProvider.System, CancellationToken.None).ConfigureAwait(false);
         }
-        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException)
+        catch (Exception gone) when (gone is IOException or SocketException or ObjectDisposedException or OperationCanceledException or TimeoutException)
         {
             // A subagent that cannot be told is gone already.
         }
@@ -652,6 +655,8 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
     {
         IReadOnlyList<Varbind> varbinds = notify.Varbinds;
         bool timed = varbinds.Count > 0 && varbinds[0].Oid == SysUpTime0;
+        if (timed && varbinds[0].Value.Type != SmiType.TimeTicks)
+            return AgentXResponse.Failed(notify.Header, up, AgentXError.ProcessingError, 1, varbinds);
         int trapAt = timed ? 1 : 0;
         if (varbinds.Count <= trapAt || varbinds[trapAt].Oid != SnmpTrapOid0 || varbinds[trapAt].Value.Type != SmiType.ObjectIdentifier)
         {
@@ -662,9 +667,12 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             return AgentXResponse.Failed(notify.Header, up, AgentXError.ProcessingError, trapAt + 1, varbinds);
         }
 
+        for (int i = trapAt + 1; i < varbinds.Count; i++)
+            if (varbinds[i].Oid == SysUpTime0)
+                return AgentXResponse.Failed(notify.Header, up, AgentXError.ProcessingError, i + 1, varbinds);
         Oid trap = varbinds[trapAt].Value.AsOid();
         using Activity? activity = Telemetry.Notified(session, trap);
-        uint uptime = timed && varbinds[0].Value.Type == SmiType.TimeTicks ? (uint)varbinds[0].Value.AsInt64() : up;
+        uint uptime = timed ? (uint)varbinds[0].Value.AsInt64() : up;
         var notification = new SnmpNotification(
             Source: null,
             Version: null,
@@ -673,12 +681,13 @@ public sealed class SnmpAgentXMaster : BackgroundService, ISnmpAgentExtension
             Uptime: TimeSpan.FromMilliseconds(uptime * 10.0),
             Varbinds: [.. varbinds.Skip(trapAt + 1)])
         {
+            ContextName = notify.ContextName,
             ReceiveContext = activity?.Context ?? default,
         };
         if (_logger.IsEnabled(LogLevel.Debug)) _logger.Notified(session.Id, notification.TrapOid.ToString());
         lock (_reading)
             foreach (ChannelWriter<SnmpNotification> reader in _readers) reader.TryWrite(notification);
-        return AgentXResponse.Done(notify.Header, up);
+        return AgentXResponse.Done(notify.Header, up, varbinds);
     }
 
     internal static readonly Oid SysUpTime0 = new([1, 3, 6, 1, 2, 1, 1, 3, 0]);
@@ -836,8 +845,7 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
     private readonly SnmpAgentXMaster _master;
     private readonly AgentXRegion _agentxMib;
     private readonly AgentXRegion _sysOrLastChange;
-    private readonly AgentXRegion _sysOrTable;
-    private readonly ConcurrentDictionary<uint, uint[]> _closing = new();
+    private readonly ConcurrentDictionary<uint, (uint[] Sessions, bool Committed)> _closing = new();
     private Built? _built;
     private int _version;
 
@@ -848,8 +856,7 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
     {
         _master = master;
         _agentxMib = Own(AgentXMib, string.Empty);
-        _sysOrLastChange = Own(SysOrLastChange, string.Empty);
-        _sysOrTable = Own(SysOrTable, string.Empty);
+        _sysOrLastChange = Own(SysOrLastChange.Append(0), string.Empty) with { Instance = true };
     }
 
     private AgentXRegion Own(Oid subtree, string context) => new()
@@ -869,7 +876,10 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
         if (advertised)
         {
             yield return _sysOrLastChange with { Context = context };
-            yield return _sysOrTable with { Context = context };
+            // Claim only the advertised cells. The decorated agent can serve its own rows in the same table.
+            foreach (AgentXCapability row in _master.Registry.Capabilities(context).Rows)
+                for (uint column = 2; column <= 4; column++)
+                    yield return Own(SysOrTable.Concat(new Oid([1, column, row.Index])), context) with { Instance = true };
         }
     }
 
@@ -890,10 +900,10 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
 
     private IEnumerable<Varbind> Objects(string context)
     {
-        AgentXCapability[] capabilities = [.. _master.Registry.Capabilities().Where(row => row.Context == context)];
-        if (capabilities.Length > 0)
+        (AgentXCapability[] capabilities, uint? changed) = _master.Registry.Capabilities(context);
+        if (changed.HasValue)
         {
-            yield return new Varbind(SysOrLastChange.Append(0), SnmpValue.TimeTicks(_master.Registry.CapabilitiesChanged));
+            yield return new Varbind(SysOrLastChange.Append(0), SnmpValue.TimeTicks(changed.Value));
             foreach (AgentXCapability row in capabilities)
             {
                 yield return new Varbind(SysOrTable.Concat(new Oid([1, 2, row.Index])), SnmpValue.ObjectIdentifier(row.Id));
@@ -965,8 +975,10 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
         for (int i = 0; i < varbinds.Count; i++)
         {
             Varbind write = varbinds[i];
-            if (request.Context.Length > 0 || !write.Oid.StartsWith(adminStatus) || write.Oid.Length != adminStatus.Length + 2)
+            if (request.Context.Length > 0 || !write.Oid.StartsWith(adminStatus))
                 return Answer(AgentXAnswer.Failed(SnmpErrorStatus.NotWritable, i + 1));
+            if (write.Oid.Length != adminStatus.Length + 2)
+                return Answer(AgentXAnswer.Failed(SnmpErrorStatus.NoCreation, i + 1));
             if (write.Value.Type != SmiType.Integer)
                 return Answer(AgentXAnswer.Failed(SnmpErrorStatus.WrongType, i + 1));
             uint session = write.Oid[^1];
@@ -983,29 +995,30 @@ internal sealed class AgentXOwnObjects : IAgentXResponder
                     return Answer(AgentXAnswer.Failed(SnmpErrorStatus.WrongValue, i + 1));
             }
         }
-        _closing[request.TransactionId] = [.. closing];
+        _closing[request.TransactionId] = ([.. closing], false);
         return Answer(AgentXAnswer.Of([]));
 
         static ValueTask<AgentXAnswer?> Answer(AgentXAnswer answer) => ValueTask.FromResult<AgentXAnswer?>(answer);
     }
 
-    public async ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-    {
-        if (_closing.TryGetValue(request.TransactionId, out uint[]? sessions))
-            foreach (uint session in sessions) await _master.CloseByManagerAsync(session).ConfigureAwait(false);
-        return AgentXAnswer.Of([]);
-    }
+    // Only the subagent can reopen a session. Defer this irreversible action until every
+    // participant has committed and the master releases the transaction.
+    public ValueTask<AgentXAnswer> CommitSetAsync(AgentXRequest request, CancellationToken cancellationToken)
+        => ValueTask.FromResult(_closing.TryGetValue(request.TransactionId, out var pending)
+            && _closing.TryUpdate(request.TransactionId, (pending.Sessions, true), pending)
+            ? AgentXAnswer.Of([])
+            : AgentXAnswer.Failed(SnmpErrorStatus.CommitFailed, 1));
 
-    // A closed session cannot be opened again by the master: the subagent opens sessions (§7.1.1).
     public ValueTask<AgentXAnswer> UndoSetAsync(AgentXRequest request, CancellationToken cancellationToken)
-        => ValueTask.FromResult(_closing.TryRemove(request.TransactionId, out uint[]? closed) && closed.Length > 0
-            ? AgentXAnswer.Failed(SnmpErrorStatus.UndoFailed, 1)
-            : AgentXAnswer.Of([]));
-
-    public ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
     {
         _closing.TryRemove(request.TransactionId, out _);
-        return ValueTask.CompletedTask;
+        return ValueTask.FromResult(AgentXAnswer.Of([]));
+    }
+
+    public async ValueTask CleanupSetAsync(AgentXRequest request, CancellationToken cancellationToken)
+    {
+        if (_closing.TryRemove(request.TransactionId, out var pending) && pending.Committed)
+            foreach (uint session in pending.Sessions) await _master.CloseByManagerAsync(session).ConfigureAwait(false);
     }
 
     /// <summary>The AgentX MIB, <c>agentxMIB</c> (RFC 2742): <c>mib-2 74</c>.</summary>

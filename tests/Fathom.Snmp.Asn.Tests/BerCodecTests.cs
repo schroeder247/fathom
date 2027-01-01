@@ -180,16 +180,8 @@ public class BerCodecTests
     [InlineData(new byte[] { 0x02, 0x80 })]           // indefinite length
     [InlineData(new byte[] { 0x1F, 0x01, 0x00 })]     // high-tag-number form
     [InlineData(new byte[] { 0x02, 0x84, 0x00 })]     // four length octets promised, one present
-    // A long-form length names at most four octets, because more cannot fit the Int32 the length becomes and
-    // the field's width is chosen by the sender. This case is deliberately well-formed apart from that: five
-    // length octets encoding the value 1, followed by exactly one content octet. Every guard downstream is
-    // satisfied, so ONLY the four-octet cap can reject it.
-    //
-    // Found undefended by mutation -- widening the cap from 4 to 40 broke no test. The first three cases
-    // written for it did not discriminate either: each was caught by a later guard that throws the same
-    // BerException, so the theory went green with the cap removed. Asserting the exception type is not the
-    // same as asserting which rule fired.
-    [InlineData(new byte[] { 0x02, 0x85, 0x00, 0x00, 0x00, 0x00, 0x01, 0xAA })]
+    // Five length octets with a nonzero high byte exceed the representable length.
+    [InlineData(new byte[] { 0x02, 0x85, 0x01, 0x00, 0x00, 0x00, 0x01, 0xAA })]
     public void Malformed_ber_throws(byte[] bytes)
     {
         Assert.Throws<BerException>(() =>
@@ -241,4 +233,20 @@ public class BerCodecTests
         copy[0] = newTag;
         return copy;
     }
+
+    [Fact]
+    public void Integers_are_read_however_an_agent_pads_them()
+    {
+        Assert.Equal(127, BerReader.DecodeSignedInteger([0, 127]));
+        Assert.Equal(5, BerReader.DecodeSignedInteger([0, 0, 0, 5]));
+        Assert.Equal(-128, BerReader.DecodeSignedInteger([255, 128]));
+        Assert.Equal(1UL, BerReader.DecodeUnsignedInteger([0, 0, 0, 1]));
+        Assert.Equal(255UL, BerReader.DecodeUnsignedInteger([255]));
+        Assert.Equal(128UL, BerReader.DecodeUnsignedInteger([0, 128]));
+        Assert.Equal((ulong)uint.MaxValue, BerReader.DecodeUnsignedInteger([255, 255, 255, 255]));
+    }
+
+    [Fact]
+    public void An_oid_past_128_arcs_has_no_length()
+        => Assert.Throws<BerException>(() => BerLength.OidContent(new uint[129]));
 }

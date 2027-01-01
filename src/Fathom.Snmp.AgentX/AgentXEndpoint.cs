@@ -237,7 +237,8 @@ internal static class AgentXEndpoint
     public static Oid Domain(EndPoint endpoint) => endpoint switch
     {
         UnixDomainSocketEndPoint => TransportDomains.Append(13),
-        IPEndPoint { AddressFamily: AddressFamily.InterNetworkV6 } => TransportDomains.Append(6),
+        IPEndPoint { AddressFamily: AddressFamily.InterNetworkV6, Address.ScopeId: > 0 } => TransportDomains.Append(8),
+        { AddressFamily: AddressFamily.InterNetworkV6 } => TransportDomains.Append(6),
         _ => TransportDomains.Append(5),
     };
 
@@ -248,7 +249,7 @@ internal static class AgentXEndpoint
     /// </summary>
     public static byte[] Address(EndPoint? peer) => peer switch
     {
-        IPEndPoint ip => [.. ip.Address.GetAddressBytes(), (byte)(ip.Port >> 8), (byte)ip.Port],
+        IPEndPoint ip => [.. new Fathom.Snmp.SnmpInetAddress(ip.Address).Octets, (byte)(ip.Port >> 8), (byte)ip.Port],
         UnixDomainSocketEndPoint unix when unix.ToString() is { Length: > 0 } path => System.Text.Encoding.UTF8.GetBytes(path),
         _ => [],
     };

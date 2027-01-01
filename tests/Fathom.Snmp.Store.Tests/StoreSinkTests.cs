@@ -32,9 +32,9 @@ public sealed class StoreSinkTests
         await fathom.StartAsync();
         FathomSampleStore store = fathom.Services.GetRequiredService<FathomSampleStore>();
 
-        for (int i = 0; i < 300 && (fathom.Plane?.Readers ?? 0) < 1; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => fathom.Plane?.Readers >= 1), "The sink never subscribed.");
         clock.Advance(TimeSpan.FromSeconds(10));
-        for (int i = 0; i < 500 && store.Written == 0; i++) await Task.Delay(10);
+        Assert.True(await Eventually.TrueAsync(() => store.Written > 0), "The store received no samples.");
 
         Assert.Equal(1, store.Written);                                                        // sysName only: the Where held
         SnmpVariableSample kept = Assert.Single(await store.ReadAsync().ToListAsync());

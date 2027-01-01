@@ -42,8 +42,9 @@ IFathomTargetNode core = fathom.Environments.Targets["core-1"];   // the device,
 SnmpMib mib = fathom.Mib;                                         // the names the host resolves against
 ```
 
-A page that writes, decorates or builds transports works a layer down, on the channel the target reads
-through (see [Channels by hand](../tutorial/10-channels-by-hand.md)):
+A page that writes, decorates or builds exchanges works a layer down, on the channel the target reads
+through (see [Channels by hand](../tutorial/10-channels-by-hand.md)). To speak SNMP over TCP (RFC 3430) instead of UDP,
+pass a `TcpSnmpExchange` as shown in [Serve an agent §8](serve-an-agent.md#8-serve-over-tcp):
 
 <!-- snippet: compose-a-request-setup-channel -->
 ```csharp
@@ -80,8 +81,10 @@ anywhere a name does. The set is keyed by instance and looked up by the same nam
 finds the scalar's one instance, and a row is named by its index (`ifDescr.2`);
 `TryGet<T>` is the non-throwing form, and `read.Entries` is the set as a list of `SnmpVariableEntry`.
 
-"One GET" is one PDU for as many objects as fit RFC 3417's 1472 bytes — the size a datagram crosses an
-Ethernet path in without fragmenting, and the smaller of that and the engine's own `msgMaxSize` at v3.
+A single call can produce several GET requests. Fathom starts with a 1,472-byte target, the
+receive size [RFC 3417 §3.2](https://www.rfc-editor.org/rfc/rfc3417.html#section-3.2) recommends
+for UDP, and uses a smaller USM peer limit when advertised. This does not guarantee that packets
+fit every path without fragmentation.
 Three hundred objects are a few PDUs, asked one after another and answered in the order they were asked,
 exactly as one GET would be. An agent that still answers `tooBig` is asked again for half as much, and the
 rest of the read keeps to the size that fitted (event 1107). A request that cannot be made smaller and

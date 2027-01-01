@@ -891,7 +891,8 @@ public sealed class CmdletTests : IAsyncLifetime
     {
         using var shell = System.Management.Automation.PowerShell.Create();
         shell.Runspace = _runspace;
-        shell.AddScript($"Set-SnmpValue {Address} sysName.0 ('x' * 70000) -Confirm:$false; 'carried on'");
+        // A constrained DisplayString such as sysName would fail SIZE validation before encoding.
+        shell.AddScript($"Set-SnmpValue -Target {Address} -Object 1.3.6.1.4.1.99999.7.1.0 -Value ('x' * 70000) -Type OctetString -Confirm:$false; 'carried on'");
 
         Collection<PSObject> output = shell.Invoke();
 
@@ -1077,6 +1078,16 @@ public sealed class CmdletTests : IAsyncLifetime
 
         // Nothing changed: -WhatIf described the write instead of doing it.
         Assert.Equal("core-1", Text(Run($"Get-SnmpValue {Address} sysName.0").Single(), "Value"));
+    }
+
+    [Fact]
+    public void Set_SnmpValue_sends_the_whole_batch_after_one_confirmation()
+    {
+        const string Batch = " -Bindings ([ordered]@{sysName = 'renamed'; 'ifAdminStatus.1' = 'up'})";
+        Run($"Set-SnmpValue {Address}{Batch} -WhatIf");
+        Assert.Equal("core-1", Text(Run($"Get-SnmpValue {Address} sysName.0").Single(), "Value"));
+        Assert.Equal(2, Run($"Set-SnmpValue {Address}{Batch} -Confirm:$false").Count);
+        Assert.Equal("renamed", Text(Run($"Get-SnmpValue {Address} sysName.0").Single(), "Value"));
     }
 
     [Fact]

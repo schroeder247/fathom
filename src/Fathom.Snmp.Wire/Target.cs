@@ -15,57 +15,83 @@ namespace Fathom.Snmp;
 public sealed record SnmpTarget
 {
     private readonly string? _name;
+    private readonly EndPoint _endPoint = null!;
+    private readonly IPEndPoint? _resolved;
+    private IPEndPoint? Destination => _resolved ?? _endPoint as IPEndPoint;
+
+    // IPEndPoint and even IPAddress.ScopeId are mutable. Only the record and its copies share the
+    // captured values. Never expose them to a caller or a pluggable exchange.
+    private static IPEndPoint Snapshot(IPEndPoint source, int? port = null)
+    {
+        IPAddress address = source.Address;
+        Span<byte> bytes = stackalloc byte[16];
+        address.TryWriteBytes(bytes, out int length);
+        IPAddress copy = length == 4 ? new IPAddress(bytes[..length]) : new IPAddress(bytes, address.ScopeId);
+        return new IPEndPoint(copy, port ?? source.Port);
+    }
 
     /// <summary>
     /// The agent endpoint <em>as configured</em> — a resolved <see cref="IPEndPoint"/> (a literal), or a
     /// <see cref="DnsEndPoint"/> naming a host still to resolve. Held unresolved so building a target does no
     /// I/O: a resolving policy turns a name into an address at ingestion (see <see cref="ResolvedEndPoint"/>),
     /// and this original is what export/display preserve, so a host name is never silently replaced by an IP.
+    /// IP endpoints are copied on assignment and retrieval. Changing the configured endpoint in a record
+    /// copy clears the previous resolution. Set a new resolution after setting the new endpoint.
     /// </summary>
     // Not a log tag: System.Net.EndPoint is abstract and overrides none of ToString/IConvertible/IFormattable,
     // so the logging generator refuses it (LOGGEN036). Nothing is lost -- Name renders exactly this, via
-    // SnmpAddress.Describe(EndPoint), and Name is a tag.
+    // SnmpAddress.Describe(_endPoint), and Name is a tag.
     [Microsoft.Extensions.Logging.LogPropertyIgnore]
     // A port of 0 is no port: IPEndPoint.Parse("10.0.0.5") and a DnsEndPoint built without one both carry it, and a
     // datagram to port 0 goes nowhere. It is the SNMP port (RFC 3417 §3), as an address written without one is.
     public required EndPoint EndPoint
     {
-        get;
-        init => field = value switch
+        get => _endPoint is IPEndPoint ip ? Snapshot(ip) : _endPoint;
+        init
         {
-            IPEndPoint { Port: 0 } address => new IPEndPoint(address.Address, SnmpPort),
-            DnsEndPoint { Port: 0 } named => new DnsEndPoint(named.Host, SnmpPort, named.AddressFamily),
-            _ => value,
-        };
+            ArgumentNullException.ThrowIfNull(value);
+            EndPoint configured = value switch
+            {
+                IPEndPoint ip => Snapshot(ip, ip.Port == 0 ? SnmpPort : ip.Port),
+                DnsEndPoint { Port: 0 } named => new DnsEndPoint(named.Host, SnmpPort, named.AddressFamily),
+                _ => value,
+            };
+            if (_endPoint is not null && !_endPoint.Equals(configured)) _resolved = null;
+            _endPoint = configured;
+        }
     }
 
-    private const int SnmpPort = 161;
+    private const int SnmpPort = SnmpAddress.DefaultPort;
     /// <summary>The resolved address, once a resolving policy has run — <c>null</c> for a named endpoint not yet
     /// resolved. A literal <see cref="EndPoint"/> needs no policy; <see cref="ResolvedEndPoint"/> reads it directly.</summary>
     // Not a log tag: EndPoint implements neither IFormattable nor IConvertible, so the logging generator
     // refuses it (LOGGEN036) -- and Address already carries what a reader wants anyway.
     [Microsoft.Extensions.Logging.LogPropertyIgnore]
-    public IPEndPoint? Resolved { get; init; }
+    public IPEndPoint? Resolved
+    {
+        get => _resolved is null ? null : Snapshot(_resolved);
+        init => _resolved = value is null ? null : Snapshot(value);
+    }
     /// <summary>The address a channel actually sends to: the resolved value, or a literal endpoint directly.
     /// Throws when a named endpoint has not been resolved — a resolving policy must run before use.</summary>
     // Not a log tag either: a target logged by [LogProperties] before its name is resolved (identify's
     // Identified record, for one) would throw from inside the logger, turning a log line into a failed command.
     [Microsoft.Extensions.Logging.LogPropertyIgnore]
-    public IPEndPoint ResolvedEndPoint => Resolved ?? EndPoint as IPEndPoint
-        ?? throw new InvalidOperationException(
-            $"target '{Name}' endpoint '{SnmpAddress.Describe(EndPoint)}' is unresolved — a resolving policy must run before it is used");
+    public IPEndPoint ResolvedEndPoint => Destination is { } endpoint ? Snapshot(endpoint)
+        : throw new InvalidOperationException(
+            $"target '{Name}' endpoint '{SnmpAddress.Describe(_endPoint)}' is unresolved — a resolving policy must run before it is used");
     /// <summary>The non-throwing form of <see cref="ResolvedEndPoint"/> (the BCL's Try* shape): the address a
     /// channel sends to, or <see langword="false"/> for a named endpoint no resolving policy has run on yet.</summary>
     public bool TryGetResolvedEndPoint([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out IPEndPoint? endPoint)
     {
-        endPoint = Resolved ?? EndPoint as IPEndPoint;
+        endPoint = Destination is { } endpoint ? Snapshot(endpoint) : null;
         return endPoint is not null;
     }
     /// <summary>
     /// The target's name — the key it is looked up by in the environment (<c>env.Targets["core-sw1"]</c>).
     /// Defaults to the endpoint string (<c>"10.0.0.5:161"</c>) so every target is addressable unnamed.
     /// </summary>
-    public string Name { get => _name ?? SnmpAddress.Describe(EndPoint); init => _name = value; }
+    public string Name { get => _name ?? SnmpAddress.Describe(_endPoint); init => _name = value; }
     /// <summary>
     /// Protocol version: SNMPv3 when a <see cref="User"/> is given and no version is, as a configuration row with a
     /// user is (a community message carries no user, so a user beside v2c could only be a version nobody wrote);
@@ -147,7 +173,11 @@ public sealed record SnmpTarget
     /// <c>Tags.ContainsKey</c> asks whether a label is there at all.
     /// </para>
     /// </remarks>
-    public ImmutableDictionary<string, string> Tags { get; init; } = None;
+    public ImmutableDictionary<string, string> Tags
+    {
+        get;
+        init => field = (value ?? throw new ArgumentNullException(nameof(value))).WithComparers(StringComparer.Ordinal, StringComparer.Ordinal);
+    } = None;
 
     /// <summary>
     /// <b>What the device said it is</b> — its <c>sysObjectID</c> and the modules its <c>sysORTable</c> lists —
@@ -197,7 +227,7 @@ public sealed record SnmpTarget
         ArgumentException.ThrowIfNullOrWhiteSpace(network);
         if (!System.Net.IPNetwork.TryParse(network, out System.Net.IPNetwork parsed))
             throw new FormatException($"'{network}' is not a network in CIDR notation, as 10.0.0.0/8 is");
-        return TryGetResolvedEndPoint(out IPEndPoint? endpoint) && parsed.Contains(endpoint.Address);
+        return Destination is { } endpoint && parsed.Contains(endpoint.Address);
     }
 
     /// <summary>
@@ -220,8 +250,8 @@ public sealed record SnmpTarget
     public bool Equals(SnmpTarget? other)
         => other is not null
            && string.Equals(Name, other.Name, StringComparison.Ordinal)
-           && Equals(EndPoint, other.EndPoint)
-           && Equals(Resolved, other.Resolved)
+           && Equals(_endPoint, other._endPoint)
+           && Equals(_resolved, other._resolved)
            && Version == other.Version
            && Community == other.Community
            && Timeout == other.Timeout
@@ -235,7 +265,7 @@ public sealed record SnmpTarget
     /// <inheritdoc/>
     public override int GetHashCode()
         => HashCode.Combine(
-            HashCode.Combine(Name, EndPoint, Resolved, Version, Community, Timeout, Retries, User),
+            HashCode.Combine(Name, _endPoint, _resolved, Version, Community, Timeout, Retries, User),
             HashCode.Combine(MaxRepetitions, MaxWalkRows),
             // Order-independent, because a dictionary has none: two targets tagged the same in different
             // orders are equal, so they must hash alike or a dictionary keyed by target loses one of them.
@@ -248,8 +278,8 @@ public sealed record SnmpTarget
     private bool PrintMembers(System.Text.StringBuilder builder)
     {
         builder.Append("Name = ").Append(Name)
-            .Append(", EndPoint = ").Append(SnmpAddress.Describe(EndPoint))
-            .Append(", Resolved = ").Append(Resolved?.ToString() ?? "null")
+            .Append(", EndPoint = ").Append(SnmpAddress.Describe(_endPoint))
+            .Append(", Resolved = ").Append(_resolved?.ToString() ?? "null")
             .Append(", Version = ").Append(Version)
             .Append(", Community = ").Append(Community)
             .Append(", Timeout = ").Append(Timeout)
